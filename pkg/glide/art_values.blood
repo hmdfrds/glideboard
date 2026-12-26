@@ -1,0 +1,129 @@
+/// A parameter is local to its part. Passing it on retains the written
+/// argument at each call and the original paint or count at the outer call.
+namespace glide
+
+priv struct ArtScope {
+    before: u64, selected: u64, checking: bool = false
+    args: Vec<Argument> = [], path: str = "", depth: u64 = 0
+    matrix: ArtMatrix = ArtMatrix {}
+}
+priv struct ArtCount { value: u64, origin: Span, cell: Option<CellRef> = .None }
+
+priv fn art_ink(spec: ArtSpec, scope: ArtScope, token: Token, mut errors: Vec<Diagnostic>) -> Option<ArtInk> {
+    let name = token.text
+    if scope.args.find_index(|arg| arg.name == name) is .Some(i) {
+        let .Paint(base) = scope.args[i].value else {
+            report(mut errors, token.span, "argument_type", "Use a paint here. '$name' is a count.")
+            return .None
+        }
+        return .Some(ArtInk { name: base.name.clone(), span: token.span, origin: base.origin, rgb: base.rgb })
+    }
+    let ink = ArtInk { name: name.clone(), span: token.span, origin: token.span }
+    if spec.paints.find_index(|p| p.name == name) is .Some(i) {
+        ink.rgb = .Some(spec.paints[i].rgb)
+    } else if !art_role(name) {
+        report(mut errors, token.span, "unknown_paint", "Choose a swatch, paint argument or theme role.")
+        return .None
+    }
+    .Some(ink)
+}
+
+priv fn art_count(spec: ArtSpec, scope: ArtScope, arg: ArtArg, mut errors: Vec<Diagnostic>) -> Option<ArtCount> {
+    if scope.args.find_index(|p| p.name == arg.text) is .Some(i) {
+        let prior = scope.args[i]
+        let .Count(n) = prior.value else {
+            report(mut errors, arg.span, "argument_type", "Use a count for this argument.")
+            return .None
+        }
+        return .Some(ArtCount { value: n, origin: prior.origin, cell: prior.cell.clone() })
+    }
+    let origin = arg.span
+    let source: Option<CellRef> = .None
+    let amount = if decimal(arg.text) is .Some(n) { n } else {
+        if spec.pick.name == "" || !arg.text.contains(".") {
+            report(mut errors, arg.span, "argument_type", "Use a whole count, a count parameter or a selected number field.")
+            return .None
+        }
+        let t = spec.table
+        let col = field_index(t, spec.pick.name, arg.text, arg.span, mut errors) ?? return .None
+        if t.columns[col].kind != "number" {
+            report(mut errors, arg.span, "argument_type", "A count field must be a unitless number.")
+            return .None
+        }
+        // A definition without a caller cannot depend on the first table
+        // row. Check the field type here. Expansion checks actual values.
+        if scope.checking { return .Some(ArtCount { value: 1, origin: arg.span }) }
+        let cell = t.rows[scope.selected].cells[col]
+        let .Number(n) = cell.value else { return .None }
+        origin = cell.span
+        source = .Some(ref_at(t, scope.selected, col))
+        n
+    }
+    if amount < ONE || amount > MAX_REPEAT.to_i64() * ONE || amount % ONE != 0 {
+        report(mut errors, origin, "count_range", "Use a whole count from 1 to $MAX_REPEAT.")
+        return .None
+    }
+    .Some(ArtCount { value: (amount / ONE).to_u64(), origin, cell: source })
+}
+
+priv fn call_target(spec: ArtSpec, scope: ArtScope, call: ArtCall, mut errors: Vec<Diagnostic>) -> Option<u64> {
+    let .Some(i) = spec.parts.find_index(|p| p.name.text == call.part.text) else {
+        report(mut errors, call.part.span, "unknown_part", "Declare this part before its first call.")
+        return .None
+    }
+    if i >= scope.before {
+        report(mut errors, call.part.span, "part_order", "Use only earlier parts. A part cannot call itself.")
+        return .None
+    }
+    if spec.parts[i].params.len() != call.args.len() {
+        report(mut errors, call.part.span, "argument_count", "Supply one argument for each declared parameter in order.")
+        return .None
+    }
+    .Some(i)
+}
+
+priv fn add_art_use(mut uses: Vec<CellRef>, source: Option<CellRef>) {
+    if source is .Some(cell) {
+        if uses.find_index(|u| u.span == cell.span) is .None { uses.push(cell.clone()) }
+    }
+}
+
+priv fn call_arguments(spec: ArtSpec, scope: ArtScope, target: u64, call: ArtCall,
+                       mut uses: Vec<CellRef>, mut errors: Vec<Diagnostic>) -> Option<Vec<Argument>> {
+    let args: Vec<Argument> = []
+    for i in 0..call.args.len() {
+        let p = spec.parts[target].params[i]
+        let a = call.args[i]
+        let arg = if p.kind.text == "count" {
+            let n = art_count(spec, scope, a, mut errors) ?? return .None
+            add_art_use(mut uses, n.cell)
+            Argument { name: p.name.text.clone(), parameter: p.name.span, argument: a.span,
+                origin: n.origin, value: .Count(n.value), cell: n.cell }
+        } else {
+            let t = Token { kind: .Name, text: a.text.clone(), span: a.span }
+            let ink = art_ink(spec, scope, t, mut errors) ?? return .None
+            Argument { name: p.name.text.clone(), parameter: p.name.span, argument: a.span,
+                origin: ink.origin, value: .Paint(ink) }
+        }
+        args.push(arg)
+    }
+    .Some(args)
+}
+
+priv fn measure_ratio(spec: ArtSpec, scope: ArtScope, expression: ArtRatio, binder: str, step: u64,
+                      mut uses: Vec<CellRef>, mut errors: Vec<Diagnostic>) -> Option<f64> {
+    let value = local_units(expression.value)
+    if expression.index != "" {
+        if expression.index != binder {
+            report(mut errors, expression.span, "repeat_index", "Multiply only by this call's repeat index.")
+            return .None
+        }
+        value *= step.to_f64()
+    }
+    if expression.divisor is .Some(arg) {
+        let count = art_count(spec, scope, arg, mut errors) ?? return .None
+        add_art_use(mut uses, count.cell)
+        value /= count.value.to_f64()
+    }
+    .Some(value)
+}

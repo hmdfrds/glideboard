@@ -49,7 +49,7 @@ pub fn row_details(t: Table, index: u64) -> Option<str> {
 /// The return value is the first width. The caller owns the inter-frame gap.
 pub fn row_split(o: Observations, width: u64, gap: u64) -> Option<u64> {
     if width < 740 || width > 1600 || gap > 64 || o.frames.len() != 2 { return .None }
-    for frame in o.frames { if !svg_size(frame.width) || !svg_size(frame.height) { return .None } }
+    for frame in o.frames { if !drawing_size(frame.width) || !drawing_size(frame.height) { return .None } }
     let a = o.frames[0].width / o.frames[0].height
     let b = o.frames[1].width / o.frames[1].height
     let room = width - gap

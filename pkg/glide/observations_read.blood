@@ -17,24 +17,8 @@ pub fn observe(source: str, selection: RowPick) -> Observations {
         return Observations { errors }
     }
     if errors.len() > 0 { return Observations { errors } }
-    let key = spec.pick.key.clone()
-    if selection.name != "" || selection.key != "" {
-        if selection.name != spec.pick.name {
-            report(mut errors, Span {}, "unknown_pick", "Use the declared pick name.")
-            return Observations { errors }
-        }
-        if !valid_name(selection.key) {
-            report(mut errors, Span {}, "unknown_row", "Choose one existing row by key.")
-            return Observations { errors }
-        }
-        key = selection.key.clone()
-    }
-    // Never silently choose a neighbouring row when a key goes away.
-    let .Some(index) = spec.table.row(key) else {
-        report(mut errors, Span {}, "unknown_row", "This selection is unavailable. Choose a current row by key.")
-        return Observations { errors }
-    }
-    let pick = RowPick { name: spec.pick.name.clone(), key }
+    let .Some(index) = selected_row(spec.table, spec.pick, selection, mut errors) else { return Observations { errors } }
+    let pick = RowPick { name: spec.pick.name.clone(), key: spec.table.rows[index].key.clone() }
     let result = Observations { pick, initial: spec.pick.key.clone() }
     resolve_observations(spec, index, mut result)
     if result.errors.len() > 0 { return Observations { errors: result.errors } }
@@ -70,25 +54,82 @@ priv fn read_pick(tokens: Vec<Token>, t: Table, mut errors: Vec<Diagnostic>) -> 
     .Some(RowPick { name: name.text, key: key.text })
 }
 
-priv fn rows_start(lines: Vec<SourceLine>) -> bool {
+priv fn experiment_start(lines: Vec<SourceLine>, feature: str) -> bool {
     lines.len() > 0 && lines[0].tokens.len() == 3 && lines[0].tokens[0].text == "glide" &&
-        lines[0].tokens[1].text == "rows" && lines[0].tokens[2].text == "1"
+        lines[0].tokens[1].text == feature && lines[0].tokens[2].text == "1"
 }
 
 /// Dispatch from just the first physical line. Comments later in the file,
 /// captions and leading blank lines cannot switch the language.
-pub fn rows_header(bytes: [u8]) -> bool {
+priv fn experiment_header(bytes: [u8], feature: str) -> bool {
     if bytes.len > MAX_BYTES { return false }
     let end = 0u64
     while end < bytes.len && bytes[end] != '\n' { end += 1 }
     if end < bytes.len { end += 1 }
     let head = try { std.text.from_utf8_slice(bytes[0..end])? } catch { _ => return false }
     let input = scan_fields(head)
-    input.errors.len() == 0 && rows_start(input.lines)
+    input.errors.len() == 0 && experiment_start(input.lines, feature)
+}
+
+pub fn rows_header(bytes: [u8]) -> bool { experiment_header(bytes, "rows") }
+
+priv fn selected_row(table: Table, initial: RowPick, selection: RowPick, mut errors: Vec<Diagnostic>) -> Option<u64> {
+    let key = initial.key.clone()
+    if selection.name != "" || selection.key != "" {
+        if selection.name != initial.name {
+            report(mut errors, Span {}, "unknown_pick", "Use the declared pick name.")
+            return .None
+        }
+        if !valid_name(selection.key) {
+            report(mut errors, Span {}, "unknown_row", "Choose one existing row by key.")
+            return .None
+        }
+        key = selection.key.clone()
+    }
+    // Never silently choose a neighbouring row when a key goes away.
+    let .Some(index) = table.row(key) else {
+        report(mut errors, Span {}, "unknown_row", "This selection is unavailable. Choose a current row by key.")
+        return .None
+    }
+    .Some(index)
+}
+
+priv fn read_selected_table(lines: Vec<SourceLine>, mut row: u64, mut left: u64,
+                            mut errors: Vec<Diagnostic>) -> Option<(Table, RowPick)> {
+    let table = parse_table(lines, mut row, mut left, mut errors) ?? return .None
+    if !next_data(lines, mut row) || lines[row].tokens[0].text != "pick" {
+        report(mut errors, lines[std.num.min(row, lines.len() - 1)].span, "syntax_pick", "Follow the table with a named pick.")
+        return .None
+    }
+    if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
+    let pick = read_pick(lines[row].tokens, table, mut errors) ?? return .None
+    row += 1
+    .Some((table, pick))
+}
+
+priv fn read_field_runs(lines: Vec<SourceLine>, mut row: u64, mut left: u64,
+                        mut errors: Vec<Diagnostic>) -> Option<Vec<Run>> {
+    if row == lines.len() || lines[row].tokens.len() < 2 || lines[row].tokens[0].text != "say" || lines[row].tokens[1].kind != .Quoted {
+        report(mut errors, lines[std.num.min(row, lines.len() - 1)].span, "syntax_caption", "Finish with one quoted reading after 'say'.")
+        return .None
+    }
+    if !charge(mut left, 1, lines[row].span, mut errors) || !finished(lines[row].tokens, 2, mut errors) { return .None }
+    let runs = field_caption(lines[row].tokens[1], mut left, mut errors)
+    if errors.len() > 0 { return .None }
+    if runs.len() == 0 {
+        report(mut errors, lines[row].tokens[1].span, "empty_caption", "Give this drawing a reading.")
+        return .None
+    }
+    row += 1
+    if next_data(lines, mut row) {
+        report(mut errors, lines[row].span, "syntax_trailing", "Only comments and blank lines may follow the reading.")
+        return .None
+    }
+    .Some(runs)
 }
 
 priv fn read_observations(lines: Vec<SourceLine>, mut errors: Vec<Diagnostic>) -> Option<RowSpec> {
-    if !rows_start(lines) {
+    if !experiment_start(lines, "rows") {
         let span = if lines.len() == 0 { Span {} } else { lines[0].span }
         report(mut errors, span, "syntax_header", "Start this file with 'glide rows 1'.")
         return .None
@@ -99,14 +140,7 @@ priv fn read_observations(lines: Vec<SourceLine>, mut errors: Vec<Diagnostic>) -
         report(mut errors, lines[std.num.min(row, lines.len() - 1)].span, "syntax_table", "Declare one typed table after the header.")
         return .None
     }
-    let table = parse_table(lines, mut row, mut left, mut errors) ?? return .None
-    if !next_data(lines, mut row) || lines[row].tokens[0].text != "pick" {
-        report(mut errors, lines[std.num.min(row, lines.len() - 1)].span, "syntax_pick", "Follow the table with a named pick.")
-        return .None
-    }
-    if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
-    let pick = read_pick(lines[row].tokens, table, mut errors) ?? return .None
-    row += 1
+    let (table, pick) = read_selected_table(lines, mut row, mut left, mut errors) ?? return .None
     let spec = RowSpec { table, pick }
     let repeated = false
     while next_data(lines, mut row) && lines[row].tokens[0].text == "frame" {
@@ -128,21 +162,6 @@ priv fn read_observations(lines: Vec<SourceLine>, mut errors: Vec<Diagnostic>) -
         report(mut errors, spec.table.span, "missing_plot", "Give the table one selectable plot.")
         return .None
     }
-    if row == lines.len() || lines[row].tokens.len() < 2 || lines[row].tokens[0].text != "say" || lines[row].tokens[1].kind != .Quoted {
-        report(mut errors, lines[std.num.min(row, lines.len() - 1)].span, "syntax_caption", "Finish with one quoted reading after 'say'.")
-        return .None
-    }
-    if !charge(mut left, 1, lines[row].span, mut errors) || !finished(lines[row].tokens, 2, mut errors) { return .None }
-    spec.runs = field_caption(lines[row].tokens[1], mut left, mut errors)
-    if errors.len() > 0 { return .None }
-    if spec.runs.len() == 0 {
-        report(mut errors, lines[row].tokens[1].span, "empty_caption", "Give the observations a reading.")
-        return .None
-    }
-    row += 1
-    if next_data(lines, mut row) {
-        report(mut errors, lines[row].span, "syntax_trailing", "Only comments and blank lines may follow the reading.")
-        return .None
-    }
+    spec.runs = read_field_runs(lines, mut row, mut left, mut errors) ?? return .None
     .Some(spec)
 }

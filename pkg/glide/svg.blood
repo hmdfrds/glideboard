@@ -102,16 +102,10 @@ priv fn svg_words(mut page: SvgPage, text: str, size: u64, weight: u64, paint: s
     true
 }
 
-priv fn svg_position(p: Position) -> bool {
-    p.x.is_finite() && p.y.is_finite() && p.x.abs() <= 1000000.0 && p.y.abs() <= 1000000.0
-}
-
-priv fn svg_size(x: f64) -> bool { x.is_finite() && x >= 0.001 && x <= 1000000.0 }
-
 priv struct SvgBox { factor: f64, height: u64 }
 
 priv fn svg_open(mut page: SvgPage, width: f64, height: f64, index: u64, left: f64 = 24.0) -> Option<SvgBox> {
-    if !svg_size(width) || !svg_size(height) { return .None }
+    if !drawing_size(width) || !drawing_size(height) { return .None }
     let factor = std.num.min(page.inner.to_f64() / width, 540.0 / height)
     let w = width * factor
     let h = height * factor
@@ -134,7 +128,7 @@ priv fn svg_mark(mut page: SvgPage, id: str, geometry: Geometry) -> bool {
     match geometry {
         .Rect { a, b, fill } => {
             let colour = ink_hex(page.dark, fill)
-            if colour == "" || !svg_position(a) || !svg_position(b) { return false }
+            if colour == "" || !drawing_position(a) || !drawing_position(b) { return false }
             let x = draw_number(std.num.min(a.x, b.x))
             let y = draw_number(std.num.min(a.y, b.y))
             let rw = draw_number((a.x - b.x).abs())
@@ -143,12 +137,12 @@ priv fn svg_mark(mut page: SvgPage, id: str, geometry: Geometry) -> bool {
         }
         .Line { a, b, ink, width } => {
             let colour = ink_hex(page.dark, ink)
-            if colour == "" || !svg_size(width) || !svg_position(a) || !svg_position(b) { return false }
+            if colour == "" || !drawing_size(width) || !drawing_position(a) || !drawing_position(b) { return false }
             page.body.push("<line $id x1=\"${draw_number(a.x)}\" y1=\"${draw_number(a.y)}\" x2=\"${draw_number(b.x)}\" y2=\"${draw_number(b.y)}\" stroke=\"$colour\" stroke-width=\"${draw_number(width)}\"/>\n")
         }
         .Circle { centre, radius, fill } => {
             let colour = ink_hex(page.dark, fill)
-            if colour == "" || !svg_size(radius) || !svg_position(centre) { return false }
+            if colour == "" || !drawing_size(radius) || !drawing_position(centre) { return false }
             page.body.push("<circle $id cx=\"${draw_number(centre.x)}\" cy=\"${draw_number(centre.y)}\" r=\"${draw_number(radius)}\" fill=\"$colour\"/>\n")
         }
         .Handle { .. } => return false
@@ -185,7 +179,7 @@ priv fn svg_frame(mut page: SvgPage, pic: Picture, frame: Canvas, index: u64) ->
         }
         page.description.push(". ")
         if mark.geometry is .Handle { fact, scale, point, low_y, high_y } {
-            if !valid_name(fact) || !valid_name(scale) || !svg_position(point) { return false }
+            if !valid_name(fact) || !valid_name(scale) || !drawing_position(point) { return false }
             let .Some(key) = pic.find(fact) else { return false }
             if key >= pic.bindings.len() || pic.bindings[key].grid is .None { return false }
             if !low_y.is_finite() || !high_y.is_finite() || low_y == high_y { return false }

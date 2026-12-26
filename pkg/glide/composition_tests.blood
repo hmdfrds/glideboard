@@ -1,0 +1,141 @@
+namespace glide
+
+priv fn three_petals() -> str {
+    let s = "glide trial 1\nswatch rose = rgb(182,45,65)\nswatch coal = rgb(0,0,0)\n"
+    s.push("part petal(tint paint) {\n left = quad (0,-4) (-46,-39) (0,-116) stroke tint width 5.2\n")
+    s.push(" anchor tip = (0,-116)\n}\npart bloom(n count, colour paint) {\n repeat i in n {\n")
+    s.push("  leaf = petal(colour) stretch (6/n,1) turn (360*i/n)\n }\n core = circle (0,0) radius 9 fill coal\n}\n")
+    for n in [6u64, 10, 16] {
+        s.push("frame 354 455 fill paper {\n flower = bloom($n,rose) at (177,203)\n}\n")
+    }
+    s.push("say \"Three flowers. # A sentence is data.\"")
+    s
+}
+
+priv fn refuse_composition(source: str, code: str) {
+    let result = compose(source, RowPick {})
+    assert !result.ok() && result.errors.len() > 0
+    assert result.errors[0].code == code
+    assert result.frames.len() == 0 && result.words.len() == 0 && result.swatches.len() == 0
+    assert result.table.rows.len() == 0 && result.pick.name == ""
+}
+
+test "a part name must be callable without shadowing a built-in mark" {
+    for name in ["line", "quad", "circle", "text"] {
+        let body = "part $name() {\n dot = circle (1,1) radius 1 fill ink\n}\npart petal"
+        refuse_composition(three_petals().replace("part petal", body), "reserved_part")
+    }
+}
+
+priv fn expect_span(source: str, span: Span, text: str) {
+    assert span.end > span.start && span.end <= source.len
+    assert source[span.start..span.end] == text
+}
+
+test "an explicit composition has a separate reader and precise call, definition and argument spans" {
+    let s = "\u{feff}".concat(three_petals().replace("\n", "\r\n# café\r\n"))
+    let bytes: [u8] = s
+    assert trial_header(bytes) && !rows_header(bytes)
+    assert !read_bytes(bytes).ok() && !observe_bytes(bytes, RowPick {}).ok()
+    let c = compose_bytes(bytes, RowPick {})
+    assert c.ok() && c.frames.len() == 3 && c.pick.key == ""
+    assert c.caption() == "Three flowers. # A sentence is data."
+    assert c.swatches.len() == 2 && c.swatches[0].rgb == 0xb62d41u32 && c.swatches[1].rgb == 0
+    expect_span(s, c.swatches[0].span, "rose")
+    expect_span(s, c.swatches[0].value, "rgb(182,45,65)")
+    let f = c.frames[2]
+    assert f.width == 354.0 && f.height == 455.0 && f.ground.rgb is .None
+    assert f.instances.len() == 17 && f.marks.len() == 17 && f.anchors.len() == 16
+    let flower = f.instances[0]
+    assert flower.path == "flower" && flower.parent == "" && flower.index is .None
+    expect_span(s, flower.span, "flower")
+    expect_span(s, flower.statement, "flower = bloom(16,rose) at (177,203)")
+    expect_span(s, flower.call, "bloom")
+    expect_span(s, flower.definition, "bloom")
+    assert flower.definition.start < flower.call.start && flower.arguments.len() == 2
+    expect_span(s, flower.arguments[0].parameter, "n")
+    expect_span(s, flower.arguments[0].argument, "16")
+    let petal = f.instances[2]
+    assert petal.path == "flower.leaf[1]" && petal.parent == flower.path && petal.part == "petal"
+    assert petal.index == .Some(1) && petal.count == 16 && petal.repeat_span is .Some(span) && s[span.start..span.end] == "n"
+    assert petal.arguments[0].origin == flower.arguments[1].argument
+    expect_span(s, petal.arguments[0].argument, "colour")
+    expect_span(s, petal.arguments[0].parameter, "tint")
+    let mark = f.marks[1]
+    assert mark.path == "flower.leaf[1].left" && mark.parent == petal.path
+    assert mark.ink.name == "rose" && mark.ink.rgb == .Some(0xb62d41u32)
+    expect_span(s, mark.ink.span, "tint")
+    expect_span(s, mark.ink.origin, "rose")
+    expect_span(s, mark.statement, "left = quad (0,-4) (-46,-39) (0,-116) stroke tint width 5.2")
+    assert f.marks[16].path == "flower.core" && f.marks[16].ink.rgb == .Some(0u32)
+    assert f.anchors[1].path == "flower.leaf[1].tip" && f.anchors[1].parent == petal.path
+    assert petal.stretch_x == 0.375 && petal.stretch_y == 1.0 && petal.turn == 22.5
+    art_matrix_expect(f.anchors[1].position, 221.3912781543504, 95.82997422869074)
+    assert !compose(s, RowPick { name: "here", key: "extra" }).ok()
+    refuse_composition("glide 1\nsay \"Title\"", "syntax_header")
+    refuse_composition(s.replace("trial 1", "trial 2"), "syntax_header")
+}
+
+test "only one definition shares a curve and explicit arguments stay independent at equal paint" {
+    let s = three_petals()
+    let original = compose(s, RowPick {})
+    let edited = compose(s.replace("(-46,-39)", "(-42,-39)"), RowPick {})
+    let local = compose(s.replace("10,rose", "10,coal"), RowPick {})
+    assert original.ok() && edited.ok() && local.ok()
+    let counts = [6u64, 10u64, 16u64]
+    let shared = 0u64
+    let recoloured = 0u64
+    for i in 0..3u64 {
+        let frame = original.frames[i]
+        let n = counts[i]
+        assert frame.anchors.len() == n && frame.marks.len() == n + 1
+        for j in 0..n {
+            let a = frame.marks[j]
+            let b = edited.frames[i].marks[j]
+            let c = local.frames[i].marks[j]
+            let .Quad { control: x, b: tip, .. } = a.shape else { assert false; return }
+            let .Quad { control: y, .. } = b.shape else { assert false; return }
+            let .Quad { control: z, .. } = c.shape else { assert false; return }
+            assert a.path == b.path && b.path == c.path && a.ink.name == b.ink.name
+            assert a.ink.span == original.frames[0].marks[0].ink.span
+            assert x.x == z.x && x.y == z.y && (x.x != y.x || x.y != y.y)
+            assert tip.x == frame.anchors[j].position.x && tip.y == frame.anchors[j].position.y
+            assert (a.ink.name != c.ink.name) == (i == 1)
+            shared += 1
+            if a.ink.name != c.ink.name { recoloured += 1 }
+        }
+    }
+    assert shared == 32 && recoloured == 10
+}
+
+test "an anchor crossing two transformed scopes is mapped once and label offsets are independent" {
+    let s = "glide trial 1\npart flag() {\n anchor tip = (5,-3)\n}\npart pin() {\n child = flag() at (1,2)\n anchor end = child.tip\n}\nframe 120 100 fill paper {\n p = pin() stretch (2,3) turn (90) at (40,40)\n q = flag() at p.end\n wire = line p.end q.tip stroke coral width 2\n note = text \"Tea\" at p.end offset (4,5) size 15 fill ink\n}\nsay \"The flag.\""
+    let c = compose(s, RowPick {})
+    assert c.ok()
+    let frame = c.frames[0]
+    assert frame.anchors.len() == 3 && frame.instances.len() == 3 && frame.marks.len() == 2
+    assert frame.anchors[1].links[0].path == "p.child.tip"
+    assert frame.instances[2].links[0].path == "p.end"
+    expect_span(s, frame.instances[2].links[0].span, "p.end")
+    assert frame.marks[0].links.len() == 2 && frame.marks[0].links[1].path == "q.tip"
+    assert frame.marks[1].links[0].path == "p.end"
+    art_matrix_expect(frame.anchors[1].position, 43.0, 52.0)
+    art_matrix_expect(frame.instances[2].origin, 43.0, 52.0)
+    let .Line { a, b, width } = frame.marks[0].shape else { assert false; return }
+    art_matrix_expect(a, 43.0, 52.0)
+    art_matrix_expect(b, 48.0, 49.0)
+    assert width == 2.0
+    let .Label { text, at, offset, size } = frame.marks[1].shape else { assert false; return }
+    assert text == "Tea" && size == 15.0
+    art_matrix_expect(at, 43.0, 52.0)
+    art_matrix_expect(offset, 4.0, 5.0)
+    refuse_composition(s.replace("child.tip", "child.hidden"), "unknown_anchor")
+    refuse_composition(s.replace("(4,5)", "(4,50)"), "label_position")
+    refuse_composition(s.replace("Tea", "  "), "empty_label")
+}
+
+test "allow a mathematically tangent label baseline and refuse a thousandth past the boundary" {
+    let s = "glide trial 1\npart note() {\n t = text \"A\" at (-0.2,30) offset (-0.1,0) size 14 fill ink\n}\nframe 100 100 fill paper {\n a = note() at (0.3,0)\n}\nsay \"The label.\""
+    assert compose(s, RowPick {}).ok()
+    refuse_composition(s.replace("(-0.1,0)", "(-0.101,0)"), "label_position")
+}

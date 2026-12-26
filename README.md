@@ -49,6 +49,10 @@ The [observation experiment](docs/observations.md) follows the same row through 
 
 ![Blood SVG showing a canal lock with a boat, four measurements and the wait point selected at four minutes and four metres.](docs/design/pictures/lock-wait.svg)
 
+## Reuse a drawing
+
+[Local parts](docs/composition.md) let one petal produce an entire series of prints. The [Night Garden](examples/composition/garden.glide) and [wind wheels](examples/composition/wheels.glide) examples use the experimental `glide trial 1` reader. A Blood caller can trace a transformed point to the part, its call and any selected cell.
+
 ## Save in a private session
 
 The [session experiment](docs/store.md) lets a person and an agent import one fictional Glide 1 drawing, review the same revision, save one edit and undo it. Run `glidestore schema` to discover the commands and recovery rules. A competing edit requires a fresh review. The session stores its own copy under `glide.session`. The original file stays untouched.

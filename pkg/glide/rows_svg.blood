@@ -77,7 +77,7 @@ priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left:
             if !valid_name(mark.row) || o.table.row(mark.row) is .None { return false }
             let .Circle { centre, radius, .. } = mark.geometry else { return false }
             if frame.plot is .None || seen.contains(mark.row) ||
-               !svg_position(centre) || !svg_size(radius) ||
+               !drawing_position(centre) || !drawing_size(radius) ||
                !sample_fits(centre.x, radius, frame.width) ||
                !sample_fits(centre.y, radius, frame.height) { return false }
             seen.push(mark.row.clone())

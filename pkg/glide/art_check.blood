@@ -1,0 +1,109 @@
+/// Check the local vocabulary of every definition, including unused ones.
+/// A reference can only name an earlier, single call in the current body.
+/// Expansion runs separately with real arguments for every selectable row.
+namespace glide
+
+priv fn check_art_point(spec: ArtSpec, body: Vec<ArtLine>, at: u64,
+                        point: ArtPoint, mut errors: Vec<Diagnostic>) -> bool {
+    if point.object == "" { return true }
+    if body.find_index(|item| item.name.text == point.object) is .Some(i) && i < at {
+        if body[i].shape is .Call(call) {
+            if body[i].repeat is .Some(_) {
+                report(mut errors, point.span, "ambiguous_anchor", "A repeated call has multiple occurrences. Use a single call here.")
+                return false
+            }
+            if spec.parts.find_index(|p| p.name.text == call.part.text) is .Some(part) {
+                for item in spec.parts[part].body {
+                    if item.name.text == point.anchor && item.shape is .Anchor(_) { return true }
+                }
+            }
+        }
+    }
+    report(mut errors, point.span, "unknown_anchor", "Refer to a point exposed by an earlier part call in this block.")
+    false
+}
+
+priv fn check_art_shape(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, i: u64,
+                        mut errors: Vec<Diagnostic>) -> bool {
+    let item = body[i]
+    match item.shape {
+        .Anchor(point) => check_art_point(spec, body, i, point, mut errors)
+        .Line { from, to, ink, .. } =>
+            check_art_point(spec, body, i, from, mut errors) && check_art_point(spec, body, i, to, mut errors) &&
+            art_ink(spec, scope, ink, mut errors) is .Some(_)
+        .Quad { from, control, to, ink, .. } =>
+            check_art_point(spec, body, i, from, mut errors) && check_art_point(spec, body, i, control, mut errors) &&
+            check_art_point(spec, body, i, to, mut errors) && art_ink(spec, scope, ink, mut errors) is .Some(_)
+        .Disc { centre, ink, .. } =>
+            check_art_point(spec, body, i, centre, mut errors) && art_ink(spec, scope, ink, mut errors) is .Some(_)
+        .Label { text, at, ink, .. } => {
+            if text.trim() == "" {
+                report(mut errors, item.name.span, "empty_label", "Provide visible words for this label.")
+                return false
+            }
+            check_art_point(spec, body, i, at, mut errors) && art_ink(spec, scope, ink, mut errors) is .Some(_)
+        }
+        .Call(call) => {
+            let .Some(part) = call_target(spec, scope, call, mut errors) else { return false }
+            let binder = ""
+            let uses: Vec<CellRef> = []
+            if item.repeat is .Some(r) {
+                if art_global(spec, r.index.text) || r.index.text == item.name.text ||
+                   scope.args.find_index(|a| a.name == r.index.text) is .Some(_) {
+                    report(mut errors, r.index.span, "duplicate_name", "Use a fresh repeat index distinct from the call and its inputs.")
+                    return false
+                }
+                binder = r.index.text.clone()
+                if art_count(spec, scope, r.count, mut errors) is .None { return false }
+            }
+            if call_arguments(spec, scope, part, call, mut uses, mut errors) is .None { return false }
+            let .Some(x) = measure_ratio(spec, scope, call.x, binder, 0, mut uses, mut errors) else { return false }
+            let .Some(y) = measure_ratio(spec, scope, call.y, binder, 0, mut uses, mut errors) else { return false }
+            if x <= 0.0 || y <= 0.0 {
+                let span = if x <= 0.0 { call.x.span } else { call.y.span }
+                report(mut errors, span, "stretch_range", "Both stretch factors must be positive, including at index zero.")
+                return false
+            }
+            if measure_ratio(spec, scope, call.turn, binder, 0, mut uses, mut errors) is .None { return false }
+            check_art_point(spec, body, i, call.at, mut errors)
+        }
+    }
+}
+
+priv fn check_art_block(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, mut errors: Vec<Diagnostic>) -> bool {
+    for i in 0..body.len() {
+        if scope.args.find_index(|a| a.name == body[i].name.text) is .Some(_) {
+            report(mut errors, body[i].name.span, "duplicate_name", "Give the mark and parameter different names.")
+            return false
+        }
+        if !check_art_shape(spec, scope, body, i, mut errors) { return false }
+    }
+    true
+}
+
+priv fn check_art_spec(spec: ArtSpec, mut errors: Vec<Diagnostic>) -> bool {
+    for i in 0..spec.parts.len() {
+        let part = spec.parts[i]
+        let scope = ArtScope { before: i, selected: 0, checking: true }
+        for param in part.params {
+            let span = param.name.span
+            let name = param.name.text
+            if art_global(spec, name) && !art_role(name) {
+                report(mut errors, span, "duplicate_name", "Keep a parameter distinct from the parts, swatches, pick and table.")
+                return false
+            }
+            // Stand-ins check types without assuming any particular caller.
+            let typed = if param.kind.text == "paint" {
+                ArgumentValue.Paint(ArtInk { name: "ink", span, origin: span })
+            } else { ArgumentValue.Count(1) }
+            scope.args.push(Argument { name: name.clone(), parameter: span, argument: span, origin: span, value: typed })
+        }
+        if !check_art_block(spec, scope, part.body, mut errors) { return false }
+    }
+    let scope = ArtScope { before: spec.parts.len(), selected: 0, checking: true }
+    for page in spec.pages {
+        if art_ink(spec, scope, page.ground, mut errors) is .None ||
+           !check_art_block(spec, scope, page.body, mut errors) { return false }
+    }
+    true
+}

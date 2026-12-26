@@ -1,0 +1,129 @@
+namespace glide
+
+priv fn art_line_example(source: str) -> Option<ArtLine> {
+    let input = scan_art(source)
+    if input.errors.len() != 0 || input.lines.len() != 1 { assert false; return .None }
+    let errors: Vec<Diagnostic> = []
+    let line = parse_art_line(input.lines[0].tokens, mut errors)
+    assert errors.len() == 0
+    line
+}
+
+priv fn art_line_problem(source: str, code: str, token: str) {
+    let input = scan_art(source)
+    if input.errors.len() != 0 || input.lines.len() != 1 { assert false; return }
+    let errors: Vec<Diagnostic> = []
+    assert parse_art_line(input.lines[0].tokens, mut errors) is .None
+    if errors.len() != 1 { assert false; return }
+    let span = errors[0].span
+    assert errors[0].code == code
+    assert source[span.start..span.end] == token
+    if token == "" { assert span.start == source.len }
+}
+
+test "transform punctuation stays local to art and argument spans use original bytes" {
+    for expression in ["360*i", "6/n"] {
+        assert scan(expression).errors.len() == 1
+        assert scan_fields(expression).errors.len() == 1
+        assert scan_art(expression).errors.len() == 0
+    }
+    let source = "# 水\r\n  now . n, next"
+    let input = scan_art(source)
+    if input.errors.len() != 0 || input.lines.len() != 2 { assert false; return }
+    let errors: Vec<Diagnostic> = []
+    let at = 0u64
+    let .Some(arg) = art_arg(input.lines[1].tokens, mut at, mut errors) else { assert false; return }
+    assert errors.len() == 0 && at == 3 && input.lines[1].tokens[at].text == ","
+    assert arg.text == "now.n" && arg.span.line == 2 && arg.span.column == 3
+    assert source[arg.span.start..arg.span.end] == "now . n"
+}
+
+test "anchors and stroke endpoints retain literal and referenced points" {
+    let source = "  anchor tip = (0, -116) # top"
+    let .Some(key) = art_line_example(source) else { assert false; return }
+    let .Anchor(p) = key.shape else { assert false; return }
+    assert key.name.text == "tip" && p.x == 0 && p.y == -116000
+    assert source[p.span.start..p.span.end] == "(0, -116)"
+    let .Some(alias) = art_line_example("anchor spot = child.tip") else { assert false; return }
+    let .Anchor(refpoint) = alias.shape else { assert false; return }
+    assert refpoint.object == "child" && refpoint.anchor == "tip"
+    let .Some(stem) = art_line_example("stem = line (1,-2) leaf.base stroke pine width 0.001") else { assert false; return }
+    let .Line { from, to, ink, width } = stem.shape else { assert false; return }
+    assert from.x == ONE && to.object == "leaf" && ink.text == "pine" && width == 1
+    let .Some(bow) = art_line_example("bow = quad left.a (3,9) right.b stroke ink width 2") else { assert false; return }
+    let .Quad { control, .. } = bow.shape else { assert false; return }
+    assert control.x == 3000 && control.y == 9000
+    let .Some(seed) = art_line_example("seed = circle bud.tip radius 2.5 fill gold") else { assert false; return }
+    let .Disc { centre, radius, .. } = seed.shape else { assert false; return }
+    assert centre.anchor == "tip" && radius == 2500
+}
+
+test "labels keep braces and escaped quotes literal and only accept numeric offsets" {
+    let source = "tag = text \"水 \\\"{row.a}\\\"\" at bud . tip offset (-2,4) size 13 fill ink"
+    let .Some(tag) = art_line_example(source) else { assert false; return }
+    let .Label { text, at, offset, size, ink } = tag.shape else { assert false; return }
+    assert text == "水 \"{row.a}\"" && size == 13000 && ink.text == "ink"
+    assert source[at.span.start..at.span.end] == "bud . tip"
+    assert offset.x == -2000 && offset.y == 4000
+    let .Some(plain) = art_line_example("tag = text \"seed\" at (0,0) size 9 fill ink") else { assert false; return }
+    let .Label { offset: zero, .. } = plain.shape else { assert false; return }
+    assert zero.x == 0 && zero.y == 0 && zero.span == Span {}
+    art_line_problem("x = text name at (1,2) size 8 fill ink", "cell_text", "name")
+    art_line_problem("x = text", "cell_text", "")
+    art_line_problem("x = text \"a\\n\" at (1,2) size 8 fill ink", "cell_escape", "\\")
+    art_line_problem("x = text \"a\" at a.b offset c.d size 9 fill ink", "syntax_expected", "c")
+    art_line_problem("x = text \"a\" at (0,0) size -1 fill ink", "art_size", "-1")
+}
+
+test "part operands preserve source spelling, whitespace spans and literal zero" {
+    let source = "wheel = hub(+0.0, ink, now . count) stretch (0,6/n) turn (360 * i / row . n) at arm.end"
+    let .Some(wheel) = art_line_example(source) else { assert false; return }
+    let .Call(call) = wheel.shape else { assert false; return }
+    assert call.part.text == "hub" && call.args.len() == 3
+    assert [a.text.clone() for a in call.args] == ["+0.0", "ink", "now.count"]
+    let field = call.args[2].span
+    assert source[field.start..field.end] == "now . count"
+    assert call.x.value == 0 && call.x.span.end > call.x.span.start
+    let .Some(n) = call.y.divisor else { assert false; return }
+    assert call.y.value == 6000 && n.text == "n" && call.y.index == ""
+    let .Some(count) = call.turn.divisor else { assert false; return }
+    assert call.turn.value == 360000 && call.turn.index == "i" && count.text == "row.n"
+    assert source[count.span.start..count.span.end] == "row . n"
+    assert source[call.turn.span.start..call.turn.span.end] == "360 * i / row . n"
+    assert call.at.object == "arm" && call.at.anchor == "end"
+    let .Some(empty) = art_line_example("root = hub()") else { assert false; return }
+    let .Call(unit) = empty.shape else { assert false; return }
+    assert unit.args.len() == 0 && unit.x.value == ONE && unit.y.value == ONE
+    assert unit.turn.value == 0 && unit.turn.span == Span {} && unit.at.span == Span {}
+    let .Some(full) = art_line_example("r = hub(a,b,c,d,e,f,g,h) turn (0*i/0)") else { assert false; return }
+    let .Call(maximum) = full.shape else { assert false; return }
+    let .Some(zero) = maximum.turn.divisor else { assert false; return }
+    assert maximum.args.len() == MAX_PARAMS && zero.text == "0" && maximum.turn.span.end > 0
+}
+
+test "reject malformed points, primitive calls, excessive arguments and unconsumed modifiers" {
+    art_line_problem("anchor tip = (1,2", "syntax_expected", "")
+    art_line_problem("anchor tip = child.", "syntax_name", "")
+    art_line_problem("anchor tip = child.a.b", "syntax_trailing", ".")
+    art_line_problem("x = line (0,0) (2,3) stroke ink width 0", "art_size", "0")
+    art_line_problem("x = circle (0,0) radius 1000001 fill ink", "syntax_number", "1000001")
+    art_line_problem("x = circle (0,0) radius -1 fill ink", "art_size", "-1")
+    for name in ["line", "quad", "circle"] {
+        art_line_problem("x = ".concat(name).concat("()"), "syntax_number", ")")
+    }
+    art_line_problem("x = text()", "cell_text", "(")
+    art_line_problem("x = shape", "syntax_expected", "")
+    art_line_problem("x = shape(0.0001)", "syntax_number", "0.0001")
+    art_line_problem("x = shape(row.a.b)", "syntax_expected", ".")
+    art_line_problem("x = shape(1 2)", "syntax_expected", "2")
+    art_line_problem("x = shape(a,)", "art_argument", ")")
+    art_line_problem("x = shape(a,b,c,d,e,f,g,h,row . n)", "limit_params", "row . n")
+    art_line_problem("x = shape() stretch (1)", "syntax_expected", ")")
+    art_line_problem("x = shape() turn (i)", "syntax_number", "i")
+    art_line_problem("x = shape() turn (1*2)", "syntax_name", "2")
+    art_line_problem("x = shape() turn (1/n*i)", "syntax_expected", "*")
+    art_line_problem("x = shape() turn (1/)", "art_argument", ")")
+    art_line_problem("x = shape() turn (1) stretch (1,1)", "syntax_trailing", "stretch")
+    art_line_problem("x = shape() at (0,0) at (1,1)", "syntax_trailing", "at")
+    art_line_problem("x = shape() mirror", "syntax_trailing", "mirror")
+}

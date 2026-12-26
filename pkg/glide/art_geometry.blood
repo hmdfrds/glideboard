@@ -1,0 +1,122 @@
+/// Positions cross the local-to-frame boundary once. A published anchor
+/// is already in frame coordinates, even with nested turns and stretches.
+namespace glide
+
+priv fn named_path(scope: ArtScope, name: str) -> str {
+    if scope.path == "" { name.clone() } else { "${scope.path}.$name" }
+}
+
+priv fn anchor_links(scope: ArtScope, points: Vec<ArtPoint>) -> Vec<ArtLink> {
+    let links: Vec<ArtLink> = []
+    for p in points {
+        if p.object != "" {
+            let path = named_path(scope, "${p.object}.${p.anchor}")
+            links.push(ArtLink { path, span: p.span })
+        }
+    }
+    links
+}
+
+priv fn mark_links(scope: ArtScope, item: ArtLine) -> Vec<ArtLink> {
+    match item.shape {
+        .Line { from, to, .. } => anchor_links(scope, [from.clone(), to.clone()])
+        .Quad { from, control, to, .. } => anchor_links(scope, [from.clone(), control.clone(), to.clone()])
+        .Disc { centre, .. } => anchor_links(scope, [centre.clone()])
+        .Label { at, .. } => anchor_links(scope, [at.clone()])
+        _ => []
+    }
+}
+
+priv fn local_point(point: ArtPoint) -> Position {
+    Position { x: local_units(point.x), y: local_units(point.y) }
+}
+
+priv fn resolve_art_point(scope: ArtScope, p: ArtPoint, frame: ArtFrame,
+                          mut errors: Vec<Diagnostic>) -> Option<Position> {
+    if p.object == "" {
+        let point = matrix_at(scope.matrix, local_point(p))
+        if !drawing_position(point) {
+            report(mut errors, p.span, "position_range", "Transformed points must stay within one million units of the origin on both axes.")
+            return .None
+        }
+        return .Some(point)
+    }
+    let name = named_path(scope, "${p.object}.${p.anchor}")
+    let .Some(i) = frame.anchors.find_index(|a| a.path == name) else {
+        report(mut errors, p.span, "unknown_anchor", "Choose a point on a previous single call.")
+        return .None
+    }
+    .Some(frame.anchors[i].position)
+}
+
+/// A baseline is a point in frame coordinates. Allow only roundoff much
+/// smaller than a source thousandth when adding an independent offset.
+pub fn art_baseline(at: Position, offset: Position, width: f64, height: f64) -> Option<Position> {
+    let x = at.x + offset.x
+    let y = at.y + offset.y
+    if !x.is_finite() || !y.is_finite() || !drawing_size(width) || !drawing_size(height) { return .None }
+    let epsilon = 0.000000000001 * std.num.max(1.0, std.num.max(width, height))
+    if x < -epsilon || x > width + epsilon || y < -epsilon || y > height + epsilon { return .None }
+    .Some(Position { x: std.num.clamp(x, 0.0, width), y: std.num.clamp(y, 0.0, height) })
+}
+
+/// The stroke centreline follows the affine transform. Width is a final
+/// frame measurement. Text stays upright and uses an independent offset.
+priv fn art_geometry(spec: ArtSpec, scope: ArtScope, item: ArtLine, frame: ArtFrame,
+                     mut errors: Vec<Diagnostic>) -> Option<ArtMark> {
+    let path = named_path(scope, item.name.text)
+    let (shape, colour) = match item.shape {
+        .Line { from, to, ink, width } => {
+            let a = resolve_art_point(scope, from, frame, mut errors) ?? return .None
+            let b = resolve_art_point(scope, to, frame, mut errors) ?? return .None
+            (Artwork.Line { a, b, width: local_units(width) }, ink.clone())
+        }
+        .Quad { from, control, to, ink, width } => {
+            let a = resolve_art_point(scope, from, frame, mut errors) ?? return .None
+            let turn = resolve_art_point(scope, control, frame, mut errors) ?? return .None
+            let b = resolve_art_point(scope, to, frame, mut errors) ?? return .None
+            (Artwork.Quad { a, control: turn, b, width: local_units(width) }, ink.clone())
+        }
+        .Disc { centre, radius, ink } => {
+            let position = resolve_art_point(scope, centre, frame, mut errors) ?? return .None
+            let .Some(scale) = matrix_uniform(scope.matrix) else {
+                report(mut errors, item.name.span, "distorted_circle", "Use an equal stretch on both axes to keep this circle round.")
+                return .None
+            }
+            let size = at_least(frame_coordinate(local_units(radius) * scale), 0.001)
+            if !drawing_size(size) {
+                report(mut errors, item.name.span, "radius_range", "A final radius must be between 0.001 and 1000000.")
+                return .None
+            }
+            (Artwork.Disc { centre: position, radius: size }, ink.clone())
+        }
+        .Label { text, at, offset, size, ink } => {
+            let anchor = resolve_art_point(scope, at, frame, mut errors) ?? return .None
+            let delta = local_point(offset)
+            if art_baseline(anchor, delta, frame.width, frame.height) is .None {
+                report(mut errors, at.span, "label_position", "Keep the offset label baseline inside the frame.")
+                return .None
+            }
+            (Artwork.Label { text: text.clone(), at: anchor, offset: delta, size: local_units(size) }, ink.clone())
+        }
+        _ => return .None
+    }
+    let ink = art_ink(spec, scope, colour, mut errors) ?? return .None
+    .Some(ArtMark { path, parent: scope.path.clone(), span: item.name.span,
+        statement: item.statement, ink, shape, links: mark_links(scope, item) })
+}
+
+priv fn call_matrix(scope: ArtScope, call: ArtCall, frame: ArtFrame,
+                    x: f64, y: f64, turn: f64, mut errors: Vec<Diagnostic>) -> Option<ArtMatrix> {
+    let offset = local_point(call.at)
+    let .Some(matrix) = matrix_nest(scope.matrix, x, y, turn, offset) else {
+        report(mut errors, call.part.span, "transform_range", "Reduce the turn, stretch or placement of this part.")
+        return .None
+    }
+    if call.at.object != "" {
+        let anchor = resolve_art_point(scope, call.at, frame, mut errors) ?? return .None
+        matrix.tx = anchor.x
+        matrix.ty = anchor.y
+    }
+    .Some(matrix)
+}

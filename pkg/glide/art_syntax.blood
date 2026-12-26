@@ -1,0 +1,49 @@
+/// Bounded composition trial. Reuse source words, table cells, quantities
+/// and the same byte offsets as the two narrower readers.
+namespace glide
+
+pub const MAX_PARTS: u64 = 32
+pub const MAX_PARAMS: u64 = 8
+pub const MAX_SWATCHES: u64 = 32
+pub const MAX_REPEAT: u64 = 64
+pub const MAX_ART_DEPTH: u64 = 12
+pub const MAX_ART_FRAMES: u64 = 8
+
+/// The span of a field includes both names. An ordinary name or a number
+/// keeps its original token. No expressions are evaluated by the parser.
+priv struct ArtArg { text: str, span: Span }
+priv struct ArtParam { name: Token, kind: Token }
+priv struct ArtPoint {
+    x: i64 = 0, y: i64 = 0, object: str = "", anchor: str = "", span: Span = Span {}
+}
+/// One decimal coefficient, optionally multiplied by a loop index, then
+/// optionally divided by a count. Products and ratios stay unevaluated.
+priv struct ArtRatio {
+    value: i64 = ONE, index: str = "", divisor: Option<ArtArg> = .None, span: Span = Span {}
+}
+priv struct ArtRepeat { index: Token, count: ArtArg }
+priv struct ArtCall {
+    part: Token, args: Vec<ArtArg> = []
+    x: ArtRatio = ArtRatio {}, y: ArtRatio = ArtRatio {}
+    turn: ArtRatio = ArtRatio { value: 0 }
+    at: ArtPoint = ArtPoint {}
+}
+priv enum ArtShape {
+    Anchor(ArtPoint)
+    Line { from: ArtPoint, to: ArtPoint, ink: Token, width: i64 }
+    Quad { from: ArtPoint, control: ArtPoint, to: ArtPoint, ink: Token, width: i64 }
+    Disc { centre: ArtPoint, radius: i64, ink: Token }
+    Label { text: str, at: ArtPoint, offset: ArtPoint, size: i64, ink: Token }
+    Call(ArtCall)
+}
+priv struct ArtLine {
+    name: Token, shape: ArtShape, repeat: Option<ArtRepeat> = .None, statement: Span = Span {}
+}
+priv struct Part { name: Token, params: Vec<ArtParam> = [], body: Vec<ArtLine> = [] }
+priv struct ArtPage { width: i64, height: i64, ground: Token, span: Span, body: Vec<ArtLine> = [] }
+
+pub struct Swatch { name: str, rgb: u32, span: Span, value: Span }
+priv struct ArtSpec {
+    table: Table = Table {}, pick: RowPick = RowPick {}
+    paints: Vec<Swatch> = [], parts: Vec<Part> = [], pages: Vec<ArtPage> = [], runs: Vec<Run> = []
+}
