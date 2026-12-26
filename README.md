@@ -48,7 +48,7 @@ The examples include a canal lock, a moving piston and a series of illustrated p
 
 ## The existing board
 
-A few lines of text become a living diagram. A box holds something real: a screenshot, code, a table of a database, a note, an icon.
+The older `.board` format has a [separate reader](pkg/board/) and a [view library](pkg/boardview/). Boxes can hold screenshots, code, database tables, notes or icons.
 Lights move along the arrows, and one scene glides into the next.
 
 ![A board: a login page, its code and two tables, joined by arrows](docs/board.png)
@@ -65,14 +65,24 @@ scenarios: { down: Cards is down { db.cards.style.fill: red } }
 A box, an arrow, a scene. The notation is a part of [D2](https://d2lang.com), read and drawn by our own code in
 [Blood](https://github.com/anomalyco/blood) 0.0.21.
 
-## Where it stands
+### Embed a board in a Blood application
 
-The working board still lives in Workspace. Its screenshot above comes from the earlier trial.
-The [handoff](HANDOFF.md) and [migration plan](https://github.com/hmdfrds/glideboard/issues/1) cover the move.
+Create `s` with `boardview.State.of(text)`. Pass `held = boardview.Held { style: boardview.LIGHT.style() }` or use `boardview.DARK.style()`. The host supplies any photographs, nested boards and appearance. Keep the same `held` during layout and drawing.
+
+| Host operation | Call |
+|---|---|
+| Measure within a width and height limit | `s.high(mut v, wide, tall, held)` returns a height in points. |
+| Draw the board | `boardview.small(mut v, s, wide, h, held)` for an inline board or `boardview.large(mut v, s, wide, h, held)` for an interactive view. |
+| Deliver a click or other message | `s.on(move msg)` returns `Option<boardview.Out>`. A `Write` contains edits for the host to review against the latest text. |
+
+[Embedding and compatibility checks](docs/board.md) cover appearance, caller responsibilities and package versions. The screenshot above comes from the earlier trial. The [handoff](HANDOFF.md) and [migration plan](https://github.com/hmdfrds/glideboard/issues/1) cover the move to these libraries. Workspace adoption is a separate change.
+
+## Where the visual language stands
+
 The [implemented subset](docs/glide.md) covers values, scenes, drawings, captions and chains. The lock shown above is a design study. [See what the design trials tested](docs/design/evidence.md).
 
 ## Rules
 
 - Samples are made up. Nothing out of a real project, page or file of a person goes in here.
-- What a program that shows a board relies on stays stable: how high is it at this width, draw it, hand it a click.
+- Keep the host calls for measuring, drawing and handling input stable.
 - Every claim names its proof. What was not checked is called unproven.

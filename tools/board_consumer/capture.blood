@@ -1,0 +1,35 @@
+/// The same synthetic board and fixed viewport run against both package versions.
+namespace boardproof
+
+priv const W: f32 = 880.0
+priv const H: f32 = 472.0
+const SAMPLE: str = "seed: Seed { icon: star; style.fill: green }\ntray: Nursery tray { icon: tray.full.fill }\nleaf: First leaf { style.fill: yellow }\nseed -> tray: plant\ntray -> leaf: grow\nscenarios: {\n  later: Later {\n    leaf.style.fill: green\n    shoot: Young shoot\n    leaf -> shoot\n  }\n}"
+
+priv struct Example { state: boardview.State, dark: bool }
+
+priv fn draw(ex: Example, mut v: ui.View<boardview.Msg>) {
+    let style = if ex.dark { boardview.DARK.style() } else { boardview.LIGHT.style() }
+    style.calm = true
+    boardview.small(mut v, ex.state, W, H, boardview.Held { style })
+}
+
+priv fn capture(dark: bool, path: str) -> bool needs { ui.WindowHost } {
+    let ex = Example { state: boardview.State.of(SAMPLE), dark }
+    if ex.state.board.bad.len() != 0 { return false }
+    let window = ui.Window.open(W, H, "Branch check", if dark { .Dark } else { .Light }, .Headless { scale: .Scale1x })
+    if !window.is_open() { return false }
+    defer window.close()
+    let scene = ui.Scene.new<boardview.Msg>(W, H)
+    scene.prefer(.Instant)
+    let kind = scene.step_host_with(ex, mut window, draw)
+    let _ = window.present(mut scene, kind, false)
+    window.screenshot(path)
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } {
+        if !capture(false, "light.png") { return 1 }
+        if !capture(true, "dark.png") { return 2 }
+        0
+    }
+}

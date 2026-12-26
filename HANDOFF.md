@@ -8,13 +8,11 @@ The [reader](docs/glide.md) and [CLI](docs/cli.md) now cover check, inspect, pre
 
 The [native viewer](docs/viewer.md) and [SVG export](docs/cli.md#render-one-scene) both draw the evaluated panels. Use [these captures and checks](docs/visual-checks.md) to distinguish the running program from the design studies. The [agent instructions](AGENTS.md) cover source changes. Run `python tools/verify.py` through the guard for the full check. The viewer can write only an explicitly requested new PNG. It cannot save the document.
 
-The [private dependency trial](https://github.com/hmdfrds/glideboard/issues/2) passed with empty and populated caches. The trial refs were removed. [#4](https://github.com/hmdfrds/glideboard/issues/4) can use the pinned transfer commit below. Keep changes in the other application's checkout with its owner.
+The [private dependency trial](https://github.com/hmdfrds/glideboard/issues/2) passed with empty and populated caches. The trial refs were removed. [#4](https://github.com/hmdfrds/glideboard/issues/4) now has [two local packages](docs/board.md) from the pinned source. The release still needs [#20](https://github.com/hmdfrds/glideboard/issues/20), a fresh external consumer and verification against the pinned application. Keep changes in the other application's checkout with its owner.
 
-2026-12-26, from the session that built the wiki of Workspace. Firda, today: "the stuff about the glideboard is ready right to do in its own repo. i will ask another session for this." So the word that #4 waited for is given. This file is where you begin; when a part is done or not true any more, change it here.
+## Board transfer
 
-## Your job, in one sentence
-
-Take `pkg/board` and `pkg/boardview` out of Workspace, free them from Workspace's look, tag `v0.1.0` here, and go on with the board in this repository.
+Keep `pkg/board` and `pkg/boardview` here. Release them together as `v0.1.0` after verification. The experimental `.glide` programs have a separate lifecycle.
 
 ```mermaid
 flowchart LR
@@ -31,7 +29,7 @@ On 26 December 2026 [the comment in #4](https://github.com/hmdfrds/glideboard/is
 [`dd6e84b` of Workspace](https://github.com/hmdfrds/workspace/commit/dd6e84bf7733117fc01f2c9ec1a654031a5613b6), the merge of `94-answer`.
 Use that exact commit for `pkg/board` and `pkg/boardview`. Further board fixes belong in Glideboard.
 
-The private package trial in #2 and design in #3 are complete. No legacy package has moved yet.
+The private package trial in #2 and design in #3 are complete. All ten files of the original reader transferred intact before the package version and description changed. The nine source and test files are unchanged.
 
 ### Design update · 26 December 2026
 
@@ -48,21 +46,21 @@ No syntax change is required for the v0.1.0 extraction.
 | Package | What | Stands on |
 |---|---|---|
 | `pkg/board` | the text into boxes, arrows and scenes (`read`), their places (`place`), the curves (`route`), one line changed (`write`), two texts as one picture (`compare`) | Blood's `diff` only |
-| `pkg/boardview` | draws it small and large, glides, answers the mouse, gives out edits | `board`, Blood's `ui`, and **`look` of Workspace**; its tests on **`desk` of Workspace** |
+| `pkg/boardview` | draws it small and large, glides, answers the mouse, gives out edits | `board` and Blood's `ui` |
 
 It can do more than the issues say, for they were written on 2026-12-25. New since then: old and new in one picture, a click on a name lights its box, a box handed to the chat, lines that cannot be read with their reason, a board inside of a box, less movement, a picture in an answer.
 
 ## What ties it to Workspace
 
-Counted on `main`, commit 4b000a5, without tests:
+The source previously relied on these parts of Workspace.
 
 - **Colours:** `look.Theme.palette()` with `ink: Tones` (page, raised, side, active, line, quiet, soft, ink, accent, red, green, cyan, pink, yellow, orange, blue) and `calm` (nothing moves by itself).
 - **Letter sizes:** `look.CODE`, `look.SMALL`.
 - **Four functions:** `button`, `say`, `in_rows`, `icon`. The 29 signs of a card are in `colors.blood` already.
-- **`code_words` in `colors.blood` is public and takes `look.Tones`.** `pkg/editor` of Workspace colours its code with it. It needs a form that does not name `look`.
-- **`needs { look.Theme }`** stands on `small`, `large` and most of what they call.
+- `code_words` previously took `look.Tones`. The editor uses it to colour code.
+- `small` and `large` previously required `look.Theme`.
 
-#4 proposes one plain value with colours and sizes, handed in by whoever shows the board, as Blood's own `mermaid` does. `calm` belongs into it too. That is a proposal and not tried.
+Callers now pass `Held.style` for colours, sizes and `calm`. Use `style.ink` for `code_words`. [The board guide](docs/board.md) shows the mapping and the two matching captures.
 
 ## What must not break
 
@@ -81,7 +79,7 @@ Rules that cost something to find out:
 
 ## What is not known
 
-- Compatibility of the extracted packages with all existing callers and both original themes (#4).
+- Release compatibility of the packages with the pinned callers (#4). The synthetic Light and Dark captures match the originals.
 - Whether an AI really changes a board with one line (#8). Workspace's #94 had the same trial as "part D". It is yours now, so that it is not done twice. What the AI is told today stands in `app/assistant.blood` of Workspace (`ABOUT_FILES`, the part about `login.board`). It costs many small AI runs: tell Firda the number first.
 - A real mouse, and a large board in a real window (#7).
 - Screenshots in an inner board are only seen from inside it. Nothing glides from a box into its room. Closed group names now shrink to 8 points before clipping. [#9](https://github.com/hmdfrds/glideboard/issues/9) tracks wrapping a long name to two lines.
