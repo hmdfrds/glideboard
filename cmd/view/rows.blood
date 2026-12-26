@@ -1,0 +1,102 @@
+/// A read-only document has no editable value, comparison or drag state.
+/// Resolve a new snapshot only for a named choice, never on a redraw.
+namespace glideview
+
+priv struct RowView {
+    source: str, o: glide.Observations, theme: str, hint: Option<bool>
+    notice: str = "", page_down: Option<bool> = .None, show_art: bool = false
+}
+
+priv fn next_key(o: glide.Observations, forward: bool) -> str {
+    let .Some(i) = o.table.row(o.pick.key) else { return "" }
+    let count = o.table.rows.len()
+    let n = if forward { (i + 1) % count } else { (i + count - 1) % count }
+    o.table.rows[n].key.clone()
+}
+
+priv fn current_words(o: glide.Observations) -> str {
+    let .Some(i) = o.table.row(o.pick.key) else { return "" }
+    let details = glide.row_details(o.table, i) ?? return ""
+    let out = "Selected ${o.pick.key}, row ${i + 1} of ${o.table.rows.len()}. $details. ${o.caption()}"
+    for frame in o.frames {
+        if frame.plot is .Some(axes) {
+            let x = glide.axis_reading(o.table, axes.x, true) ?? return ""
+            let y = glide.axis_reading(o.table, axes.y, false) ?? return ""
+            out.push(" Plot. $x. $y.")
+        }
+    }
+    for item in o.notices {
+        if item.keys.contains(o.pick.key) { out.push(" ${item.message}.") }
+    }
+    out
+}
+
+priv fn visit(mut s: RowView, key: str) -> bool {
+    if s.o.table.row(key) is .None { return false }
+    let pick = glide.RowPick { name: s.o.pick.name.clone(), key: key.clone() }
+    let next = glide.observe(s.source, pick)
+    if !next.ok() { return false }
+    s.notice = current_words(next)
+    s.o = next
+    s.show_art = true
+    s.page_down = .None
+    true
+}
+
+impl ui.App<Msg> for RowView {
+    fn draw(s: RowView, mut v: ui.View<Msg>) { draw_rows(s, mut v) }
+    fn on(mut s: RowView, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        let key = match msg {
+            .Pick { key } => key.clone()
+            .Visit { forward } => next_key(s.o, forward)
+            .Cancel | .Reset => s.o.initial.clone()
+            .Theme => {
+                s.theme = match s.theme { "auto" => "light", "light" => "dark", _ => "auto" }
+                s.notice = "Theme ${s.theme}. Selected ${s.o.pick.key}."
+                return
+            }
+            .Page { down } => { s.page_down = .Some(down); return }
+            _ => return
+        }
+        if !visit(mut s, key) { return }
+        // Choosing from a long list returns to the drawing. Move focus to
+        // its persistent navigator before the old button leaves the viewport.
+        if msg is .Pick { .. } || msg is .Cancel {
+            cmds.focus(ui.key("root").child("navigation").child("next"))
+        }
+    }
+}
+
+impl Desktop for RowView {
+    fn night(s: RowView) -> bool { glide.dark_theme(s.theme, s.hint) ?? false }
+    fn announcement(s: RowView) -> str { s.notice.clone() }
+    fn after_input(mut s: RowView, mut scene: ui.Scene<Msg>, _interrupted: bool) {
+        if s.show_art {
+            s.show_art = false
+            let id = ui.key("root").child("scroll")
+            let .Some(r) = scene.rect_of(id) else { return }
+            let .Some(area) = scene.scroll_range(r.x + r.w * 0.5, r.y + r.h * 0.5) else { return }
+            if area.key == id.bits && area.most > 0.0 {
+                let now = scene.now_ns
+                let _ = scene.eph.scroll_by(id, 0.0 - area.most, area.most, now)
+            }
+        } else if s.page_down.take() is .Some(down) {
+            let id = ui.key("root").child("scroll")
+            let before = scene.scroll_of(id)
+            scroll_page(mut scene, down)
+            let distance = scene.scroll_of(id) - before
+            if distance == 0.0 { return }
+            let focused = scene.focused()
+            let .Some(view) = scene.rect_of(id) else { return }
+            let .Some(button) = scene.rect_of(focused) else { return }
+            if button.y - distance >= view.y && button.y + button.h - distance <= view.y + view.h { return }
+            for row in s.o.table.rows {
+                if focused == id.child("samples").child("choice ${row.key}").child("select") {
+                    let next = ui.key("root").child("navigation").child("next")
+                    if scene.eph.focus_to(next) { scene.invalidate() }
+                    return
+                }
+            }
+        }
+    }
+}

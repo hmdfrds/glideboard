@@ -37,6 +37,23 @@ Tab and Shift+Tab move among visible controls. Enter or Space activates a button
 
 For a text reading, use `glide inspect examples/twin-gauges.glide --scene later --preview east 4 --text`. For structured data, drop `--text`. The [agent guide](../AGENTS.md) shows how to propose a precise source change.
 
+## Choose a reading
+
+The [canal lock](../examples/observations/lock.glide) has two rows at the same water level. Pick `wait` to see the boat while both gates are shut. Next selects `go`. The upper gate opens, the clock advances a minute and the ring moves along the plot. The boat stays level.
+
+```sh
+./glideview.exe examples/observations/lock.glide --pick now wait
+./glideview.exe examples/observations/basil.glide --pick visit last --theme dark
+```
+
+![A lock with both gates shut. The four-minute reading is selected and the viewer lists all four keys.](design/pictures/lock-wait-native.png)
+
+Use the list below the drawing to choose by key. Activate **Previous** or **Next** to move in source order. The two buttons wrap at the ends. When either button has focus, Left or Up selects the previous row and Right or Down selects the next. **Reset** or Escape returns to the key declared in the file, even after opening with `--pick`. Page Up and Page Down scroll the reading. Choosing a row brings the drawing back into view.
+
+The ring identifies the chosen point. A shared position can mean exactly equal measurements or different values rounded to the same position. The viewer distinguishes these in words and keeps every key. A point beyond the domain or too close to a frame edge is omitted, with its reading and reason still available. The canvas accepts no input. Buttons carry the key, units, fields and any notice. A long key can appear beside a numbered button. A narrow row can show only the numbers until selected.
+
+The [observation format](observations.md) accepts `--pick`, theme and display options. A scene, comparison or value preview is invalid. Use [the CLI](read-observations.md) for a complete text reading or the underlying source spans.
+
 ## Themes and stills
 
 `--theme auto` follows the caller’s `GLIDE_THEME=light` or `GLIDE_THEME=dark` hint. Without a recognized hint it chooses Light. The tested Windows backend does not supply an operating system preference. Both renderers share six [colour roles](../pkg/glide/theme.blood). The source and trial have words, numbers and explicit differences as well as colour. The viewer uses immediate transitions.
@@ -51,6 +68,8 @@ Capture uses a 1× surface. It presents one frame by default or up to ten with `
 
 ## Scope
 
-The viewer accepts at most 16 panels, six drawing frames, 32 bindings, 32 graph links and 4,096 bytes of expanded captions per state. A canvas allows 256 strokes. A grip needs three. The viewer refuses a drawing it cannot fit and offers a text or SVG alternative. An unavailable frame has no interactive target. Complex chains fall back to one readable row per edge.
+For `glide 1` the viewer accepts at most 16 panels, six drawing frames, 32 bindings, 32 graph links and 4,096 bytes of expanded captions per state. A canvas allows 256 strokes. A grip needs three. The viewer refuses a drawing it cannot fit and offers a text or SVG alternative. An unavailable frame has no interactive target. Complex chains fall back to one readable row per edge.
+
+Observations allow [up to eight frames and 64 rows](observations.md). Each visible sample needs three strokes including its outline. The selected one adds two more. A frame that exceeds the canvas budget shows a message in its place. Its row choices and text stay available.
 
 The [visual checks](visual-checks.md) cover the native renderer and exports. Simulated input and an accessibility tree cannot establish how a physical mouse or screen reader behaves. Loading a document grants no network access, model calls, save privileges or background file monitoring.

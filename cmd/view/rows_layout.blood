@@ -1,0 +1,169 @@
+/// Persistent keyboard controls remain visible when a reading is long or
+/// the window is narrow. The list uses row keys, never plot coordinates.
+namespace glideview
+
+priv fn bind_visit(mut v: ui.View<Msg>) {
+    v.on_key(.Left, ui.Mods {}, .Visit { forward: false })
+    v.on_key(.Right, ui.Mods {}, .Visit { forward: true })
+    v.on_key(.Up, ui.Mods {}, .Visit { forward: false })
+    v.on_key(.Down, ui.Mods {}, .Visit { forward: true })
+}
+
+priv fn row_nav(mut v: ui.View<Msg>, o: glide.Observations, width: f32, night: bool, wide: bool) {
+    let count = o.table.rows.len()
+    let pos = o.table.row(o.pick.key) ?? return
+    let current = current_words(o)
+    v.row("navigation", ui.Box { w: .Fixed(width), h: .Fixed(58.0), align: .Center, gap: 7.0 }) { mut v =>
+        if wide {
+            let title = "${o.table.name}    /    ${o.pick.name} = ${o.pick.key}"
+            if v.measure_text(title, font_of(18.0, true)) > width - 360.0 { title = "Observations" }
+            label(mut v, "title", title, 18.0, true, tone(night, "ink"))
+            v.space()
+        }
+        action(mut v, "previous", "Previous", 86.0, false, true, night, .Visit { forward: false })
+        v.describe(0u8, "Previous reading. $current")
+        bind_visit(mut v)
+        if !wide { v.space() }
+        label(mut v, "index", "${pos + 1}/$count", 14.0, true, tone(night, "ink"))
+        if !wide { v.space() }
+        action(mut v, "next", "Next", 66.0, true, true, night, .Visit { forward: true })
+        v.describe(0u8, "Next reading. $current")
+        bind_visit(mut v)
+        action(mut v, "reset", "Reset", 64.0, false, true, night, .Reset)
+        v.describe(0u8, "Return to ${o.initial}. $current")
+    }
+}
+
+priv fn observed_lines(mut v: ui.View<Msg>, id: str, text: str, width: f32, size: u64, bold: bool, ink: ui.Color) {
+    // One measurement lets ordinary labels stay together. Avoid measuring
+    // every prefix of every cell in a long table through the font cache.
+    let font = font_of(size.to_f32(), bold)
+    let rows: Vec<str> = []
+    if text.len <= 112 && v.measure_text(text, font) <= width - 8.0 {
+        rows.push(text.clone())
+    } else {
+        let .Some(parts) = glide.reading_lines(text, (width - 4.0).to_u64(), size) else {
+            lines(mut v, id, "Text too wide. Use the text reading.", width, 14.0, true, ink)
+            return
+        }
+        rows = parts
+    }
+    let style = v.style(ui.Style { font, color: .Some(ink) })
+    v.col(id, ui.Box { w: .Fixed(width), h: .Hug, gap: 2.0 }) { mut v =>
+        for i in 0..rows.len() {
+            v.text_box("line $i", rows[i], .Fill, .Hug, style)
+        }
+    }
+}
+
+priv fn row_figure(mut v: ui.View<Msg>, o: glide.Observations, night: bool, width: f32, height: f32) {
+    let style = v.style(ui.Style { bg: .Some(tone(night, "paper")), border_w: 1.0, border: .Some(rule(night)), radius: 16.0 })
+    let inner = width - 32.0
+    v.col("figure", ui.Box { w: .Fixed(width), h: .Hug, pad: ui.Insets.xy(16.0, 14.0), gap: 8.0, style }) { mut v =>
+        let caption = o.caption()
+        let heading = "${o.table.name}    /    Selected · ${o.pick.key}"
+        observed_lines(mut v, "selection", heading, inner, 15, true, tone(night, "teal"))
+        observed_lines(mut v, "caption", caption, inner, 20, true, tone(night, "ink"))
+        for i in 0..o.notices.len() {
+            let item = o.notices[i]
+            if item.keys.contains(o.pick.key) {
+                observed_lines(mut v, "note $i", item.message, inner, 15, true, tone(night, "coral"))
+            }
+        }
+        divider(mut v, "rule", night)
+        sample_frames(mut v, o, night, inner, height)
+    }
+}
+
+priv fn row_choice(mut v: ui.View<Msg>, o: glide.Observations, i: u64, night: bool, width: f32) {
+    let key = o.table.rows[i].key
+    let chosen = key == o.pick.key
+    let wide = width >= 600.0
+    let button = if wide { 146.0f32 } else { 98.0f32 }
+    let .Some(details) = glide.row_details(o.table, i) else { return }
+    let brief = v.measure_text(key, font_of(14.0, true)) <= button - 14.0
+    let text = if brief { key.clone() } else { "Row ${i + 1}" }
+    let description = if chosen { "Selected. " } else { "Choose. " }
+    description.push("$key. $details.")
+    let flag = ""
+    for notice in o.notices {
+        if notice.keys.contains(key) {
+            if notice.code == "coincident" {
+                description.push(" ${notice.keys.len()} observations share this point.")
+                if flag != "" { flag.push(" · ") }
+                flag.push("Shared point")
+            } else if notice.code == "rounded_overlap" {
+                description.push(" Different readings round to one position.")
+                if flag != "" { flag.push(" · ") }
+                flag.push("Rounded overlap")
+            } else {
+                description.push(" ${notice.message}.")
+                flag = "Point omitted"
+            }
+        }
+    }
+    v.row("choice $key", ui.Box { w: .Fixed(width), h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+        action(mut v, "select", text, button, chosen, true, night, .Pick { key: key.clone() })
+        v.describe(if chosen { ui.SELECTED } else { 0u8 }, description)
+        let available = width - button - 12.0
+        v.col("data", ui.Box { w: .Fixed(available), h: .Hug, gap: 2.0 }) { mut v =>
+            let prominent = if chosen { "Selected" } else { "" }
+            if flag != "" { prominent = if chosen { "$prominent · $flag" } else { flag.clone() } }
+            if prominent != "" { observed_lines(mut v, "flag", prominent, available, 13, true, tone(night, "teal")) }
+            if !brief { observed_lines(mut v, "key", key, available, 14, true, tone(night, "ink")) }
+            let words = details.clone()
+            if details.len > 112 || v.measure_text(details, font_of(15.0, chosen)) > available - 8.0 {
+                words = ""
+                let row = o.table.rows[i]
+                for n in 0..row.cells.len() {
+                    if row.cells[n].value is .Number(_) {
+                        let part = glide.cell_text(o.table.columns[n], row.cells[n])
+                        if words != "" { words.push(" · ") }
+                        words.push(part)
+                    }
+                }
+                if words == "" || words.len > 42 {
+                    words = if chosen { "Reading above" } else { "Show reading" }
+                }
+            }
+            observed_lines(mut v, "summary", words, available, 15, chosen, tone(night, "ink"))
+        }
+    }
+}
+
+priv fn row_choices(mut v: ui.View<Msg>, o: glide.Observations, night: bool, width: f32) {
+    let style = v.style(ui.Style { bg: .Some(raised(night)), border: .Some(rule(night)), border_w: 1.0, radius: 16.0 })
+    v.col("samples", ui.Box { w: .Fixed(width), h: .Hug, pad: ui.Insets.xy(16.0, 12.0), gap: 8.0, style }) { mut v =>
+        label(mut v, "title", "Choose a reading", 17.0, true, tone(night, "ink"))
+        for i in 0..o.table.rows.len() {
+            row_choice(mut v, o, i, night, width - 32.0)
+        }
+    }
+}
+
+priv fn draw_rows(s: RowView, mut v: ui.View<Msg>) {
+    let w = v.width()
+    let h = v.height()
+    let night = Desktop.night(s)
+    if w < 320.0 || h < 220.0 {
+        label(mut v, "size", "Enlarge the window to see this drawing.", 15.0, true, tone(night, "ink"))
+        return
+    }
+    let wide = w >= 740.0
+    let pad = if wide { 24.0f32 } else { 12.0f32 }
+    let width = std.num.min(w - 2.0 * pad, 1212.0)
+    let height = std.num.clamp(h - 340.0, 174.0, 540.0)
+    let bg = v.style(ui.Style { bg: .Some(surround(night)) })
+    v.col("root", ui.Box { w: .Fill, h: .Fill, align: .Center, style: bg }) { mut v =>
+        v.key(.Escape, ui.Mods {}, .Cancel)
+        v.key(.PageDown, ui.Mods {}, .Page { down: true })
+        v.key(.PageUp, ui.Mods {}, .Page { down: false })
+        top(mut v, night, s.theme, wide, pad)
+        divider(mut v, "edge", night)
+        row_nav(mut v, s.o, width, night, wide)
+        v.scroll("scroll", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 12.0, pad: ui.Insets.xy(pad, 4.0) }) { mut v =>
+            row_figure(mut v, s.o, night, width, height)
+            row_choices(mut v, s.o, night, width)
+        }
+    }
+}

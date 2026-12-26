@@ -25,6 +25,8 @@ priv enum Msg {
     Cancel
     Compare
     NextScene
+    Pick { key: str }
+    Visit { forward: bool }
     Theme
     Page { down: bool }
     Step { name: str, up: bool }
@@ -102,6 +104,7 @@ priv fn restore(mut s: State) {
 }
 
 priv fn update(mut s: State, move msg: Msg) {
+    if msg is .Pick { .. } || msg is .Visit { .. } { return }
     if msg is .Move { .. } {
         let .Move { track, y, done } = msg else { return }
         if s.drag is .None { return }
@@ -161,11 +164,22 @@ priv fn update(mut s: State, move msg: Msg) {
             let .Some(start) = at_press.preview else { return }
             s.drag = .Some(Drag { grab, before: s.selection.clone(), mark: track.mark.clone(), block: track.block, start: start.value, area })
         }
-        .Move { .. } => {}
+        .Move { .. } | .Pick { .. } | .Visit { .. } => {}
     }
 }
 
-priv fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
-    update(mut s, move msg)
-    move cmds
+impl ui.App<Msg> for State {
+    fn draw(s: State, mut v: ui.View<Msg>) { draw_picture(s, mut v) }
+    fn on(mut s: State, msg: Msg, mut _cmds: ui.Cmds<Msg>) { update(mut s, msg.clone()) }
+}
+
+impl Desktop for State {
+    fn night(s: State) -> bool { dark(s) }
+    fn announcement(s: State) -> str {
+        if s.drag is .Some(_) { "" } else { s.notice.clone() }
+    }
+    fn after_input(mut s: State, mut scene: ui.Scene<Msg>, interrupted: bool) {
+        if interrupted { interrupt(mut s, mut scene) }
+        apply_scroll(mut s, mut scene)
+    }
 }

@@ -1,0 +1,74 @@
+namespace glideview
+
+test "two tied rows keep separate keys but produce one selection ring, an omitted row has none" {
+    let s = pond("light")
+    let f = s.o.frames[0]
+    let frame = sample_canvas(f)
+    assert frame.elements.len() == 3
+    for key in ["wait", "go", "late"] {
+        let .Some(area) = row_area(f, frame, key, 128.0, 128.0) else { assert false; return }
+        let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, 128.0, 128.0), 0)
+        paint_samples(mut c, f, key, area, false)
+        assert c.len() == (if key == "late" { 9u64 } else { 11u64 })
+        let v = ui.View.empty<u64>(128.0, 128.0)
+        let (node, from) = ui.canvas_begin(mut v, "art", ui.Size { w: 128.0, h: 128.0 })
+        ui.canvas_finish(mut v.decl, node, from, c)
+        v.finish_build()
+        assert v.decl.canvases[0].dropped == 0
+        if key != "late" {
+            for i in 0..2u64 {
+                let p = std.simd.f32x4.to_array(v.decl.strokes[i].ctrl)
+                let e = std.simd.f32x4.to_array(v.decl.strokes[i].end_w)
+                assert p[0] == 88.0 && p[1] == 40.0
+                assert e[0] == 8.0 && e[2] == (if i == 0 { 2.5 } else { 1.25 })
+                assert recorded_ink(v.decl.strokes[i], tone(false, if i == 0 { "paper" } else { "ink" }))
+            }
+        }
+    }
+}
+
+test "reserve the selected ring and all plot outlines before any native stroke" {
+    let s = pond("dark")
+    let f = s.o.frames[0].clone()
+    let shape = f.marks[0].geometry.clone()
+    for i in 0..(ui.canvas.CTX_STROKES - 11) {
+        f.marks.push(glide.Occurrence { name: "extra$i", span: glide.Span {}, geometry: shape.clone() })
+    }
+    let frame = sample_canvas(f)
+    let .Some(area) = row_area(f, frame, "wait", 128.0, 128.0) else { assert false; return }
+    let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, 128.0, 128.0), 0)
+    paint_samples(mut c, f, "wait", area, true)
+    assert c.len() == ui.canvas.CTX_STROKES
+    f.marks.push(glide.Occurrence { name: "last", span: glide.Span {}, geometry: shape })
+    assert row_area(f, sample_canvas(f), "wait", 128.0, 128.0) is .None
+}
+
+test "arrow navigation keeps the keys when a long table outgrows the viewport" {
+    let table = ""
+    for n in 0..glide.MAX_ROWS {
+        table.push("r$n $n 2 \"Same\"\n")
+    }
+    let source = pond_source().replace("low 0 1 \"Open\"\nwait 4 4 \"Closed\"\ngo 4 4 \"Open\"\nlate 6 3 \"Over\"\n", table)
+    source = source.replace("at wait", "at r0")
+    let o = glide.observe(source, glide.RowPick {})
+    assert o.ok() && o.table.rows.len() == glide.MAX_ROWS
+    let s = RowView { source, o, theme: "dark", hint: .None }
+    let scene = ui.Scene.new<Msg>(320.0, 320.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let prev = ui.key("root").child("navigation").child("previous")
+    for _ in 0..8 {
+        if scene.focused() == prev { break }
+        row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+    }
+    assert scene.focused() == prev
+    row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+    assert scene.scroll_of(ui.key("root").child("scroll")) > 0.0
+    row_event(mut s, mut scene, mut shell, .Key { key: .Left })
+    assert scene.scroll_of(ui.key("root").child("scroll")) == 0.0
+    assert scene.focused() == prev && scene.focus_visible()
+    assert s.o.pick.key == "r63" && s.notice.contains("63 min") && s.notice.contains("beyond")
+    row_event(mut s, mut scene, mut shell, .Key { key: .Right })
+    assert s.o.pick.key == "r0" && scene.focused() == prev
+}

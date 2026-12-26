@@ -3,7 +3,10 @@
 namespace glideview
 
 priv fn apply_scroll(mut s: State, mut scene: ui.Scene<Msg>) {
-    let .Some(down) = s.page_down.take() else { return }
+    if s.page_down.take() is .Some(down) { scroll_page(mut scene, down) }
+}
+
+priv fn scroll_page(mut scene: ui.Scene<Msg>, down: bool) {
     let id = ui.key("root").child("scroll")
     let .Some(r) = scene.rect_of(id) else { return }
     let .Some(area) = scene.scroll_range(r.x + r.w * 0.5, r.y + r.h * 0.5) else { return }

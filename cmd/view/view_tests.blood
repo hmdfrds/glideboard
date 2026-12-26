@@ -3,11 +3,11 @@ namespace glideview
 priv const DIAL: str = "glide 1\neast = input 2 m in 0..5 m step 0.5 m\nwest = 1 m\nscene later { east = 5 m }\nframe 160 124 {\ny = scale 0..5 m to 112..12\na = rect (12,y(east)) (64,112) fill teal\nb = rect (96,y(west)) (148,112) fill ink\npull = handle east along y at x=64\n}\nsay \"East {east}. West {west}.\""
 
 priv fn show(s: State, mut scene: ui.Scene<Msg>, mut shell: ui.FakeShell) {
-    let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
 }
 
 priv fn send(mut s: State, mut scene: ui.Scene<Msg>, mut shell: ui.FakeShell, input: ui.Input) {
-    scene.input_with(mut s, input, draw, on)
+    scene.input(mut s, input)
     apply_scroll(mut s, mut scene)
     show(s, mut scene, mut shell)
 }

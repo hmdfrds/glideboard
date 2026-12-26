@@ -1,0 +1,117 @@
+/// Observed shapes share the frame renderer. The table owns every input target.
+/// The plot has a high-contrast outline and a separate ring for the selection.
+namespace glideview
+
+priv fn sample_canvas(frame: glide.RowDrawing, fixed: bool = false) -> glide.Canvas {
+    let canvas = glide.Canvas { width: frame.width, height: frame.height }
+    for m in frame.marks {
+        if fixed && m.row != "" { continue }
+        canvas.elements.push(glide.Element { name: m.name.clone(), span: m.span, geometry: m.geometry.clone() })
+    }
+    canvas
+}
+
+priv fn row_area(frame: glide.RowDrawing, canvas: glide.Canvas, key: str, width: f32, height: f32) -> Option<Fit> {
+    let area = fit(canvas, width, height) ?? return .None
+    let extra = 0u64
+    for mark in frame.marks {
+        if mark.row == "" { continue }
+        if !(mark.geometry is .Circle { .. }) { return .None }
+        extra += if mark.row == key { 4u64 } else { 2u64 }
+    }
+    if extra > ui.canvas.CTX_STROKES || !paint_room(canvas, area, ui.canvas.CTX_STROKES - extra) { return .None }
+    .Some(area)
+}
+
+priv fn ring(mut c: ui.canvas.Ctx, point: ui.canvas.Pt, r: f32, night: bool, selected: bool) {
+    let outside = if selected { 5.0f32 } else { 3.0f32 }
+    let inside = if selected { 2.5f32 } else { 1.5f32 }
+    c.arc(point, r, 0.0, 6.2831853, ui.canvas.StrokeStyle { ink: tone(night, "paper"), width: outside })
+    c.arc(point, r, 0.0, 6.2831853, ui.canvas.StrokeStyle { ink: tone(night, "ink"), width: inside })
+}
+
+/// The plot follows the fixed marks. Even a dot directly on the selection
+/// ring keeps its own fill and outline. The caller checks the total first.
+priv fn paint_samples(mut c: ui.canvas.Ctx, frame: glide.RowDrawing, key: str, area: Fit, night: bool) {
+    paint(mut c, sample_canvas(frame, true), area, night)
+    for mark in frame.marks {
+        if mark.row != key { continue }
+        if mark.geometry is .Circle { centre, radius, .. } {
+            ring(mut c, paint_pt(area, centre), radius.to_f32() * area.zoom + 5.0, night, true)
+        }
+    }
+    for mark in frame.marks {
+        if mark.row == "" { continue }
+        if mark.geometry is .Circle { centre, radius, fill } {
+            let point = paint_pt(area, centre)
+            let r = radius.to_f32() * area.zoom
+            paint_disc(mut c, point, r, tone(night, fill))
+            ring(mut c, point, std.num.max(1.25, r), night, false)
+        }
+    }
+}
+
+priv fn sample_frame(mut v: ui.View<Msg>, o: glide.Observations, n: u64, night: bool, width: f32, height: f32) {
+    let frame = o.frames[n]
+    let canvas = sample_canvas(frame)
+    let .Some(area) = row_area(frame, canvas, o.pick.key, width, height) else {
+        lines(mut v, "limit $n", "Frame ${n + 1} exceeds desktop limits. Try the SVG or the text reading.", width, 15.0, true, tone(night, "coral"))
+        return
+    }
+    v.canvas("frame $n", ui.Size { w: width, h: area.height + 28.0 }) { mut c, _ =>
+        paint_samples(mut c, frame, o.pick.key, area, night)
+    }
+    v.describe(0u8, "Frame ${n + 1}. ${current_words(o)}")
+}
+
+priv fn plot_key(mut v: ui.View<Msg>, o: glide.Observations, axes: glide.SamplePlot, width: f32, night: bool) {
+    let x = glide.axis_reading(o.table, axes.x, true) ?? return
+    let y = glide.axis_reading(o.table, axes.y, false) ?? return
+    v.col("axes", ui.Box { w: .Fixed(width), h: .Hug, gap: 3.0 }) { mut v =>
+        observed_lines(mut v, "horizontal", x, width, 14, false, muted(night))
+        observed_lines(mut v, "vertical", y, width, 14, false, muted(night))
+    }
+}
+
+priv fn data_key(mut v: ui.View<Msg>, o: glide.Observations, width: f32, night: bool) {
+    let i = o.table.row(o.pick.key) ?? return
+    let details = glide.row_details(o.table, i) ?? return
+    if details.len <= 112 && v.measure_text(details, font_of(15.0, false)) <= width - 8.0 {
+        observed_lines(mut v, "reading", details, width, 15, false, tone(night, "ink"))
+        return
+    }
+    // A field can contain a literal separator. Break at the typed boundary.
+    let fields = glide.row_fields(o.table, i) ?? return
+    v.col("reading", ui.Box { w: .Fixed(width), h: .Hug, gap: 3.0 }) { mut v =>
+        for j in 0..fields.len() {
+            observed_lines(mut v, "field $j", fields[j], width, 15, false, tone(night, "ink"))
+        }
+    }
+}
+
+priv fn sample_frames(mut v: ui.View<Msg>, o: glide.Observations, night: bool, width: f32, height: f32) {
+    // Fit uses a 14-point inset on each side of each native canvas.
+    if glide.row_split(o, (width - 56.0).to_u64(), 12) is .Some(split) {
+        let left = split.to_f32() + 28.0
+        v.row("pair", ui.Box { w: .Fixed(width), h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            sample_frame(mut v, o, 0, night, left, height)
+            sample_frame(mut v, o, 1, night, width - left - 12.0, height)
+        }
+        // Keep the key in the same column as the frame, including a plot
+        // followed by an illustration. Never infer axes from a visible dot.
+        v.row("keys", ui.Box { w: .Fixed(width), h: .Hug, gap: 12.0 }) { mut v =>
+            for i in 0..2u64 {
+                let room = if i == 0 { left } else { width - left - 12.0 }
+                if o.frames[i].plot is .Some(axes) {
+                    plot_key(mut v, o, axes, room, night)
+                } else { data_key(mut v, o, room, night) }
+            }
+        }
+    } else {
+        for i in 0..o.frames.len() {
+            sample_frame(mut v, o, i, night, width, height)
+            if o.frames[i].plot is .Some(axes) { plot_key(mut v, o, axes, width, night) }
+        }
+        data_key(mut v, o, width, night)
+    }
+}

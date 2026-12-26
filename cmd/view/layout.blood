@@ -1,9 +1,8 @@
 /// A narrow view reads down the page. A wide view keeps controls beside the art.
 namespace glideview
 
-priv fn top(mut v: ui.View<Msg>, s: State, wide: bool, pad: f32) {
-    let night = dark(s)
-    let label = if s.theme == "light" { "Light" } else if s.theme == "dark" { "Dark" } else { "Auto" }
+priv fn top(mut v: ui.View<Msg>, night: bool, theme: str, wide: bool, pad: f32) {
+    let label = if theme == "light" { "Light" } else if theme == "dark" { "Dark" } else { "Auto" }
     let bar = v.style(ui.Style { bg: .Some(raised(night)) })
     v.row("header", ui.Box { w: .Fill, h: .Fixed(66.0), align: .Center, gap: 9.0, pad: ui.Insets.xy(pad, 0.0), style: bar }) { mut v =>
         brand(mut v, night)
@@ -124,7 +123,7 @@ priv fn page(mut v: ui.View<Msg>, s: State, width: f32, height: f32, wide: bool)
     }
 }
 
-priv fn draw(s: State, mut v: ui.View<Msg>) {
+priv fn draw_picture(s: State, mut v: ui.View<Msg>) {
     let w = v.width()
     let h = v.height()
     let night = dark(s)
@@ -141,7 +140,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
         v.key(.Escape, ui.Mods {}, .Cancel)
         v.key(.PageDown, ui.Mods {}, .Page { down: true })
         v.key(.PageUp, ui.Mods {}, .Page { down: false })
-        top(mut v, s, wide, pad)
+        top(mut v, night, s.theme, wide, pad)
         divider(mut v, "edge", night)
         v.scroll("scroll", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 16.0, pad: ui.Insets.xy(pad, 16.0) }) { mut v =>
             page(mut v, s, width, height, wide)
