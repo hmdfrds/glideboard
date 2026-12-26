@@ -1,0 +1,89 @@
+/// The only writable location is a dedicated directory in an operator-owned
+/// working directory. Cooperating clients never rename or edit store files.
+namespace glidestore
+
+priv const ROOT: str = "glide.session"
+priv const DATABASE: str = "glide.session/records"
+priv const IDENTITY: str = "glide.session/identity"
+priv const CURRENT: str = "glide.session/records/CURRENT"
+
+/// Reject copies and links before opening the engine. Missing file IDs disable
+/// this experiment. This is not protection against an unrelated directory writer.
+priv fn fingerprint(document: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let root = std.sys.Fs.stat(ROOT)?
+    let folder = std.sys.Fs.stat(DATABASE)?
+    if root.kind != .Dir || folder.kind != .Dir || std.sys.Fs.stat(CURRENT)?.kind != .File { return "" }
+    let .Some(a) = root.file_id() else { return "" }
+    let .Some(b) = folder.file_id() else { return "" }
+    "$document\n$FORMAT\n${a.dev}:${a.low}:${a.high}\n${b.dev}:${b.low}:${b.high}\n"
+}
+
+priv fn identify() -> str needs { std.sys.Fs } {
+    try {
+        if std.sys.Fs.stat(ROOT)?.kind != .Dir || std.sys.Fs.stat(IDENTITY)?.kind != .File { return "" }
+        let bytes = std.sys.Fs.read_regular_bounded_nofollow(IDENTITY, 256)?
+        let marker = std.text.from_utf8_slice(bytes.view_of())?
+        // Check an ASCII prefix before taking a UTF-8 substring.
+        if marker.len < 37 { return "" }
+        let raw: [u8] = marker
+        for i in 0..36 { if raw[i] >= 128 { return "" } }
+        let doc = marker[0..36]
+        if valid_document_id(doc) && marker == fingerprint(doc)? { doc.clone() } else { "" }
+    } catch { _ => "" }
+}
+
+priv fn recognized(document: str) -> bool needs { std.sys.Fs } {
+    document != "" && identify() == document
+}
+
+priv fn mark_ready(document: str) -> bool needs { std.sys.Fs } {
+    try {
+        let text = fingerprint(document)?
+        if text == "" { return false }
+        let fd = std.sys.Fs.open(IDENTITY, .CreateNew)?
+        {
+            errdefer std.sys.Fs.close_quiet(move fd)
+            std.sys.Fs.write_all(fd, text)?
+            std.sys.Fs.sync(fd, .Stable)?
+        }
+        std.sys.Fs.close(move fd)?
+        recognized(document)
+    } catch { _ => false }
+}
+
+priv fn open_store(r: Request, document: str) -> Reply needs { std.sys.Fs, std.sys.Stdio } {
+    let db: kv.KvDb = try { kv.KvDb.open(DATABASE)? } catch { _ => return failed("unavailable", 3) }
+    let out = if r.verb != "init" && !recognized(document) {
+        failed("identity", 1)
+    } else {
+        try { operate(mut db, r, document)? } catch { _ => failed("unavailable", 3) }
+    }
+    // Content streams and a competing pause cannot both succeed while
+    // delivery is in progress. A stalled reader holds the nonblocking lock.
+    if out.status == "source" || out.status == "compared" {
+        if recognized(document) {
+            try { std.sys.Stdio.write_out(out.source)? } catch { _ => { out = uncertain() } }
+        } else { out = failed("identity", 1) }
+    }
+    try { db.close()? } catch { _ => return uncertain() }
+    if out.exit != 0 { return out }
+    if !recognized(document) { return uncertain() }
+    out
+}
+
+priv fn execute(r: Request) -> Reply needs { std.sys.Fs, std.sys.Random, std.sys.Stdio } {
+    let exists = try { std.sys.Fs.exists(ROOT)? } catch { _ => return failed("unavailable", 3) }
+    if r.verb == "init" {
+        if exists { return failed("exists", 1) }
+        if !glide.read(r.source).ok() { return failed("input", 1) }
+        let id = try { std.Uuid.v4()?.text() } catch { _ => return failed("unavailable", 3) }
+        // Reserve one new directory. Never initialize an existing location.
+        try { std.sys.Fs.create_dir_mode(ROOT, 448u32)? } catch { _ => return failed("unavailable", 3) }
+        return open_store(r, id)
+    }
+    if !exists { return failed("missing", 1) }
+    let document = identify()
+    if document == "" { return failed("identity", 1) }
+    if r.verb != "status" && r.document != document { return failed("document", 1) }
+    open_store(r, document)
+}

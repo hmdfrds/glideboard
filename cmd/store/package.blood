@@ -1,0 +1,10 @@
+/// Experimental, single-document host. The document library remains pure.
+Package {
+    name: "glidestore"
+    entry: "glidestore.main"
+    caps: [.Env, .Fs, .Stdio, .Random]
+    deps: [
+        Dep { name: "glide" }
+        Dep { name: "kv", source: .Blood, caps: [.Fs] }
+    ]
+}

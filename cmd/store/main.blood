@@ -1,0 +1,78 @@
+/// Experimental local host. Input for init and replace is the complete UTF-8
+/// source on stdin. No command accepts a path. All other parameters are argv.
+namespace glidestore
+
+priv fn report(r: Reply) -> str {
+    if r.status == "schema" { return catalog() }
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("schema", FORMAT)
+    w.field_bool("ok", r.exit == 0)
+    w.field_str("status", r.status)
+    if r.exit != 0 {
+        w.field_str("code", r.code)
+    } else {
+        w.field_str("document", r.document)
+        w.field_u64("revision", r.revision)
+        w.field_bool("editing", r.editing)
+        w.field_bool("can_undo", r.can_undo)
+        w.field_bool("can_compare", r.can_compare)
+        w.field_bool("can_write", r.editing && r.revision < LIMIT)
+        w.field_str("op", r.op)
+        w.field_u64("applied", r.applied)
+        w.field_u64("limit", LIMIT)
+        w.field_u64("max_revision", MAX_REVISION)
+        w.field_bool("can_pause", r.editing && r.revision < MAX_REVISION)
+        w.field_bool("pause_reversible", r.editing && r.revision < MAX_REVISION - 2)
+        w.field_bool("can_fence", r.revision < MAX_REVISION && (!r.editing || r.revision < MAX_REVISION - 1))
+        w.field_bool("can_resume", !r.editing && r.revision < MAX_REVISION - 1)
+        if r.status == "compared" {
+            w.field_u64("prior", r.revision - 1)
+            w.field_str("owner", r.delta.owner)
+            w.field_str("name", r.delta.name)
+            w.field_u64("start", r.delta.start)
+            w.field_str("before", r.delta.before)
+            w.field_str("after", r.delta.after)
+        }
+    }
+    w.end_object()
+    w.finish()
+}
+
+priv fn dispatch() -> Reply needs { std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Stdio } {
+    let args: Vec<str> = []
+    for raw in std.os.args_bytes() {
+        if args.len() == 8 { return failed("usage", 2) }
+        let text = try { std.text.from_utf8_slice(raw.view_of())? } catch { _ => return failed("usage", 2) }
+        args.push(text)
+    }
+    let .Some(r) = options(args) else { return failed("usage", 2) }
+    let .Some(spec) = command(r.verb) else { return failed("usage", 2) }
+    if r.verb == "schema" { return Reply { status: "schema" } }
+    if spec.stdin == "source" {
+        r.source = try {
+            let bytes = std.sys.Stdio.read_all_bytes(glide.MAX_BYTES)?
+            std.text.from_utf8_slice(bytes.view_of())?
+        } catch { _ => return failed("input", 1) }
+    }
+    execute(r)
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Stdio } {
+    let r = dispatch()
+    if r.exit != 0 {
+        std.sys.Stdio.eprintln(report(r))
+        return r.exit
+    }
+    if r.status == "source" || r.status == "compared" { return 0 }
+    let text = report(r).concat("\n")
+    try {
+        std.sys.Stdio.write_out(text)?
+        0
+    } catch {
+        _ => {
+            std.sys.Stdio.eprintln(report(uncertain()))
+            3
+        }
+    }
+}

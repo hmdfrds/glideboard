@@ -68,6 +68,12 @@ def main():
         viewer = Path(folder) / ("glideview.exe" if os.name == "nt" else "glideview")
         verify(["blood", "build", "glideview.main", "-o", str(viewer)], env)
         verify([sys.executable, "tools/check_view.py", str(viewer)], env)
+
+        store = Path(folder) / ("glidestore.exe" if os.name == "nt" else "glidestore")
+        verify(["blood", "build", "glidestore.main", "-o", str(store)], env)
+        verify([sys.executable, "tools/check_store.py", str(store)], env)
+        verify([sys.executable, "tools/check_session.py", str(store), str(program)], env)
+        verify([sys.executable, "tools/check_recovery.py", str(store)], env)
     if lockfile.read_bytes() != locked:
         raise SystemExit("The package lock changed during verification.")
 

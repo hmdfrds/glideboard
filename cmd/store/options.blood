@@ -1,0 +1,40 @@
+namespace glidestore
+
+/// Parsing accepts mixed case and arbitrary UUID bits. The store uses one
+/// spelling per document and the RFC variant produced by std.Uuid.v4().
+priv fn valid_document_id(text: str) -> bool {
+    let id = std.Uuid.parse(text) ?? return false
+    id.version() == 4u8 && (id.lo >> 62) == 2u64 && id.text() == text
+}
+
+/// Validate every argument before the host reads stdin for init or replace.
+priv fn options(args: Vec<str>) -> Option<Request> {
+    if args.len() == 0 { return .None }
+    let verb = args[0]
+    let .Some(spec) = command(verb) else { return .None }
+    let count = spec.args.len() + 1
+    if args.len() != count { return .None }
+    let request = Request { verb: verb.clone() }
+    if count == 1 { return .Some(request) }
+    if !valid_document_id(args[1]) { return .None }
+    request.document = args[1].clone()
+    if verb == "receipt" {
+        if !glide.valid_name(args[2]) { return .None }
+        request.op = args[2].clone()
+        return .Some(request)
+    }
+    let revision = std.text.parse_u64(args[2]) ?? return .None
+    if revision == 0 || revision > MAX_REVISION || args[2] != "$revision" { return .None }
+    request.revision = revision
+    if verb == "source" || verb == "compare" { return .Some(request) }
+    if !glide.valid_name(args[3]) { return .None }
+    request.op = args[3].clone()
+    if verb == "set" {
+        if !glide.valid_name(args[4]) || !glide.valid_name(args[5]) { return .None }
+        request.owner = args[4].clone()
+        request.name = args[5].clone()
+        request.expected = glide.decimal(args[6]) ?? return .None
+        request.value = glide.decimal(args[7]) ?? return .None
+    }
+    .Some(request)
+}

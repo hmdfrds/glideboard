@@ -1,0 +1,75 @@
+namespace glidestore
+
+priv const OPTION_DOC: str = "01234567-89ab-4def-9234-56789abcdef0"
+
+test "store commands fill only their own request fields and leave stdin to the host" {
+    assert options(["schema"]) == .Some(Request { verb: "schema" })
+    assert options(["init"]) == .Some(Request { verb: "init" })
+    assert options(["status"]) == .Some(Request { verb: "status" })
+    assert options(["source", OPTION_DOC, "1"]) == .Some(Request {
+        verb: "source", document: OPTION_DOC, revision: 1
+    })
+    assert options(["compare", OPTION_DOC, "2"]) == .Some(Request {
+        verb: "compare", document: OPTION_DOC, revision: 2
+    })
+    assert options(["compare", OPTION_DOC, "2", "path"]) is .None
+    assert options(["receipt", OPTION_DOC, "base"]) == .Some(Request {
+        verb: "receipt", document: OPTION_DOC, op: "base"
+    })
+    for verb in ["replace", "pause", "resume", "fence", "undo"] {
+        assert options([verb.clone(), OPTION_DOC, "256", "Try_2"]) == .Some(Request {
+            verb: verb.clone(), document: OPTION_DOC, revision: LIMIT, op: "Try_2"
+        })
+    }
+    assert options(["set", OPTION_DOC, "9", "move", "base", "east", "-0.001", "+1.50"]) == .Some(Request {
+        verb: "set", document: OPTION_DOC, revision: 9, op: "move", owner: "base",
+        name: "east", expected: -1, value: 1500
+    })
+    assert options(["set", OPTION_DOC, "1", "base", "dawn", "base", "0", "0.000"]) is .Some(_)
+}
+
+test "store commands require exact arity and never accept a path or extra flag" {
+    let bad: Vec<Vec<str>> = [
+        [], [""], ["schema", "drawing.glide"], ["read", OPTION_DOC, "1"], ["save", OPTION_DOC, "1", "op"],
+        ["init", "source.glide"], ["status", OPTION_DOC], ["source", OPTION_DOC],
+        ["source", OPTION_DOC, "1", "--text"], ["receipt", OPTION_DOC],
+        ["receipt", OPTION_DOC, "1", "op"], ["replace", OPTION_DOC, "1", "op", "-"],
+        ["set", OPTION_DOC, "1", "op", "base", "x", "1"],
+        ["set", OPTION_DOC, "1", "op", "base", "x", "1", "2", "--source"]
+    ]
+    for args in bad { assert options(args) is .None }
+    for verb in ["replace", "pause", "resume", "fence", "undo"] {
+        assert options([verb.clone(), OPTION_DOC, "1"]) is .None
+        assert options([verb.clone(), OPTION_DOC, "1", "op", "extra"]) is .None
+    }
+}
+
+test "only canonical lower-case UUIDv4 documents and bounded decimal revisions are accepted" {
+    for doc in [
+        "-", "../a.glide", "0123456789ab4def923456789abcdef0",
+        "01234567-89AB-4def-9234-56789abcdef0", "01234567-89ab-7def-9234-56789abcdef0",
+        "01234567-89ab-4def-7234-56789abcdef0", "01234567-89ab-4def-c234-56789abcdef0"
+    ] {
+        assert options(["receipt", doc.clone(), "op"]) is .None
+    }
+    assert options(["pause", OPTION_DOC, "257", "stop"]) is .Some(_)
+    assert options(["source", OPTION_DOC, "9007199254740991"]) is .Some(_)
+    for rev in ["", "0", "-1", "+1", "01", " 1", "1 ", "1.0", "9007199254740992", "18446744073709551616"] {
+        assert options(["source", OPTION_DOC, rev.clone()]) is .None
+        assert options(["undo", OPTION_DOC, rev.clone(), "op"]) is .None
+    }
+}
+
+test "store identifiers and quantities follow the Glide grammar" {
+    for bad in ["", "1", "_x", "bad.name", "two words", "x/y"] {
+        assert options(["receipt", OPTION_DOC, bad.clone()]) is .None
+        assert options(["replace", OPTION_DOC, "1", bad.clone()]) is .None
+        assert options(["set", OPTION_DOC, "1", bad.clone(), "base", "x", "0", "1"]) is .None
+        assert options(["set", OPTION_DOC, "1", "op", bad.clone(), "x", "0", "1"]) is .None
+        assert options(["set", OPTION_DOC, "1", "op", "base", bad.clone(), "0", "1"]) is .None
+    }
+    for bad in ["NaN", "1e3", "0.0001", "-1000000.001", "10 m"] {
+        assert options(["set", OPTION_DOC, "1", "op", "base", "x", bad.clone(), "1"]) is .None
+        assert options(["set", OPTION_DOC, "1", "op", "base", "x", "0", bad.clone()]) is .None
+    }
+}
