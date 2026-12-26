@@ -1,0 +1,48 @@
+name: Bug report
+description: Show how to reproduce a wrong reading, drawing, edit or other failure.
+body:
+  - type: markdown
+    attributes:
+      value: Describe the failure in the title. Recreate it with invented data. Omit secrets, private files and local paths.
+  - type: input
+    id: environment
+    attributes:
+      label: Version and environment
+      description: Give the revision or version if known, host and OS. Include Blood version, width or theme when relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction
+      description: Give the smallest fictional board and the exact steps or command. Link related issues if known.
+      placeholder: |
+        1. Open a board with two cards.
+        2. Start moving one card, then press Escape.
+        3. Reopen the board and compare the text.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed result
+      description: What happened? For an edit, show the changed lines and say whether any work was lost.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Describe the expected result as a checklist someone else can verify.
+      placeholder: |
+        - [ ] Cancelling the move sends no edit request.
+        - [ ] The reopened file matches the original bytes.
+    validations:
+      required: true
+  - type: textarea
+    id: picture
+    attributes:
+      label: Picture or diagram
+      description: Attach a fictional screenshot or draw the failing steps. Caption what to look for.
+    validations:
+      required: true

@@ -1,0 +1,62 @@
+"""Local verification for a clean checkout. Run inside the host's build queue."""
+
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPILER = "0.0.21"
+
+
+def verify(command, env):
+    print("+", *command, flush=True)
+    run = subprocess.run(
+        command,
+        cwd=ROOT,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    report = run.stdout.decode("utf-8", errors="replace")
+    print(report, end="" if report.endswith("\n") else "\n", flush=True)
+    if run.returncode:
+        raise SystemExit(run.returncode)
+    return report
+
+
+def main():
+    # Respect the caller's PATH, native compiler and system resource guard.
+    env = dict(
+        os.environ,
+        BLOOD_TOOLCHAIN_AUTO="0",
+        BLOOD_JOBS="1",
+        BLOOD_THREADS="1",
+        BLOOD_NO_VERDICT_CACHE="1",
+        BLOOD_TEST_VM="0",
+    )
+    pin = (ROOT / "workspace.blood").read_text(encoding="utf-8")
+    if f'toolchain: "{COMPILER}"' not in pin:
+        raise SystemExit("Workspace and verification toolchain versions disagree.")
+    if env.get("BLOOD_TOOLCHAIN", COMPILER) != COMPILER:
+        raise SystemExit("Remove the BLOOD_TOOLCHAIN override or use the workspace version.")
+    version = verify(["blood", "--version"], env).split()
+    if len(version) < 2 or version[1] != COMPILER:
+        raise SystemExit(f"Expected Blood {COMPILER} on PATH.")
+    verify(["blood", "check"], env)
+    report = verify(["blood", "test"], env)
+    counts = re.findall(r"\b(executed|failed|skipped|refused)=(\d+)\b", report)
+    if not any(key == "executed" and int(n) > 0 for key, n in counts):
+        raise SystemExit("No native tests ran.")
+    if any(key != "executed" and int(n) for key, n in counts):
+        raise SystemExit("Resolve or explain incomplete test coverage before release.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except OSError as error:
+        print(f"Verification failed. {error}", file=sys.stderr)
+        raise SystemExit(1)
