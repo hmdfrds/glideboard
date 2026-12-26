@@ -1,12 +1,21 @@
 # Glideboard
 
+**[Explore the proposed visual language](docs/design/README.md)** · [Syntax](docs/design/language.md) · [Light and dark](docs/design/appearance.md) · [Blood architecture](docs/design/architecture.md) · [Council findings](docs/design/council.md)
+
+The design starts with one question. Can you change one fact and see the drawing, words and data agree?
+The examples include a canal lock, a moving piston and a series of illustrated posters.
+
+![Design study of a canal lock. At the same water level the gates can be open or shut.](docs/design/pictures/lock.svg)
+
+## The existing board
+
 A few lines of text become a living diagram. A box holds something real: a screenshot, code, a table of a database, a note, an icon.
 Lights move along the arrows, and one scene glides into the next.
 
 ![A board: a login page, its code and two tables, joined by arrows](docs/board.png)
 
-**Easy to change, for an AI and for a person.** An AI changes one line of the text, and the picture follows. A person pulls, colours or
-names a box with the mouse, and that writes the same line. The text is the only truth: there is no second file with places.
+**The goal is a one-line edit for a person or an AI.** [#8](https://github.com/hmdfrds/glideboard/issues/8) will measure how often an AI succeeds.
+The board aims to put a mouse edit into the same text. The text is the only source of truth. There is no second file with positions.
 
 ```
 mail: Mail { style.fill: pink }
@@ -19,11 +28,9 @@ A box, an arrow, a scene. The notation is a part of [D2](https://d2lang.com), re
 
 ## Where it stands
 
-**There is no code here yet.** The board is being finished inside another program, Workspace, and moves here when it is merged there.
-The picture above comes from the trial. The plan is in the [issues](https://github.com/hmdfrds/glideboard/issues); begin with
-[the plan](https://github.com/hmdfrds/glideboard/issues/1).
-
-Infographics and other visuals come later. Nothing is designed for them yet.
+The working board still lives in Workspace. Its screenshot above comes from the earlier trial.
+The [handoff](HANDOFF.md) and [migration plan](https://github.com/hmdfrds/glideboard/issues/1) cover the move.
+The new visual language is a proposal. The drawings are design studies. [See what was tested](docs/design/evidence.md).
 
 ## Rules
 

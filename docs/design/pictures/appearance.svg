@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 476" width="1200" height="476" role="img" aria-labelledby="title desc">
+  <title id="title">One weave, seen in light and dark</title>
+  <desc id="desc">Each half pairs the same blue and orange cloth with a diagram that adapts to its page. Read across from the left. Top goes under, then over. Bottom goes over, then under.</desc>
+  <defs>
+    <g id="woven">
+      <rect width="256" height="256" fill="#f8f3e1"/>
+      <g fill="#103544">
+        <rect x="26" y="62" width="204" height="56"/>
+        <rect x="26" y="138" width="204" height="56"/>
+      </g>
+      <g fill="#1a5971">
+        <rect x="26" y="64" width="204" height="52"/>
+        <rect x="26" y="140" width="204" height="52"/>
+      </g>
+      <path d="M26 72H230M26 108H230M26 148H230M26 184H230" fill="none" stroke="#7bc6c5" stroke-width="3"/>
+      <g fill="#7e3727">
+        <rect x="62" y="26" width="56" height="204"/>
+        <rect x="138" y="26" width="56" height="204"/>
+      </g>
+      <g fill="#e36c37">
+        <rect x="64" y="26" width="52" height="204"/>
+        <rect x="140" y="26" width="52" height="204"/>
+      </g>
+      <path d="M72 26V230M108 26V230M148 26V230M184 26V230" fill="none" stroke="#ffd888" stroke-width="3"/>
+      <g fill="#103544">
+        <rect x="134" y="62" width="64" height="56"/>
+        <rect x="58" y="138" width="64" height="56"/>
+      </g>
+      <g fill="#1a5971">
+        <rect x="134" y="64" width="64" height="52"/>
+        <rect x="58" y="140" width="64" height="52"/>
+      </g>
+      <path d="M134 72H198M134 108H198M58 148H122M58 184H122" fill="none" stroke="#7bc6c5" stroke-width="3"/>
+    </g>
+    <g id="across">
+      <rect x="26" y="77" width="41" height="26"/>
+      <rect x="113" y="77" width="117" height="26"/>
+      <rect x="26" y="153" width="117" height="26"/>
+      <rect x="189" y="153" width="41" height="26"/>
+    </g>
+    <g id="along">
+      <rect x="77" y="26" width="26" height="117"/>
+      <rect x="77" y="189" width="26" height="41"/>
+      <rect x="153" y="26" width="26" height="41"/>
+      <rect x="153" y="113" width="26" height="117"/>
+    </g>
+  </defs>
+  <g id="light" transform="translate(0 0)" fill="#152f38" font-family="Segoe UI, Arial, sans-serif">
+    <rect width="600" height="476" fill="#faf9f4"/>
+    <text x="38" y="68" font-size="52" font-family="Georgia, serif">Light</text>
+    <text x="562" y="59" text-anchor="end" font-size="17" font-weight="700" fill="#006967">PLAIN WEAVE   /   06</text>
+    <use href="#woven" x="38" y="98"/>
+    <use href="#across" x="306" y="98" fill="#006967"/>
+    <use href="#along" x="306" y="98" fill="#152f38"/>
+    <g text-anchor="middle" font-size="22" font-weight="600">
+      <text x="166" y="385">Yarn colours</text>
+      <text x="434" y="385">Thread order</text>
+    </g>
+    <path d="M38 411H562" stroke="#006967" stroke-width="1"/>
+    <text x="38" y="448" font-size="20">Top · under, then over</text>
+    <text x="562" y="448" font-size="20" text-anchor="end">Bottom · over, then under</text>
+  </g>
+  <g id="dark" transform="translate(600 0)" fill="#f6f2e7" font-family="Segoe UI, Arial, sans-serif">
+    <rect width="600" height="476" fill="#102630"/>
+    <text x="38" y="68" font-size="52" font-family="Georgia, serif">Dark</text>
+    <text x="562" y="59" text-anchor="end" font-size="17" font-weight="700" fill="#72ded3">PLAIN WEAVE   /   06</text>
+    <use href="#woven" x="38" y="98"/>
+    <use href="#across" x="306" y="98" fill="#72ded3"/>
+    <use href="#along" x="306" y="98" fill="#f6f2e7"/>
+    <g text-anchor="middle" font-size="22" font-weight="600">
+      <text x="166" y="385">Yarn colours</text>
+      <text x="434" y="385">Thread order</text>
+    </g>
+    <path d="M38 411H562" stroke="#72ded3" stroke-width="1"/>
+    <text x="38" y="448" font-size="20">Top · under, then over</text>
+    <text x="562" y="448" font-size="20" text-anchor="end">Bottom · over, then under</text>
+  </g>
+</svg>

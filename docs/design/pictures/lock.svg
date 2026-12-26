@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 690" width="1200" height="690" role="img" aria-labelledby="title desc">
+  <title id="title">Why is the boat waiting?</title>
+  <desc id="desc">Design study of a fictional lock. At minute four the chamber and the upper canal are both at four metres, but the gates are shut. The plot shows four separate readings. At minute five the level reads four metres again and the upper gate is open.</desc>
+  <defs>
+    <style>
+      text { font-family: 'Segoe UI', Arial, sans-serif; fill: #12323d }
+      .headline { font-family: Georgia, 'Times New Roman', serif; font-size: 50px; letter-spacing: -1.7px }
+      .caps { font-weight: 700; font-size: 14px; letter-spacing: 2px }
+      .label { font-size: 18px; font-weight: 600 }
+      .n { font-size: 17px; font-variant-numeric: tabular-nums }
+      .ink { fill: none; stroke: #12323d; stroke-linejoin: round; stroke-linecap: round }
+      .quiet { fill: #45636c }
+      .paper { fill: #fffdf6 }
+      .code { font: 21px Consolas, 'Courier New', monospace }
+    </style>
+    <clipPath id="scene"><rect x="46" y="161" width="724" height="356" rx="6"/></clipPath>
+    <pattern id="stone" width="40" height="20" patternUnits="userSpaceOnUse">
+      <rect width="40" height="20" fill="#224753"/>
+      <path d="M0 0H40M0 10H40M0 0V10M20 10V20" stroke="#41616a" stroke-width="1"/>
+    </pattern>
+    <g id="gate">
+      <path d="M-17 499V286H17V499Z" fill="#102e3e"/>
+      <path d="M-11 300H11V492H-11Z" fill="#e76140"/>
+      <path d="M-10 315L10 335M-10 339L10 359M-10 363L10 383M-10 387L10 407M-10 411L10 431M-10 435L10 455M-10 459L10 479" fill="none" stroke="#8d3f2a" stroke-width="5"/>
+      <path d="M-22 289H22M-22 489H22" class="ink" stroke-width="7"/>
+      <path d="M0 286V268" class="ink" stroke-width="4"/>
+      <rect x="-10" y="256" width="20" height="15" rx="3" fill="#12323d"/>
+      <circle cx="0" cy="263" r="4" fill="#ffb359"/>
+    </g>
+    <g id="tree">
+      <path d="M0 0V-46" stroke="#183f48" stroke-width="4"/>
+      <path d="M-15 -15Q-19 -47 0 -65Q17 -49 15 -15Z" fill="#527f6d"/>
+      <path d="M0 -15V-65Q17 -49 15 -15Z" fill="#38665f"/>
+    </g>
+    <g id="boat">
+      <path d="M0 0H206L186 27H28Q10 21 0 0Z" fill="#143746"/>
+      <path d="M7 8H198L193 14H13Z" fill="#f37343"/>
+      <path d="M24 -36H149L169 0H23Z" fill="#ffdb94" stroke="#143746" stroke-width="3"/>
+      <path d="M29 -33H148L153 -24H29Z" fill="#e8834e"/>
+      <path d="M17 -37H153" class="ink" stroke-width="6"/>
+      <path d="M42 -36V-56H56V-36" fill="#163745"/>
+      <path d="M39 -56H59" class="ink" stroke-width="4"/>
+      <path d="M110 -37V-70L141 -60L110 -54" fill="#de593d" stroke="#12323d" stroke-width="2"/>
+      <path d="M34 -21H51V-6H34ZM60 -21H77V-6H60ZM86 -21H103V-6H86ZM112 -21H129V-6H112ZM138 -21H149L157 -6H138Z" fill="#14414f"/>
+      <circle cx="170" cy="3" r="9" fill="none" stroke="#fffdf6" stroke-width="4"/>
+      <path d="M9 1V-12M6 -12H13M188 0V-12M184 -12H192" class="ink" stroke-width="3"/>
+    </g>
+  </defs>
+
+  <rect width="1200" height="690" rx="10" fill="#f8f6ef"/>
+  <text x="46" y="41" class="caps quiet">GLIDEBOARD   /   DESIGN STUDY     01</text>
+  <text x="1154" y="41" text-anchor="end" class="caps quiet">FICTIONAL OBSERVATIONS</text>
+  <text x="44" y="104" class="headline">Why is the boat waiting?</text>
+  <text x="1154" y="98" text-anchor="end" font-size="22" font-weight="600">Minute 4 of 5</text>
+  <path d="M46 132H1154" stroke="#bacac6"/>
+
+  <g clip-path="url(#scene)">
+    <rect x="46" y="161" width="724" height="356" fill="#e1efea"/>
+    <circle cx="685" cy="232" r="40" fill="#fac86c"/>
+    <path d="M46 287Q124 216 222 268T434 278T598 282T770 253V480H46" fill="#c5dbd0"/>
+    <path d="M46 310L129 277L230 304L370 300L480 322L538 314L633 286L770 269V471H46" fill="#98bba7"/>
+    <g transform="translate(87 304) scale(.91)"><use href="#tree"/></g>
+    <g transform="translate(128 301) scale(1.16)"><use href="#tree"/></g>
+    <g transform="translate(699 302) scale(.92)"><use href="#tree"/></g>
+    <g transform="translate(738 302) scale(1.2)"><use href="#tree"/></g>
+    <path d="M335 218q7 -6 14 1q8 -10 16 -6M381 200q5 -5 10 1q5 -7 11 -5M402 229q6 -6 12 1q7 -9 14 -6" class="ink" stroke-width="2.3"/>
+    <path d="M46 316H770V506H46Z" fill="#547b77"/>
+    <path d="M46 325H770V505H46Z" fill="#719690"/>
+    <path d="M46 443H216V496H46Z" fill="#196b7f"/>
+    <path d="M216 341H770V496H216Z" fill="#2a94a1"/>
+    <path d="M216 402Q353 414 510 400T770 401V496H216Z" fill="#218091"/>
+    <path d="M216 450Q359 468 510 450T770 451V496H216Z" fill="#196b7f"/>
+    <path d="M46 443H216M216 341H770" fill="none" stroke="#c5f4e5" stroke-width="5"/>
+    <path d="M68 462H100M132 477H186M247 365H316M266 380H287M371 386H437M479 367H543M522 414H560M285 440H348M411 467H455M647 360H701M682 384H730M662 448H714M547 473H586" stroke="#86caca" fill="none" stroke-width="2.5" stroke-linecap="round"/>
+    <rect x="46" y="491" width="724" height="30" fill="url(#stone)"/>
+    <rect x="46" y="487" width="724" height="6" fill="#143746"/>
+    <use href="#boat" x="309" y="321"/>
+    <path d="M298 341Q310 337 322 341T346 341T370 341T394 341T418 341T442 341T466 341T490 341T514 341T538 341" stroke="#daf5eb" fill="none" stroke-width="4"/>
+    <use href="#gate" x="216"/><use href="#gate" x="607"/>
+    <g class="label" text-anchor="middle">
+      <text x="216" y="201">Lower gate</text>
+      <text x="607" y="201">Upper gate</text>
+    </g>
+    <path d="M216 211V245M607 211V245" class="ink" stroke-width="1.4"/>
+    <g class="n" text-anchor="middle">
+      <text x="115" y="475" class="paper">1 m</text>
+      <text x="409" y="427" class="paper" font-weight="600" font-size="26">4 m</text>
+      <text x="689" y="414" class="paper" font-weight="600" font-size="22">4 m</text>
+    </g>
+  </g>
+
+  <text x="816" y="188" font-size="23" font-weight="600">Chamber level</text>
+  <text x="816" y="215" class="n quiet">Four observations, in metres</text>
+  <g class="n quiet" text-anchor="end">
+    <text x="839" y="266">5</text><text x="839" y="302">4</text>
+    <text x="839" y="338">3</text><text x="839" y="374">2</text>
+    <text x="839" y="410">1</text><text x="839" y="446">0</text>
+  </g>
+  <path d="M860 260H1130M860 296H1130M860 332H1130M860 368H1130M860 404H1130M860 440H1130" fill="none" stroke="#cbd7d0"/>
+  <path d="M1076 296V440" fill="none" stroke="#a93e2c" stroke-dasharray="4 5" stroke-width="2"/>
+  <g fill="#17687a">
+    <circle cx="860" cy="404" r="7"/><circle cx="914" cy="404" r="7"/>
+    <circle cx="1076" cy="296" r="8" fill="#b34227"/><circle cx="1130" cy="296" r="7"/>
+  </g>
+  <circle cx="1076" cy="296" r="14" stroke="#b34227" stroke-width="2.5" fill="none"/>
+  <g class="n" text-anchor="middle">
+    <text x="860" y="469">0</text><text x="914" y="469">1</text>
+    <text x="1076" y="469" font-weight="700">4</text><text x="1130" y="469">5</text>
+    <text x="995" y="505" class="quiet">Minute</text>
+  </g>
+  <text x="46" y="563" font-size="24" font-weight="600">Both gates are shut.</text>
+  <text x="46" y="594" font-size="21">At minute 5 the upper gate is open. The reading is 4 m again.</text>
+  <path d="M46 616H1154" stroke="#bacac6"/>
+  <text x="46" y="658" class="caps quiet">SELECTED ROW</text>
+  <text x="227" y="659" class="code">wait</text>
+  <path d="M315 638V664" stroke="#bacac6"/>
+  <text x="352" y="659" class="code">4 min</text>
+  <text x="502" y="659" class="code">4 m</text>
+  <text x="624" y="659" class="code">"Both shut"</text>
+  <text x="1154" y="657" text-anchor="end" class="n quiet">One key links the views</text>
+</svg>

@@ -12,14 +12,26 @@ flowchart LR
   F --> V["tag v0.1.0"]
   V --> W["#5: Workspace takes the tag, deletes its copy"]
   V --> A["#6 own window, #7 large boards, #8 does an AI change it with one line"]
-  I["#3: infographics, with examples from Firda"]
+  I["#3: visual language, illustrated proposal and trials"]
 ```
 
-## Wait for one thing
+## The transfer commit is known
 
-**Do not copy the code yet.** The branch `94-answer` of Workspace (a picture in an answer of the chat) still changes `pkg/boardview/boardview.blood`, `draw.blood` and their tests. When it is merged, **the commit to take is written into #4 as a comment**. From that commit on nobody changes the two packages in Workspace: faults of the board go to the issues here.
+On 26 December 2026 [the comment in #4](https://github.com/hmdfrds/glideboard/issues/4#issuecomment-8087499806) named
+[`dd6e84b` of Workspace](https://github.com/hmdfrds/workspace/commit/dd6e84bf7733117fc01f2c9ec1a654031a5613b6), the merge of `94-answer`.
+Use that exact commit for `pkg/board` and `pkg/boardview`. Further board fixes belong in Glideboard.
 
-**Until then:** #2 (the plan stands on it, and nobody has tried it) and #3 (it begins with examples from Firda: ask).
+The private package trial in #2 precedes extraction in #4. Design work in #3 can proceed independently. No package has moved in this design branch.
+
+### Design update · 26 December 2026
+
+Firda asked for a new visual language beyond software and diagrams, approved invented examples and confirmed Blood.
+Start with the [illustrated proposal](docs/design/README.md), the [council record](docs/design/council.md) and
+[the proof and limits](docs/design/evidence.md). These cover the design part of #3. The earlier examples request is settled.
+The [light and dark study](docs/design/appearance.md) covers the new theme request. The [review record](docs/design/review.md) lists completed work and checks that still need a run.
+Four council rounds concluded. The [five final reviews](docs/design/review.md#final-review-after-round-4) support starting the [in-memory gauge](docs/design/plan.md#first-test-in-memory-then-in-a-host) once Firda has seen the design.
+The [delivery plan](docs/design/plan.md) separates this work from the package move.
+No syntax change is required for the v0.1.0 extraction.
 
 ## What you get
 
@@ -62,7 +74,7 @@ Rules that cost something to find out:
 - Whether Blood fetches from a private repository, and whether `boardview` then finds `board` beside it (#2).
 - Whether an AI really changes a board with one line (#8). Workspace's #94 had the same trial as "part D". It is yours now, so that it is not done twice. What the AI is told today stands in `app/assistant.blood` of Workspace (`ABOUT_FILES`, the part about `login.board`). It costs many small AI runs: tell Firda the number first.
 - A real mouse, and a large board in a real window (#7).
-- Limits known: screenshots in an inner board are only seen from inside of it; nothing glides from a box into its room; names of folded groups are cut in a narrow place (being corrected in `94-answer`).
+- Screenshots in an inner board are only seen from inside it. Nothing glides from a box into its room. Closed group names now shrink to 8 points before clipping. [#9](https://github.com/hmdfrds/glideboard/issues/9) tracks wrapping a long name to two lines.
 
 ## Where to read
 
@@ -72,7 +84,7 @@ In Workspace, branch `records` (on this PC: `C:/Users/Firda/Projects/my-enterpri
 - `docs/design/modules/diagram-repo.md`: who does what.
 - `docs/design/trials/wiki-board`: a window to try, `Open the board.cmd`. Its source, `boardapp`, is on the branch `trial-board` (59620e5): the begin of #6.
 
-The code: `github.com/hmdfrds/workspace`, `main`. Take it from a clone of your own. The checkouts of the other sessions are in use.
+For extraction use the [named commit](#the-transfer-commit-is-known) from a clone of your own. The checkouts of the other sessions are in use.
 
 ## Working on this PC
 
@@ -80,6 +92,7 @@ The code: `github.com/hmdfrds/workspace`, `main`. Take it from a clone of your o
 - **Every run of the compiler goes through the line of this PC**, one core, 30 minutes at most:
   `python C:/Users/Firda/Projects/games/.wt/salt-of-the-house-83-cool/tools/cool.py --desk --minutes 10 --memory 3 -- blood test`
   with `BLOOD_JOBS=1`, `BLOOD_THREADS=1` and `BLOOD_CC=C:/Users/Firda/Projects/games/tools/LLVM-20.1.8/bin/clang.exe`, and the `bin` of Blood in `PATH`.
+- Blood on Windows also needs `lld-link.exe`. The [design probes](docs/design/evidence.md#running-blood-on-this-pc) list the process-local setup that worked on this PC. Finding Visual Studio's `link.exe` alone left all native tests unexecuted.
 - Pictures without a window: `<program>.exe --headless-render out.png --frames N`.
 - The house rules are those of Workspace's `AGENTS.md`: one branch for one piece of work, merged and cleaned up when its tests pass; a picture in every pull request and issue; proof for claims; no attribution lines; made-up samples only; plain and short words.
 - Every idea, to-do and result that was accepted is a line in an open issue here, ticked when it is done.

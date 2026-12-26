@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="title descr">
+  <title id="title">Which line does the handle change?</title>
+  <desc id="descr">Design test with two harbour gauges. In scene later the east reading is five metres. Edit it to two, equal to its base, then reopen. After a second edit it must be four in later, while the base stays two. A separate west edit from one to three must survive.</desc>
+  <style>
+    text {font-family:'Segoe UI', Arial, sans-serif;fill:#182e43}
+    .heading {font-size:49px;letter-spacing:-1.6px;font-family:Georgia, serif}
+    .small {font-size:14px;letter-spacing:1.9px;font-weight:700;fill:#445b6b}
+    .step {font-size:24px;font-weight:600}
+    .axis {font-size:16px;fill:#486272;font-variant-numeric:tabular-nums}
+    .value {font-size:20px;font-weight:600}
+    .code {font-size:20px;font-family:Consolas, 'Courier New', monospace}
+    .west {fill:#394e6b}
+    .east {fill:#157e82}
+    .ring {fill:#fffaf0;stroke:#b1422e;stroke-width:4}
+  </style>
+  <defs>
+    <g id="ticks">
+      <path d="M0 0H283M0 36H283M0 72H283M0 108H283M0 144H283M0 180H283" stroke="#becccc" fill="none"/>
+      <g class="axis" text-anchor="end">
+        <text x="-11" y="5">5</text><text x="-11" y="41">4</text>
+        <text x="-11" y="77">3</text><text x="-11" y="113">2</text>
+        <text x="-11" y="149">1</text><text x="-11" y="185">0</text>
+      </g>
+    </g>
+    <g id="handle">
+      <circle r="9" class="ring"/><circle r="3.3" fill="#b1422e"/>
+    </g>
+  </defs>
+  <rect width="1200" height="630" rx="10" fill="#f6f5ee"/>
+  <text class="small" x="46" y="42">GLIDEBOARD   /   EDITING STUDY</text>
+  <text class="small" x="1154" y="42" text-anchor="end">HARBOUR GAUGES   ·   LATER SCENE</text>
+  <text class="heading" x="44" y="105">Which line does the handle change?</text>
+  <path d="M46 133H1154M46 480H1154M46 566H1154M404 158V546M792 158V546" stroke="#bccbcc"/>
+  <g transform="translate(46 0)">
+    <text y="187" class="step">1   Start in later</text>
+    <g transform="translate(27 232)">
+      <use href="#ticks"/>
+      <rect x="21" y="0" width="94" height="180" class="east"/>
+      <rect x="172" y="144" width="94" height="36" class="west"/>
+      <use href="#handle" x="115" y="0"/>
+      <g text-anchor="middle" class="value">
+        <text x="68" y="216">East 5 m</text>
+        <text x="219" y="216">West 1 m</text>
+      </g>
+    </g>
+    <text class="code" y="514" fill="#172633">later.east = 5 m</text>
+    <text class="code" y="543">west = 1 m</text>
+  </g>
+  <g transform="translate(434 0)">
+    <text y="187" class="step">2   Match base and reopen</text>
+    <g transform="translate(27 232)">
+      <use href="#ticks"/>
+      <rect x="21" y="108" width="94" height="72" class="east"/>
+      <rect x="172" y="144" width="94" height="36" class="west"/>
+      <use href="#handle" x="115" y="108"/>
+      <g text-anchor="middle" class="value">
+        <text x="68" y="216">East 2 m</text>
+        <text x="219" y="216">West 1 m</text>
+      </g>
+    </g>
+    <text class="code" y="514" fill="#172633">later.east = 2 m</text>
+    <text class="code" y="543">west = 1 m</text>
+  </g>
+  <g transform="translate(822 0)">
+    <text y="187" class="step">3   Edit east as west changes</text>
+    <g transform="translate(27 232)">
+      <use href="#ticks"/>
+      <rect x="21" y="36" width="94" height="144" class="east"/>
+      <rect x="172" y="72" width="94" height="108" class="west"/>
+      <use href="#handle" x="115" y="36"/>
+      <g text-anchor="middle" class="value">
+        <text x="68" y="216">East 4 m</text>
+        <text x="219" y="216">West 3 m</text>
+      </g>
+    </g>
+    <text class="code" y="514" fill="#172633">later.east = 4 m</text>
+    <text class="code" y="543">west = 3 m</text>
+  </g>
+  <text x="46" y="606" font-size="21" font-weight="600">Base east stays at 2 m through both edits.</text>
+  <text x="1154" y="606" text-anchor="end" font-size="20">The second writer’s west reading survives.</text>
+</svg>

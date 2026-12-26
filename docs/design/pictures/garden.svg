@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="710" viewBox="0 0 1200 710" role="img" aria-labelledby="t d">
+  <title id="t">One petal, three prints</title>
+  <desc id="d">Proposed layout for a fictional print exhibition. Three Night Garden posters use the same curved petal. The number of copies around the centre changes from six to ten to sixteen. Each poster also uses its own palette.</desc>
+  <style>
+    text {font-family:'Segoe UI',Arial,sans-serif}
+    .caps {font-size:14px;letter-spacing:2px;font-weight:700}
+    .hero {font-family:Georgia,'Times New Roman',serif;font-size:50px;letter-spacing:-1.7px}
+    .display {font-family:Georgia,'Times New Roman',serif;font-size:43px;letter-spacing:-2.1px}
+    .tiny {font-size:12px;letter-spacing:1.9px;font-weight:700}
+    .caption {font:18px Consolas,'Courier New',monospace}
+  </style>
+  <defs>
+    <g id="petal">
+      <path d="M0 -4C-26 -24 -44 -70 0 -116C44 -70 26 -24 0 -4Z"/>
+      <path d="M0 -13Q-23 -54 0 -99Q23 -54 0 -13Z" fill="currentColor"/>
+      <path d="M0 -22Q-11 -51 0 -87Q11 -51 0 -22Z"/>
+    </g>
+    <path id="spark" d="M0 -9Q1 -1 8 0Q1 1 0 9Q-1 1 -8 0Q-1 -1 0 -9Z"/>
+    <g id="orbit" fill="currentColor">
+      <circle r="130" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1 6"/>
+      <use href="#spark" x="117" y="-107"/><use href="#spark" x="-115" y="86"/>
+      <use href="#spark" x="-123" y="-80"/><use href="#spark" x="103" y="102"/>
+      <circle cx="-81" cy="-116" r="2.5"/><circle cx="121" cy="72" r="2"/>
+      <circle cx="-124" cy="112" r="2"/><circle cx="134" cy="-58" r="3"/>
+      <path d="M-146 36V-36M146 36V-36" fill="none" stroke="currentColor"/>
+      <path d="M-134 -113a14 14 0 1 0 17 -12a12 12 0 0 1 -17 12Z"/>
+    </g>
+  </defs>
+  <rect width="1200" height="710" rx="10" fill="#f2eee5"/>
+  <g fill="#302236">
+    <text x="46" y="41" class="caps">GLIDEBOARD   /   DESIGN STUDY     03</text>
+    <text x="1154" y="41" class="caps" text-anchor="end">FICTIONAL PRINT SERIES</text>
+    <text x="44" y="104" class="hero">One petal, three prints</text>
+    <text x="1154" y="95" text-anchor="end" font-size="19">Repeat a curve around a centre, then change the ink.</text>
+  </g>
+  <path d="M46 132H1154" stroke="#c7bfb2"/>
+  <g transform="translate(46 162)">
+    <rect width="354" height="455" fill="#2f2444"/>
+    <path d="M19 19H335V436H19Z" fill="none" stroke="#fbe5ba" stroke-width="1"/>
+    <text x="36" y="50" class="tiny" fill="#fbe5ba">MOON HOUSE</text>
+    <text x="318" y="50" text-anchor="end" class="tiny" fill="#fbe5ba">PRINT I</text>
+    <g transform="translate(177 203)" color="#fbe5ba">
+      <use href="#orbit"/>
+      <g fill="#ff784c" color="#2f2444">
+        <use href="#petal" transform="rotate(0) scale(1 1)"/>
+        <use href="#petal" transform="rotate(60) scale(1 1)"/>
+        <use href="#petal" transform="rotate(120) scale(1 1)"/>
+        <use href="#petal" transform="rotate(180) scale(1 1)"/>
+        <use href="#petal" transform="rotate(240) scale(1 1)"/>
+        <use href="#petal" transform="rotate(300) scale(1 1)"/>
+      </g>
+      <circle r="30" fill="#2f2444"/><circle r="26" fill="#ffda7d"/>
+      <circle r="16" fill="#2f2444"/><circle r="11" fill="#ffda7d"/>
+      <circle r="5" fill="#2f2444"/>
+    </g>
+    <g fill="#fbe5ba" text-anchor="middle">
+      <text x="177" y="383" class="display">Night Garden</text>
+      <text x="177" y="414" class="tiny">AN EVENING OF PRINTMAKING</text>
+    </g>
+    <text y="496" class="caption" fill="#302236">petals = 6</text>
+    <text x="354" y="496" text-anchor="end" font-size="18" font-weight="600" fill="#493c50">Ember</text>
+  </g>
+  <g transform="translate(423 162)">
+    <rect width="354" height="455" fill="#ffbb91"/>
+    <path d="M19 19H335V436H19Z" fill="none" stroke="#49213a" stroke-width="1"/>
+    <text x="36" y="50" class="tiny" fill="#49213a">MOON HOUSE</text>
+    <text x="318" y="50" text-anchor="end" class="tiny" fill="#49213a">PRINT II</text>
+    <g transform="translate(177 203)" color="#49213a">
+      <use href="#orbit"/>
+      <g fill="#b62d41" color="#ffbb91">
+        <use href="#petal" transform="rotate(0) scale(0.6 1)"/>
+        <use href="#petal" transform="rotate(36) scale(0.6 1)"/>
+        <use href="#petal" transform="rotate(72) scale(0.6 1)"/>
+        <use href="#petal" transform="rotate(108) scale(0.6 1)"/>
+        <use href="#petal" transform="rotate(144) scale(0.6 1)"/>
+        <use href="#petal" transform="rotate(180) scale(0.6 1)"/>
+        <use href="#petal" transform="rotate(216) scale(0.6 1)"/>
+        <use href="#petal" transform="rotate(252) scale(0.6 1)"/>
+        <use href="#petal" transform="rotate(288) scale(0.6 1)"/>
+        <use href="#petal" transform="rotate(324) scale(0.6 1)"/>
+      </g>
+      <circle r="30" fill="#ffbb91"/><circle r="26" fill="#ffe3ac"/>
+      <circle r="16" fill="#ffbb91"/><circle r="11" fill="#ffe3ac"/>
+      <circle r="5" fill="#ffbb91"/>
+    </g>
+    <g fill="#49213a" text-anchor="middle">
+      <text x="177" y="383" class="display">Night Garden</text>
+      <text x="177" y="414" class="tiny">AN EVENING OF PRINTMAKING</text>
+    </g>
+    <text y="496" class="caption" fill="#302236">petals = 10</text>
+    <text x="354" y="496" text-anchor="end" font-size="18" font-weight="600" fill="#493c50">Blush</text>
+  </g>
+  <g transform="translate(800 162)">
+    <rect width="354" height="455" fill="#103c3b"/>
+    <path d="M19 19H335V436H19Z" fill="none" stroke="#faecb7" stroke-width="1"/>
+    <text x="36" y="50" class="tiny" fill="#faecb7">MOON HOUSE</text>
+    <text x="318" y="50" text-anchor="end" class="tiny" fill="#faecb7">PRINT III</text>
+    <g transform="translate(177 203)" color="#faecb7">
+      <use href="#orbit"/>
+      <g fill="#a9d9a2" color="#103c3b">
+        <use href="#petal" transform="rotate(0) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(22.5) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(45) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(67.5) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(90) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(112.5) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(135) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(157.5) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(180) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(202.5) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(225) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(247.5) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(270) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(292.5) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(315) scale(0.375 1)"/>
+        <use href="#petal" transform="rotate(337.5) scale(0.375 1)"/>
+      </g>
+      <circle r="30" fill="#103c3b"/><circle r="26" fill="#f3b850"/>
+      <circle r="16" fill="#103c3b"/><circle r="11" fill="#f3b850"/>
+      <circle r="5" fill="#103c3b"/>
+    </g>
+    <g fill="#faecb7" text-anchor="middle">
+      <text x="177" y="383" class="display">Night Garden</text>
+      <text x="177" y="414" class="tiny">AN EVENING OF PRINTMAKING</text>
+    </g>
+    <text y="496" class="caption" fill="#302236">petals = 16</text>
+    <text x="354" y="496" text-anchor="end" font-size="18" font-weight="600" fill="#493c50">Fern</text>
+  </g>
+</svg>
