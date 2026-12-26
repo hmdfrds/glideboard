@@ -1,0 +1,8 @@
+/// Token text is the original spelling, including quotes on a string.
+namespace glide
+
+@derive(Copy, Eq)
+priv enum Kind { Name, Number, Quoted, Punct }
+priv struct Token { kind: Kind, text: str, span: Span }
+priv struct SourceLine { span: Span, tokens: Vec<Token> = [], comment_only: bool = false }
+priv struct Scan { lines: Vec<SourceLine> = [], errors: Vec<Diagnostic> = [] }

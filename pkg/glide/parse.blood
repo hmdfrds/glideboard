@@ -1,0 +1,228 @@
+/// The scanner supplies one token list per physical line. Only a frame or a
+/// group of arrow chains can carry the parser into the next line.
+namespace glide
+
+/// Point missing words at the end of the last token, before any comment.
+priv fn cursor_span(tokens: Vec<Token>, at: u64) -> Span {
+    if at < tokens.len() { return tokens[at].span }
+    if tokens.len() == 0 { return Span {} }
+    let last = tokens[tokens.len() - 1].span
+    Span { start: last.end, end: last.end, line: last.line, column: last.column + (last.end - last.start) }
+}
+
+priv fn expect_token(tokens: Vec<Token>, mut at: u64, word: str, mut errors: Vec<Diagnostic>) -> bool {
+    if at >= tokens.len() || tokens[at].text != word {
+        report(mut errors, cursor_span(tokens, at), "syntax_expected", "Expected '$word'.")
+        return false
+    }
+    at += 1
+    true
+}
+
+priv fn take_name(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<Token> {
+    if at >= tokens.len() || tokens[at].kind != Kind.Name {
+        report(mut errors, cursor_span(tokens, at), "syntax_name", "Expected a name.")
+        return .None
+    }
+    let name = tokens[at].clone()
+    at += 1
+    .Some(name)
+}
+
+priv fn take_number(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<i64> {
+    if at >= tokens.len() || tokens[at].kind != Kind.Number {
+        report(mut errors, cursor_span(tokens, at), "syntax_number", "Expected a number.")
+        return .None
+    }
+    let .Some(n) = decimal(tokens[at].text) else {
+        report(mut errors, tokens[at].span, "syntax_number", "Use at most three decimal places and a magnitude up to 1000000.")
+        return .None
+    }
+    at += 1
+    .Some(n)
+}
+
+priv fn finished(tokens: Vec<Token>, at: u64, mut errors: Vec<Diagnostic>) -> bool {
+    if at == tokens.len() { return true }
+    report(mut errors, cursor_span(tokens, at), "syntax_trailing", "Unexpected text at the end of the line.")
+    false
+}
+
+/// Leave separators for their callers. The validator checks unit names.
+priv fn unit_after(tokens: Vec<Token>, mut at: u64) -> str {
+    if at >= tokens.len() || tokens[at].kind != Kind.Name { return "" }
+    let word = tokens[at].text
+    if word == "in" || word == "step" || word == "to" { return "" }
+    at += 1
+    word.clone()
+}
+
+priv fn parse_quantity(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<Quantity> {
+    let span = cursor_span(tokens, at)
+    let value = take_number(tokens, mut at, mut errors) ?? return .None
+    .Some(Quantity { value, unit: unit_after(tokens, mut at), span })
+}
+
+priv fn parse_interval(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<Interval> {
+    let span = cursor_span(tokens, at)
+    let low = take_number(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "..", mut errors) { return .None }
+    span.end = cursor_span(tokens, at).end
+    let high = take_number(tokens, mut at, mut errors) ?? return .None
+    let next = cursor_span(tokens, at)
+    let unit = unit_after(tokens, mut at)
+    if unit != "" { span.end = next.end }
+    .Some(Interval { low, high, unit, span })
+}
+
+priv fn parse_fact(tokens: Vec<Token>, mut errors: Vec<Diagnostic>) -> Option<Fact> {
+    let at = 0u64
+    let name = take_name(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "=", mut errors) { return .None }
+    let input = at < tokens.len() && tokens[at].text == "input"
+    if input { at += 1 }
+    let initial = parse_quantity(tokens, mut at, mut errors) ?? return .None
+    let grid: Option<Grid> = .None
+    if input {
+        if !expect_token(tokens, mut at, "in", mut errors) { return .None }
+        let domain = parse_interval(tokens, mut at, mut errors) ?? return .None
+        if !expect_token(tokens, mut at, "step", mut errors) { return .None }
+        let step = parse_quantity(tokens, mut at, mut errors) ?? return .None
+        grid = .Some(Grid { domain, step })
+    }
+    if !finished(tokens, at, mut errors) { return .None }
+    .Some(Fact { name: name.text, span: name.span, initial, grid })
+}
+
+priv fn parse_scene(tokens: Vec<Token>, mut errors: Vec<Diagnostic>) -> Option<Scene> {
+    let at = 1u64
+    let name = take_name(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "{", mut errors) { return .None }
+    let target = take_name(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "=", mut errors) { return .None }
+    let amount = parse_quantity(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "}", mut errors) || !finished(tokens, at, mut errors) { return .None }
+    .Some(Scene { name: name.text, span: name.span, target: target.text, amount })
+}
+
+/// Charge every fact, scene and block, plus each mark, run, node and edge.
+priv fn charge(mut left: u64, count: u64, span: Span, mut errors: Vec<Diagnostic>) -> bool {
+    if count > left {
+        report(mut errors, span, "limit_items", "This drawing exceeds the $MAX_ITEMS item limit.")
+        return false
+    }
+    left -= count
+    true
+}
+
+priv fn parse_drawing(lines: Vec<SourceLine>, mut row: u64, mut left: u64, mut errors: Vec<Diagnostic>) -> Option<Block> {
+    if row >= lines.len() { return .None }
+    let tokens = lines[row].tokens
+    let span = lines[row].span
+    row += 1
+    let at = 1u64
+    let width = take_number(tokens, mut at, mut errors) ?? return .None
+    let height = take_number(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "{", mut errors) || !finished(tokens, at, mut errors) { return .None }
+    let frame = Frame { width, height }
+    while row < lines.len() {
+        if errors.len() >= MAX_ERRORS { return .None }
+        let line = lines[row]
+        row += 1
+        if line.tokens.len() == 0 { continue }
+        if line.tokens[0].text == "}" {
+            if !finished(line.tokens, 1, mut errors) { return .None }
+            span.end = line.span.end
+            return .Some(Block { span, content: .Drawing(frame) })
+        }
+        if !charge(mut left, 1, line.span, mut errors) { return .None }
+        let .Some(mark) = parse_mark(line.tokens, mut errors) else { continue }
+        frame.marks.push(mark)
+    }
+    report(mut errors, span, "syntax_frame", "This frame needs a closing '}' on its own line.")
+    .None
+}
+
+priv fn starts_chain(tokens: Vec<Token>) -> bool {
+    tokens.len() >= 2 && tokens[0].kind == Kind.Name && tokens[1].text == "->"
+}
+
+/// The graph owns one node per distinct name, in order of first mention.
+priv fn parse_chains(lines: Vec<SourceLine>, mut row: u64, mut left: u64, mut errors: Vec<Diagnostic>) -> Option<Block> {
+    if row >= lines.len() { return .None }
+    let span = lines[row].span
+    let graph = Graph {}
+    while row < lines.len() {
+        let line = lines[row]
+        if line.comment_only { row += 1; continue }
+        if !starts_chain(line.tokens) { break }
+        row += 1
+        span.end = line.span.end
+        let at = 0u64
+        let previous: Option<u64> = .None
+        loop {
+            let name = take_name(line.tokens, mut at, mut errors) ?? return .None
+            let name_span = name.span
+            let known = graph.nodes.find_index(|n| n.name == name.text)
+            let ix = known ?? graph.nodes.len()
+            if known is .None {
+                if !charge(mut left, 1, name_span, mut errors) { return .None }
+                graph.nodes.push(Node { name: name.text, span: name_span })
+            }
+            if previous is .Some(from) {
+                if !charge(mut left, 1, name_span, mut errors) { return .None }
+                graph.edges.push((from, ix))
+            }
+            if at == line.tokens.len() { break }
+            if !expect_token(line.tokens, mut at, "->", mut errors) { return .None }
+            previous = .Some(ix)
+        }
+    }
+    .Some(Block { span, content: .Chain(graph) })
+}
+
+priv fn parse_syntax(lines: Vec<SourceLine>, mut doc: Document) {
+    if lines.len() == 0 || lines[0].tokens.len() != 2 || lines[0].tokens[0].text != "glide" || lines[0].tokens[1].text != "1" {
+        let span = if lines.len() == 0 { Span {} } else { lines[0].span }
+        report(mut doc.errors, span, "syntax_header", "Start the file with 'glide 1'.")
+        return
+    }
+    let left = MAX_ITEMS
+    let row = 1u64
+    while row < lines.len() && doc.errors.len() < MAX_ERRORS {
+        let line = lines[row]
+        let tokens = line.tokens
+        if tokens.len() == 0 { row += 1; continue }
+        if !charge(mut left, 1, line.span, mut doc.errors) { return }
+        // A keyword can be a name on the left of '=' or '->'.
+        if starts_chain(tokens) {
+            let .Some(block) = parse_chains(lines, mut row, mut left, mut doc.errors) else { continue }
+            doc.blocks.push(block)
+        } else if tokens.len() >= 2 && tokens[1].text == "=" {
+            row += 1
+            let .Some(fact) = parse_fact(tokens, mut doc.errors) else { continue }
+            doc.facts.push(fact)
+        } else if tokens[0].text == "frame" {
+            let .Some(block) = parse_drawing(lines, mut row, mut left, mut doc.errors) else { continue }
+            doc.blocks.push(block)
+        } else {
+            row += 1
+            if tokens[0].text == "scene" {
+                let .Some(scene) = parse_scene(tokens, mut doc.errors) else { continue }
+                doc.scenes.push(scene)
+            } else if tokens[0].text == "say" {
+                if tokens.len() < 2 || tokens[1].kind != Kind.Quoted {
+                    report(mut doc.errors, cursor_span(tokens, 1), "syntax_caption", "Expected quoted text after 'say'.")
+                    continue
+                }
+                if !finished(tokens, 2, mut doc.errors) { continue }
+                let before = doc.errors.len()
+                let runs = parse_caption(tokens[1], mut left, mut doc.errors)
+                if doc.errors.len() != before { continue }
+                doc.blocks.push(Block { span: line.span, content: .Caption(runs) })
+            } else {
+                report(mut doc.errors, tokens[0].span, "syntax_statement", "Expected a named value, an arrow chain, a scene, a frame or a caption.")
+            }
+        }
+    }
+}

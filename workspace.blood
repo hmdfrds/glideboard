@@ -1,0 +1,5 @@
+/// Blood is pinned so diagnostics, source operations and rendering can be reproduced.
+Workspace {
+    members: ["pkg/*"]
+    toolchain: "0.0.21"
+}

@@ -1,0 +1,139 @@
+/// Source numbers are signed thousandths. Only drawing coordinates use floats.
+namespace glide
+
+/// Accept an optional sign, whole digits and an optional one to three
+/// fractional digits. No whitespace, exponents, implicit zeros or rounding.
+pub fn decimal(text: str) -> Option<i64> {
+    if text.len == 0 || text.len > MAX_BYTES { return .None }
+    let bytes: [u8] = text
+    let negative = bytes[0] == '-'
+    let start = if negative || bytes[0] == '+' { 1u64 } else { 0u64 }
+    if start == text.len { return .None }
+    let value = 0i64
+    let place = ONE
+    let fraction = false
+    for i in start..text.len {
+        let c = bytes[i]
+        if c == '.' {
+            if fraction || i == start { return .None }
+            fraction = true
+            continue
+        }
+        if c < '0' || c > '9' { return .None }
+        let digit = (c - '0').to_i64()
+        if fraction {
+            if place == 1 { return .None }
+            place = place / 10
+            value += digit * place
+        } else {
+            // The previous value is at most LIMIT, so this cannot overflow.
+            value = value * 10 + digit * ONE
+        }
+        if value > LIMIT { return .None }
+    }
+    if fraction && place == ONE { return .None }
+    .Some(if negative { -value } else { value })
+}
+
+/// Canonical spelling of thousandths. Taking the unsigned magnitude also
+/// handles the most negative i64, even outside the source literal range.
+pub fn number_text(value: i64) -> str {
+    let magnitude = value.unsigned_abs()
+    let whole = magnitude / ONE.to_u64()
+    let rest = magnitude % ONE.to_u64()
+    let out = if value < 0 { "-$whole" } else { "$whole" }
+    if rest == 0 { return out }
+    out.push(".${rest / 100}")
+    if rest % 100 != 0 { out.push("${rest / 10 % 10}") }
+    if rest % 10 != 0 { out.push("${rest % 10}") }
+    out
+}
+
+priv fn bounded(value: i64) -> bool { value >= -LIMIT && value <= LIMIT }
+
+priv fn increasing(domain: Interval) -> bool {
+    bounded(domain.low) && bounded(domain.high) && domain.low < domain.high
+}
+
+/// Validate the entire closed grid before doing any subtraction or remainder.
+pub fn on_grid(grid: Grid, value: i64) -> bool {
+    let step = grid.step.value
+    if !increasing(grid.domain) || step <= 0 || step > LIMIT { return false }
+    if grid.step.unit != grid.domain.unit || value < grid.domain.low || value > grid.domain.high { return false }
+    (grid.domain.high - grid.domain.low) % step == 0 && (value - grid.domain.low) % step == 0
+}
+
+priv fn scale_ok(scale: Scale) -> bool {
+    increasing(scale.domain) && bounded(scale.first) && bounded(scale.last)
+}
+
+/// Twice the input retains exact half-thousandths. Each difference is at
+/// most 4*LIMIT and the sum of both products fits in 8*LIMIT^2 < i64.MAX.
+priv fn weighted_at_twice(scale: Scale, twice: i64) -> i64 {
+    let a = 2 * scale.domain.low
+    let b = 2 * scale.domain.high
+    (b - twice) * scale.first + (twice - a) * scale.last
+}
+
+priv fn at_twice(scale: Scale, twice: i64) -> f64 {
+    let numerator = weighted_at_twice(scale, twice)
+    let divisor = 2 * (scale.domain.high - scale.domain.low) * ONE
+    // One rounding only, even at a midpoint. Both operands are exact here.
+    let magnitude = numerator.abs()
+    if magnitude <= 9007199254740992i64 { return numerator.to_f64() / divisor.to_f64() }
+
+    // The divisor is in [2000, 4e12]. For larger numerators the quotient
+    // starts between 2251 and 4e15. Collect its 53 significant bits, then
+    // round once to nearest, ties to even. Both final casts are exact.
+    let bits = magnitude / divisor
+    let rest = magnitude % divisor
+    let factor = 1i64
+    while bits < 4503599627370496i64 {
+        bits *= 2
+        rest *= 2
+        factor *= 2
+        if rest >= divisor { rest -= divisor; bits += 1 }
+    }
+    if rest * 2 > divisor || (rest * 2 == divisor && bits % 2 != 0) { bits += 1 }
+    let result = bits.to_f64() / factor.to_f64()
+    if numerator < 0 { -result } else { result }
+}
+
+/// Return unscaled drawing units. A valid value beyond the domain projects
+/// beyond the axis. A broken domain or unrepresentable literal yields NaN.
+pub fn project(scale: Scale, value: i64) -> f64 {
+    if !scale_ok(scale) || !bounded(value) { return std.f64.NAN }
+    at_twice(scale, 2 * value)
+}
+
+/// Require distinct f64 positions for every step and intervening midpoint.
+/// Keep a conservative four binary64 spacings at the largest magnitude
+/// so adjacent projected half-steps stay distinct after rounding.
+priv fn precise_track(grid: Grid, scale: Scale) -> bool {
+    if !on_grid(grid, grid.domain.low) || !scale_ok(scale) { return false }
+    if scale.first == scale.last || scale.domain.unit != grid.domain.unit { return false }
+    if scale.domain.low > grid.domain.low || scale.domain.high < grid.domain.high { return false }
+    // Linear projection has constant half-step spacing. Its largest magnitude
+    // is at an endpoint. Compare in exact numerator units before division.
+    let a = weighted_at_twice(scale, 2 * grid.domain.low).abs()
+    let b = weighted_at_twice(scale, 2 * grid.domain.high).abs()
+    let gap = (scale.last - scale.first).abs() * grid.step.value
+    gap > (std.num.max(a, b) >> 50)
+}
+
+/// The caller has removed the grab offset. Invert by searching the grid's
+/// projected midpoints, at most 31 comparisons even for 2 billion steps.
+/// Equality goes to the higher input on either orientation of the track.
+pub fn snap(grid: Grid, scale: Scale, coordinate: f64) -> Option<i64> {
+    if !coordinate.is_finite() || !precise_track(grid, scale) { return .None }
+    let step = grid.step.value
+    let low = 0i64
+    let high = (grid.domain.high - grid.domain.low) / step
+    while low < high {
+        let mid = low + (high - low) / 2
+        let boundary = at_twice(scale, 2 * (grid.domain.low + mid * step) + step)
+        let higher = if scale.first < scale.last { coordinate >= boundary } else { coordinate <= boundary }
+        if higher { low = mid + 1 } else { high = mid }
+    }
+    .Some(grid.domain.low + low * step)
+}

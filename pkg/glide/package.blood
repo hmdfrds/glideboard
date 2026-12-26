@@ -1,0 +1,5 @@
+/// The reader and document operations cannot open files or windows.
+Package {
+    name: "glide"
+    caps: []
+}

@@ -1,0 +1,110 @@
+namespace glide
+
+/// Exercise the scanner and line parser without requiring a resolved frame.
+priv fn mark_fixture(source: str) -> Option<Mark> {
+    let input = scan(source)
+    if input.errors.len() != 0 || input.lines.len() != 1 { return .None }
+    let errors: Vec<Diagnostic> = []
+    let mark = parse_mark(input.lines[0].tokens, mut errors)
+    if errors.len() != 0 { return .None }
+    mark
+}
+
+test "scale domains have optional units and drawing endpoints can run backwards" {
+    for source in ["y = scale -2..5.25 m to 112.5..-12", "y=scale -2 .. 5.25 m to 112.5 .. -12"] {
+        let .Some(mark) = mark_fixture(source) else { assert false; return }
+        assert mark.name == "y"
+        let .Scale(s) = mark.shape else { assert false; return }
+        assert s.domain.unit == "m"
+        assert s.domain.low == -2000 && s.domain.high == 5250
+        assert s.first == 112500 && s.last == -12000
+    }
+    let .Some(axis) = mark_fixture("x = scale 0..1 to -1000000..1000000") else { assert false; return }
+    let .Scale(unitless) = axis.shape else { assert false; return }
+    assert unitless.domain.unit == "" && unitless.first == -LIMIT && unitless.last == LIMIT
+}
+
+test "a rectangle preserves the exact spans of its name, literal and scale call" {
+    let source = "  left = rect (-1.250, y ( east )) (64,112) fill teal # 水"
+    let .Some(mark) = mark_fixture(source) else { assert false; return }
+    assert mark.name == "left" && mark.span == Span { start: 2, end: 6, column: 3 }
+    let .Rect { a, b, fill } = mark.shape else { assert false; return }
+    assert a.x.value == -1250 && a.x.scale == "" && a.x.fact == ""
+    assert a.x.span == Span { start: 15, end: 21, column: 16 }
+    assert a.y.scale == "y" && a.y.fact == "east"
+    assert a.y.span == Span { start: 23, end: 33, column: 24 }
+    assert b.x.value == 64000 && b.y.value == 112000 && fill == "teal"
+}
+
+test "line, circle and handle keep their arguments in drawing units" {
+    let .Some(stem) = mark_fixture("stem = line (60,110) (60,y(height)) stroke moss width 0.001") else { assert false; return }
+    let .Line { a, b, ink, width } = stem.shape else { assert false; return }
+    assert a.x.value == 60000 && a.y.value == 110000 && b.x.value == 60000
+    assert b.y.scale == "y" && b.y.fact == "height" && ink == "moss" && width == 1
+
+    let .Some(bud) = mark_fixture("bud = circle (x(time),y(height)) radius 8.25 fill gold") else { assert false; return }
+    let .Circle { centre, radius, fill } = bud.shape else { assert false; return }
+    assert centre.x.scale == "x" && centre.x.fact == "time"
+    assert centre.y.scale == "y" && centre.y.fact == "height" && radius == 8250 && fill == "gold"
+
+    let .Some(pull) = mark_fixture("pull = handle east along y at x=64.5") else { assert false; return }
+    let .Handle { fact, scale, x } = pull.shape else { assert false; return }
+    assert fact == "east" && scale == "y" && x == 64500
+}
+
+test "a declaration must end exactly after its last argument" {
+    for source in [
+        "y = scale 0..5 m to 112..12",
+        "left = rect (12,y(east)) (64,112) fill teal",
+        "stem = line (60,110) (60,y(height)) stroke moss width 4",
+        "bud = circle (60,y(height)) radius 8 fill gold",
+        "pull = handle east along y at x=64"
+    ] {
+        let input = scan(source)
+        if input.errors.len() != 0 || input.lines.len() != 1 { assert false; return }
+        let tokens = input.lines[0].tokens
+        let prefix: Vec<Token> = []
+        for token in tokens {
+            let errors: Vec<Diagnostic> = []
+            assert parse_mark(prefix, mut errors) is .None
+            assert errors.len() > 0
+            prefix.push(token.clone())
+        }
+        assert mark_fixture(source.concat(" extra")) is .None
+    }
+}
+
+test "a missing coordinate points into its own UTF-8 source line" {
+    let input = scan("# 水\r\nplot = rect (1,) (2,3) fill ink\r\np = handle east along y at x=5")
+    if input.errors.len() != 0 || input.lines.len() != 3 { assert false; return }
+    let errors: Vec<Diagnostic> = []
+    assert parse_mark(input.lines[1].tokens, mut errors) is .None
+    if errors.len() != 1 { assert false; return }
+    assert errors[0].code == "syntax_coordinate"
+    assert errors[0].span == Span { start: 22, end: 23, line: 2, column: 16 }
+    assert parse_mark(input.lines[2].tokens, mut errors) is .Some(_)
+    assert errors.len() == 1
+}
+
+test "bad coordinates, misplaced units and unsupported marks fail on their own line" {
+    for source in [
+        "y = scale 0..5 m to 112..12 m",
+        "y = scale 0..5 m to 112..-1000000.001",
+        "box = rect (1 cm,2) (3,4) fill ink",
+        "box = rect (1,-1000001) (3,4) fill ink",
+        "box = rect (1 2) (3,4) fill ink",
+        "box = rect (x,2) (3,4) fill ink",
+        "box = rect (x(y(z)),2) (3,4) fill ink",
+        "box = rect (x(1),2) (3,4) fill ink",
+        "link = line (1,2) (3,4) width 4 stroke teal",
+        "link = line (1,2) (3,4) stroke teal width 1.0001",
+        "dot = circle (1,2) radius 1 fill \"gold\"",
+        "dot = circle (1,2) radius 1000001 fill gold",
+        "pull = handle east along y at y=64",
+        "pull = handle east along y at x=y(east)",
+        "pull = handle east along y at x=1000000.001",
+        "rose = petal (1,2)"
+    ] {
+        assert mark_fixture(source) is .None
+    }
+}

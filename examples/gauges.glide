@@ -1,0 +1,12 @@
+glide 1
+east = input 2 m in 0..5 m step 0.5 m
+west = 1 m
+scene later { east = 5 m }
+
+frame 160 124 {
+  y = scale 0..5 m to 112..12
+  left = rect (12,y(east)) (64,112) fill teal
+  right = rect (96,y(west)) (148,112) fill ink
+  pull = handle east along y at x=64
+}
+say "East {east}. West {west}."

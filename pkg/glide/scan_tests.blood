@@ -1,0 +1,137 @@
+namespace glide
+
+priv fn scan_copies(word: str, count: u64) -> str {
+    let s = ""
+    for _i in 0..count { s.push(word) }
+    s
+}
+
+priv fn scan_error(source: str, code: str) -> bool {
+    let result = scan(source)
+    result.errors.len() == 1 && result.errors[0].code == code
+}
+
+test "byte spans include the leading BOM and CRLF in their offsets" {
+    let source = "\u{feff}glide 1\r\n\t# 水\n\n\tseed->bud# \""
+    let s = scan(source)
+    assert s.errors.len() == 0 && s.lines.len() == 4
+    assert s.lines[0].span == Span { end: 10 }
+    assert s.lines[0].tokens.len() == 2
+    assert s.lines[0].tokens[0].span == Span { start: 3, end: 8, column: 4 }
+    assert s.lines[1].tokens.len() == 0 && s.lines[1].comment_only
+    assert s.lines[2].tokens.len() == 0 && !s.lines[2].comment_only
+    assert s.lines[2].span == Span { start: 19, end: 19, line: 3 }
+    assert s.lines[3].tokens.len() == 3 && !s.lines[3].comment_only
+    assert s.lines[3].tokens[1].text == "->"
+    assert s.lines[3].tokens[2].span == Span { start: 27, end: 30, line: 4, column: 8 }
+    for line in s.lines {
+        for t in line.tokens {
+            assert t.span.start >= line.span.start && t.span.end <= line.span.end
+            assert source[t.span.start..t.span.end] == t.text
+        }
+    }
+    assert scan("").lines.len() == 0
+    assert scan("\r\n\n").lines.len() == 2
+}
+
+test "a quoted token keeps its spelling including hashes and backslashes" {
+    let raw = "\"# 水 \\\"hi\\\" {sun} \\\\\""
+    let s = scan("say ".concat(raw).concat(" # more \""))
+    assert s.errors.len() == 0 && s.lines.len() == 1
+    assert s.lines[0].tokens.len() == 2
+    let q = s.lines[0].tokens[1]
+    assert q.kind == .Quoted && q.text == raw
+    assert q.span.start == 4 && q.span.end == 4 + raw.len
+    assert scan_error("say \"no end", "caption_unclosed")
+    assert scan_error("say \"trailing\\", "caption_unclosed")
+    assert scan_error("say \"escaped\\\"", "caption_unclosed")
+}
+
+test "signs and fractional digits stay with the number but range dots do not" {
+    let s = scan("x_2=+112.5..-12 m\n{a=(b,0)}")
+    assert s.errors.len() == 0 && s.lines.len() == 2
+    let first = s.lines[0].tokens
+    assert [t.text.clone() for t in first] == ["x_2", "=", "+112.5", "..", "-12", "m"]
+    assert first[0].kind == .Name && first[1].kind == .Punct
+    assert first[2].kind == .Number && first[3].kind == .Punct && first[4].kind == .Number
+    assert [t.text.clone() for t in s.lines[1].tokens] == ["{", "a", "=", "(", "b", ",", "0", ")", "}"]
+    for bad in ["1m", "1.5cm", "1e3", "2-3", "x+2", "say\"x\"", "\"x\"2"] {
+        assert scan_error(bad, "separator")
+    }
+    for bad in ["+", "-", "+ 2", "1.", "-.5", ".5", "1...2", ".", "[", ":", ";", "/", "*", "_x", "=>"] {
+        assert scan(bad).errors.len() == 1
+    }
+}
+
+test "a malformed line stops at its boundary with a whole character span" {
+    let s = scan("a 水\r\nsay \"unclosed\nz=2")
+    assert s.errors.len() == 2 && s.lines.len() == 3
+    assert s.errors[0].span == Span { start: 2, end: 5, column: 3 }
+    assert s.errors[1].code == "caption_unclosed" && s.errors[1].span.line == 2
+    assert s.lines[2].tokens.len() == 3 && s.lines[2].tokens[2].text == "2"
+    for bad in ["a\r", "a\rb", "# \u{0}", "# \u{7f}", "say \"\u{85}\""] {
+        assert scan_error(bad, "control")
+    }
+    assert scan_error("say \"a\tb\"", "caption_control")
+    for bad in ["\u{feff}\u{feff}", "# \u{feff}", "\n\u{feff}a", "say \"\u{feff}\""] {
+        assert scan_error(bad, "bom")
+    }
+}
+
+test "Unicode separators and directional controls cannot hide source in comments" {
+    for bad in [
+        "\u{61c}", "\u{200e}", "\u{200f}", "\u{2028}", "\u{2029}", "\u{202a}", "\u{202b}",
+        "\u{202c}", "\u{202d}", "\u{202e}", "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}"
+    ] {
+        for prefix in ["# 水", "east=1 # 水"] {
+            let head = "glide 1\r\n".concat(prefix)
+            let s = scan(head.concat(bad).concat("west=4\nnext=2"))
+            if s.errors.len() != 1 || s.lines.len() != 3 { assert false; return }
+            assert s.errors[0].code == "control"
+            assert s.errors[0].span == Span { start: head.len, end: head.len + bad.len, line: 2, column: prefix.len + 1 }
+            assert s.lines[1].tokens.len() == 0 && s.lines[2].tokens.len() == 3
+        }
+        assert scan_error("x=1 ".concat(bad), "control")
+        assert scan_error("say \"水$bad\"", "control")
+    }
+}
+
+test "comments and captions preserve ordinary RTL text, combining marks and joined emoji" {
+    let raw = "\"صوت 水 e\u{301} 👩‍🎨\""
+    let s = scan("\u{feff}# $raw\r\nsay $raw # $raw")
+    if s.errors.len() != 0 || s.lines.len() != 2 { assert false; return }
+    assert s.lines[0].comment_only
+    assert s.lines[1].tokens.len() == 2 && s.lines[1].tokens[1].text == raw
+}
+
+test "name and caption limits count bytes before decoding" {
+    let name = scan_copies("x", MAX_NAME)
+    assert valid_name(name) && valid_name("X_2") && scan(name).errors.len() == 0
+    for bad in ["", "2x", "_x", "x.y", "é", "x ", name.concat("z")] {
+        assert !valid_name(bad)
+    }
+    assert scan_error(name.concat("z"), "limit_name")
+    let words = scan_copies("é", MAX_CAPTION / 2)
+    assert scan("\"$words\"").errors.len() == 0
+    assert scan_error("\"x$words\"", "limit_caption")
+}
+
+test "line, byte and diagnostic limits stop before allocating excess records" {
+    let rows = scan_copies("\n", MAX_LINES)
+    assert scan(rows).errors.len() == 0
+    assert scan_error(rows.concat("a"), "limit_lines")
+    let page = scan_copies(scan_copies("#", 1024), MAX_BYTES / 1024)
+    assert scan(page).errors.len() == 0
+    let big = scan(page.concat("#"))
+    assert big.lines.len() == 0 && big.errors.len() == 1 && big.errors[0].code == "limit_bytes"
+    let many = scan(scan_copies("@\n", MAX_ERRORS + 1))
+    assert many.errors.len() == MAX_ERRORS && many.lines.len() == MAX_ERRORS
+}
+
+test "the last allowed token can be followed by whitespace and comments" {
+    let row = scan_copies("(", MAX_LINE_TOKENS)
+    assert scan_error(row.concat("("), "limit_line_tokens")
+    let body = scan_copies(row.concat(" # comment\n"), MAX_TOKENS / MAX_LINE_TOKENS)
+    assert scan(body.concat("\t# end\n")).errors.len() == 0
+    assert scan_error(body.concat("x"), "limit_tokens")
+}

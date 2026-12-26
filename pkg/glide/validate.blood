@@ -1,0 +1,199 @@
+/// Resolve names only after parsing the complete, item-limited document.
+/// References may precede their declarations. Never infer an owner from its value.
+namespace glide
+
+priv fn validate(doc: Document) -> Vec<Diagnostic> {
+    let errors: Vec<Diagnostic> = []
+    for i in 0..doc.facts.len() {
+        if errors.len() >= MAX_ERRORS { return errors }
+        let f = doc.facts[i]
+        if doc.find(f.name) != .Some(i) {
+            report(mut errors, f.span, "duplicate_name", "A value named \"${f.name}\" already exists.")
+        }
+        check_unit(f.initial.unit, f.initial.span, mut errors)
+        if f.grid is .Some(grid) { check_input(f, grid, mut errors) }
+    }
+    for i in 0..doc.scenes.len() {
+        if errors.len() >= MAX_ERRORS { return errors }
+        let s = doc.scenes[i]
+        if s.name == "base" {
+            report(mut errors, s.span, "reserved_scene", "Choose a scene name other than \"base\".")
+        } else if doc.scene(s.name) != .Some(i) || doc.find(s.name) is .Some(_) {
+            report(mut errors, s.span, "duplicate_name", "A value or scene named \"${s.name}\" already exists.")
+        }
+        check_unit(s.amount.unit, s.amount.span, mut errors)
+        let .Some(ix) = doc.find(s.target) else {
+            report(mut errors, s.span, "unknown_fact", "Scene \"${s.name}\" needs a value named \"${s.target}\".")
+            continue
+        }
+        let f = doc.facts[ix]
+        if s.amount.unit != f.initial.unit {
+            report(mut errors, s.amount.span, "unit_mismatch", "Use the same unit as \"${f.name}\" in this scene.")
+        } else if f.grid is .Some(grid) && !on_grid(grid, s.amount.value) {
+            report(mut errors, s.amount.span, "off_grid", "Choose a permitted step of \"${f.name}\" in this scene.")
+        }
+    }
+    for block in doc.blocks {
+        if errors.len() >= MAX_ERRORS { break }
+        match block.content {
+            .Drawing(frame) => check_frame(doc, frame, block.span, mut errors)
+            .Caption(runs) => {
+                for run in runs {
+                    if errors.len() >= MAX_ERRORS { break }
+                    if run.fact != "" && doc.find(run.fact) is .None {
+                        report(mut errors, run.span, "unknown_fact", "No value named \"${run.fact}\" for this caption.")
+                    }
+                }
+            }
+            .Chain(graph) => {
+                for node in graph.nodes {
+                    if errors.len() >= MAX_ERRORS { break }
+                    if doc.find(node.name) is .Some(_) || doc.scene(node.name) is .Some(_) {
+                        report(mut errors, node.span, "node_collision", "A value or scene already uses the node name \"${node.name}\".")
+                    }
+                }
+            }
+        }
+    }
+    errors
+}
+
+priv fn check_unit(unit: str, span: Span, mut errors: Vec<Diagnostic>) {
+    if unit != "" && unit != "m" && unit != "cm" && unit != "min" {
+        report(mut errors, span, "unknown_unit", "Unknown unit \"$unit\". Use m, cm, min or no unit.")
+    }
+}
+
+priv fn check_input(f: Fact, grid: Grid, mut errors: Vec<Diagnostic>) {
+    let d = grid.domain
+    check_unit(d.unit, d.span, mut errors)
+    check_unit(grid.step.unit, grid.step.span, mut errors)
+    if d.unit != f.initial.unit || grid.step.unit != d.unit {
+        report(mut errors, f.span, "unit_mismatch", "Use one unit for \"${f.name}\", its range and its step.")
+    } else if d.low >= d.high {
+        report(mut errors, d.span, "input_range", "An input range must increase.")
+    } else if grid.step.value <= 0 || (d.high - d.low) % grid.step.value != 0 {
+        report(mut errors, grid.step.span, "input_step", "Use a positive step that divides the range exactly.")
+    } else if !on_grid(grid, f.initial.value) {
+        report(mut errors, f.initial.span, "off_grid", "The default for \"${f.name}\" must be a permitted step.")
+    }
+}
+
+priv fn check_paint(name: str, span: Span, mut errors: Vec<Diagnostic>) {
+    match name {
+        "paper" | "ink" | "teal" | "moss" | "gold" | "coral" => {}
+        _ => report(mut errors, span, "unknown_paint", "Unknown paint \"$name\". Use paper, ink, teal, moss, gold or coral.")
+    }
+}
+
+priv fn check_frame(doc: Document, frame: Frame, span: Span, mut errors: Vec<Diagnostic>) {
+    if frame.width <= 0 || frame.height <= 0 {
+        report(mut errors, span, "frame_size", "Frame width and height must be positive.")
+    }
+    for i in 0..frame.marks.len() {
+        if errors.len() >= MAX_ERRORS { return }
+        let m = frame.marks[i]
+        if frame.find(m.name) != .Some(i) {
+            report(mut errors, m.span, "duplicate_mark", "This frame already uses the name \"${m.name}\".")
+        }
+        match m.shape {
+            .Scale(s) => {
+                check_unit(s.domain.unit, s.domain.span, mut errors)
+                if s.domain.low >= s.domain.high {
+                    report(mut errors, s.domain.span, "scale_domain", "A scale needs an increasing input range.")
+                }
+            }
+            .Rect { a, b, fill } => {
+                check_point(doc, frame, a, mut errors)
+                check_point(doc, frame, b, mut errors)
+                check_paint(fill, m.span, mut errors)
+            }
+            .Line { a, b, ink, width } => {
+                check_point(doc, frame, a, mut errors)
+                check_point(doc, frame, b, mut errors)
+                check_paint(ink, m.span, mut errors)
+                if width <= 0 { report(mut errors, m.span, "line_width", "A line needs a positive width.") }
+            }
+            .Circle { centre, radius, fill } => {
+                check_point(doc, frame, centre, mut errors)
+                check_paint(fill, m.span, mut errors)
+                if radius <= 0 { report(mut errors, m.span, "circle_radius", "A circle needs a positive radius.") }
+            }
+            .Handle { fact, scale, x } => check_binding(doc, frame, fact, scale, m.span, .Some(x), mut errors)
+        }
+    }
+}
+
+priv fn check_point(doc: Document, frame: Frame, p: Point, mut errors: Vec<Diagnostic>) {
+    // Literal coordinates are already bounded thousandths from the reader.
+    if p.x.scale != "" { check_binding(doc, frame, p.x.fact, p.x.scale, p.x.span, .None, mut errors) }
+    if p.y.scale != "" { check_binding(doc, frame, p.y.fact, p.y.scale, p.y.span, .None, mut errors) }
+}
+
+/// Linear scales attain their extremes at the endpoints. For a fixed value
+/// include every scene that can replace it. Inputs already bound every override.
+priv fn check_binding(doc: Document, frame: Frame, name: str, axis: str, span: Span, handle_x: Option<i64>, mut errors: Vec<Diagnostic>) {
+    let .Some(i) = doc.find(name) else {
+        report(mut errors, span, "unknown_fact", "No value named \"$name\".")
+        return
+    }
+    let .Some(j) = frame.find(axis) else {
+        report(mut errors, span, "unknown_scale", "No scale named \"$axis\" in this frame.")
+        return
+    }
+    let .Scale(s) = frame.marks[j].shape else {
+        report(mut errors, span, "expected_scale", "The mark \"$axis\" is not a scale.")
+        return
+    }
+    if s.domain.low >= s.domain.high { return }
+    let f = doc.facts[i]
+    if f.initial.unit != s.domain.unit {
+        report(mut errors, span, "unit_mismatch", "The unit of \"$name\" must match scale \"$axis\".")
+        return
+    }
+    let low = f.initial.value
+    let high = low
+    if f.grid is .Some(grid) {
+        low = grid.domain.low
+        high = grid.domain.high
+    } else {
+        if handle_x is .Some(_) {
+            report(mut errors, span, "expected_input", "A handle needs an input. \"$name\" is a fixed value.")
+            return
+        }
+        for scene in doc.scenes {
+            if scene.target == name {
+                low = std.num.min(low, scene.amount.value)
+                high = std.num.max(high, scene.amount.value)
+            }
+        }
+    }
+    if low > high { return }
+    if low < s.domain.low || high > s.domain.high {
+        report(mut errors, span, "outside_domain", "Scale \"$axis\" must cover every value of \"$name\".")
+        return
+    }
+    let a = project(s, low)
+    let b = project(s, high)
+    if !std.f64.is_finite(a) || !std.f64.is_finite(b) {
+        report(mut errors, span, "projection", "Scale \"$axis\" gives a non-finite position.")
+    } else if handle_x is .Some(x) {
+        if a == b {
+            report(mut errors, span, "empty_track", "A handle needs two distinct end positions.")
+        } else if x < 0 || x > frame.width || !inside_track(s, low, frame.height) || !inside_track(s, high, frame.height) {
+            report(mut errors, span, "outside_frame", "Both ends of the handle track must lie inside the frame.")
+        } else if f.grid is .Some(grid) {
+            // Different endpoints can still round a midpoint onto an endpoint.
+            if grid.domain.unit == s.domain.unit && on_grid(grid, f.initial.value) && !precise_track(grid, s) {
+                report(mut errors, span, "track_precision", "This scale cannot keep the handle steps distinct. Use a longer track or a larger step.")
+            }
+        }
+    }
+}
+
+/// Test the exact fraction before rounding a point on the frame boundary.
+/// Each term is bounded by LIMIT * (2 * LIMIT) after the domain check.
+priv fn inside_track(s: Scale, value: i64, height: i64) -> bool {
+    let y = s.first * (s.domain.high - value) + s.last * (value - s.domain.low)
+    y >= 0 && y <= height * (s.domain.high - s.domain.low)
+}

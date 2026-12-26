@@ -1,0 +1,54 @@
+# Glide 1 · reader preview
+
+Glide is a text format for diagrams, illustrations and the words that explain them. Use the same named value for every appearance of a measurement. An agent and a reader can then locate the same fact without matching digits in an image.
+
+This is the experimental subset implemented in [Blood](../pkg/glide/). Keep old `.board` documents on the existing reader. A host must choose the Glide reader explicitly. The reader requires `glide 1` on the first physical line. The [larger design](design/language.md) includes future experiments.
+
+## A complete example
+
+```text
+glide 1
+height = input 4 cm in 0..10 cm step 1 cm
+frame 120 120 {
+  y = scale 0..10 cm to 110..10
+  stem = line (60,110) (60,y(height)) stroke moss width 4
+  bud = circle (60,y(height)) radius 8 fill gold
+}
+say "The shoot is {height} tall."
+```
+
+In [shoot.glide](../examples/shoot.glide), change just the `4` on line 2 to `7`. The top of the stem and the centre of the bud both move from y = 70 to 40. The caption says “The shoot is 7 cm tall.”
+
+| What to try | What to expect |
+|---|---|
+| [A short sequence](../examples/tree.glide) | `seed -> sprout -> tree` gives three nodes and two directed links. |
+| [Two inputs to a loom](../examples/loom.glide) | Repeating `loom` reuses one node. A blank line ends a graph. A comment alone keeps it together. |
+| [Two gauges](../examples/gauges.glide) | The base has east at 2 m and west at 1 m. The `later` scene sets east to 5 m. The west bar stays put. |
+
+## What the reader accepts
+
+- Put one statement or mark on a physical line. Use `#` to start a comment outside quoted text. Use spaces or tabs between adjacent words and numbers. Names start with an ASCII letter followed by letters, digits or underscores. Names are case sensitive. Captions and comments support Unicode.
+- Use `west = 1 m` for a fixed quantity. `input` adds an increasing closed interval and a positive step that divides it exactly. Values are signed decimals with up to three fractional digits, between −1,000,000 and 1,000,000. Write `0.5` for a half. Supported units are `m`, `cm`, `min` or no unit. Units must match exactly.
+- `scene later { east = 5 m }` overrides one named value. Every other value comes from `base`. An explicit override equal to the base still owns its number. Each scene and value needs a unique name.
+- A `frame` starts with positive width and height, then `{`. End with `}` on a line of its own. Coordinates start at the top left and increase to the right and down. A point takes two literal coordinates or scale calls, in any combination. Scale names and mark names belong to their frame. A scale must cover all allowed values it uses.
+- Use `rect (0,0) (80,40) fill teal`, `line (0,0) (80,40) stroke ink width 2` or `circle (40,20) radius 8 fill gold` after a mark name and `=`. Widths and radii are positive. Paints are `paper`, `ink`, `teal`, `moss`, `gold` and `coral`.
+- `pull = handle east along y at x=64` binds a vertical track to an input and a scale. Both ends of travel must fit inside the frame. Midpoints snap toward the higher input even on a reversed scale. A track with indistinguishable steps fails validation.
+- `say "East {east}."` inserts the number and unit. Write `{{` and `}}` for literal braces, `\"` for a quote and `\\` for a backslash. Graph node names stay local to their chain group and must be distinct from root values and scenes.
+
+## Reading from Blood
+
+`glide.read_bytes(bytes)` takes UTF-8. `glide.read(source)` takes a string. Neither opens a file or runs instructions in a drawing. Check `doc.ok()` before using the document. On error, inspect `doc.errors` for a code, message and span. A failed read exposes no partial model. Keep the original bytes in the host when conversion fails or the source is too large.
+
+A span uses zero-based byte offsets `[start, end)` and one-based line and byte column numbers. The optional leading byte order mark, CRLF and LF count toward offsets. A quantity’s span covers only its number. Use `glide.decimal` and `glide.number_text` for exact integer thousandths. `glide.project` returns drawing units. Never use a rounded drawing coordinate as the stored value.
+
+| Resource | Maximum |
+|---|---:|
+| Source | 262,144 bytes |
+| Physical lines | 4,096 |
+| Tokens | 256 per line and 32,768 total |
+| Name | 64 bytes |
+| Quoted caption before expansion | 2,048 bytes between quotes |
+| Statements, marks, runs, nodes and links combined | 1,024 |
+| Diagnostics returned | 32 |
+
+The [reader tests](../pkg/glide/glide_tests.blood) exercise failed reads and byte positions. The [example tests](../pkg/glide/example_tests.blood) check the two drawings above. The full package test command is `blood test` with Blood 0.0.21. Follow the [local run instructions](../HANDOFF.md#working-on-this-pc) on the shared machine.

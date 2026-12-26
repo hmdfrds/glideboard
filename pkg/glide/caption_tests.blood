@@ -1,0 +1,130 @@
+namespace glide
+
+priv fn standalone_caption(token: Token, mut errors: Vec<Diagnostic>) -> Vec<Run> {
+    let left = MAX_ITEMS
+    parse_caption(token, mut left, mut errors)
+}
+
+priv fn caption_token(body: str) -> Token {
+    Token { kind: .Quoted, text: "\"${body}\"", span: Span { start: 20, end: 22 + body.len, line: 4, column: 5 } }
+}
+
+test "caption runs use original byte positions through UTF-8, doubled braces and adjacent references" {
+    let errors: Vec<Diagnostic> = []
+    let parts = standalone_caption(caption_token("水{{x}}{east}{w2_}é"), mut errors)
+    assert errors.len() == 0
+    if parts.len() != 4 { assert false; return }
+    assert parts[0].text == "水{x}" && parts[0].fact == ""
+    assert parts[0].span == Span { start: 21, end: 29, line: 4, column: 6 }
+    assert parts[1].fact == "east" && parts[1].text == ""
+    assert parts[1].span == Span { start: 29, end: 35, line: 4, column: 14 }
+    assert parts[2].fact == "w2_"
+    assert parts[2].span == Span { start: 35, end: 40, line: 4, column: 20 }
+    assert parts[3].text == "é"
+    assert parts[3].span == Span { start: 40, end: 42, line: 4, column: 25 }
+}
+
+test "caption decodes only its own escapes and preserves literal markup and Unicode" {
+    let errors: Vec<Diagnostic> = []
+    let input = caption_token("صوت 👩‍🎨 # <a>& \\\"quoted\\\" \\\\ {{east}}")
+    let parts = standalone_caption(input, mut errors)
+    if errors.len() != 0 || parts.len() != 1 { assert false; return }
+    assert parts[0].text == "صوت 👩‍🎨 # <a>& \"quoted\" \\ {east}"
+    assert parts[0].span.end == input.span.end - 1
+    let wrapped = standalone_caption(caption_token("{{{height}}}"), mut errors)
+    if wrapped.len() != 3 { assert false; return }
+    assert wrapped[0].text == "{" && wrapped[1].fact == "height" && wrapped[2].text == "}"
+    assert standalone_caption(caption_token(""), mut errors).len() == 0
+    assert errors.len() == 0
+}
+
+test "caption scanner keeps the source of a reference after a comment, escapes and a non-ASCII word" {
+    let source = "# 水\r\nsay \"\\\"é\\\" # {{x}} {east}\" # {west}"
+    let input = scan(source)
+    if input.errors.len() != 0 || input.lines.len() != 2 || input.lines[1].tokens.len() != 2 { assert false; return }
+    let errors: Vec<Diagnostic> = []
+    let parts = standalone_caption(input.lines[1].tokens[1], mut errors)
+    if errors.len() != 0 || parts.len() != 2 { assert false; return }
+    assert parts[0].text == "\"é\" # {x} "
+    assert parts[1].fact == "east"
+    let target = parts[1].span
+    assert target.line == 2 && target.column == 21
+    assert target.start == 27 && target.end == 33
+}
+
+test "caption rejects broken delimiters and invalid names without keeping partial runs" {
+    for bad in ["{", "}", "{}", "{9}", "{a.b}", "{a b}", "{é}", "{a{b}}", "\\n", "\\", "a\"b", "{ok} then {bad"] {
+        let errors: Vec<Diagnostic> = []
+        let parts = standalone_caption(caption_token(bad), mut errors)
+        if parts.len() != 0 || errors.len() != 1 { assert false; return }
+        assert errors[0].span.start >= 21 && errors[0].span.end <= 21 + bad.len
+    }
+    let errors: Vec<Diagnostic> = []
+    let broken = Token { kind: .Quoted, text: "\"abc", span: Span { end: 4 } }
+    assert standalone_caption(broken, mut errors).len() == 0
+    assert errors.len() == 1 && errors[0].code == "caption_unclosed"
+}
+
+test "caption flags the whole control scalar after multibyte text" {
+    for bad in ["\u{0}", "\t", "\n", "\r", "\u{7f}", "\u{85}", "\u{61c}", "\u{200e}", "\u{2028}", "\u{202d}", "\u{202e}", "\u{2066}", "\u{2069}", "\u{feff}"] {
+        let errors: Vec<Diagnostic> = []
+        let input = caption_token("水".concat(bad).concat("x"))
+        assert standalone_caption(input, mut errors).len() == 0
+        if errors.len() != 1 { assert false; return }
+        assert errors[0].code == "caption_control"
+        assert errors[0].span == Span { start: 24, end: 24 + bad.len, line: 4, column: 9 }
+    }
+}
+
+test "caption limits count source bytes before decoding and bound errors" {
+    let errors: Vec<Diagnostic> = []
+    let full = std.text.repeat("{{", MAX_CAPTION / 2)
+    let exact = standalone_caption(caption_token(full), mut errors)
+    assert exact.len() == 1 && exact[0].text.len == MAX_CAPTION / 2
+    let many = standalone_caption(caption_token(std.text.repeat("a{x}", 512)), mut errors)
+    assert many.len() == MAX_ITEMS && errors.len() == 0
+    assert standalone_caption(caption_token(full.concat("x")), mut errors).len() == 0
+    assert errors.len() == 1 && errors[0].code == "limit_caption"
+    let name = std.text.repeat("x", MAX_NAME)
+    assert standalone_caption(caption_token("{".concat(name).concat("}")), mut errors).len() == 1
+    assert standalone_caption(caption_token("{".concat(name).concat("x}")), mut errors).len() == 0
+    assert errors.len() == 2 && errors[1].code == "limit_name"
+    for _ in 0..MAX_ERRORS {
+        assert standalone_caption(caption_token("}"), mut errors).len() == 0
+    }
+    assert errors.len() == MAX_ERRORS
+}
+
+test "caption charges the first excess run at its exact original span" {
+    let input = caption_token("水{x}é")
+    let errors: Vec<Diagnostic> = []
+    let left = 1u64
+    assert parse_caption(input, mut left, mut errors).len() == 0
+    if errors.len() != 1 { assert false; return }
+    assert errors[0].code == "limit_items" && left == 0
+    assert errors[0].span == Span { start: 24, end: 27, line: 4, column: 9 }
+    left = 2
+    assert parse_caption(input, mut left, mut errors).len() == 0
+    if errors.len() != 2 { assert false; return }
+    assert errors[1].code == "limit_items" && left == 0
+    assert errors[1].span == Span { start: 27, end: 29, line: 4, column: 12 }
+    left = 3
+    assert parse_caption(input, mut left, mut errors).len() == 3
+    assert left == 0 && errors.len() == 2
+    assert parse_caption(caption_token(""), mut left, mut errors).len() == 0
+    assert errors.len() == 2
+}
+
+test "a graph leaves room for the caption block but no runs" {
+    // One fact, graph, node, 1020 edges and the caption block use all 1024 items.
+    let prefix = "glide 1\nx=1\n".concat(std.text.repeat("a->a\n", 1020)).concat("say \"")
+    let source = prefix.concat(std.text.repeat("a{x}", 512)).concat("\"")
+    let input = scan(source)
+    assert input.errors.len() == 0
+    let doc = Document { source }
+    parse_syntax(input.lines, mut doc)
+    if doc.errors.len() != 1 { assert false; return }
+    assert doc.errors[0].code == "limit_items"
+    assert doc.errors[0].span == Span { start: prefix.len, end: prefix.len + 1, line: 1023, column: 6 }
+    assert doc.blocks.len() == 1
+}

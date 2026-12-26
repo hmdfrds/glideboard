@@ -1,0 +1,53 @@
+/// Read an explicitly selected Glide document. See glide_tests.blood.
+/// The host keeps its original bytes on failure. No IO, implicit repair or legacy fallback.
+namespace glide
+
+priv fn refused(code: str, message: str) -> Document {
+    Document { source: "", errors: [Diagnostic { code: code.clone(), message: message.clone(), span: Span {} }] }
+}
+
+/// Reject oversized input before copying it. A failed UTF-8 conversion cannot
+/// leave a misleading replacement character in a source address.
+pub fn read_bytes(bytes: [u8]) -> Document {
+    if bytes.len > MAX_BYTES { return refused("limit_bytes", "Use at most $MAX_BYTES bytes.") }
+    let source = try { std.text.from_utf8_slice(bytes)? } catch {
+        std.Malformed { at } => {
+            let start = std.num.min(at, bytes.len)
+            let span = Span { start, end: std.num.min(start + 1, bytes.len) }
+            for i in 0..start {
+                if bytes[i] == '\n' { span.line += 1; span.column = 1 }
+                else { span.column += 1 }
+            }
+            let bad = refused("invalid_utf8", "Expected UTF-8 source.")
+            bad.errors[0].span = span
+            return bad
+        }
+    }
+    checked(move source)
+}
+
+pub fn read(source: str) -> Document {
+    if source.len > MAX_BYTES { return refused("limit_bytes", "Use at most $MAX_BYTES bytes.") }
+    checked(source.clone())
+}
+
+/// Never expose a partially bound document to the renderer or an edit request.
+priv fn checked(move source: str) -> Document {
+    let input = scan(source)
+    let doc = Document { source }
+    if input.errors.len() > 0 {
+        doc.errors = input.errors
+        return doc
+    }
+    parse_syntax(input.lines, mut doc)
+    if doc.ok() {
+        let errors = validate(doc)
+        doc.errors = errors
+    }
+    if !doc.ok() {
+        doc.facts = []
+        doc.scenes = []
+        doc.blocks = []
+    }
+    doc
+}

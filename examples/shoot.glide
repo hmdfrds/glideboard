@@ -1,0 +1,8 @@
+glide 1
+height = input 4 cm in 0..10 cm step 1 cm
+frame 120 120 {
+  y = scale 0..10 cm to 110..10
+  stem = line (60,110) (60,y(height)) stroke moss width 4
+  bud = circle (60,y(height)) radius 8 fill gold
+}
+say "The shoot is {height} tall."

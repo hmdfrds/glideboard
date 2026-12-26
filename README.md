@@ -1,5 +1,9 @@
 # Glideboard
 
+**[Try the Glide 1 reader](docs/glide.md)** · [Examples](examples/) · [Implementation progress](https://github.com/hmdfrds/glideboard/issues/11)
+
+Give a measurement a name. Use it in marks and sentences. In the [shoot](examples/shoot.glide), changing one number moves the stem and the bud together and updates the caption. The experimental reader is a separate Blood package with no file or window access.
+
 **[Explore the proposed visual language](docs/design/README.md)** · [Syntax](docs/design/language.md) · [Light and dark](docs/design/appearance.md) · [Blood architecture](docs/design/architecture.md) · [Council findings](docs/design/council.md)
 
 The design starts with one question. Can you change one fact and see the drawing, words and data agree?
@@ -30,7 +34,7 @@ A box, an arrow, a scene. The notation is a part of [D2](https://d2lang.com), re
 
 The working board still lives in Workspace. Its screenshot above comes from the earlier trial.
 The [handoff](HANDOFF.md) and [migration plan](https://github.com/hmdfrds/glideboard/issues/1) cover the move.
-The new visual language is a proposal. The drawings are design studies. [See what was tested](docs/design/evidence.md).
+The [implemented subset](docs/glide.md) covers values, scenes, drawings, captions and chains. The lock shown above is a design study. [See what the design trials tested](docs/design/evidence.md).
 
 ## Rules
 
