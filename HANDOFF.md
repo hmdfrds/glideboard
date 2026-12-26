@@ -36,7 +36,7 @@ Counted on `main`, commit 4b000a5, without tests:
 
 - **Colours:** `look.Theme.palette()` with `ink: Tones` (page, raised, side, active, line, quiet, soft, ink, accent, red, green, cyan, pink, yellow, orange, blue) and `calm` (nothing moves by itself).
 - **Letter sizes:** `look.CODE`, `look.SMALL`.
-- **Four functions:** `button`, `say`, `in_rows`, `icon` with its `Sign`s.
+- **Four functions:** `button`, `say`, `in_rows`, `icon`. The 29 signs of a card are in `colors.blood` already.
 - **`code_words` in `colors.blood` is public and takes `look.Tones`.** `pkg/editor` of Workspace colours its code with it. It needs a form that does not name `look`.
 - **`needs { look.Theme }`** stands on `small`, `large` and most of what they call.
 
@@ -50,7 +50,7 @@ Workspace calls these. Change one only together with #5:
 - `State.high` (how high at this width), `small`, `large`
 - `Photo`, `Held`, `Msg`, `Out`, and of `board`: `read`, `edited`, `both`, `differs`, `Board.names`, `Board.find`
 
-Who calls them: `pkg/editor/blocks.blood`, `pkg/editor/album.blood`, `app/boards.blood`, `pkg/wiki/boards.blood`, `pkg/wiki/seen.blood`.
+Who calls them, without tests: in `app` `boards`, `links` and `window`, in `pkg/editor` `blocks`, `album`, `editor` and `sheet`, in `pkg/wiki` `boards` and `seen`, and `pkg/chat/chat.blood`.
 
 Rules that cost something to find out:
 - **The text is the only truth.** The window writes one line into the newest text of the file, never its whole text over it. The trial did, and lost what an AI wrote in the same moment.
