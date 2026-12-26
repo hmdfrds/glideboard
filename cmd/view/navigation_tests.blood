@@ -1,0 +1,48 @@
+namespace glideview
+
+test "a keyboard can reach the last input in a small comparison and return to Reset" {
+    let input = "glide 1\neast = input 2 m in 0..5 m step 0.5 m\nwest = input 1 m in 0..5 m step 0.5 m\nframe 160 124 {\ny = scale 0..5 m to 112..12\nbar = rect (12,y(west)) (64,112) fill teal\n}\nsay \"East {east}. West {west}.\""
+    let .Some(s) = open_view(glide.read(input), glide.Selection {}, "light", .None) else { assert false; return }
+    update(mut s, .Compare)
+    let scene = ui.Scene.new<Msg>(320.0, 320.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    show(s, mut scene, mut shell)
+    let scroll = body_id(320.0)
+    let more = scroll.child("values").child("binding").index(1).child("step").child("more")
+    assert scene.control(more) is .None
+    let visible = false
+    for _ in 0..16 {
+        send(mut s, mut scene, mut shell, .Key { key: .PageDown })
+        let .Some(r) = scene.rect_of(more) else { continue }
+        let .Some(box) = scene.rect_of(scroll) else { assert false; return }
+        if r.y >= box.y && r.y + r.h <= box.y + box.h && scene.control(more) is .Some(_) {
+            visible = true
+            break
+        }
+    }
+    assert visible && scene.scroll_of(scroll) > 0.0
+    assert scene.a11y.speak(more).contains("west")
+    for _ in 0..10 {
+        if scene.focused() == more { break }
+        send(mut s, mut scene, mut shell, .Key { key: .Tab })
+    }
+    assert scene.focused() == more
+    send(mut s, mut scene, mut shell, .Key { key: .Enter })
+    assert s.image.bindings[1].value == 1500 && s.image.bindings[1].temporary
+    assert s.fixed.bindings[1].value == 1000 && s.source.doc.source == input
+    for _ in 0..16 {
+        if scene.scroll_of(scroll) == 0.0 { break }
+        send(mut s, mut scene, mut shell, .Key { key: .PageUp })
+    }
+    assert scene.scroll_of(scroll) == 0.0
+    let reset = scroll.child("actions").child("reset")
+    assert scene.control(reset) is .Some(_)
+    for _ in 0..10 {
+        if scene.focused() == reset { break }
+        send(mut s, mut scene, mut shell, .Key { key: .Tab })
+    }
+    assert scene.focused() == reset
+    send(mut s, mut scene, mut shell, .Key { key: .Enter })
+    assert s.image.bindings[1].value == 1000 && !s.pinned
+}

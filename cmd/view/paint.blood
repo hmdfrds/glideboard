@@ -1,0 +1,129 @@
+/// A frame uses one canvas and one ordered stroke stream. Its parent supplies
+/// the paper. Keep a 14 point margin for the grip and its larger hit target.
+namespace glideview
+
+@derive(Copy)
+priv struct Fit {
+    x: f32, y: f32, width: f32, height: f32, zoom: f32
+}
+
+priv fn paint_pt(area: Fit, p: glide.Position) -> ui.canvas.Pt {
+    ui.canvas.Pt.new(area.x + p.x.to_f32() * area.zoom, area.y + p.y.to_f32() * area.zoom)
+}
+
+/// Keep the f32 spacing at transformed endpoints at most 1/32 point.
+priv fn paint_position(area: Fit, p: glide.Position) -> bool {
+    if !p.x.is_finite() || !p.y.is_finite() { return false }
+    let q = paint_pt(area, p)
+    q.x.abs() <= 262144.0 && q.y.abs() <= 262144.0
+}
+
+priv fn paint_size(x: f64) -> bool {
+    x.is_finite() && x >= 0.001 && x <= 1000000.0
+}
+
+/// Count before touching the context, even for shapes that might be culled.
+/// A rectangle of zero height and a zero-length butt stroke leave no mark.
+priv fn paint_room(frame: glide.Canvas, area: Fit, capacity: u64) -> bool {
+    if frame.elements.len() > glide.MAX_ITEMS { return false }
+    let needed = 0u64
+    for item in frame.elements {
+        match item.geometry {
+            .Rect { a, b, .. } => {
+                if !paint_position(area, a) || !paint_position(area, b) { return false }
+                if a.x == b.x || a.y == b.y { continue }
+                let start = paint_pt(area, a)
+                let end = paint_pt(area, b)
+                if start.x == end.x || start.y == end.y { return false }
+                needed += 1
+            }
+            .Line { a, b, width, .. } => {
+                if !paint_position(area, a) || !paint_position(area, b) { return false }
+                if !paint_size(width) || width.to_f32() * area.zoom > 262144.0 { return false }
+                if a.x == b.x && a.y == b.y { continue }
+                if paint_pt(area, a) == paint_pt(area, b) { return false }
+                needed += 1
+            }
+            .Circle { centre, radius, .. } => {
+                if !paint_position(area, centre) || !paint_size(radius) || radius.to_f32() * area.zoom > 262144.0 { return false }
+                needed += 1
+            }
+            .Handle { point, low_y, high_y, .. } => {
+                if !paint_position(area, point) || point.x < 0.0 || point.x > frame.width { return false }
+                if !low_y.is_finite() || !high_y.is_finite() { return false }
+                let lo = std.num.min(low_y, high_y)
+                let hi = std.num.max(low_y, high_y)
+                if lo < 0.0 || hi > frame.height || point.y < lo || point.y > hi { return false }
+                if area.y + lo.to_f32() * area.zoom == area.y + hi.to_f32() * area.zoom { return false }
+                needed += 3
+            }
+        }
+        if needed > capacity { return false }
+    }
+    true
+}
+
+priv fn fit(frame: glide.Canvas, available: f32, ceiling: f32) -> Option<Fit> {
+    if !available.is_finite() || !ceiling.is_finite() || available < 29.0 || ceiling < 29.0 { return .None }
+    if available > 262144.0 || ceiling > 262144.0 || !paint_size(frame.width) || !paint_size(frame.height) { return .None }
+    let zoom = std.num.min((available - 28.0) / frame.width.to_f32(), (ceiling - 28.0) / frame.height.to_f32())
+    let width = std.num.min(available - 28.0, frame.width.to_f32() * zoom)
+    let height = std.num.min(ceiling - 28.0, frame.height.to_f32() * zoom)
+    if width < 1.0 || height < 1.0 { return .None }
+    let area = Fit { x: (available - width) * 0.5, y: 14.0, width, height, zoom }
+    if !paint_room(frame, area, ui.canvas.CTX_STROKES) { return .None }
+    .Some(area)
+}
+
+/// Use the longer dimension as the centre line. The default caps are flat.
+priv fn paint_rect(mut c: ui.canvas.Ctx, a: ui.canvas.Pt, b: ui.canvas.Pt, ink: ui.Color) {
+    let w = (a.x - b.x).abs()
+    let h = (a.y - b.y).abs()
+    if w == 0.0 || h == 0.0 { return }
+    let mid = ui.canvas.Pt.mid(a, b)
+    if w >= h {
+        c.line(ui.canvas.Pt.new(a.x, mid.y), ui.canvas.Pt.new(b.x, mid.y), ui.canvas.StrokeStyle { ink, width: h })
+    } else {
+        c.line(ui.canvas.Pt.new(mid.x, a.y), ui.canvas.Pt.new(mid.x, b.y), ui.canvas.StrokeStyle { ink, width: w })
+    }
+}
+
+/// A half-radius arc with a half-radius pen leaves half coverage at its
+/// centre. Extend only the inner edge past zero to cover that sample.
+priv fn paint_disc(mut c: ui.canvas.Ctx, centre: ui.canvas.Pt, radius: f32, ink: ui.Color) {
+    let inset = std.num.min(radius * 0.25, 0.25)
+    let path = radius * 0.5 - inset
+    c.arc(centre, path, 0.0, 6.2831853, ui.canvas.StrokeStyle { ink, width: radius + inset * 2.0 })
+}
+
+/// Called with the exact Fit accepted for this frame and a fresh context.
+/// The local clip intersects the host clip when Blood submits the strokes.
+priv fn paint(mut c: ui.canvas.Ctx, frame: glide.Canvas, area: Fit, dark: bool) {
+    if c.len() > ui.canvas.CTX_STROKES || !paint_room(frame, area, ui.canvas.CTX_STROKES - c.len()) { return }
+    c.set_clip(ui.Rect.new(area.x, area.y, area.width, area.height))
+    for item in frame.elements {
+        match item.geometry {
+            .Rect { a, b, fill } => paint_rect(mut c, paint_pt(area, a), paint_pt(area, b), tone(dark, fill))
+            .Line { a, b, ink, width } => {
+                let start = paint_pt(area, a)
+                let end = paint_pt(area, b)
+                if start != end {
+                    c.line(start, end, ui.canvas.StrokeStyle { ink: tone(dark, ink), width: width.to_f32() * area.zoom })
+                }
+            }
+            .Circle { centre, radius, fill } => {
+                paint_disc(mut c, paint_pt(area, centre), radius.to_f32() * area.zoom, tone(dark, fill))
+            }
+            .Handle { .. } => {}
+        }
+    }
+    c.clear_clip()
+    for item in frame.elements {
+        if item.geometry is .Handle { point, .. } {
+            let p = paint_pt(area, point)
+            paint_disc(mut c, p, 10.0, tone(dark, "ink"))
+            paint_disc(mut c, p, 8.0, tone(dark, "paper"))
+            paint_disc(mut c, p, 5.0, tone(dark, "coral"))
+        }
+    }
+}

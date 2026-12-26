@@ -1,0 +1,161 @@
+/// Keep node names in native text. One canvas draws only the links between
+/// them. Layer and lane order come from the same graph as the SVG export.
+namespace glideview
+
+priv const NODE_H: f32 = 48.0
+priv const LINK_GAP: f32 = 56.0
+priv const LANE_GAP: f32 = 16.0
+
+@derive(Copy)
+priv struct ChainLayout {
+    down: bool, levels: u64, node_w: f32, width: f32, height: f32
+}
+
+priv fn chain_layout(spots: Vec<glide.GraphSpot>, node_w: f32, available: f32) -> Option<ChainLayout> {
+    let levels = 0u64
+    let lanes = 0u64
+    if !node_w.is_finite() || !available.is_finite() || node_w <= 0.0 || node_w > available { return .None }
+    if spots.len() == 0 || spots.len() > 32 { return .None }
+    for p in spots {
+        if p.level >= spots.len() || p.slot >= p.peers || p.peers > 3 { return .None }
+        levels = std.num.max(levels, p.level + 1)
+        lanes = std.num.max(lanes, p.peers)
+    }
+    let across = levels.to_f32() * (node_w + LINK_GAP) - LINK_GAP
+    let down = across > available
+    let width = if down { lanes.to_f32() * (node_w + LANE_GAP) - LANE_GAP } else { across }
+    if width > available { return .None }
+    let height = if down { levels.to_f32() * (NODE_H + LINK_GAP) - LINK_GAP }
+        else { lanes.to_f32() * (NODE_H + LANE_GAP) - LANE_GAP }
+    .Some(ChainLayout { down, levels, node_w, width, height })
+}
+
+/// Work in the direction of travel. Place two or three incoming tips at
+/// separate ports on the target while keeping a single tip centred.
+priv fn link_point(down: bool, along: f32, side: f32) -> ui.canvas.Pt {
+    if down { ui.canvas.Pt.new(side, along) } else { ui.canvas.Pt.new(along, side) }
+}
+
+priv fn lane_offset(spot: glide.GraphSpot) -> f32 {
+    spot.slot.to_f32() - (spot.peers.to_f32() - 1.0) * 0.5
+}
+
+/// A straight arrow needs three strokes, a bend four. At the host limit
+/// of 32 edges this occupies at most half of the canvas stroke budget.
+priv fn chain_links(mut c: ui.canvas.Ctx, graph: glide.Graph, spots: Vec<glide.GraphSpot>, plan: ChainLayout, accent: ui.Color) {
+    let st = ui.canvas.StrokeStyle { ink: accent, width: 2.2 }
+    let down = plan.down
+    let step = if down { NODE_H } else { plan.node_w }
+    let mid = if down { plan.width * 0.5 } else { plan.height * 0.5 }
+    let pitch = LANE_GAP + (if down { plan.node_w } else { NODE_H })
+    for edge in graph.edges {
+        let a = spots[edge.0]
+        let b = spots[edge.1]
+        let start = a.level.to_f32() * (step + LINK_GAP) + step + 5.0
+        let end = b.level.to_f32() * (step + LINK_GAP) - 6.0
+        let from_side = mid + lane_offset(a) * pitch + lane_offset(b) * 14.0
+        let to_side = mid + lane_offset(b) * pitch + lane_offset(a) * 14.0
+        let tail = link_point(down, start, from_side)
+        let tip = link_point(down, end, to_side)
+        if from_side == to_side {
+            c.line(tail, tip, st)
+        } else {
+            let bend = (start + end) * 0.5
+            let centre = link_point(down, bend, (from_side + to_side) * 0.5)
+            c.quad_bezier(tail, link_point(down, bend, from_side), centre, st)
+            c.quad_bezier(centre, link_point(down, bend, to_side), tip, st)
+        }
+        c.line(link_point(down, end - 7.0, to_side - 4.5), tip, st)
+        c.line(link_point(down, end - 7.0, to_side + 4.5), tip, st)
+    }
+}
+
+priv fn chain_nodes(mut v: ui.View<Msg>, graph: glide.Graph, spots: Vec<glide.GraphSpot>, level: u64, box: ui.Box, text: ui.StyleId) {
+    for i in 0..spots.len() {
+        if spots[i].level != level { continue }
+        v.row_at("node", i, box) { mut v =>
+            v.text_box("name", graph.nodes[i].name, .Fill, .Hug, text)
+        }
+    }
+}
+
+priv fn chain_diagram(mut v: ui.View<Msg>, graph: glide.Graph, spots: Vec<glide.GraphSpot>, plan: ChainLayout,
+                      card: ui.StyleId, text: ui.StyleId, accent: ui.Color) {
+    let outer = ui.Box { w: .Fixed(plan.width), h: .Fixed(plan.height) }
+    let node = ui.Box { w: .Fixed(plan.node_w), h: .Fixed(NODE_H), align: .Center, style: card }
+    let levels = ui.Box { gap: LINK_GAP, align: .Center, ..outer }
+    let lane = ui.Box { w: .Hug, h: .Hug, gap: LANE_GAP }
+    v.stack("diagram", outer) { mut v =>
+        v.canvas("arrows", ui.Size { w: plan.width, h: plan.height }) { mut c, _ =>
+            chain_links(mut c, graph, spots, plan, accent)
+        }
+        if plan.down {
+            v.col("levels", levels) { mut v =>
+                for i in 0..plan.levels {
+                    v.row_at("rank", i, lane) { mut v => chain_nodes(mut v, graph, spots, i, node, text) }
+                }
+            }
+        } else {
+            v.row("levels", levels) { mut v =>
+                for i in 0..plan.levels {
+                    v.col_at("rank", i, lane) { mut v => chain_nodes(mut v, graph, spots, i, node, text) }
+                }
+            }
+        }
+    }
+}
+
+/// Source names are ASCII, at most 64 bytes. Split an overlong identifier
+/// only for display, measuring each complete line in the actual face.
+priv fn chain_word(mut v: ui.View<Msg>, key: str, name: str, width: f32, card: ui.StyleId, text: ui.StyleId, font: ui.Font) {
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, pad: ui.Insets.xy(8.0, 10.0), style: card }) { mut v =>
+        let start = 0u64
+        while start < name.len {
+            let end = start + 1
+            while end < name.len && v.measure_text(name[start..(end + 1)], font) <= width - 20.0 { end += 1 }
+            v.text_box("line $start", name[start..end], .Fill, .Hug, text)
+            start = end
+        }
+    }
+}
+
+/// Every fallback row contains both names and a spoken direction, including
+/// repeated edges and self-links. The parent supplies vertical scrolling.
+priv fn chain(mut v: ui.View<Msg>, graph: glide.Graph, available: f32, dark: bool) {
+    let accent = tone(dark, "teal")
+    let font = ui.Font { align: .Center, ..ui.Font.sized(16.0, ui.FACE_SEMIBOLD) }
+    let text = v.style(ui.Style { font, color: .Some(tone(dark, "ink")) })
+    let card = v.style(ui.Style { bg: .Some(tone(dark, "paper")), border: .Some(accent), border_w: 1.5, radius: 10.0 })
+    let node_w = 100.0f32
+    for node in graph.nodes { node_w = std.num.max(node_w, v.measure_text(node.name, font) + 32.0) }
+    let spoken = ""
+    for edge in graph.edges {
+        if edge.0 >= graph.nodes.len() || edge.1 >= graph.nodes.len() { return }
+        spoken.push("${graph.nodes[edge.0].name} to ${graph.nodes[edge.1].name}. ")
+    }
+    let area = ui.Box { w: .Fixed(available), h: .Hug, gap: 12.0, align: .Center, pad: ui.Insets.xy(0.0, 6.0) }
+    if glide.graph_layers(graph) is .Some(spots) {
+        if chain_layout(spots, node_w, available) is .Some(plan) {
+            v.col("chain", area) { mut v =>
+                v.describe(0u8, spoken)
+                chain_diagram(mut v, graph, spots, plan, card, text, accent)
+            }
+            return
+        }
+    }
+    v.col("chain", area) { mut v =>
+        let w = std.num.min(node_w, (available - 44.0) * 0.5)
+        let direction = v.style(ui.Style { font: ui.Font { align: .Center, ..ui.Font.sized(14.0, ui.FACE_SEMIBOLD) }, color: .Some(accent) })
+        for i in 0..graph.edges.len() {
+            let edge = graph.edges[i]
+            let a = graph.nodes[edge.0].name
+            let b = graph.nodes[edge.1].name
+            v.row_at("link", i, ui.Box { w: .Fixed(w * 2.0 + 44.0), h: .Hug, align: .Center }) { mut v =>
+                v.describe(0u8, "$a to $b")
+                chain_word(mut v, "from", a, w, card, text, font)
+                v.text_box("direction", "to", .Fixed(44.0), .Hug, direction)
+                chain_word(mut v, "to", b, w, card, text, font)
+            }
+        }
+    }
+}

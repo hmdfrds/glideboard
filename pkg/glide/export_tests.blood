@@ -1,0 +1,37 @@
+namespace glide
+
+test "a narrow reading keeps its unit on the same line as its number" {
+    for s in ["0 m", "0 cm.", "0 min"] { assert !breakable_space(s, 1) }
+    assert breakable_space("0 more", 1) && breakable_space("a m", 1)
+    assert !breakable_space("水", 1) && !breakable_space("a", 1)
+    let label = "Trial · later.east = 0 m"
+    assert svg_break(label, 0, 272, 16) == label.len
+    assert svg_break("Time 40 min", 0, 80, 16) == 5
+    assert svg_break("AAAAAAAAAAAAAA=0 m", 0, 272, 18) == 15
+    assert svg_break("AAAAAAAAAAAA=-5.25 cm", 0, 272, 18) == 13
+    assert starts_measurement("x=-52.25 min.", 2)
+    assert !starts_measurement("x=-52.25 min.", 3)
+}
+
+test "independent graphs have distinct visible and spoken panel names" {
+    let one = evaluate(read("glide 1\na -> b\nb -> c"), Selection {})
+    let two = evaluate(read("glide 1\na -> b\n\nb -> c"), Selection {})
+    let .Some(joined) = svg(one, false, 320) else { assert false; return }
+    let .Some(split) = svg(two, false, 320) else { assert false; return }
+    assert joined.contains("Graph · panel 1 a to b. b to c.")
+    assert !joined.contains("Graph · panel 2")
+    assert split.contains("Graph · panel 1 a to b. Graph · panel 2 b to c.")
+    assert std.text.count(split, "Graph · panel 2") == 2
+}
+
+test "reserve room for wide punctuation and reject XML noncharacters at their source" {
+    let wide = "%%%%%%%%%%%%%%%%%%%%%%"
+    let first = svg_break(wide, 0, 272, 18)
+    assert first > 0 && first <= 14 && svg_break(wide, first, 272, 18) == wide.len
+    for c in ["\u{fffe}", "\u{ffff}"] {
+        let doc = read("glide 1\nsay \"A$c\"")
+        assert !doc.ok() && doc.errors[0].code == "noncharacter"
+        let point = doc.errors[0].span
+        assert point.line == 2 && point.column == 7 && point.end - point.start == 3
+    }
+}

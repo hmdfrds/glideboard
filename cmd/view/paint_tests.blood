@@ -1,0 +1,98 @@
+namespace glideview
+
+test "fitting a drawing preserves its aspect, centres it and reserves grip space" {
+    let frame = glide.Canvas { width: 100.0, height: 50.0 }
+    let .Some(a) = fit(frame, 228.0, 400.0) else { assert false; return }
+    assert a.zoom == 2.0 && a.width == 200.0 && a.height == 100.0
+    assert a.x == 14.0 && a.y == 14.0
+    let .Some(b) = fit(frame, 428.0, 78.0) else { assert false; return }
+    assert b.zoom == 1.0 && b.width == 100.0 && b.height == 50.0
+    assert b.x == 164.0 && b.y == 14.0
+    assert fit(frame, 28.0, 400.0) is .None
+    assert fit(frame, 228.0, 28.0) is .None
+    assert fit(frame, std.f32.NAN, 200.0) is .None
+    assert fit(glide.Canvas { width: 0.0, height: 2.0 }, 228.0, 400.0) is .None
+    assert fit(glide.Canvas { width: 1000000.0, height: 0.001 }, 228.0, 400.0) is .None
+}
+
+priv fn recorded_ink(record: ui.engine.StrokeInst, colour: ui.Color) -> bool {
+    let rgba = std.simd.f16x4.to_array(record.ink)
+    rgba[0].to_f32() == colour.r.to_f16().to_f32() && rgba[1].to_f32() == colour.g.to_f16().to_f32() &&
+        rgba[2].to_f32() == colour.b.to_f16().to_f32() && rgba[3].to_f32() == 1.0
+}
+
+test "art is clipped and ordered, empty shapes vanish, and edge grips remain whole" {
+    let source = "glide 1\neast = input 0 m in 0..5 m step 1 m\nframe 100 50 {\ny = scale 0..5 m to 50..0\npull = handle east along y at x=100\nempty = rect (50,y(east)) (100,50) fill teal\nzero = line (5,5) (5,5) stroke coral width 6\noutside = circle (50,-40) radius 2 fill gold\nwide = rect (-5,5) (15,15) fill teal\ntall = rect (40,50) (30,10) fill moss\ncross = line (-5,25) (105,25) stroke ink width 2\nsun = circle (100,0) radius 9 fill gold\n}"
+    let pic = glide.evaluate(glide.read(source), glide.Selection {})
+    if !pic.ok() || pic.panels.len() != 1 { assert false; return }
+    let .Drawing(frame) = pic.panels[0].output else { assert false; return }
+    let .Some(area) = fit(frame, 228.0, 128.0) else { assert false; return }
+    for dark in [false, true] {
+        let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, 228.0, 128.0), 0)
+        paint(mut c, frame, area, dark)
+        assert c.len() == 7 && c.tri_len() == 0 && c.clip == ui.Rect.zero()
+        let v = ui.View.empty<u64>(228.0, 128.0)
+        let (node, from) = ui.canvas_begin(mut v, "art", ui.Size { w: 228.0, h: 128.0 })
+        ui.canvas_finish(mut v.decl, node, from, c)
+        v.finish_build()
+        if v.decl.strokes.len() != 7 || v.decl.canvas_clip.len() != 7 || v.decl.canvases.len() != 1 { assert false; return }
+        assert v.decl.canvases[0].dropped == 0
+        let inks: [str; 7] = ["teal", "moss", "ink", "gold", "ink", "paper", "coral"]
+        for i in 0..7u64 {
+            assert recorded_ink(v.decl.strokes[i], tone(dark, inks[i]))
+            let meta = std.simd.u32x4.to_array(v.decl.strokes[i].meta)
+            assert meta[2] == 0
+            if i < 3 { assert meta[3] == ui.engine.STROKE_LINE }
+            else { assert meta[3] == ui.engine.STROKE_ARC }
+            if i < 4 { assert v.decl.canvas_clip[i] == ui.Rect.new(14.0, 14.0, 200.0, 100.0) }
+            else { assert v.decl.canvas_clip[i] == ui.Rect.zero() }
+        }
+        let a = std.simd.f32x4.to_array(v.decl.strokes[0].ctrl)
+        let b = std.simd.f32x4.to_array(v.decl.strokes[0].end_w)
+        assert a[0] == 4.0 && a[1] == 34.0 && b[0] == 44.0 && b[1] == 34.0 && b[2] == 10.0
+        let t = std.simd.f32x4.to_array(v.decl.strokes[1].ctrl)
+        let u = std.simd.f32x4.to_array(v.decl.strokes[1].end_w)
+        assert t[0] == 84.0 && t[1] == 114.0 && u[0] == 84.0 && u[1] == 34.0 && u[2] == 10.0
+        let line = std.simd.f32x4.to_array(v.decl.strokes[2].end_w)
+        assert line[0] == 224.0 && line[1] == 64.0 && line[2] == 2.0
+        let radii: [f32; 4] = [18.0, 10.0, 8.0, 5.0]
+        for i in 0..4u64 {
+            let p = std.simd.f32x4.to_array(v.decl.strokes[3 + i].ctrl)
+            let e = std.simd.f32x4.to_array(v.decl.strokes[3 + i].end_w)
+            assert p[0] == 214.0 && p[1] == (if i == 0 { 14.0 } else { 114.0 })
+            assert e[0] + e[2] == radii[i] && e[2] > e[0]
+        }
+    }
+}
+
+test "capacity includes all three grip strokes and a refusal emits no partial drawing" {
+    let frame = glide.Canvas { width: 100.0, height: 50.0 }
+    let point = glide.Position { x: 50.0, y: 25.0 }
+    let grip = glide.Geometry.Handle { fact: "a", scale: "y", point: point.clone(), low_y: 50.0, high_y: 0.0 }
+    frame.elements.push(glide.Element { name: "pull", span: glide.Span {}, geometry: grip })
+    for i in 0..253u64 {
+        let disc = glide.Geometry.Circle { centre: point.clone(), radius: 2.0, fill: "moss" }
+        frame.elements.push(glide.Element { name: "disc$i", span: glide.Span {}, geometry: disc })
+    }
+    let .Some(area) = fit(frame, 228.0, 128.0) else { assert false; return }
+    let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, 228.0, 128.0), 0)
+    paint(mut c, frame, area, false)
+    assert c.len() == ui.canvas.CTX_STROKES && c.tri_len() == 0
+    c.begin()
+    let extra = glide.Geometry.Circle { centre: point, radius: 5.0, fill: "gold" }
+    frame.elements.push(glide.Element { name: "extra", span: glide.Span {}, geometry: extra })
+    assert fit(frame, 228.0, 128.0) is .None
+    paint(mut c, frame, area, false)
+    assert c.len() == 0
+}
+
+test "nonfinite geometry and enormous projected strokes are refused before painting" {
+    for x in [std.f64.NAN, 1000000.0] {
+        let dot = glide.Geometry.Circle { centre: glide.Position { x, y: 1.0 }, radius: 1.0, fill: "ink" }
+        let frame = glide.Canvas {
+            width: 2.0, height: 2.0
+            elements: [glide.Element { name: "dot", span: glide.Span {}, geometry: dot }]
+        }
+        assert fit(frame, 228.0, 128.0) is .None
+    }
+}

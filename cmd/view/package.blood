@@ -1,0 +1,11 @@
+/// Desktop explorer. Files are opened only from an explicit argument.
+Package {
+    name: "glideview"
+    entry: "glideview.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "glide" }
+        Dep { name: "image", source: .Blood }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

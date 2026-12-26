@@ -1,0 +1,86 @@
+namespace glide
+
+test "a zero reading keeps its grip, trial status and scene owner in both themes" {
+    let source = "glide 1\neast = input 2 m in 0..5 m step 0.5 m\nwest = 1 m\nscene later { east = 2 m }\nframe 136 100 {\ny = scale 0..5 m to 100..0\nbar = rect (12,y(east)) (64,100) fill teal\npull = handle east along y at x=64\n}\nsay \"East {east}. West {west}.\""
+    let choice = Selection { scene: "later", preview: .Some(Setting { name: "east", value: 0 }) }
+    let pic = evaluate(read(source), choice)
+    for dark in [false, true] {
+        let .Some(page) = svg(pic, dark, 320) else { assert false; return }
+        assert page.starts_with("<svg ") && page.ends_with("</svg>\n")
+        assert page.contains("viewBox=\"0 0 320 ")
+        assert page.contains("Scene later · Trial")
+        assert page.contains("Trial · later.east = 0 m") && page.contains("base.west = 1 m")
+        assert page.contains("East 0 m. West 1 m.")
+        assert page.contains("id=\"mark-0-bar\" x=\"12\" y=\"100\" width=\"52\" height=\"0\"")
+        assert page.contains("</g></g>\n<g id=\"mark-0-pull\" transform=\"translate(128 200)\"")
+        assert page.contains("<title>east · 0 m</title>")
+        if dark {
+            assert page.contains("Trial · Dark") && page.contains("#102630") && page.contains("#72DED3")
+        } else {
+            assert page.contains("Trial · Light") && page.contains("#FAF9F4") && page.contains("#006967")
+        }
+        let .Some(repeat) = svg(pic, dark, 320) else { assert false; return }
+        assert page == repeat
+    }
+}
+
+test "multiple frames have local clips and marks, flat strokes and ordered readings" {
+    let source = "glide 1\nframe 80 60 {\na = rect (20,30) (5,10) fill moss\nb = line (-3,4.125) (85,12) stroke gold width 2.5\n}\nsay \"After\"\nseed -> tree\nframe 25 25 {\na = circle (12,12) radius 3 fill coral\n}"
+    let .Some(page) = svg(evaluate(read(source), Selection {}), false, 1600) else { assert false; return }
+    assert page.contains("Scene base · Source · Light")
+    assert page.contains("Drawing. a. b. After Graph · panel 3 seed to tree. Drawing. a.")
+    assert page.contains("<clipPath id=\"clip-0\">") && page.contains("url(#clip-0)")
+    assert page.contains("<clipPath id=\"clip-3\">") && page.contains("url(#clip-3)")
+    assert page.contains("id=\"mark-0-a\" x=\"5\" y=\"10\" width=\"15\" height=\"20\"")
+    assert page.contains("stroke-linecap=\"butt\"") && page.contains("stroke-width=\"2.5\"")
+    assert page.contains("<circle id=\"mark-3-a\" cx=\"12\" cy=\"12\" r=\"3\"")
+    assert !page.contains("href=") && !page.contains("<script")
+}
+
+test "caption syntax remains inert and wraps whole unicode graphemes" {
+    let caption = "<script>&\"'</script> 水。"
+    let cluster = "e\u{301}👩‍💻"
+    let long = ""
+    for _i in 0..30 { long.push(cluster) }
+    let pic = Picture { scene: "base", panels: [
+        Panel { span: Span {}, output: .Caption { text: caption, uses: [] } },
+        Panel { span: Span {}, output: .Caption { text: long.clone(), uses: [] } }
+    ] }
+    let .Some(narrow) = svg(pic, false, 320) else { assert false; return }
+    let .Some(wide) = svg(pic, false, 1600) else { assert false; return }
+    assert narrow.contains("&lt;script&gt;&amp;&quot;&apos;&lt;/script&gt; 水。")
+    assert !narrow.contains("<script>") && narrow.contains(long)
+    assert std.text.count(narrow, "<text ") > std.text.count(wide, "<text ")
+    assert std.text.count(narrow, "e\u{301}") == 60 && std.text.count(narrow, "👩‍💻") == 60
+}
+
+test "bad geometry, XML characters, addresses, widths and excess height refuse the page" {
+    let pic = evaluate(read("glide 1\nseed -> tree"), Selection {})
+    assert svg(pic, true, 319) is .None && svg(pic, true, 1601) is .None
+    assert svg(evaluate(read("glide 1\nx ="), Selection {}), false, 640) is .None
+    assert svg(Picture { scene: "bad\"/>" }, false, 960) is .None
+    for text in ["bad\u{1}", "bad\u{ffff}", "bad\u{fffe}"] {
+        let bad = Panel { span: Span {}, output: .Caption { text: text.clone(), uses: [] } }
+        assert svg(Picture { scene: "base", panels: [bad] }, true, 640) is .None
+    }
+    let centre = Position { x: 10.0, y: 10.0 }
+    for radius in [0.0f64, -1.0, std.f64.NAN] {
+        let dot = Geometry.Circle { centre: centre.clone(), radius, fill: "teal" }
+        let canvas = Canvas { width: 20.0, height: 20.0, elements: [Element { name: "dot", span: Span {}, geometry: dot }] }
+        let bad = Panel { span: Span {}, output: .Drawing(canvas) }
+        assert svg(Picture { scene: "base", panels: [bad] }, true, 640) is .None
+    }
+    let many = Picture { scene: "base" }
+    for _i in 0..32 {
+        many.panels.push(Panel { span: Span {}, output: .Drawing(Canvas { width: 100.0, height: 100.0 }) })
+    }
+    assert svg(many, false, 960) is .None
+}
+
+test "SVG formatting retains tiny projected coordinates and excludes raw paint" {
+    assert draw_number(-0.0) == "0" && draw_number(0.001) == "0.001"
+    assert draw_number(0.00000001) != "0" && draw_number(std.f64.NAN) == ""
+    assert ink_hex(true, "url(#other)") == ""
+    assert ink_hex(false, "coral") == "#A13F31" && ink_hex(true, "gold") == "#EFC668"
+    assert ink_hex(false, "moss") == "#436A33" && ink_hex(true, "ink") == "#F6F2E7"
+}

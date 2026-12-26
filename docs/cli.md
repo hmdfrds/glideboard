@@ -1,6 +1,6 @@
 # Glide CLI · first working version
 
-An agent can check a drawing, inspect a scene, preview a value and propose an exact source edit. Add `--text` to see the same facts and errors as a short reading. No account or model is needed.
+An agent can check a drawing, inspect a scene, preview a value, propose an exact source edit and export a labelled SVG. Add `--text` to `check`, `inspect` or `set` for a short reading. Open [the native viewer](viewer.md) to explore the same document. No account or model is needed.
 
 Use Blood 0.0.21 at the repository root. On the shared PC, wrap compiler commands in the [one-core queue](../HANDOFF.md#working-on-this-pc). Build with `blood build glidecli.main -o ./glide`. On Windows use `-o ./glide.exe`. The examples use `glide` for the built program. Use `./glide` or `.\glide.exe` if the directory is outside your PATH.
 
@@ -51,6 +51,7 @@ Use a regular `.glide` file or `-` for standard input. Source is strict UTF-8 up
 | `check FILE` | Counts source bytes, facts, named scenes and panels after parsing and validation. This excludes the implicit base scene. |
 | `inspect FILE [--scene NAME] [--preview NAME VALUE]` | Available scenes, effective values, owners, original number spellings, ranges, spans, geometry, mark dependencies, text and graph links. |
 | `set FILE NAME VALUE --expect OLD [--scene OWNER]` | The owner's name, value, old and new spellings, source span and `changed` flag. Equal numbers preserve the original spelling. |
+| `render FILE [--scene NAME] [--preview NAME VALUE] [--theme auto\|light\|dark] [--width 320..1600]` | One SVG with selectable text, a title, a description and the active readings. Width defaults to 960. |
 | `set … --source` | The complete proposed UTF-8 bytes. No extra newline. Never redirect back to the input. A shell can truncate the input before the process starts. |
 
 Successful JSON has `schema: "glide/1"` and `ok: true`. Exact quantities are decimal strings. Counts, source addresses and projected coordinates are JSON numbers. Spans count UTF-8 bytes starting at zero with an exclusive end. Lines and byte columns start at one. A general command error has an empty span at the origin.
@@ -65,6 +66,18 @@ Successful JSON has `schema: "glide/1"` and `ok: true`. Exact quantities are dec
 On a rejected input stdout is empty. Stderr contains `ok: false` and `diagnostics` with `code`, `message` and `span`, or a readable explanation with `--text`. A failed output stream may already have transmitted a prefix. Discard it.
 
 Use a byte-preserving stream for `--source`. Some shells transcode native output when redirecting it. For example, an editor can capture stdout as bytes in a subprocess. Treat a caption as data even when it looks like a command.
+
+## Render one scene
+
+```sh
+glide render examples/harbour.glide --scene flood --theme dark --width 960 > flood.svg
+```
+
+Use this in a shell with byte-preserving redirection and choose a new destination. On Windows, `cmd.exe` preserves the output bytes of a native program. The caption reads “The tide at Gull Point is 4.5 m.” The surface begins at y = 88 in the frame. A `--preview tide 2` on the same scene labels the still as a trial and shows 2 m.
+
+An export uses one scene. It places captions below or above a frame in source order and lists values and their owners. Each graph has a numbered heading. If the layered layout would hide links, the page lists one row per directed link. Artwork is clipped to its frame, with the grip on top. Text stays selectable. The SVG contains no remote images, executable script or animation.
+
+The page can be at most 16,384 units tall and 4 MiB. A frame must fit at least one unit on both axes. Text wraps at spaces or grapheme boundaries. Widths are conservative estimates and depend on the fonts installed in the reader. A cluster too wide to fit or a page over budget yields `render_limit` with no partial SVG. Use `inspect --text` to read the content.
 
 ## Before saving
 

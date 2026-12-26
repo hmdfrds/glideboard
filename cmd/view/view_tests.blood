@@ -1,0 +1,171 @@
+namespace glideview
+
+priv const DIAL: str = "glide 1\neast = input 2 m in 0..5 m step 0.5 m\nwest = 1 m\nscene later { east = 5 m }\nframe 160 124 {\ny = scale 0..5 m to 112..12\na = rect (12,y(east)) (64,112) fill teal\nb = rect (96,y(west)) (148,112) fill ink\npull = handle east along y at x=64\n}\nsay \"East {east}. West {west}.\""
+
+priv fn show(s: State, mut scene: ui.Scene<Msg>, mut shell: ui.FakeShell) {
+    let _ = scene.step_with(s, mut shell, ui.OutlineText {}, draw)
+}
+
+priv fn send(mut s: State, mut scene: ui.Scene<Msg>, mut shell: ui.FakeShell, input: ui.Input) {
+    scene.input_with(mut s, input, draw, on)
+    apply_scroll(mut s, mut scene)
+    show(s, mut scene, mut shell)
+}
+
+priv fn assert_east(s: State, amount: i64, temporary: bool) {
+    assert s.source.doc.source == DIAL && s.source.revision == 1
+    assert s.image.ok() && s.image.bindings[0].temporary == temporary
+    assert s.image.bindings[0].value == amount && s.image.bindings[1].value == 1000
+    let .Caption { text, .. } = s.image.panels[1].output else { assert false; return }
+    assert text == "East ${glide.number_text(amount)} m. West 1 m."
+}
+
+test "buttons, scene changes and comparisons cannot alter the original reading" {
+    let .Some(s) = open_view(glide.read(DIAL), glide.Selection {}, "auto", .Some(true)) else { assert false; return }
+    assert dark(s) && !s.pinned
+    update(mut s, .Compare)
+    update(mut s, .Step { name: "east", up: true })
+    assert_east(s, 2500, true)
+    assert s.pinned && s.fixed.bindings[0].value == 2000
+    update(mut s, .Theme)
+    assert !dark(s)
+    assert_east(s, 2500, true)
+    update(mut s, .Reset)
+    assert !s.pinned
+    assert_east(s, 2000, false)
+    update(mut s, .NextScene)
+    update(mut s, .Step { name: "east", up: true })
+    assert_east(s, 5000, false)
+    assert s.image.bindings[0].owner == "later"
+    for _ in 0..12 { update(mut s, .Step { name: "east", up: false }) }
+    assert_east(s, 0, true)
+    update(mut s, .Cancel)
+    assert_east(s, 5000, false)
+}
+
+priv fn body_id(w: f32) -> ui.Id {
+    let scroll = ui.key("root").child("scroll")
+    if w >= 740.0 { scroll.child("columns") } else { scroll }
+}
+
+test "native keyboard focus reaches the step control and Escape resets, at both widths and in both themes" {
+    for w in [320.0f32, 960.0] {
+        for scheme in ["light", "dark"] {
+            let .Some(s) = open_view(glide.read(DIAL), glide.Selection {}, scheme, .None) else { assert false; return }
+            let scene = ui.Scene.new<Msg>(w, 960.0)
+            scene.prefer(.Instant)
+            let shell = ui.FakeShell {}
+            show(s, mut scene, mut shell)
+            let more = body_id(w).child("values").child("binding").index(0).child("step").child("more")
+            let .Some(button) = scene.rect_of(more) else { assert false; return }
+            assert button.w >= 90.0 && button.h >= 36.0 && button.x >= 0.0 && button.x + button.w <= w
+            assert scene.a11y.speak(more).contains("button")
+            assert scene.a11y.speak(more).contains("east")
+            for _ in 0..10 {
+                if scene.focused() == more { break }
+                send(mut s, mut scene, mut shell, .Key { key: .Tab })
+            }
+            assert scene.focused() == more && scene.focus_visible()
+            send(mut s, mut scene, mut shell, .Key { key: .Enter })
+            assert_east(s, 2500, true)
+            send(mut s, mut scene, mut shell, .Key { key: .Right })
+            assert_east(s, 3000, true)
+            send(mut s, mut scene, mut shell, .Key { key: .Escape })
+            assert_east(s, 2000, false)
+        }
+    }
+}
+
+test "captured moves use the grip offset, cancel restores the original trial and release never saves" {
+    for w in [320.0f32, 960.0] {
+        let .Some(s) = open_view(glide.read(DIAL), glide.Selection {}, "light", .None) else { assert false; return }
+        let scene = ui.Scene.new<Msg>(w, 960.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        show(s, mut scene, mut shell)
+        let id = body_id(w).child("pages").child("live").child("panel").index(0).child("art")
+        let .Some(rect) = scene.rect_of(id) else { assert false; return }
+        let .Drawing(frame) = s.image.panels[0].output else { assert false; return }
+        let .Some(a) = fit(frame, rect.w, 540.0) else { assert false; return }
+        let x = rect.x + a.x + 64.0 * a.zoom
+        let y = rect.y + a.y + 72.0 * a.zoom + 4.0
+        let end = y - 40.0 * a.zoom
+        send(mut s, mut scene, mut shell, .Down { x, y })
+        assert s.drag is .Some(_)
+        send(mut s, mut scene, mut shell, .Move { x, y: end })
+        assert_east(s, 4000, true)
+        send(mut s, mut scene, mut shell, .Cancel)
+        assert s.drag is .None
+        assert_east(s, 2000, false)
+        send(mut s, mut scene, mut shell, .Down { x, y })
+        send(mut s, mut scene, mut shell, .Move { x, y: end })
+        interrupt(mut s, mut scene)
+        send(mut s, mut scene, mut shell, .Up { x, y: end })
+        assert s.drag is .None
+        assert_east(s, 2000, false)
+        send(mut s, mut scene, mut shell, .Down { x, y })
+        send(mut s, mut scene, mut shell, .Up { x, y })
+        assert_east(s, 2000, false)
+        send(mut s, mut scene, mut shell, .Down { x, y })
+        send(mut s, mut scene, mut shell, .Up { x, y: end })
+        assert s.drag is .None
+        assert_east(s, 4000, true)
+    }
+}
+
+test "zero height grips stay findable and coincident targets do not act" {
+    let doc = glide.read(DIAL)
+    let trial = glide.Selection { preview: .Some(glide.Setting { name: "east", value: 0 }) }
+    let pic = glide.evaluate(doc, trial)
+    let .Drawing(frame) = pic.panels[0].output else { assert false; return }
+    let .Some(area) = fit(frame, 264.0, 330.0) else { assert false; return }
+    let x = area.x + 64.0 * area.zoom
+    let y = area.y + 112.0 * area.zoom
+    assert hit(frame, area, x, y) == .Some("pull")
+    assert hit(frame, area, x + 15.0, y) is .None
+    let overlap = frame.elements[2].clone()
+    frame.elements.push(overlap)
+    assert hit(frame, area, x, y) is .None
+}
+
+test "refusing an oversized frame removes the last picture's input target" {
+    let .Some(s) = open_view(glide.read(DIAL), glide.Selection {}, "light", .None) else { assert false; return }
+    let scene = ui.Scene.new<Msg>(960.0, 960.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    show(s, mut scene, mut shell)
+    let id = body_id(960.0).child("pages").child("live").child("panel").index(0).child("art")
+    let .Some(rect) = scene.rect_of(id) else { assert false; return }
+    let .Drawing(frame) = s.image.panels[0].output else { assert false; return }
+    let .Some(area) = fit(frame, rect.w, 540.0) else { assert false; return }
+    let x = rect.x + area.x + 64.0 * area.zoom
+    let y = rect.y + area.y + 72.0 * area.zoom
+    send(mut s, mut scene, mut shell, .Down { x, y })
+    assert s.drag is .Some(_)
+    send(mut s, mut scene, mut shell, .Cancel)
+
+    // One more stroke than fits. This source is valid and can still be read.
+    let source = "glide 1\neast = input 2 m in 0..5 m step 0.5 m\nframe 160 124 {\ny = scale 0..5 m to 112..12\npull = handle east along y at x=64\n"
+    for i in 0..254u64 { source.push("p$i = circle (3,3) radius 1 fill teal\n") }
+    source.push("}")
+    let .Some(next) = open_view(glide.read(source), glide.Selection {}, "light", .None) else { assert false; return }
+    s = move next
+    scene.invalidate()
+    show(s, mut scene, mut shell)
+    assert scene.rect_of(id) is .None && scene.control(id) is .None
+    send(mut s, mut scene, mut shell, .Down { x, y })
+    assert s.drag is .None
+    send(mut s, mut scene, mut shell, .Up { x, y: y - 40.0 })
+    assert s.selection.preview is .None && s.source.doc.source == source
+}
+
+test "parse a fixed native capture and reject duplicate or dangerous output flags" {
+    let .Some(p) = arguments(["a.glide", "--preview", "east", "0", "--width", "320", "--theme", "dark", "--headless-render", "sample.png"]) else { assert false; return }
+    assert p.w == 320.0 && p.theme == "dark" && p.capture == "sample.png"
+    assert arguments(["a.glide", "--headless-render", "a.glide"]) is .None
+    assert arguments(["a.glide", "--width", "319"]) is .None
+    assert arguments(["a.glide", "--width", "320", "--width", "960"]) is .None
+    assert arguments(["a.board"]) is .None
+    assert arguments(["a.glide", "--frames", "5"]) is .None
+    assert arguments(["a.glide", "--compare", "--compare"]) is .None
+}

@@ -1,0 +1,86 @@
+namespace glide
+
+priv fn graph_fixture(chain: str, dark: bool, width: u64) -> Option<(str, u64)> {
+    let doc = read("glide 1\n$chain")
+    if !doc.ok() || doc.blocks.len() != 1 { return .None }
+    let .Chain(g) = doc.blocks[0].content else { return .None }
+    graph_svg(g, dark, width)
+}
+
+/// Graph fixtures and their SVG are ASCII.
+priv fn graph_count(text: str, part: str) -> u64 {
+    if part.len == 0 || part.len > text.len { return 0 }
+    let count = 0u64
+    for i in 0..(text.len - part.len + 1) {
+        if text[i..(i + part.len)] == part { count += 1 }
+    }
+    count
+}
+
+test "three named steps stay on a straight line at wide and narrow widths" {
+    let source = "seed -> sprout -> tree"
+    let .Some(wide) = graph_fixture(source, false, 600) else { assert false; return }
+    let .Some(again) = graph_fixture(source, false, 600) else { assert false; return }
+    let .Some(slim) = graph_fixture(source, true, 240) else { assert false; return }
+    assert wide.0 == again.0 && wide.1 == 52 && slim.1 == 228
+    assert graph_count(wide.0, "<rect ") == 3
+    assert graph_count(wide.0, "M206 26H243") == 1
+    assert graph_count(wide.0, "l-9 -5v10Z") == 2
+    assert graph_count(slim.0, "M120 52V81") == 1
+    assert graph_count(slim.0, "l-5 -9h10Z") == 2
+    assert graph_count(slim.0, ink_hex(true, "teal")) > 0
+    assert graph_count(wide.0, " id=") == 0 && graph_count(wide.0, "<svg") == 0
+}
+
+test "two threads meet one loom through separate incoming ports" {
+    let source = "warp -> loom -> cloth\nweft -> loom"
+    let .Some(wide) = graph_fixture(source, false, 600) else { assert false; return }
+    let .Some(slim) = graph_fixture(source, false, 240) else { assert false; return }
+    assert wide.1 == 116 && slim.1 == 228
+    assert graph_count(wide.0, "<desc>warp to loom. loom to cloth. weft to loom. </desc>") == 1
+    assert graph_count(wide.0, "<rect ") == 4 && graph_count(slim.0, "<rect ") == 4
+    assert graph_count(wide.0, ">loom</text>") == 1 && graph_count(slim.0, ">loom</text>") == 1
+    assert graph_count(wide.0, "M250 51l") == 1 && graph_count(wide.0, "M250 65l") == 1
+    assert graph_count(slim.0, "M113 88l") == 1 && graph_count(slim.0, "M127 88l") == 1
+    assert graph_count(slim.0, "l-5 -9h10Z") == 3
+}
+
+test "the list preserves reverse links loops and duplicates in source order" {
+    let .Some(rows) = graph_fixture("a -> b -> a -> a\na -> b", false, 240) else { assert false; return }
+    assert rows.1 == 204
+    assert graph_count(rows.0, "<desc>a to b. b to a. a to a. a to b. </desc>") == 1
+    assert graph_count(rows.0, "<rect ") == 8 && graph_count(rows.0, "l-9 -5v10Z") == 4
+    assert graph_count(rows.0, ">a</text>") == 5 && graph_count(rows.0, ">b</text>") == 3
+    let .Some(repeat) = graph_fixture("a -> b\na -> b", true, 500) else { assert false; return }
+    assert graph_count(repeat.0, "<rect ") == 4 && graph_count(repeat.0, "l-9 -5v10Z") == 2
+}
+
+test "fallback breaks long labels without losing the last byte" {
+    let name = ""
+    for _i in 0..8u64 { name.push("ABCDEFGH") }
+    let .Some(slim) = graph_fixture("$name -> x", false, 240) else { assert false; return }
+    let .Some(wide) = graph_fixture("$name -> x", true, 1600) else { assert false; return }
+    assert slim.1 == 210 && wide.1 == 52
+    assert graph_count(slim.0, "<text ") == 11 && graph_count(slim.0, ">H</text>") == 1
+    assert graph_count(slim.0, "<desc>$name to x. </desc>") == 1
+    assert graph_count(wide.0, ">$name</text>") == 1
+}
+
+test "a malformed graph or a list beyond the drawing cap fails as a whole" {
+    let graph = Graph { nodes: [Node { name: "a", span: Span {} }], edges: [(0, 0)] }
+    assert graph_svg(Graph {}, false, 240) is .None
+    assert graph_svg(graph, false, 239) is .None && graph_svg(graph, true, 1601) is .None
+    graph.edges.push((0, 1))
+    assert graph_svg(graph, false, 240) is .None
+    graph.nodes.push(Node { name: "a", span: Span {} })
+    assert graph_svg(graph, false, 240) is .None
+    graph.nodes[1].name = "<script>"
+    assert graph_svg(graph, false, 240) is .None
+    graph.nodes[1].name = "b"
+    graph.edges = []
+    for _i in 0..315u64 { graph.edges.push((0, 1)) }
+    let .Some(last) = graph_svg(graph, false, 240) else { assert false; return }
+    assert last.1 == 16376
+    graph.edges.push((0, 1))
+    assert graph_svg(graph, false, 240) is .None
+}
