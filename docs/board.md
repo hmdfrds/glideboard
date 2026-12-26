@@ -37,6 +37,21 @@ flowchart LR
 
 The [three host calls](../README.md#embed-a-board-in-a-blood-application) stay the same. `s.on(move msg)` can return no outward action, `Open`, `Close`, `Ask`, `Enter` or `Write`. An edit may already be visible in `s.text` before it is saved. Treat `Write` as intent. A host with the required permissions can use `board.edited` on verified current text, then commit conditionally. On a conflict show the latest content and require a fresh decision. Never replace a file with an old copy of `s.text`. [#6](https://github.com/hmdfrds/glideboard/issues/6) tracks a separate window and real concurrent edits.
 
+## Cancellation and release
+
+An interrupted drag must leave the selection, document and original camera intact. Send `Msg.Cancel` for a lost pointer. Send `Msg.Escape` for the key, even if no new frame has appeared since the press. The state decides whether to cancel the grab, clear a selection or close the view. A successful release after moving a card requests one edit.
+
+```mermaid
+flowchart LR
+ P[Press] --> M[Temporary move]
+ M --> D[Release] --> W[One write request]
+ M --> C[Cancel or Escape] --> Z[No edit]
+ M --> S[Source or scene replaced] --> Z
+ Z --> L[Ignore the stale release]
+```
+
+A cancelled press cannot count toward opening a linked card on the next click. A host forwarding messages unchanged needs no new routing. An exhaustive `Msg` match needs cases for the two added variants. `State.last_click` has an empty default. A host replacing a state should clear any pending gestures. The [routed input tests](../pkg/boardview/cancel_tests.blood) exercise cancellation before and after motion and interruption before redraw. Hardware capture loss without a focus change remains a [desktop check](https://github.com/hmdfrds/glideboard/issues/7).
+
 ## What moved
 
 The source is [Workspace at dd6e84b](https://github.com/hmdfrds/workspace/commit/dd6e84bf7733117fc01f2c9ec1a654031a5613b6). The nine reader source and test files are unchanged. The manifest adds a version and updates the description. The view replaces the previous theme service, four view helpers and test harness with local code and Blood's UI. No host pages, projects, data or application services moved.

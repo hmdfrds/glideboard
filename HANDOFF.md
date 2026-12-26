@@ -8,7 +8,7 @@ The [reader](docs/glide.md) and [CLI](docs/cli.md) now cover check, inspect, pre
 
 The [native viewer](docs/viewer.md) and [SVG export](docs/cli.md#render-one-scene) both draw the evaluated panels. Use [these captures and checks](docs/visual-checks.md) to distinguish the running program from the design studies. The [agent instructions](AGENTS.md) cover source changes. Run `python tools/verify.py` through the guard for the full check. The viewer can write only an explicitly requested new PNG. It cannot save the document.
 
-The [private dependency trial](https://github.com/hmdfrds/glideboard/issues/2) passed with empty and populated caches. The trial refs were removed. [#4](https://github.com/hmdfrds/glideboard/issues/4) now has [two local packages](docs/board.md) from the pinned source. The release still needs [#20](https://github.com/hmdfrds/glideboard/issues/20), a fresh external consumer and verification against the pinned application. Keep changes in the other application's checkout with its owner.
+The [private dependency trial](https://github.com/hmdfrds/glideboard/issues/2) passed with empty and populated caches. The trial refs were removed. [#4](https://github.com/hmdfrds/glideboard/issues/4) now has [two local packages](docs/board.md) from the pinned source. [#20](https://github.com/hmdfrds/glideboard/issues/20) separates cancellation and release. Run the [external consumer](docs/board.md#check-a-pinned-consumer) and verify the pinned application at the candidate and again at the tag. Keep changes in the other application's checkout with its owner.
 
 ## Board transfer
 
@@ -68,6 +68,7 @@ Workspace calls these. Change one only together with #5:
 
 - `State.of`, `State.both`, `State.take`, `State.stay`, `State.light`, `State.grown`, `State.photos`, `State.links`, `State.on` (gives `Out`)
 - `State.high` (how high at this width), `small`, `large`
+- Forward `Msg.Cancel` and `Msg.Escape` to `State.on`. See [cancellation and release](docs/board.md#cancellation-and-release) before adopting the packages.
 - `Photo`, `Held`, `Msg`, `Out`, and of `board`: `read`, `edited`, `both`, `differs`, `Board.names`, `Board.find`
 
 Who calls them, without tests: in `app` `boards`, `links` and `window`, in `pkg/editor` `blocks`, `album`, `editor` and `sheet`, in `pkg/wiki` `boards` and `seen`, and `pkg/chat/chat.blood`.

@@ -53,7 +53,7 @@ pub fn small(mut v: ui.View<Msg>, s: State, wide: f32, high: f32, held: Held) {
 /// In the whole room, where a card can be pulled, painted and named.
 pub fn large(mut v: ui.View<Msg>, s: State, w: f32, h: f32, held: Held) {
     let style = held.style
-    v.key(.Escape, ui.Mods {}, if s.at != "" { .Leave } else { .Close })
+    v.key(.Escape, ui.Mods {}, .Escape)
     v.col("board", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
         v.row("bar", ui.Box { h: .Fixed(BAR), align: .Center, gap: 8.0, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
             button(mut v, "back", "Back", false, .Close, style)
@@ -562,8 +562,8 @@ priv fn mouse(s: State, scene: board.Scene, goal: board.Placed, shot: Shot, eye:
             // Nothing can be changed or entered where two texts are compared.
             let hit = if s.compared { Option<u64>.None } else { under(shot, e.x, e.y) }
             match hit {
-                // The first click of the two chose it.
-                .Some(ix) if clicks == 2 && scene.nodes[ix].link != "" => .Send(.Enter { id: scene.nodes[ix].id.clone() })
+                // Blood counts nearby presses, including cancelled ones. Require a completed click on this card.
+                .Some(ix) if clicks > 1 && s.last_click == scene.nodes[ix].id && scene.nodes[ix].link != "" => .Send(.Enter { id: scene.nodes[ix].id.clone() })
                 .Some(ix) => {
                     let a = goal.areas[ix]
                     let (x, y) = if scene.nodes[ix].up is .Some(up) { (goal.areas[up].x + board.PAD, goal.areas[up].y + board.HEAD) } else { (0.0f32, 0.0f32) }
@@ -573,7 +573,8 @@ priv fn mouse(s: State, scene: board.Scene, goal: board.Placed, shot: Shot, eye:
             }
         }
         .Move => if s.grab is .Some(_) { .Send(.Pull { x: e.x, y: e.y }) } else { .Pass }
-        .Up { .. } | .Cancel => if s.grab is .Some(_) { .Send(.Drop) } else { .Pass }
+        .Up { .. } => if s.grab is .Some(_) { .Send(.Drop) } else { .Pass }
+        .Cancel => if s.grab is .Some(_) { .Send(.Cancel) } else { .Pass }
         // Two fingers move the board, a wheel brings it closer and keeps what is under the mouse.
         .Wheel { dx, dy, precise } => if precise && !e.mods.cmd { .Send(.Look(Cam { x: eye.x - dx, y: eye.y - dy, zoom: eye.zoom })) } else {
             let zoom = std.num.clamp(eye.zoom * std.f64.pow(1.25, -dy.to_f64() / 24.0).to_f32(), 0.05, 4.0)

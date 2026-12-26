@@ -24,28 +24,28 @@ priv fn trial(move s: Room) -> Trial {
     d
 }
 
-priv fn Trial.show(mut d: Trial) { let _ = d.scene.step(d.s, mut d.shell, ui.OutlineText {}) }
+fn Trial.show(mut d: Trial) { let _ = d.scene.step(d.s, mut d.shell, ui.OutlineText {}) }
 
-priv fn Trial.wait(mut d: Trial, ms: u64) {
+fn Trial.wait(mut d: Trial, ms: u64) {
     d.now += ms * 1_000_000
     d.scene.input(mut d.s, .Tick { now_ns: d.now })
     d.show()
 }
 
-priv fn Trial.give(mut d: Trial, e: ui.Input) {
+fn Trial.give(mut d: Trial, e: ui.Input) {
     d.scene.input(mut d.s, e)
     d.show()
     d.wait(30)
 }
 
-priv fn Trial.send(mut d: Trial, msg: Msg) {
+fn Trial.send(mut d: Trial, msg: Msg) {
     ui.dispatch(mut d.scene, mut d.s, msg)
     d.show()
     d.wait(30)
 }
 
-priv fn Trial.key(mut d: Trial, key: ui.KeyIn) { d.give(.Key { key, mods: ui.Mods {} }) }
-priv fn Trial.at(d: Trial, id: ui.Id) -> ui.Rect { d.scene.rect_of(id) ?? ui.Rect.new(0.0, 0.0, 0.0, 0.0) }
+fn Trial.key(mut d: Trial, key: ui.KeyIn) { d.give(.Key { key, mods: ui.Mods {} }) }
+fn Trial.at(d: Trial, id: ui.Id) -> ui.Rect { d.scene.rect_of(id) ?? ui.Rect.new(0.0, 0.0, 0.0, 0.0) }
 priv fn Trial.words(d: Trial) -> str { std.text.from_utf8_lossy(d.scene.slab.v.decl.bytes) }
 
 fn room(text: str) -> Trial { let d = trial(Room { s: State.of(text) }); d.wait(30); d }
@@ -394,5 +394,29 @@ test "with less movement a card stands at its new place at once, and the lights 
         assert flows(style)
         style.calm = true
         assert !flows(style)
+    }
+}
+
+test "a cancelled press on a linked box does not count towards a double click" {
+    for (before, after) in [("", "b"), ("b", "")] {
+        let d = with_inner()
+        if before != "" {
+            assert d.s.s.light(before)
+            d.scene.invalidate()
+            d.show()
+        }
+        let (x, y) = middle_of(mut d, "b")
+        d.give(.Down { x, y })
+        assert d.s.s.grab is .Some(g) && g.id == "b"
+        d.key(.Escape)
+        assert d.s.s.grab is .None && d.s.s.at == before
+        d.give(.Up { x, y })
+        assert d.s.outs.len() == 0 && d.s.s.at == before
+        // Press again while the two presses are still close enough for a double click.
+        d.give(.Down { x, y })
+        assert d.s.outs.len() == 0 && d.s.s.at == before
+        assert d.s.s.grab is .Some(g) && g.id == "b"
+        d.give(.Up { x, y })
+        assert d.s.outs.len() == 0 && d.s.s.at == after && d.s.s.grab is .None
     }
 }

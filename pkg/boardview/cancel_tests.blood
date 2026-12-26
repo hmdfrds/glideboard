@@ -1,0 +1,136 @@
+/// A captured pointer can be lost before the button comes up.
+namespace boardview
+
+priv fn press_a(mut d: Trial) -> (f32, f32) {
+    d.wait(700)
+    let r = d.at(icon_of(0))
+    assert r.w > 0.0 && r.h > 0.0
+    let (x, y) = (r.x + r.w * 0.5, r.y + r.h * 0.5)
+    d.give(.Down { x, y })
+    assert d.s.s.grab is .Some(g) && g.id == "a" && !g.moved
+    assert d.s.s.hand is .None
+    (x, y)
+}
+
+priv fn untouched(d: Trial, text: str, chosen: str) {
+    assert d.s.s.grab is .None && d.s.s.hand is .None
+    assert d.s.s.at == chosen && d.s.s.text == text
+    assert d.s.outs.len() == 0 && kept(d, text) == text
+}
+
+test "losing the pointer before or after a move neither chooses nor writes a card" {
+    for (drag, escape) in [(false, false), (true, false), (true, true)] {
+        let d = room(TEXT)
+        assert d.s.s.light("b")
+        d.scene.invalidate()
+        let (x, y) = press_a(mut d)
+        if drag {
+            d.give(.Move { x: x + 42.0, y: y + 28.0 })
+            assert d.s.s.hand is .Some(h) && h.0 == "a"
+        }
+        assert d.s.s.text == TEXT && d.s.s.at == "b" && d.s.outs.len() == 0
+        if escape { d.key(.Escape) } else { d.give(.Cancel) }
+        untouched(d, TEXT, "b")
+        // A late release must be harmless even if it reaches the board.
+        d.give(.Up { x: x + 42.0, y: y + 28.0 })
+        d.send(.Drop)
+        untouched(d, TEXT, "b")
+    }
+}
+
+test "Escape or lost capture cancels a whole gesture before the next draw" {
+    for (chosen, escape) in [("", true), ("b", true), ("", false), ("b", false)] {
+        let d = room(TEXT)
+        if chosen != "" { assert d.s.s.light(chosen) }
+        d.scene.invalidate()
+        d.show()
+        d.wait(700)
+        let r = d.at(icon_of(0))
+        assert r.w > 0.0 && r.h > 0.0
+        let (x, y) = (r.x + r.w * 0.5, r.y + r.h * 0.5)
+        // All four inputs arrive against the frame drawn before the press.
+        d.scene.input(mut d.s, .Down { x, y })
+        assert d.s.s.grab is .Some(g) && g.id == "a"
+        d.scene.input(mut d.s, .Move { x: x + 42.0, y: y + 28.0 })
+        assert d.s.s.hand is .Some(h) && h.0 == "a"
+        if escape { d.scene.input(mut d.s, .Key { key: .Escape, mods: ui.Mods {} }) }
+        else { d.scene.input(mut d.s, .Cancel) }
+        d.scene.input(mut d.s, .Up { x: x + 42.0, y: y + 28.0 })
+        untouched(d, TEXT, chosen)
+    }
+}
+
+test "after cancellation a click chooses once and a new drag writes once on release" {
+    let d = room(TEXT)
+    let (x, y) = press_a(mut d)
+    d.give(.Move { x: x + 42.0, y: y + 28.0 })
+    d.give(.Cancel)
+    untouched(d, TEXT, "")
+    let (cx, cy) = press_a(mut d)
+    d.give(.Up { x: cx, y: cy })
+    untouched(d, TEXT, "a")
+    d.give(.Up { x: cx, y: cy })
+    untouched(d, TEXT, "a")
+    let (px, py) = press_a(mut d)
+    d.give(.Move { x: px + 42.0, y: py + 28.0 })
+    // Receiving the same text again is not a change of document.
+    d.s.s.take(TEXT)
+    assert d.s.s.hand is .Some(h) && h.0 == "a"
+    assert d.s.s.text == TEXT && d.s.outs.len() == 0
+    d.give(.Up { x: px + 42.0, y: py + 28.0 })
+    assert d.s.s.grab is .None && d.s.s.hand is .None && d.s.s.at == "a"
+    assert d.s.outs.len() == 1 && d.s.outs[0] is .Write(edits) && edits.len() == 2
+    assert d.s.s.text.contains("a.left: ") && d.s.s.text.contains("a.top: ")
+    assert kept(d, TEXT) == d.s.s.text
+    d.give(.Up { x: px + 42.0, y: py + 28.0 })
+    d.send(.Drop)
+    assert d.s.outs.len() == 1 && kept(d, TEXT) == d.s.s.text && d.s.s.at == "a"
+}
+
+test "cancelling a pan restores the previous camera and fit setting" {
+    for fit in [true, false] {
+        let d = room(TEXT)
+        d.send(.Look(Cam { x: 200.0, y: 130.0, zoom: 1.75 }))
+        if fit { d.send(.Fit) }
+        d.wait(700)
+        let before = d.s.s.cam
+        let ground = d.at(board_id().child("ground"))
+        let (x, y) = (ground.x + 8.0, ground.y + 8.0)
+        d.give(.Down { x, y })
+        assert d.s.s.grab is .Some(g) && g.id == ""
+        let eye = d.s.s.cam
+        d.give(.Move { x: x + 42.0, y: y + 28.0 })
+        assert !d.s.s.fit && d.s.s.cam.x != eye.x && d.s.s.cam.y != eye.y
+        d.give(.Cancel)
+        untouched(d, TEXT, "")
+        assert d.s.s.fit == fit
+        assert d.s.s.cam.x == before.x && d.s.s.cam.y == before.y && d.s.s.cam.zoom == before.zoom
+    }
+}
+
+test "a late release cannot move a card in another text or scene even when the name remains" {
+    let text = "${TEXT}\nscenarios: { late: { c: Three } }"
+    for change in ["text", "scene", "light", "stay"] {
+        let d = room(text)
+        let (x, y) = press_a(mut d)
+        d.give(.Move { x: x + 42.0, y: y + 28.0 })
+        assert d.s.s.hand is .Some(h) && h.0 == "a"
+        let next = if change == "text" { "${text}\na.label: Changed" } else { text.clone() }
+        if change == "text" { d.s.s.take(next) }
+        else if change == "scene" { d.send(.Scene(1)) }
+        else if change == "light" { assert d.s.s.light("c") }
+        else {
+            let before = State.of(text)
+            before.scene = 1
+            d.s.s.stay(before)
+        }
+        let chosen = if change == "light" { "c" } else { "" }
+        untouched(d, next, chosen)
+        d.scene.invalidate()
+        d.show()
+        d.give(.Up { x: x + 42.0, y: y + 28.0 })
+        d.send(.Drop)
+        untouched(d, next, chosen)
+        assert d.s.s.scene == (if change == "text" { 0 } else { 1 })
+    }
+}
