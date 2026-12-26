@@ -7,6 +7,13 @@ test "the external caller changes a colour and a scene through the view package"
     let .Some(.Write(changes)) = s.on(.Paint { color: "pink" }) else { assert false; return }
     assert changes.len() == 1 && s.text.contains("pink")
     assert s.on(.Scene(1)) is .None && s.scene == 1
+    let saved = s.text.clone()
+    let cam = boardview.Cam {}
+    assert s.on(.Hold { id: "seed", x: 1.0, y: 1.0, left: 0.0, top: 0.0, cam }) is .None
+    assert s.on(.Pull { x: 43.0, y: 29.0 }) is .None && s.hand is .Some(_)
+    assert s.on(.Escape) is .None && s.on(.Drop) is .None
+    assert s.text == saved && s.hand is .None
+    assert s.on(.Cancel) is .None
     assert boardview.DARK.style().ink != boardview.LIGHT.style().ink
     assert boardview.code_words("hello", boardview.LIGHT.style().ink).len() > 0
 }

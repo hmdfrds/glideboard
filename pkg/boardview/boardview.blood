@@ -7,7 +7,11 @@ namespace boardview
 pub struct Cam { x: f32 = 0.0, y: f32 = 0.0, zoom: f32 = 1.0 }
 
 /// What the mouse holds: the ground, or a card with the place that it had in its box.
-priv struct Grab { id: str, x: f32, y: f32, left: f32, top: f32, moved: bool = false }
+priv struct Grab {
+    id: str, x: f32, y: f32, left: f32, top: f32, moved: bool = false
+    /// The view before the press, even if the board was still gliding into place.
+    cam: Cam, fit: bool
+}
 
 pub struct State {
     text: str
@@ -28,6 +32,8 @@ pub struct State {
     compared: bool = false
     /// What is said above it when it is large, in place of the tools that it does not have.
     about: str = ""
+    /// The card clicked on release. A press alone cannot begin a double click.
+    last_click: str = ""
 }
 
 /// A picture that a card shows: `name` as the board says it, and its size in points.
@@ -60,6 +66,10 @@ pub enum Msg {
     Ask
     /// Into the board in this box, or to the page that it leads to.
     Enter { id: str }
+    /// The pointer was lost or the user stopped the drag.
+    Cancel
+    /// A press may have started or ended since the last frame.
+    Escape
 }
 
 pub enum Out { Open, Close, Write(Vec<board.Edit>), Ask { id: str, words: str }, Enter { link: str } }
@@ -74,15 +84,17 @@ pub fn State.both(was: str, now: str) -> State {
 
 /// Looks at the same scene from the same place as `before`.
 pub fn State.stay(mut s: State, before: State) {
+    s.cancel_grab()
     s.scene = s.board.scenes.find_index(|z| z.name == before.now().name) ?? s.scene
-    s.cam = before.cam
-    s.fit = before.fit
+    if before.grab is .Some(g) { s.cam = g.cam; s.fit = g.fit }
+    else { s.cam = before.cam; s.fit = before.fit }
 }
 
 /// Lights the box with this name, in the scene that is looked at when it is there. False: there is none.
 pub fn State.light(mut s: State, name: str) -> bool {
     let (scene, id) = s.board.find(name) ?? return false
     if !s.now().nodes.any(|n| n.id == id) { let before = s.now(); s.scene = scene; s.newer(before) }
+    s.last_click = ""
     s.at = id
     s.fit = true
     true
@@ -102,6 +114,8 @@ pub fn State.take(mut s: State, text: str) {
 }
 
 priv fn State.newer(mut s: State, before: board.Scene) {
+    // A later release must never place a card in a different text or scene.
+    s.cancel_grab()
     s.turned = false
     s.fresh = [n.id.clone() for n in s.now().nodes if !before.nodes.any(|o| o.id == n.id)]
     if !s.now().nodes.any(|n| n.id == s.at) { s.at = "" }
@@ -139,23 +153,35 @@ fn State.line_of(s: State, line: u64) -> str {
     ""
 }
 
+priv fn State.cancel_grab(mut s: State) {
+    if s.grab is .Some(g) { s.cam = g.cam; s.fit = g.fit }
+    s.grab = .None
+    s.hand = .None
+    s.last_click = ""
+}
+
 pub fn State.on(mut s: State, move msg: Msg) -> Option<Out> {
     match move msg {
+        .Escape => return s.on(if s.grab is .Some(_) { .Cancel } else if s.at != "" { .Leave } else { .Close })
         .Scene(ix) => if ix < s.board.scenes.len() { let before = s.now(); s.scene = ix; s.newer(before) }
         .Open => { s.fit = true; return .Some(.Open) }
-        .Close => { s.at = ""; s.grab = .None; s.hand = .None; return .Some(.Close) }
+        .Close => { s.cancel_grab(); s.at = ""; return .Some(.Close) }
         .Fit => s.fit = true
-        .Leave => s.at = ""
+        .Leave => { s.last_click = ""; s.at = "" }
         .Enter { id } => if s.now().nodes.find_index(|n| n.id == id && n.link != "") is .Some(ix) {
             // Whoever comes back sees all of this one.
+            s.cancel_grab()
             s.fit = true
-            s.grab = .None
-            s.hand = .None
             return .Some(.Enter { link: s.now().nodes[ix].link.clone() })
         }
         .Ask => if s.now().nodes.find_index(|n| n.id == s.at) is .Some(ix) { let n = s.now().nodes[ix].clone(); return .Some(.Ask { id: n.id.clone(), words: if n.label != "" { n.label.clone() } else { n.id.clone() } }) }
         .Look(cam) => { s.cam = cam; s.fit = false }
-        .Hold { id, x, y, left, top, cam } => { s.grab = .Some(Grab { id, x, y, left, top }); s.cam = cam; s.fit = false }
+        .Hold { id, x, y, left, top, cam } => {
+            s.cancel_grab()
+            s.grab = .Some(Grab { id, x, y, left, top, cam: s.cam, fit: s.fit })
+            s.cam = cam
+            s.fit = false
+        }
         .Pull { x, y } => if s.grab is .Some(g) {
             let (dx, dy) = (x - g.x, y - g.y)
             // A hand that clicks shakes a little.
@@ -165,8 +191,12 @@ pub fn State.on(mut s: State, move msg: Msg) -> Option<Out> {
                 s.grab = .Some(Grab { moved: true, ..g.clone() })
             }
         }
+        .Cancel => s.cancel_grab()
         .Drop => {
-            if s.grab is .Some(g) && !g.moved { s.at = if s.at == g.id { "" } else { g.id.clone() } }
+            if s.grab is .Some(g) && !g.moved {
+                s.last_click = g.id.clone()
+                s.at = if s.at == g.id { "" } else { g.id.clone() }
+            }
             let hand = s.hand.clone()
             s.grab = .None
             s.hand = .None
