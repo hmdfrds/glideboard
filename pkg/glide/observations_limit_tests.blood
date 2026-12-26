@@ -1,0 +1,149 @@
+namespace glide
+
+priv fn short_plot() -> str {
+    "glide rows 1\nrows pond(level m) {\n a 1\n}\npick now from pond at a\nframe 100 100 {\n u = scale 0..5 m to 10..90\n each r in pond {\n dot = circle (u(r.level),u(r.level)) radius 2 fill ink select now\n }\n}\nsay \"{now.level}\""
+}
+
+priv fn no_drawing(source: str, code: str) {
+    let o = observe(source, RowPick {})
+    assert !o.ok() && o.errors.len() != 0 && o.errors[0].code == code
+    assert o.pick.key == "" && o.table.columns.len() == 0 && o.frames.len() == 0 && o.caption() == ""
+}
+
+test "the two readers are explicit and share the byte and UTF-8 limits" {
+    let old = "glide 1\nrows = 1 m\nsay \"{rows}\""
+    let source = short_plot()
+    assert read(old).ok() && !read(source).ok() && observe(source, RowPick {}).ok()
+    no_drawing(old, "syntax_header")
+    no_drawing(source.replace("rows 1", "rows 2"), "syntax_header")
+    no_drawing("\n".concat(source), "syntax_header")
+    no_drawing(source.concat("\n#").concat("x".repeat(MAX_BYTES)), "limit_bytes")
+    let bad: [u8; 4] = [0x61u8, 0x0au8, 0x20u8, 0xffu8]
+    let o = observe_bytes(bad, RowPick {})
+    assert !o.ok() && o.errors.len() == 1 && o.errors[0].code == "invalid_utf8"
+    assert o.errors[0].span == Span { start: 3, end: 4, line: 2, column: 2 }
+}
+
+test "a caption reads literal text exactly once and every selectable row must fit" {
+    let base = short_plot().replace("level m)", "level m, note text)")
+    let source = base.replace("a 1", "a 1 \"{now.level} # > &\"\n b 2 \"").replace("b 2 \"\n", "b 2 \"".concat("z".repeat(MAX_CELL_TEXT)).concat("\"\n"))
+    let named = source.replace("{now.level}\"", "{now.note}\"")
+    assert observe(named, RowPick {}).caption() == "{now.level} # > &"
+    let largest = named.replace("{now.note}", "{now.note}".repeat(16))
+    assert observe(largest, RowPick { name: "now", key: "b" }).caption().len == 4096
+    no_drawing(named.replace("{now.note}", "{now.note}".repeat(17)), "limit_reading")
+    no_drawing(named.replace("u(r.level)", "u(r.note)"), "unit_mismatch")
+}
+
+test "scope, type, clipping, selection and statement order are checked before output" {
+    let s = short_plot()
+    no_drawing(s.replace("pond at a", "other at a"), "unknown_table")
+    no_drawing(s.replace("pick now", "pick pond"), "duplicate_name")
+    no_drawing(s.replace("pick now", "hold now"), "syntax_pick")
+    no_drawing(s.replace("select now", "select rum"), "unknown_pick")
+    no_drawing(s.replace("{now.level}", "{r.level}"), "field_scope")
+    no_drawing(s.replace("{now.level}", "{now.bad}"), "unknown_column")
+    no_drawing(s.replace("u(r.level)", "u(r.bad)"), "unknown_column")
+    no_drawing(s.replace("u(r.level)", "v(r.level)"), "unknown_scale")
+    no_drawing(s.replace("0..5 m", "0..5 cm"), "unit_mismatch")
+    no_drawing(s.replace("0..5 m", "5..0 m"), "scale_domain")
+    no_drawing(s.replace("10..90", "10..10"), "empty_axis")
+    no_drawing(s.replace("dot =", "u ="), "duplicate_mark")
+    no_drawing(s.replace("radius 2", "radius 0"), "circle_radius")
+    no_drawing(s.replace("fill ink", "fill unseen"), "unknown_paint")
+    no_drawing(s.replace("100 100", "0 100"), "frame_size")
+    no_drawing(s.replace("say ", "show "), "syntax_caption")
+    no_drawing(s.replace("{now.level}", ""), "empty_caption")
+    no_drawing(s.concat("\nsay \"again\""), "syntax_trailing")
+    let extra = s.replace(" each r", " b = circle (u(now.level),12) radius 3 fill ink\n each r")
+    no_drawing(extra.replace("a 1", "a 1\n late 7"), "outside_domain")
+    no_drawing(extra.replace("u(now.level)", "u(r.level)"), "unknown_fact")
+    let plot = "frame 10 10 {\n u = scale 0..5 m to 1..9\n each r in pond {\n q = circle (u(r.level),u(r.level)) radius 1 fill ink select now\n }\n}\n"
+    no_drawing(s.replace("frame 100", plot.concat("frame 100")), "duplicate_plot")
+}
+
+test "the right and bottom limits include a point exactly tangent in decimal units" {
+    let s = short_plot().replace("100 100", "0.3 0.3").replace("0..5 m to 10..90", "0..1 m to 0.1..0.2")
+    let edge = s.replace("radius 2", "radius 0.1")
+    let a = observe(edge, RowPick {})
+    assert a.ok() && a.notices.len() == 0 && a.frames[0].marks.len() == 1
+    let b = observe(edge.replace("0.1..0.2", "0.1..0.201"), RowPick {})
+    assert b.ok() && b.notices.len() == 1 && b.frames[0].marks.len() == 0
+    let reverse = observe(edge.replace("0.1..0.2", "0.2..0.1"), RowPick {})
+    assert reverse.ok() && reverse.frames[0].marks.len() == 1
+    let slant = edge.replace("0..1 m to 0.1..0.2", "0..2 m to 0.299..0.101")
+    let just = observe(slant, RowPick {})
+    assert just.ok() && just.frames[0].marks.len() == 1
+    let past = observe(slant.replace("0.101", "0.102"), RowPick {})
+    assert past.ok() && past.frames[0].marks.len() == 0 && past.notices[0].code == "outside_frame"
+}
+
+test "all 64 long keys are retained without an overlong notice or duplicate warning" {
+    let names = ""
+    let first = "r00".concat("a".repeat(61))
+    for i in 0..64u64 {
+        let key = if i < 10 { "r0$i" } else { "r$i" }
+        names.push(key.concat("a".repeat(61)).concat(" 1\n"))
+    }
+    let source = short_plot().replace(" a 1\n", names).replace("at a", "at ".concat(first))
+    let all = observe(source, RowPick {})
+    assert all.ok() && all.notices.len() == 1 && all.notices[0].keys.len() == MAX_ROWS
+    assert all.notices[0].message.len < MAX_READING
+    let off = observe(short_plot().replace("a 1", "a 6"), RowPick {})
+    assert off.ok() && off.notices.len() == 1 && off.frames[0].marks.len() == 0
+    no_drawing(source.replace(first, first.concat("a")), "limit_name")
+    let long = RowPick { name: "now", key: "k".repeat(MAX_NAME + 1) }
+    assert observe(source, long).errors[0].code == "unknown_row"
+}
+
+test "frame and expanded item limits admit the last item and reject the next" {
+    let s = short_plot()
+    let empty = "frame 10 10 {\n}\n"
+    let full = s.replace("frame 100", empty.repeat(MAX_ROW_FRAMES - 1).concat("frame 100"))
+    assert observe(full, RowPick {}).frames.len() == MAX_ROW_FRAMES
+    no_drawing(full.replace("frame 100", empty.concat("frame 100")), "limit_frames")
+    // Header + column + key + cell + pick + frame + scale + dot + say + word.
+    let marks = ""
+    for i in 0..(MAX_ITEMS - 10) { marks.push(" m$i = line (10,1) (10,9) stroke ink width 1\n") }
+    let many = s.replace(" each r", marks.concat(" each r"))
+    let o = observe(many, RowPick {})
+    assert o.ok() && o.frames[0].marks.len() == MAX_ITEMS - 9
+    no_drawing(many.replace(" each r", " other = circle (10,10) radius 2 fill ink\n each r"), "limit_items")
+}
+
+test "the scale declarations and their references survive even an entirely omitted series" {
+    let source = short_plot().replace("a 1", "a 6").replace("10..90", "90..10")
+    let o = observe(source, RowPick {})
+    assert o.ok() && o.frames.len() == 1 && o.frames[0].marks.len() == 0
+    let .Some(plot) = o.frames[0].plot else { assert false; return }
+    assert plot.x.name == "u" && plot.x.column == 0 && plot.y.column == 0
+    assert source[plot.x.span.start..plot.x.span.end] == "u" && plot.y.span == plot.x.span
+    assert source[plot.x.expression.start..plot.x.expression.end] == "u(r.level)"
+    assert source[plot.y.expression.start..plot.y.expression.end] == "u(r.level)"
+    assert plot.x.expression.end < plot.y.expression.start
+    assert plot.y.scale.first == 90000 && plot.y.scale.last == 10000
+    assert plot.y.scale.domain.unit == "m" && plot.y.scale.domain.high == 5000
+    let lock = observe(lock_data(), RowPick {})
+    assert lock.ok() && lock.frames[0].plot is .None
+    let .Some(axes) = lock.frames[1].plot else { assert false; return }
+    assert axes.x.column == 0 && axes.y.column == 1
+    assert axes.x.scale.domain.unit == "min" && axes.y.scale.domain.unit == "m"
+    assert axes.x.scale.first < axes.x.scale.last && axes.y.scale.first > axes.y.scale.last
+}
+
+test "projected rounding remains distinct from a tie in the two measured values" {
+    let base = short_plot().replace("100 100", "1000000 1000000")
+    let narrow = base.replace("0..5 m to 10..90", "-1000000..1000000 m to 900000..900000.001")
+    let source = narrow.replace("a 1", "a -1000000\n b -999999.999")
+    let pair = observe(source, RowPick { name: "now", key: "b" })
+    assert pair.ok() && pair.frames[0].marks.len() == 2 && pair.caption() == "-999999.999 m"
+    assert pair.notices.len() == 1 && pair.notices[0].code == "rounded_overlap"
+    assert pair.notices[0].keys.len() == 2 && pair.notices[0].uses.len() == 2
+    let both = observe(source.replace("b -999999.999", "b -999999.999\n c -1000000.000"), RowPick {})
+    assert both.ok() && both.notices.len() == 2
+    assert both.notices[0].code == "coincident" && both.notices[0].keys.len() == 2
+    assert both.notices[0].keys[0] == "a" && both.notices[0].keys[1] == "c"
+    assert both.notices[1].code == "rounded_overlap" && both.notices[1].keys.len() == 3
+    let apart = observe(source.replace("900000..900000.001", "10..999990"), RowPick {})
+    assert apart.ok() && apart.notices.len() == 0
+}

@@ -1,0 +1,61 @@
+/// A read-only snapshot of one named observation. The table owns every
+/// value. Drawing marks, captions and row choices point back to its cells.
+namespace glide
+
+pub const MAX_ROWS: u64 = 64
+pub const MAX_COLUMNS: u64 = 8
+pub const MAX_CELL_TEXT: u64 = 256
+pub const MAX_ROW_FRAMES: u64 = 8
+
+pub struct Column { name: str, kind: str, span: Span }
+pub enum CellValue { Number(i64), Words(str) }
+pub struct Cell { value: CellValue, span: Span }
+pub struct Row { key: str, span: Span, cells: Vec<Cell> = [] }
+pub struct Table {
+    name: str = "", span: Span = Span {}, columns: Vec<Column> = [], rows: Vec<Row> = []
+}
+pub fn Table.column(t: Table, name: str) -> Option<u64> { t.columns.find_index(|c| c.name == name) }
+pub fn Table.row(t: Table, key: str) -> Option<u64> { t.rows.find_index(|r| r.key == key) }
+
+/// Both empty selects the authored default. A present pick must match by name.
+pub struct RowPick { name: str = "", key: str = "" }
+pub struct CellRef { key: str, column: str, span: Span }
+/// Inside one frame, a mark name and optional row key identify an occurrence.
+pub struct Occurrence {
+    name: str, row: str = "", span: Span, geometry: Geometry, uses: Vec<CellRef> = []
+}
+/// A frame keeps both declared axes even when the plot has no visible dots.
+/// span names the scale. expression covers its use on the loop variable.
+pub struct SampleAxis { scale: Scale, column: u64, name: str, span: Span, expression: Span }
+pub struct SamplePlot { x: SampleAxis, y: SampleAxis }
+pub struct RowDrawing {
+    width: f64, height: f64, span: Span, marks: Vec<Occurrence> = []
+    plot: Option<SamplePlot> = .None
+}
+pub struct Words { text: str, span: Span, cell: Option<CellRef> = .None }
+pub struct RowNotice { code: str, keys: Vec<str>, message: str, uses: Vec<CellRef> = [] }
+pub struct Observations {
+    table: Table = Table {}
+    pick: RowPick = RowPick {}
+    initial: str = ""
+    frames: Vec<RowDrawing> = []
+    words: Vec<Words> = []
+    notices: Vec<RowNotice> = []
+    errors: Vec<Diagnostic> = []
+}
+pub fn Observations.ok(o: Observations) -> bool { o.errors.len() == 0 && o.pick.key != "" }
+pub fn Observations.caption(o: Observations) -> str {
+    let text = ""
+    for word in o.words { text.push(word.text) }
+    text
+}
+
+/// Keep source names and the loop binding apart. The repeated circle, if
+/// present, is the final mark in its frame. A document has just one loop.
+priv struct RowFrame { frame: Frame, span: Span, binder: str = "" }
+priv struct RowSpec {
+    table: Table = Table {}
+    pick: RowPick = RowPick {}
+    frames: Vec<RowFrame> = []
+    runs: Vec<Run> = []
+}

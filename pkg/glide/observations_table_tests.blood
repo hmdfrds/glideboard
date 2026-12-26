@@ -1,0 +1,127 @@
+namespace glide
+
+/// These inputs scan cleanly. Table errors must discard all earlier rows.
+priv fn table_problem(source: str, code: str) -> Span {
+    let input = scan_fields(source)
+    assert input.errors.len() == 0
+    let errors: Vec<Diagnostic> = []
+    let row = 0u64
+    let left = MAX_ITEMS
+    assert parse_table(input.lines, mut row, mut left, mut errors) is .None
+    if errors.len() != 1 { assert false; return Span {} }
+    assert errors[0].code == code
+    errors[0].span
+}
+
+test "a named table retains exact token spans through comments, CRLF and UTF-8" {
+    let header = "\u{feff}glide rows 1\r\nrows lock(time min, level m, gates text, step cm, count number) {\r\n# 水\r\n\r\n"
+    let quoted = "\"水 # {now.level} {{x}} \\\"gate\\\" \\\\\""
+    let source = header.concat("  wait 4 +3.500 ").concat(quoted).concat(" -0.5 2 # seen\r\ngo 5 4 \"\" 0 3\r\n} # end\r\npick now from lock at wait")
+    let input = scan_fields(source)
+    assert input.errors.len() == 0
+    let errors: Vec<Diagnostic> = []
+    let row = 1u64
+    let left = 18u64
+    let .Some(table) = parse_table(input.lines, mut row, mut left, mut errors) else { assert false; return }
+    assert errors.len() == 0 && left == 0 && row == 7
+    assert input.lines[row].tokens[0].text == "pick"
+    assert table.name == "lock" && source[table.span.start..table.span.end] == "lock"
+    assert [c.kind.clone() for c in table.columns] == ["min", "m", "text", "cm", "number"]
+    assert table.column("level") == .Some(1u64) && table.row("go") == .Some(1u64)
+    let col = table.columns[1].span
+    assert source[col.start..col.end] == "level"
+    let first = table.rows[0]
+    assert first.key == "wait" && first.cells.len() == 5
+    assert first.span == Span { start: header.len + 2, end: header.len + 6, line: 5, column: 3 }
+    assert first.cells[1].value is .Number(level) && level == 3500
+    assert first.cells[3].value is .Number(step) && step == -500
+    assert first.cells[4].value is .Number(count) && count == 2000
+    let level_span = first.cells[1].span
+    assert source[level_span.start..level_span.end] == "+3.500" && level_span.column == 10
+    let words = first.cells[2].span
+    assert source[words.start..words.end] == quoted
+    assert first.cells[2].value is .Words(text) && text == "水 # {now.level} {{x}} \"gate\" \\"
+    assert table.rows[1].cells[2].value is .Words(empty) && empty == ""
+}
+
+test "the second duplicate and the first missing cell have precise diagnostics" {
+    let column = table_problem("rows lock(t min, t m) {\na 2 4\n}", "duplicate_column")
+    assert column == Span { start: 17, end: 18, column: 18 }
+    let key = table_problem("rows lock(t min) {\na 2\n  a 4\n}", "duplicate_row")
+    assert key.line == 3 && key.column == 3 && key.end - key.start == 1
+    let missing = table_problem("rows lock(t min, status text) {\na 2 # absent\n}", "missing_cell")
+    assert missing.line == 2 && missing.column == 4 && missing.start == missing.end
+    let bad = table_problem("rows lock(gate text) {\na \"水\\n\"\n}", "cell_escape")
+    assert bad.line == 2 && bad.column == 7 && bad.end == bad.start + 1
+}
+
+test "a table refuses absent data, mistyped cells and extra tokens" {
+    for (source, code) in [
+        ("", "syntax_table"), ("rows lock() {\n}", "syntax_name"),
+        ("rows lock(t min,) {\na 0\n}", "syntax_name"),
+        ("rows lock(t minute) {\na 0\n}", "column_type"),
+        ("rows lock(t min) {\n# empty\n}", "empty_table"),
+        ("rows lock(t min) {\na 0\n", "syntax_table"),
+        ("rows lock(t min) {\na 0\n} extra", "syntax_trailing"),
+        ("rows lock(t min) {\na 0 min\n}", "syntax_trailing"),
+        ("rows lock(t min) {\na \"0\"\n}", "syntax_number"),
+        ("rows lock(t min) {\na 0.0001\n}", "syntax_number"),
+        ("rows lock(t text) {\na 2\n}", "cell_text"),
+        ("rows lock(t text) {\na bare\n}", "cell_text")
+    ] {
+        let _ = table_problem(source, code)
+    }
+}
+
+test "cell text limits count the original bytes inside the quotes" {
+    for raw in [std.text.repeat("é", MAX_CELL_TEXT / 2), std.text.repeat("\\\\", MAX_CELL_TEXT / 2)] {
+        let prefix = "rows lock(gate text) {\na \""
+        let source = prefix.concat(raw).concat("\"\n}")
+        let input = scan_fields(source)
+        let errors: Vec<Diagnostic> = []
+        let row = 0u64
+        let left = 4u64
+        assert parse_table(input.lines, mut row, mut left, mut errors) is .Some(_)
+        assert input.errors.len() == 0 && errors.len() == 0 && left == 0
+        let bad = table_problem(prefix.concat(raw).concat("x\"\n}"), "limit_cell_text")
+        assert bad.line == 2 && bad.column == 3 && bad.end - bad.start == MAX_CELL_TEXT + 3
+    }
+}
+
+test "row keys and columns stop at their first excess name" {
+    let header = "rows data("
+    for i in 0..MAX_COLUMNS {
+        if i > 0 { header.push(", ") }
+        header.push("c$i number")
+    }
+    let extra = table_problem(header.concat(", extra text) {\n}"), "limit_columns")
+    assert extra.start == header.len + 2 && extra.end == extra.start + 5
+    let source = header.concat(") {\n")
+    let tail = std.text.repeat(" 1", MAX_COLUMNS).concat("\n")
+    for i in 0..MAX_ROWS { source.push("r$i"); source.push(tail) }
+    let input = scan_fields(source.concat("}"))
+    let errors: Vec<Diagnostic> = []
+    let row = 0u64
+    let left = (MAX_COLUMNS + 1) * (MAX_ROWS + 1)
+    let .Some(table) = parse_table(input.lines, mut row, mut left, mut errors) else { assert false; return }
+    assert table.columns.len() == MAX_COLUMNS && table.rows.len() == MAX_ROWS
+    assert input.errors.len() == 0 && errors.len() == 0 && left == 0
+    let excess = table_problem(source.concat("extra").concat(tail).concat("}"), "limit_rows")
+    assert excess.start == source.len && excess.end == source.len + 5
+}
+
+test "one shared item budget charges the table, each column, row key and cell in order" {
+    let source = "rows data(t min, gate text) {\na 7 \"open\"\n}"
+    let input = scan_fields(source)
+    assert input.errors.len() == 0
+    let charged = ["data", "t", "gate", "a", "7", "\"open\""]
+    for budget in 0..charged.len() {
+        let row = 0u64
+        let left = budget
+        let errors: Vec<Diagnostic> = []
+        assert parse_table(input.lines, mut row, mut left, mut errors) is .None
+        if left != 0 || errors.len() != 1 { assert false; return }
+        let span = errors[0].span
+        assert errors[0].code == "limit_items" && source[span.start..span.end] == charged[budget]
+    }
+}

@@ -1,0 +1,131 @@
+/// Only visible sample points enter the plot. Omitted and coincident rows
+/// remain available by key in the table and in the reading.
+namespace glide
+
+priv fn sample_axis(c: Coord, f: RowFrame, t: Table, mut errors: Vec<Diagnostic>) -> Option<SampleAxis> {
+    let ix = field_index(t, f.binder, c.fact, c.span, mut errors) ?? return .None
+    let .Some(axis) = local_scale(f.frame, c.scale) else {
+        report(mut errors, c.span, "unknown_scale", "Use a scale in this frame for the plot.")
+        return .None
+    }
+    if t.columns[ix].kind == "text" || column_unit(t.columns[ix]) != axis.domain.unit {
+        report(mut errors, c.span, "unit_mismatch", "Use a numeric column in the scale's unit.")
+        return .None
+    }
+    if axis.first == axis.last {
+        report(mut errors, c.span, "empty_axis", "Draw this axis between distinct endpoints.")
+        return .None
+    }
+    let id = f.frame.find(c.scale) ?? return .None
+    .Some(SampleAxis { scale: axis, column: ix, name: c.scale.clone(),
+        span: f.frame.marks[id].span, expression: c.span })
+}
+
+priv fn outside(t: Table, row: u64, axis: SampleAxis) -> Option<RowNotice> {
+    let cell = t.rows[row].cells[axis.column]
+    let .Number(n) = cell.value else { return .None }
+    let d = axis.scale.domain
+    if d.low <= n && n <= d.high { return .None }
+    let key = t.rows[row].key
+    let unit = if d.unit == "" { "" } else { " ${d.unit}" }
+    let limits = "${number_text(d.low)}–${number_text(d.high)}$unit"
+    let label = cell_text(t.columns[axis.column], cell)
+    .Some(RowNotice { code: "outside_domain", keys: [key.clone()], uses: [ref_at(t, row, axis.column)],
+        message: "$key · $label · beyond the $limits plot" })
+}
+
+/// Compare the unrounded axis position in thousandths. With an in-domain
+/// value the weights are nonnegative and sum to at most four billion.
+priv fn dot_fits(row: Row, axis: SampleAxis, radius: i64, size: i64) -> bool {
+    let .Number(value) = row.cells[axis.column].value else { return false }
+    let at = weighted_at_twice(axis.scale, 2 * value)
+    let span = 2 * (axis.scale.domain.high - axis.scale.domain.low)
+    at >= radius * span && at <= (size - radius) * span
+}
+
+/// The two scales are injective on their declared domains. Compare integer
+/// inputs for exact ties. Distinct values can round to one binary64 centre.
+@derive(Copy, Eq)
+priv struct SampleValues { x: i64, y: i64 }
+
+priv fn ties(drawing: RowDrawing, first: u64, values: Vec<SampleValues>, rounded: bool,
+             mut notices: Vec<RowNotice>) {
+    // Group at most 64 visible points. Keep source order within each group.
+    let used = [false for _ in first..drawing.marks.len()]
+    for i in first..drawing.marks.len() {
+        if used[i - first] { continue }
+        let .Circle { centre, .. } = drawing.marks[i].geometry else { continue }
+        let keys: Vec<str> = []
+        let uses: Vec<CellRef> = []
+        let names = ""
+        let distinct = false
+        for j in i..drawing.marks.len() {
+            let m = drawing.marks[j]
+            let .Circle { centre: p, .. } = m.geometry else { continue }
+            let different = values[i - first] != values[j - first]
+            if rounded {
+                if centre.x != p.x || centre.y != p.y { continue }
+                if different { distinct = true }
+            } else if different { continue }
+            used[j - first] = true
+            if keys.len() > 0 { names.push(", ") }
+            names.push(m.row)
+            keys.push(m.row.clone())
+            for cell in m.uses { uses.push(cell.clone()) }
+        }
+        if keys.len() > 1 && (!rounded || distinct) {
+            let summary = if rounded {
+                "${keys.len()} observations include different values that round to one position"
+            } else { "${keys.len()} observations share a point" }
+            let message = if names.len + summary.len + 4 <= MAX_READING {
+                "$summary · $names"
+            } else { "$summary. Choose a row from the table." }
+            let code = if rounded { "rounded_overlap" } else { "coincident" }
+            notices.push(RowNotice { code, keys, uses, message })
+        }
+    }
+}
+
+priv fn resolve_plot(t: Table, f: RowFrame, mut drawing: RowDrawing,
+                     mut notices: Vec<RowNotice>, mut errors: Vec<Diagnostic>) {
+    let last = f.frame.marks.len() - 1
+    let m = f.frame.marks[last]
+    let .Circle { centre, radius, fill } = m.shape else {
+        report(mut errors, m.span, "syntax_each", "Only a circle can select a row.")
+        return
+    }
+    if f.frame.find(m.name) != .Some(last) {
+        report(mut errors, m.span, "duplicate_mark", "Use a different mark name for the plot.")
+        return
+    }
+    check_paint(fill, m.span, mut errors)
+    if radius <= 0 {
+        report(mut errors, m.span, "circle_radius", "A circle needs a positive radius.")
+        return
+    }
+    let .Some(x) = sample_axis(centre.x, f, t, mut errors) else { return }
+    let .Some(y) = sample_axis(centre.y, f, t, mut errors) else { return }
+    drawing.plot = .Some(SamplePlot { x: x.clone(), y: y.clone() })
+    let first = drawing.marks.len()
+    let values: Vec<SampleValues> = []
+    for i in 0..t.rows.len() {
+        let away = false
+        if outside(t, i, x) is .Some(warning) { notices.push(warning.clone()); away = true }
+        let same_domain = x.column == y.column && x.scale.domain.low == y.scale.domain.low && x.scale.domain.high == y.scale.domain.high
+        if !same_domain && outside(t, i, y) is .Some(warning) { notices.push(warning.clone()); away = true }
+        if away { continue }
+        let picture = row_bindings(t, i, f.binder)
+        let .Some(item) = occurrence(t, i, f, m, f.binder, picture, true, mut errors) else { return }
+        if !dot_fits(t.rows[i], x, radius, f.frame.width) || !dot_fits(t.rows[i], y, radius, f.frame.height) {
+            notices.push(RowNotice { code: "outside_frame", keys: [item.row.clone()], uses: item.uses.clone(),
+                message: "${item.row} · the entire point must fit inside the frame" })
+            continue
+        }
+        let .Number(vx) = t.rows[i].cells[x.column].value else { return }
+        let .Number(vy) = t.rows[i].cells[y.column].value else { return }
+        values.push(SampleValues { x: vx, y: vy })
+        drawing.marks.push(item)
+    }
+    ties(drawing, first, values, false, mut notices)
+    ties(drawing, first, values, true, mut notices)
+}

@@ -1,0 +1,72 @@
+namespace glide
+
+test "field punctuation belongs only to the rows scanner and preserves decimal and range dots" {
+    let source = "\u{feff}glide rows 1\r\nnow.time 1.25..-2.5 # row.level"
+    let result = scan_fields(source)
+    if result.errors.len() != 0 || result.lines.len() != 2 { assert false; return }
+    let tokens = result.lines[1].tokens
+    assert [t.text.clone() for t in tokens] == ["now", ".", "time", "1.25", "..", "-2.5"]
+    assert tokens[1].kind == .Punct && tokens[4].kind == .Punct
+    assert tokens[1].span == Span { start: 20, end: 21, line: 2, column: 4 }
+    assert tokens[3].kind == .Number && tokens[5].kind == .Number
+    let old = scan(source)
+    assert old.errors.len() == 1 && old.errors[0].code == "character"
+    assert old.errors[0].span == tokens[1].span
+    let fractional = scan_fields("1.")
+    assert fractional.errors.len() == 1 && fractional.errors[0].code == "number"
+    let joined = scan_fields("now.time 1m")
+    assert joined.errors.len() == 1 && joined.errors[0].code == "separator"
+}
+
+test "dotted captions preserve escapes, the brace span and the run budget" {
+    let prefix = "say \"水 \\\"{{now.time}}\\\" \\\\ "
+    let source = prefix.concat("{now.time}{row_1.X2}\"")
+    let input = scan_fields(source)
+    if input.errors.len() != 0 || input.lines.len() != 1 || input.lines[0].tokens.len() != 2 { assert false; return }
+    let token = input.lines[0].tokens[1]
+    let errors: Vec<Diagnostic> = []
+    let left = 3u64
+    let runs = field_caption(token, mut left, mut errors)
+    if runs.len() != 3 || errors.len() != 0 { assert false; return }
+    assert left == 0 && runs[0].text == "水 \"{now.time}\" \\ "
+    assert runs[1].fact == "now.time" && runs[2].fact == "row_1.X2"
+    assert runs[1].span == Span { start: prefix.len, end: prefix.len + 10, column: prefix.len + 1 }
+    assert source[runs[2].span.start..runs[2].span.end] == "{row_1.X2}"
+    left = 2
+    assert field_caption(token, mut left, mut errors).len() == 0
+    assert left == 0 && errors.len() == 1
+    assert errors[0].code == "limit_items" && errors[0].span == runs[2].span
+    left = 3
+    assert parse_caption(token, mut left, mut errors).len() == 0
+    assert errors.len() == 2 && errors[1].code == "caption_reference" && errors[1].span == runs[1].span
+}
+
+priv fn field_token(name: str) -> Token {
+    let text = "\"{".concat(name).concat("}\"")
+    Token { kind: .Quoted, span: Span { end: text.len }, text }
+}
+
+test "a row caption requires exactly two names with independent byte limits" {
+    let full = std.text.repeat("x", MAX_NAME)
+    let pair = full.concat(".").concat(full)
+    let errors: Vec<Diagnostic> = []
+    let left = MAX_ITEMS
+    let good = field_caption(field_token(pair), mut left, mut errors)
+    assert errors.len() == 0 && good.len() == 1 && good[0].fact == pair
+    for oversized in ["x".concat(pair), pair.concat("x")] {
+        let token = field_token(oversized)
+        let problem: Vec<Diagnostic> = []
+        assert field_caption(token, mut left, mut problem).len() == 0
+        assert problem.len() == 1 && problem[0].code == "limit_name"
+        assert problem[0].span == Span { start: 1, end: token.text.len - 1, column: 2 }
+        let scanned = scan_fields(oversized)
+        assert scanned.errors.len() == 1 && scanned.errors[0].code == "limit_name"
+    }
+    for bad in ["", "now", ".", "now.", ".level", "now..level", "now.a.b", "x .y", "x. y", "1.x", "x._", "x.é", "水.x"] {
+        let problem: Vec<Diagnostic> = []
+        assert field_caption(field_token(bad), mut left, mut problem).len() == 0
+        assert problem.len() == 1 && problem[0].code == "caption_reference"
+    }
+    let old = parse_caption(field_token("now"), mut left, mut errors)
+    assert old.len() == 1 && old[0].fact == "now" && errors.len() == 0
+}

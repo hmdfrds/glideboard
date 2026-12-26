@@ -1,0 +1,136 @@
+/// Resolve typed cell references once for all output paths. Keep selection
+/// and loop scope separate, even when two cells have the same value.
+namespace glide
+
+priv fn column_unit(c: Column) -> str {
+    if c.kind == "number" || c.kind == "text" { "" } else { c.kind.clone() }
+}
+
+pub fn cell_text(column: Column, cell: Cell) -> str {
+    match cell.value {
+        .Words(text) => text.clone()
+        .Number(n) => {
+            let unit = column_unit(column)
+            if unit == "" { number_text(n) } else { "${number_text(n)} $unit" }
+        }
+    }
+}
+
+priv fn ref_at(t: Table, row: u64, col: u64) -> CellRef {
+    CellRef { key: t.rows[row].key.clone(), column: t.columns[col].name.clone(), span: t.rows[row].cells[col].span }
+}
+
+priv fn field_index(t: Table, scope: str, name: str, span: Span, mut errors: Vec<Diagnostic>) -> Option<u64> {
+    let prefix = scope.concat(".")
+    if !name.starts_with(prefix) {
+        report(mut errors, span, "field_scope", "Select a field of '$scope' here.")
+        return .None
+    }
+    let .Some(ix) = t.column(name[prefix.len..name.len]) else {
+        report(mut errors, span, "unknown_column", "No column matches '$name'.")
+        return .None
+    }
+    .Some(ix)
+}
+
+priv fn resolve_reading(spec: RowSpec, selected: u64, mut result: Observations) {
+    // Every selectable row must fit, including an unselected row with longer words.
+    let remaining = [MAX_READING for _ in spec.table.rows]
+    for run in spec.runs {
+        let fixed = run.fact == ""
+        let col = if fixed { 0u64 } else {
+            let .Some(index) = field_index(spec.table, spec.pick.name, run.fact, run.span, mut result.errors) else { return }
+            index
+        }
+        let part = Words { span: run.span, text: "" }
+        for i in 0..spec.table.rows.len() {
+            let text = if fixed { run.text.clone() } else { cell_text(spec.table.columns[col], spec.table.rows[i].cells[col]) }
+            if text.len > remaining[i] {
+                report(mut result.errors, run.span, "limit_reading", "Every row's reading must fit in $MAX_READING bytes.")
+                return
+            }
+            remaining[i] -= text.len
+            if i == selected { part.text = text }
+        }
+        if !fixed { part.cell = .Some(ref_at(spec.table, selected, col)) }
+        result.words.push(part)
+    }
+}
+
+/// Use the ordinary frame checker for dimensions, paints, names and scale
+/// coverage. Feed it the observed extrema only. No samples are interpolated.
+priv fn observed_bounds(t: Table, scope: str) -> Document {
+    let bounds = Document { source: "" }
+    for j in 0..t.columns.len() {
+        let c = t.columns[j]
+        if c.kind == "text" { continue }
+        let .Number(n) = t.rows[0].cells[j].value else { continue }
+        let lo = n
+        let hi = n
+        for row in t.rows {
+            if row.cells[j].value is .Number(x) { lo = std.num.min(lo, x); hi = std.num.max(hi, x) }
+        }
+        let name = "$scope.${c.name}"
+        let initial = Quantity { value: lo, unit: column_unit(c), span: c.span }
+        bounds.facts.push(Fact { name: name.clone(), span: c.span, initial })
+        if hi != lo {
+            let amount = Quantity { value: hi, unit: column_unit(c), span: c.span }
+            bounds.scenes.push(Scene { name: c.name.clone(), span: c.span, target: name, amount })
+        }
+    }
+    bounds
+}
+
+priv fn row_bindings(t: Table, row: u64, scope: str) -> Picture {
+    let picture = Picture { scene: "" }
+    for i in 0..t.columns.len() {
+        let c = t.columns[i]
+        let cell = t.rows[row].cells[i]
+        if cell.value is .Number(value) {
+            let original = Quantity { value, unit: column_unit(c), span: cell.span }
+            picture.bindings.push(Binding { name: "$scope.${c.name}", owner: t.rows[row].key.clone(), original, value })
+        }
+    }
+    picture
+}
+
+priv fn occurrence(t: Table, row: u64, f: RowFrame, m: Mark, scope: str, picture: Picture,
+                   repeated: bool, mut errors: Vec<Diagnostic>) -> Option<Occurrence> {
+    let .Some(item) = evaluate_mark(m, f.frame, picture) else {
+        report(mut errors, m.span, "projection", "Check the scales and numeric fields used here.")
+        return .None
+    }
+    let uses: Vec<CellRef> = []
+    for name in item.uses {
+        let col = field_index(t, scope, name, m.span, mut errors) ?? return .None
+        uses.push(ref_at(t, row, col))
+    }
+    let key = if repeated { t.rows[row].key.clone() } else { "" }
+    .Some(Occurrence { name: item.name, row: key, span: item.span, geometry: item.geometry, uses })
+}
+
+priv fn resolve_observations(spec: RowSpec, selected: u64, mut result: Observations) {
+    resolve_reading(spec, selected, mut result)
+    if result.errors.len() > 0 { return }
+    let bounds = observed_bounds(spec.table, spec.pick.name)
+    let picture = row_bindings(spec.table, selected, spec.pick.name)
+    for f in spec.frames {
+        // The loop template has its own field scope and out-of-domain policy.
+        let count = if f.binder == "" { f.frame.marks.len() } else { f.frame.marks.len() - 1 }
+        let ordinary = Frame { width: f.frame.width, height: f.frame.height,
+            marks: [f.frame.marks[i].clone() for i in 0..count] }
+        check_frame(bounds, ordinary, f.span, mut result.errors)
+        if result.errors.len() > 0 { return }
+        let drawing = RowDrawing { width: local_units(f.frame.width), height: local_units(f.frame.height), span: f.span }
+        for m in ordinary.marks {
+            if m.shape is .Scale(_) { continue }
+            let .Some(item) = occurrence(spec.table, selected, f, m, spec.pick.name, picture, false, mut result.errors) else { return }
+            drawing.marks.push(item)
+        }
+        if f.binder != "" {
+            resolve_plot(spec.table, f, mut drawing, mut result.notices, mut result.errors)
+            if result.errors.len() > 0 { return }
+        }
+        result.frames.push(drawing)
+    }
+}

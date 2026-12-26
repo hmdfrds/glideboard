@@ -9,6 +9,13 @@ priv fn refused(code: str, message: str) -> Document {
 /// Reject oversized input before copying it. A failed UTF-8 conversion cannot
 /// leave a misleading replacement character in a source address.
 pub fn read_bytes(bytes: [u8]) -> Document {
+    let input = decode_source(bytes)
+    if !input.ok() { return input }
+    let source = input.source
+    checked(move source)
+}
+
+priv fn decode_source(bytes: [u8]) -> Document {
     if bytes.len > MAX_BYTES { return refused("limit_bytes", "Use at most $MAX_BYTES bytes.") }
     let source = try { std.text.from_utf8_slice(bytes)? } catch {
         std.Malformed { at } => {
@@ -23,7 +30,7 @@ pub fn read_bytes(bytes: [u8]) -> Document {
             return bad
         }
     }
-    checked(move source)
+    Document { source }
 }
 
 pub fn read(source: str) -> Document {

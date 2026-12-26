@@ -1,0 +1,126 @@
+/// One column declaration supplies the kind or unit for every row.
+/// The scanner has already checked UTF-8, control characters and quoting.
+namespace glide
+
+priv fn table_header(tokens: Vec<Token>, mut left: u64, mut errors: Vec<Diagnostic>) -> Option<Table> {
+    let at = 0u64
+    if !expect_token(tokens, mut at, "rows", mut errors) { return .None }
+    let name = take_name(tokens, mut at, mut errors) ?? return .None
+    if !charge(mut left, 1, name.span, mut errors) { return .None }
+    if !expect_token(tokens, mut at, "(", mut errors) { return .None }
+    let table = Table { name: name.text, span: name.span }
+    loop {
+        let column = take_name(tokens, mut at, mut errors) ?? return .None
+        if table.columns.len() >= MAX_COLUMNS {
+            report(mut errors, column.span, "limit_columns", "Use at most $MAX_COLUMNS columns.")
+            return .None
+        }
+        if table.column(column.text) is .Some(_) {
+            report(mut errors, column.span, "duplicate_column", "Choose a distinct name for each column.")
+            return .None
+        }
+        let kind = take_name(tokens, mut at, mut errors) ?? return .None
+        if kind.text != "m" && kind.text != "cm" && kind.text != "min" && kind.text != "number" && kind.text != "text" {
+            report(mut errors, kind.span, "column_type", "Choose m, cm, min, number or text for this column.")
+            return .None
+        }
+        if !charge(mut left, 1, column.span, mut errors) { return .None }
+        table.columns.push(Column { name: column.text, kind: kind.text, span: column.span })
+        if at >= tokens.len() || tokens[at].text != "," { break }
+        at += 1
+    }
+    if !expect_token(tokens, mut at, ")", mut errors) ||
+       !expect_token(tokens, mut at, "{", mut errors) || !finished(tokens, at, mut errors) { return .None }
+    .Some(table)
+}
+
+/// Braces are literal data. Limit the source bytes before decoding escapes.
+priv fn cell_words(token: Token, mut errors: Vec<Diagnostic>) -> Option<str> {
+    let raw: view str = token.text
+    if token.kind != Kind.Quoted || raw.len < 2 || !raw.starts_with("\"") || !raw.ends_with("\"") {
+        report(mut errors, token.span, "cell_text", "Put this text cell in double quotes.")
+        return .None
+    }
+    if raw.len - 2 > MAX_CELL_TEXT {
+        report(mut errors, token.span, "limit_cell_text", "Use at most $MAX_CELL_TEXT bytes between the quotes.")
+        return .None
+    }
+    let text = ""
+    let at = 1u64
+    let end = raw.len - 1
+    while at < end {
+        if raw.byte(at) == '\\' {
+            if at + 1 >= end || (raw.byte(at + 1) != '"' && raw.byte(at + 1) != '\\') {
+                report(mut errors, caption_span(token.span, at, at + 1), "cell_escape", "Escape only a double quote or another backslash.")
+                return .None
+            }
+            at += 1
+        }
+        let ch = std.text.decode_char(raw, at)
+        text.push_char(ch.c)
+        at += ch.len
+    }
+    .Some(text)
+}
+
+priv fn table_row(tokens: Vec<Token>, table: Table, mut left: u64, mut errors: Vec<Diagnostic>) -> Option<Row> {
+    let at = 0u64
+    let key = take_name(tokens, mut at, mut errors) ?? return .None
+    if table.rows.len() >= MAX_ROWS {
+        report(mut errors, key.span, "limit_rows", "Use at most $MAX_ROWS rows.")
+        return .None
+    }
+    if table.row(key.text) is .Some(_) {
+        report(mut errors, key.span, "duplicate_row", "Choose a distinct key for each row.")
+        return .None
+    }
+    if !charge(mut left, 1, key.span, mut errors) { return .None }
+    let result = Row { key: key.text, span: key.span }
+    for column in table.columns {
+        let span = cursor_span(tokens, at)
+        if at >= tokens.len() {
+            report(mut errors, span, "missing_cell", "Provide a value for column '${column.name}'.")
+            return .None
+        }
+        if !charge(mut left, 1, span, mut errors) { return .None }
+        if column.kind == "text" {
+            let words = cell_words(tokens[at], mut errors) ?? return .None
+            at += 1
+            result.cells.push(Cell { span, value: .Words(words) })
+        } else {
+            let amount = take_number(tokens, mut at, mut errors) ?? return .None
+            result.cells.push(Cell { span, value: .Number(amount) })
+        }
+    }
+    if !finished(tokens, at, mut errors) { return .None }
+    .Some(result)
+}
+
+/// The caller supplies the index of the rows declaration. On success the
+/// next unconsumed line follows the closing brace. Never expose partial rows.
+priv fn parse_table(lines: Vec<SourceLine>, mut row: u64, mut left: u64, mut errors: Vec<Diagnostic>) -> Option<Table> {
+    if row >= lines.len() {
+        report(mut errors, Span {}, "syntax_table", "Declare one table of observations.")
+        return .None
+    }
+    let header = lines[row].tokens
+    row += 1
+    let table = table_header(header, mut left, mut errors) ?? return .None
+    while row < lines.len() {
+        let tokens = lines[row].tokens
+        row += 1
+        if tokens.len() == 0 { continue }
+        if tokens[0].text == "}" {
+            if !finished(tokens, 1, mut errors) { return .None }
+            if table.rows.len() == 0 {
+                report(mut errors, tokens[0].span, "empty_table", "Provide at least one observation.")
+                return .None
+            }
+            return .Some(table)
+        }
+        let entry = table_row(tokens, table, mut left, mut errors) ?? return .None
+        table.rows.push(entry)
+    }
+    report(mut errors, table.span, "syntax_table", "Close this table with '}' on its own line.")
+    .None
+}

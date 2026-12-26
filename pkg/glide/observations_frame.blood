@@ -1,0 +1,103 @@
+/// An observation frame can end with one circle template. The template
+/// keeps the author's name. Each occurrence gets a row key at evaluation.
+namespace glide
+
+priv fn parse_row_dot(tokens: Vec<Token>, binder: str, pick: RowPick, mut errors: Vec<Diagnostic>) -> Option<Mark> {
+    let n = tokens.len()
+    if n < 3 || tokens[n - 2].text != "select" {
+        report(mut errors, cursor_span(tokens, n), "syntax_select", "End the repeated circle with 'select ${pick.name}'.")
+        return .None
+    }
+    if tokens[n - 1].text != pick.name {
+        report(mut errors, tokens[n - 1].span, "unknown_pick", "Select the declared pick '${pick.name}'.")
+        return .None
+    }
+    let body = [tokens[i].clone() for i in 0..(n - 2)]
+    let mark = parse_mark(body, mut errors) ?? return .None
+    let .Circle { centre, .. } = mark.shape else {
+        report(mut errors, mark.span, "syntax_each", "Repeat one circle inside 'each'.")
+        return .None
+    }
+    let prefix = binder.concat(".")
+    for c in [centre.x.clone(), centre.y.clone()] {
+        if c.scale == "" || !c.fact.starts_with(prefix) {
+            report(mut errors, c.span, "row_coordinate", "Use a scale applied to a field of '$binder' on both axes.")
+            return .None
+        }
+    }
+    .Some(mark)
+}
+
+priv fn parse_row_frame(lines: Vec<SourceLine>, mut row: u64, table: Table, pick: RowPick,
+                        mut left: u64, mut errors: Vec<Diagnostic>) -> Option<RowFrame> {
+    if row >= lines.len() {
+        report(mut errors, Span {}, "syntax_frame", "Expected an observation frame.")
+        return .None
+    }
+    let tokens = lines[row].tokens
+    let span = lines[row].span
+    row += 1
+    if !charge(mut left, 1, span, mut errors) { return .None }
+    let at = 0u64
+    if !expect_token(tokens, mut at, "frame", mut errors) { return .None }
+    let width = take_number(tokens, mut at, mut errors) ?? return .None
+    let height = take_number(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "{", mut errors) || !finished(tokens, at, mut errors) { return .None }
+    let frame = Frame { width, height }
+    let binder = ""
+    while row < lines.len() {
+        let line = lines[row]
+        row += 1
+        if line.tokens.len() == 0 { continue }
+        if line.tokens[0].text == "}" {
+            if !finished(line.tokens, 1, mut errors) { return .None }
+            span.end = line.span.end
+            return .Some(RowFrame { frame, span, binder })
+        }
+        if binder != "" {
+            report(mut errors, line.span, "syntax_each", "Close the frame after its 'each' block.")
+            return .None
+        }
+        // A mark called 'each' still has an '=' after its name.
+        if line.tokens[0].text == "each" && (line.tokens.len() < 2 || line.tokens[1].text != "=") {
+            let pos = 1u64
+            let name = take_name(line.tokens, mut pos, mut errors) ?? return .None
+            if name.text == table.name || name.text == pick.name {
+                report(mut errors, name.span, "row_binding", "Use a loop name distinct from the table and pick.")
+                return .None
+            }
+            binder = name.text
+            if !expect_token(line.tokens, mut pos, "in", mut errors) ||
+               !expect_token(line.tokens, mut pos, table.name, mut errors) ||
+               !expect_token(line.tokens, mut pos, "{", mut errors) ||
+               !finished(line.tokens, pos, mut errors) { return .None }
+            while row < lines.len() && lines[row].tokens.len() == 0 { row += 1 }
+            if row == lines.len() || lines[row].tokens[0].text == "}" {
+                report(mut errors, line.span, "syntax_each", "Add one selectable circle inside 'each'.")
+                return .None
+            }
+            if !charge(mut left, table.rows.len(), lines[row].span, mut errors) { return .None }
+            let dot = parse_row_dot(lines[row].tokens, binder, pick, mut errors) ?? return .None
+            frame.marks.push(dot)
+            row += 1
+            while row < lines.len() && lines[row].tokens.len() == 0 { row += 1 }
+            if row == lines.len() || lines[row].tokens[0].text != "}" {
+                let problem = if row == lines.len() { line.span } else { lines[row].span }
+                report(mut errors, problem, "syntax_each", "Close 'each' after one circle.")
+                return .None
+            }
+            if !finished(lines[row].tokens, 1, mut errors) { return .None }
+            row += 1
+            continue
+        }
+        if !charge(mut left, 1, line.span, mut errors) { return .None }
+        let mark = parse_mark(line.tokens, mut errors) ?? return .None
+        if mark.shape is .Handle { .. } {
+            report(mut errors, mark.span, "row_handle", "Observation frames are read-only. Choose a row with 'select'.")
+            return .None
+        }
+        frame.marks.push(mark)
+    }
+    report(mut errors, span, "syntax_frame", "This frame needs a closing '}' on its own line.")
+    .None
+}

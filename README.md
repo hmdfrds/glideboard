@@ -37,6 +37,10 @@ An agent can ask for exact byte positions and an edit proposal. A person can add
 
 In the preview, east reads 4 m, the grip sits at y = 32 and west still reads 1 m. The proposal changes one token on line four. Its [`read_by` list](docs/cli.md#which-scenes-change) contains only `later`. The file stays untouched. To export the whole drawing as a labelled picture, see [render an SVG](docs/cli.md#render-one-scene).
 
+## Link a picture to named readings
+
+The [observation experiment](docs/observations.md) follows the same row through a drawing, a plot and a sentence. Compare a [canal lock](examples/observations/lock.glide) and a [basil plant](examples/observations/basil.glide). The opt-in `glide rows 1` reader is available through `glide.observe_bytes` in Blood. Command and viewer support are tracked in [#30](https://github.com/hmdfrds/glideboard/issues/30) and [#31](https://github.com/hmdfrds/glideboard/issues/31).
+
 ## Save in a private session
 
 The [session experiment](docs/store.md) lets a person and an agent import one fictional Glide 1 drawing, review the same revision, save one edit and undo it. Run `glidestore schema` to discover the commands and recovery rules. A competing edit requires a fresh review. The session stores its own copy under `glide.session`. The original file stays untouched.

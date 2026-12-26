@@ -1,0 +1,119 @@
+namespace glide
+
+priv fn lock_data() -> str {
+    let source = "\u{feff}glide rows 1\r\n# Écluse · 4 m\r\nrows lock(time min, level m, gates text) {\r\n"
+    source.push("enter 0 1 \"Lower open\"\r\nshut 1 1 \"Both shut\"\r\nwait 4 +4.000 \"Both shut\"\r\ngo 5 4 \"Upper open\"\r\n}\r\npick now from lock at wait\r\n")
+    source.push("frame 720 356 {\n surface = scale 0..5 m to 316..146\n")
+    source.push(" water = rect (170,surface(now.level)) (561,326) fill teal\n")
+    source.push(" boat = line (263,surface(now.level)) (469,surface(now.level)) stroke ink width 8\n}\n")
+    source.push("frame 310 220 {\n x = scale 0..5 min to 20..290\n y = scale 0..5 m to 190..10\n")
+    source.push(" each r in lock {\n dot = circle (x(r.time),y(r.level)) radius 6 fill ink select now\n }\n}\n")
+    source.push("say \"At {now.time} the chamber reads {now.level}. Gates — {now.gates}.\"")
+    source
+}
+
+priv fn follow(key: str) -> RowPick { RowPick { name: "now", key: key.clone() } }
+
+priv fn require_plot(o: Observations, surface: f64, dot_y: f64) {
+    assert o.ok() && o.frames.len() == 2
+    let art = o.frames[0].marks
+    let plot = o.frames[1].marks
+    assert art.len() == 2 && plot.len() == 4
+    let .Rect { a: water, .. } = art[0].geometry else { assert false; return }
+    let .Line { a, b, .. } = art[1].geometry else { assert false; return }
+    assert water.y == surface && a.y == surface && b.y == surface
+    for item in art {
+        assert item.uses.len() == 1 && item.uses[0].key == o.pick.key && item.uses[0].column == "level"
+        assert item.row == ""
+    }
+    for dot in plot {
+        assert dot.name == "dot" && dot.uses.len() == 2
+        assert dot.uses[0].key == dot.row && dot.uses[1].key == dot.row
+        assert dot.uses[0].column == "time" && dot.uses[1].column == "level"
+        let .Circle { centre, .. } = dot.geometry else { assert false; return }
+        if dot.row == "wait" { assert centre.x == 236.0 && centre.y == dot_y }
+        else if dot.row == "go" { assert centre.x == 290.0 && centre.y == 46.0 }
+        else { assert centre.y == 154.0 }
+    }
+}
+
+test "a single typed observation moves the boat 17 units and its point 18" {
+    let source = lock_data()
+    let a = observe_bytes(std.bytes.of_str(source), RowPick {})
+    assert a.ok() && a.initial == "wait" && a.pick.name == "now" && a.pick.key == "wait"
+    assert a.caption() == "At 4 min the chamber reads 4 m. Gates — Both shut."
+    assert a.notices.len() == 0 && a.words.len() == 7
+    require_plot(a, 180.0, 46.0)
+    let cell = a.frames[0].marks[0].uses[0]
+    assert source[cell.span.start..cell.span.end] == "+4.000" && cell.span.line == 6
+    assert a.frames[1].marks[2].uses[1].span == cell.span
+    let .Some(read) = a.words[3].cell else { assert false; return }
+    assert read.key == "wait" && read.span == cell.span
+    assert source[a.words[3].span.start..a.words[3].span.end] == "{now.level}"
+    let next = source.replace("+4.000", "3.5")
+    let b = observe(next, a.pick)
+    assert b.caption() == "At 4 min the chamber reads 3.5 m. Gates — Both shut."
+    require_plot(b, 197.0, 64.0)
+    let c = observe(next, follow("go"))
+    assert c.caption() == "At 5 min the chamber reads 4 m. Gates — Upper open."
+    require_plot(c, 180.0, 64.0)
+    assert c.pick.key == "go" && c.initial == "wait" && a.pick.key == "wait"
+    assert source == lock_data()
+}
+
+priv fn rows_fail(source: str, selection: RowPick, code: str) {
+    let failed = observe(source, selection)
+    assert !failed.ok() && failed.errors.len() > 0 && failed.errors[0].code == code
+    assert failed.table.rows.len() == 0 && failed.pick.key == "" && failed.frames.len() == 0
+    assert failed.notices.len() == 0 && failed.words.len() == 0
+}
+
+test "retiming and lowering a reading preserve exact fractional coordinates and independent keys" {
+    let s = lock_data().replace("wait 4 +4.000", "wait 3.25 2.75")
+    let o = observe(s, RowPick {})
+    assert o.ok() && o.caption() == "At 3.25 min the chamber reads 2.75 m. Gates — Both shut."
+    let .Rect { a, .. } = o.frames[0].marks[0].geometry else { assert false; return }
+    let .Line { a: bow, .. } = o.frames[0].marks[1].geometry else { assert false; return }
+    assert a.y == 222.5 && bow.y == a.y
+    let .Circle { centre: p, .. } = o.frames[1].marks[2].geometry else { assert false; return }
+    let .Circle { centre: go, .. } = o.frames[1].marks[3].geometry else { assert false; return }
+    assert p.x == 195.5 && p.y == 91.0 && go.x == 290.0 && go.y == 46.0
+}
+
+test "selection follows a key on reorder and a deletion never selects its neighbour" {
+    let a = lock_data()
+    let row = "go 5 4 \"Upper open\"\r\n"
+    let moved = a.replace(row, "").replace("enter 0", row.concat("enter 0"))
+    let b = observe(moved, follow("go"))
+    assert b.ok() && b.table.row("go") == .Some(0u64) && b.frames[1].marks[0].row == "go"
+    assert b.caption() == observe(a, b.pick).caption()
+    rows_fail(a.replace(row, ""), b.pick, "unknown_row")
+    rows_fail(a.replace("at wait", "at missing"), follow("go"), "unknown_row")
+    rows_fail(a, RowPick { name: "other", key: "go" }, "unknown_pick")
+    rows_fail(a, RowPick { name: "now" }, "unknown_row")
+    rows_fail(a.replace("go 5", "wait 5"), RowPick {}, "duplicate_row")
+    rows_fail(a.replace("go 5 4 \"Upper open\"", "go 5 4"), RowPick {}, "missing_cell")
+}
+
+test "coincident points expose both keys and a point beyond the axis stays only in the reading" {
+    let source = lock_data()
+    let both = source.replace("wait 4", "wait 5")
+    for key in ["wait", "go"] {
+        let o = observe(both, follow(key))
+        assert o.ok() && o.pick.key == key && o.frames[1].marks.len() == 4
+        assert o.notices.len() == 1 && o.notices[0].code == "coincident"
+        assert o.notices[0].keys == ["wait", "go"] && o.notices[0].uses.len() == 4
+        assert o.caption().contains(if key == "go" { "Upper open" } else { "Both shut" })
+    }
+    let late = source.replace("wait 4", "wait 6")
+    let o = observe(late, RowPick {})
+    assert o.ok() && o.table.row("wait") == .Some(2u64) && o.pick.key == "wait"
+    assert o.frames[1].marks.len() == 3 && !o.frames[1].marks.any(|m| m.row == "wait")
+    assert o.caption().contains("6 min") && o.notices.len() == 1
+    assert o.notices[0].keys == ["wait"] && o.notices[0].message == "wait · 6 min · beyond the 0–5 min plot"
+    let scaled = observe(late.replace("0..5 min", "0..6 min"), o.pick)
+    assert scaled.ok() && scaled.frames[1].marks.len() == 4 && scaled.notices.len() == 0
+    let clipped = observe(source.replace("20..290", "1..290"), follow("enter"))
+    assert clipped.ok() && clipped.frames[1].marks.len() == 3
+    assert clipped.notices[0].code == "outside_frame" && clipped.notices[0].keys == ["enter"]
+}

@@ -1,0 +1,48 @@
+glide rows 1
+# One fictional crop. These are separate visits, with no assumed growth between them.
+rows basil(day number, height cm, notes text) {
+  first   2   3    "Two leaves"
+  bud     4   5    "Fresh tip"
+  week    7   9.5  "Leaves unfold"
+  bend   10  13    "Leans to the light"
+  last   14  16    "Ready for a larger pot"
+}
+pick visit from basil at week
+
+frame 450 320 {
+  top = scale 0..20 cm to 238..38
+  node = scale 0..20 cm to 262..62
+  side = scale 0..20 cm to 247..47
+  end = scale 0..20 cm to 256..56
+  sun = circle (376,50) radius 24 fill gold
+  ruler = line (85,38) (85,238) stroke ink width 2
+  twenty = line (85,38) (112,38) stroke ink width 2
+  fifteen = line (85,88) (101,88) stroke ink width 2
+  ten = line (85,138) (112,138) stroke ink width 2
+  five = line (85,188) (101,188) stroke ink width 2
+  zero = line (85,238) (112,238) stroke ink width 2
+  measure = line (85,top(visit.height)) (233,top(visit.height)) stroke gold width 2
+  tip = circle (85,top(visit.height)) radius 5 fill ink
+  stem = line (233,238) (233,top(visit.height)) stroke moss width 6
+  left = circle (203,side(visit.height)) radius 16 fill moss
+  right = circle (263,side(visit.height)) radius 16 fill teal
+  shoot = circle (233,side(visit.height)) radius 9 fill moss
+  ribA = line (233,node(visit.height)) (202,side(visit.height)) stroke ink width 2.5
+  ribB = line (233,node(visit.height)) (264,side(visit.height)) stroke ink width 2.5
+  topRib = line (233,node(visit.height)) (233,end(visit.height)) stroke ink width 2.5
+  pot = rect (174,249) (292,302) fill coral
+  lip = rect (162,238) (304,253) fill gold
+  soil = line (162,238) (304,238) stroke ink width 4
+  base = line (130,303) (340,303) stroke ink width 3
+}
+frame 300 224 {
+  day = scale 0..14 to 22..282
+  height = scale 0..20 cm to 198..14
+  axis = line (22,14) (22,198) stroke ink width 1.5
+  days = line (22,198) (284,198) stroke ink width 1.5
+  halfway = line (22,106) (282,106) stroke moss width 1
+  each sample in basil {
+    measurement = circle (day(sample.day),height(sample.height)) radius 6 fill moss select visit
+  }
+}
+say "Basil · day {visit.day}. Height {visit.height}. {visit.notes}."

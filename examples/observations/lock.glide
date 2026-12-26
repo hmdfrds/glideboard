@@ -1,0 +1,53 @@
+glide rows 1
+# The levels are recorded samples. No movement between them is assumed.
+rows lock(time min, level m, gates text) {
+  enter  0  1  "Lower open"
+  shut   1  1  "Both shut"
+  wait   4  4  "Both shut"
+  go     5  4  "Upper open"
+}
+pick now from lock at wait
+
+# Section through the lock. The two side pools have fixed levels.
+frame 720 356 {
+  surface = scale 0..5 m to 316..146
+  deck = scale 0..5 m to 306..136
+  cabin = scale 0..5 m to 277..107
+  roof = scale 0..5 m to 271..101
+  port = scale 0..5 m to 292..122
+  sun = circle (614,59) radius 24 fill gold
+  hill = circle (87,210) radius 111 fill moss
+  bank = rect (0,210) (160,326) fill moss
+  rise = circle (706,187) radius 76 fill moss
+  far = rect (170,0) (561,326) fill paper
+  lower = rect (0,282) (138,326) fill teal
+  upper = rect (593,180) (720,326) fill teal
+  water = rect (170,surface(now.level)) (561,326) fill teal
+  leftWall = rect (138,124) (170,326) fill ink
+  rightWall = rect (561,124) (593,326) fill ink
+  floor = rect (0,326) (720,356) fill ink
+  lowerCap = line (132,124) (176,124) stroke gold width 8
+  upperCap = line (555,124) (599,124) stroke gold width 8
+  datum = line (170,282) (202,282) stroke ink width 3
+  high = line (529,180) (561,180) stroke ink width 3
+  hull = rect (267,deck(now.level)) (465,surface(now.level)) fill coral
+  house = rect (306,cabin(now.level)) (400,deck(now.level)) fill gold
+  awning = line (298,cabin(now.level)) (408,cabin(now.level)) stroke ink width 6
+  hatch = rect (368,roof(now.level)) (388,cabin(now.level)) fill coral
+  paneA = circle (322,port(now.level)) radius 6 fill ink
+  paneB = circle (342,port(now.level)) radius 6 fill ink
+  paneC = circle (362,port(now.level)) radius 6 fill ink
+  boat = line (263,surface(now.level)) (469,surface(now.level)) stroke ink width 8
+}
+frame 310 220 {
+  x = scale 0..5 min to 20..290
+  y = scale 0..5 m to 190..10
+  level = line (20,10) (20,190) stroke ink width 1
+  time = line (20,190) (290,190) stroke ink width 1
+  low = line (20,154) (290,154) stroke teal width 0.75
+  high = line (20,46) (290,46) stroke teal width 0.75
+  each row in lock {
+    dot = circle (x(row.time),y(row.level)) radius 6 fill ink select now
+  }
+}
+say "At {now.time} the chamber reads {now.level}. Gates — {now.gates}."
