@@ -1,6 +1,6 @@
 # Handoff: the board moves here
 
-## Current work · 26 December 2026
+## Current work · 27 December 2026
 
 Firda approved implementation in Blood. Make the tools usable by agents and people from one source. The [implementation tracker](https://github.com/hmdfrds/glideboard/issues/11) separates the experimental [Glide 1 reader](docs/glide.md) from the existing board. The design record in [#10](https://github.com/hmdfrds/glideboard/pull/10) remains a proposal for features outside this subset.
 
@@ -8,11 +8,11 @@ The [reader](docs/glide.md) and [CLI](docs/cli.md) now cover check, inspect, pre
 
 The [native viewer](docs/viewer.md) and [SVG export](docs/cli.md#render-one-scene) both draw the evaluated panels. Use [these captures and checks](docs/visual-checks.md) to distinguish the running program from the design studies. The [agent instructions](AGENTS.md) cover source changes. Run `python tools/verify.py` through the guard for the full check. The viewer can write only an explicitly requested new PNG. It cannot save the document.
 
-The [private dependency trial](https://github.com/hmdfrds/glideboard/issues/2) passed with empty and populated caches. The trial refs were removed. [#4](https://github.com/hmdfrds/glideboard/issues/4) now has [two local packages](docs/board.md) from the pinned source. [#20](https://github.com/hmdfrds/glideboard/issues/20) separates cancellation and release. Run the [external consumer](docs/board.md#check-a-pinned-consumer) and verify the pinned application at the candidate and again at the tag. Keep changes in the other application's checkout with its owner.
+The [private dependency trial](https://github.com/hmdfrds/glideboard/issues/2) and [package transfer](https://github.com/hmdfrds/glideboard/issues/4) produced [`board` and `boardview` v0.1.0](docs/board.md#use-the-released-packages). Both point to [`271d425`](https://github.com/hmdfrds/glideboard/commit/271d425da746230e1de567723644f070d595e70a). [#20](https://github.com/hmdfrds/glideboard/issues/20) separates cancellation and release. Use the [external consumer](docs/board.md#check-a-pinned-consumer) to check the tag. The application owner handles [adoption in #5](https://github.com/hmdfrds/glideboard/issues/5).
 
 ## Board transfer
 
-Keep `pkg/board` and `pkg/boardview` here. Release them together as `v0.1.0` after verification. The experimental `.glide` programs have a separate lifecycle.
+Keep `pkg/board` and `pkg/boardview` here. Use a new tag for later changes. The experimental `.glide` programs have a separate lifecycle.
 
 ```mermaid
 flowchart LR
@@ -80,7 +80,7 @@ Rules that cost something to find out:
 
 ## What is not known
 
-- Release compatibility of the packages with the pinned callers (#4). The synthetic Light and Dark captures match the originals.
+- Appearance and interaction inside the adopted application (#5). The isolated caller built and passed 199 tests after the style conversion and the [Escape test update](docs/board.md#adapt-an-existing-host). The fictional Light and Dark captures matched the originals.
 - Whether an AI really changes a board with one line (#8). Workspace's #94 had the same trial as "part D". It is yours now, so that it is not done twice. What the AI is told today stands in `app/assistant.blood` of Workspace (`ABOUT_FILES`, the part about `login.board`). It costs many small AI runs: tell Firda the number first.
 - A real mouse, and a large board in a real window (#7).
 - Screenshots in an inner board are only seen from inside it. Nothing glides from a box into its room. Closed group names now shrink to 8 points before clipping. [#9](https://github.com/hmdfrds/glideboard/issues/9) tracks wrapping a long name to two lines.
@@ -93,7 +93,7 @@ In Workspace, branch `records` (on this PC: `C:/Users/Firda/Projects/my-enterpri
 - `docs/design/modules/diagram-repo.md`: who does what.
 - `docs/design/trials/wiki-board`: a window to try, `Open the board.cmd`. Its source, `boardapp`, is on the branch `trial-board` (59620e5): the begin of #6.
 
-For extraction use the [named commit](#the-transfer-commit-is-known) from a clone of your own. The checkouts of the other sessions are in use.
+For comparisons use the [named commit](#the-transfer-commit-is-known). Follow the other repository's worktree rules. Keep its existing checkouts with their owners.
 
 ## Working on this PC
 

@@ -2,6 +2,44 @@
 
 Use [`pkg/board`](../pkg/board/) for `.board` text, layout, routing, comparisons and edits. [`pkg/boardview`](../pkg/boardview/) measures and draws a board and converts input into messages. Neither package reads a file. The [Glide 1 programs](cli.md) use a separate reader.
 
+## Use the released packages
+
+[`v0.1.0`](https://github.com/hmdfrds/glideboard/tree/v0.1.0) pins `board` and `boardview` together at [`271d425`](https://github.com/hmdfrds/glideboard/commit/271d425da746230e1de567723644f070d595e70a). This release covers the existing `.board` libraries. `.glide` remains experimental.
+
+The [small external caller](../tools/board_consumer/package.blood.in) declares `boardview`. Replace `PIN` with `tag: "v0.1.0"`. Keep the UI dependency and explicit grants in that example. A caller that directly imports both libraries can declare the two edges below in its `deps` list.
+
+```blood
+Dep { name: "board", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", tag: "v0.1.0", path: "pkg/board" } }
+Dep { name: "boardview", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", tag: "v0.1.0", path: "pkg/boardview" }, allow_ffi: true }
+```
+
+Resolve the lock in an isolated checkout without local copies. Check the commit, package path, version and hash before using the result. Keep the direct `board` edge free of `allow_ffi`. Giving it a different permission from the sibling edge made resolution fail in the application trial.
+
+| Path | Blood package hash at `v0.1.0` |
+|---|---|
+| `pkg/board` | `blake3:3d5677b72174d26c71459972a17899109ad92e6afde91aef06473702816ae5c3` |
+| `pkg/boardview` | `blake3:ef645c280c8fc3148f9a6bdb018937bc50f7053ea74cd2de92b959be112a67c1` |
+
+```mermaid
+flowchart LR
+ T["v0.1.0"] --> S["Small external caller"]
+ T --> A["Isolated application caller"]
+ S --> B["Both library hashes"]
+ A --> B
+ B --> P["Light and Dark capture check"]
+ B --> W["Editor, wiki, chat and sidebar tests"]
+```
+
+The small caller used ten dependencies. The pinned application used 19. Both resolved the same packages. The [transfer evidence](https://github.com/hmdfrds/glideboard/issues/4) includes the exact image comparison and the trial with the application's local copies removed.
+
+### Adapt an existing host
+
+1. Pin every direct dependency together. Convert the host's resolved colours, text sizes and motion setting at the boundary. Keep the host in charge of loading any external resources.
+2. Forward the exact input, including `Escape` and `Cancel`, to the current board state. An earlier editor test expected the key itself to request `Close`. Test both the route and the effect. On an idle board, handling `Escape` returns `Out.Close`. With a pending drag it cancels without writing.
+3. Build the caller with both local packages absent. Check the page and chat view in each theme and exercise interruption, selection and return to the page. Include the lock, caller changes and local-package removal in one application change.
+
+The isolated caller at [`dd6e84b`](https://github.com/hmdfrds/workspace/commit/dd6e84bf7733117fc01f2c9ec1a654031a5613b6) needed the palette mapping and the revised input assertion. Its 84 editor, 42 wiki, 43 chat and 30 sidebar tests passed after adaptation. Real page appearance, hardware input and the application's own adoption remain with [#5](https://github.com/hmdfrds/glideboard/issues/5).
+
 ## Pass the same style to layout and drawing
 
 ```blood
@@ -77,6 +115,12 @@ python tools/check_consumer.py COMMIT
 
 The check starts outside the workspace with an empty package cache. [Its manifest](../tools/board_consumer/package.blood.in) names only `boardview` from Glideboard. The sibling `board` must resolve at the same commit, together with Blood's `ui` and `diff` dependencies. The exercise checks the lock before building, runs an external edit and scene test, compares both PNGs and checks the lock again offline. Different fonts or rendering backends can affect the byte comparison. Investigate a mismatch before replacing a reference.
 
-Once the tag exists, append `--tag` and keep the expected commit unchanged. This also checks the requested tag and resolved revision. A host naming both packages directly should pin both to the same reference. Its direct `board` edge needs no `allow_ffi`. Use explicit allowances only where required by the dependency paths in that host.
+For the published pair, ask for the tag and require the exact reviewed commit.
+
+```sh
+python tools/check_consumer.py 271d425da746230e1de567723644f070d595e70a --tag
+```
+
+Compare both printed package hashes with the [release table](#use-the-released-packages). Use the same rendering backend and font environment for the byte comparison.
 
 Follow [#4](https://github.com/hmdfrds/glideboard/issues/4) for the release, [#20](https://github.com/hmdfrds/glideboard/issues/20) for cancellation and [#5](https://github.com/hmdfrds/glideboard/issues/5) for the separate application migration.
