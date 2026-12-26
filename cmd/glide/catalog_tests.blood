@@ -1,0 +1,45 @@
+namespace glidecli
+
+test "machine-readable option shapes and formats agree with the parser" {
+    let data = std.json.Value.parse(schema())?
+    let spec = data.get("commands")?
+    assert data.get("writes_files")?.as_bool() == .Some(false)
+    assert data.get("status")?.get("2")?.as_str() == .Some("usage")
+    assert spec.get("set")?.get("args")?.at(2)?.as_str() == .Some("NUMBER")
+    let set = spec.get("set")?.get("flags")?
+    assert set.get("--expect")?.get("required")?.as_bool() == .Some(true)
+    assert set.get("--scene")?.get("args")?.at(0)?.as_str() == .Some("OWNER")
+    assert set.get("--source")?.get("excludes")?.at(0)?.as_str() == .Some("--text")
+    assert spec.get("render")?.get("stdout")?.as_str() == .Some("svg")
+    let width = spec.get("render")?.get("flags")?.get("--width")?
+    assert width.get("default")?.as_u64() == .Some(Request { verb: "render", path: "-" }.width)
+    for n in ["320", "1600"] {
+        assert options(["render", "-", "--width", n.clone()]) is .Some(_)
+    }
+    for theme in ["light", "dark", "auto"] {
+        assert options(["render", "-", "--theme", theme.clone()]) is .Some(_)
+    }
+}
+
+test "a usage error honours an explicit text request even on unsupported verbs" {
+    assert text_errors(["inspect", "-", "--scene", "--text"])
+    assert text_errors(["set", "-", "east", "3", "--text"])
+    assert text_errors(["schema", "--text"])
+    assert text_errors(["render", "-", "--text"])
+    assert text_errors(["bad", "--text"])
+    assert !text_errors(["render", "-", "--textual"])
+    assert !text_errors([])
+}
+
+test "the catalog refuses unknown, repeated, missing and incompatible flag arguments" {
+    let cases: Vec<Vec<str>> = [
+        ["schema", "-"], ["help", "-"], ["check", "-", "--expect", "2"],
+        ["inspect", "-", "--width", "320"], ["check", "-", "--preview", "x", "0"],
+        ["render", "-", "--preview", "x"], ["render", "-", "--scene"], ["render", "-", "--theme"],
+        ["render", "-", "--width"], ["render", "-", "--theme", "auto", "--theme", "dark"],
+        ["render", "-", "--width", "320", "--width", "321"], ["render", "-", "--text"],
+        ["set", "-", "x"], ["set", "-", "x", "3", "--expect"],
+        ["set", "-", "x", "3", "--text", "--expect", "2", "--source"]
+    ]
+    for words in cases { assert options(words) is .None }
+}

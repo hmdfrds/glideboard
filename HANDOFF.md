@@ -4,7 +4,7 @@
 
 Firda approved implementation in Blood. Make the tools usable by agents and people from one source. The [implementation tracker](https://github.com/hmdfrds/glideboard/issues/11) separates the experimental [Glide 1 reader](docs/glide.md) from the existing board. The design record in [#10](https://github.com/hmdfrds/glideboard/pull/10) remains a proposal for features outside this subset.
 
-The [reader](docs/glide.md) and [CLI](docs/cli.md) now cover check, inspect, preview and a one-token proposal. The editor tests use a revisioned in-memory buffer. Persistent saves belong to [#15](https://github.com/hmdfrds/glideboard/issues/15). Follow [the contributor guide](CONTRIBUTING.md) for the native verification and review process.
+The [reader](docs/glide.md) and [CLI](docs/cli.md) now cover check, inspect, preview and a one-token proposal. Run `glide schema` to [discover commands](docs/cli.md#discover-commands). Inspect `previewable`, `inherited` and `owner` before changing a value. Review `read_by` on each proposal. The editor tests use a revisioned in-memory buffer. Persistent saves belong to [#15](https://github.com/hmdfrds/glideboard/issues/15). Follow [the contributor guide](CONTRIBUTING.md) for the native verification and review process.
 
 The [native viewer](docs/viewer.md) and [SVG export](docs/cli.md#render-one-scene) both draw the evaluated panels. Use [these captures and checks](docs/visual-checks.md) to distinguish the running program from the design studies. The [agent instructions](AGENTS.md) cover source changes. Run `python tools/verify.py` through the guard for the full check. The viewer can write only an explicitly requested new PNG. It cannot save the document.
 

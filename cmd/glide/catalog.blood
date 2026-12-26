@@ -1,0 +1,131 @@
+/// Command discovery and the parser share allowed flags, argument counts
+/// and exclusions. A client never needs to guess a command from prose.
+namespace glidecli
+
+priv const MIN_WIDTH: u64 = 320
+priv const MAX_WIDTH: u64 = 1600
+priv const DEFAULT_WIDTH: u64 = 960
+
+priv struct Verb {
+    args: Vec<str> = [], flags: Vec<str> = [], stdout: str = "json"
+}
+
+priv fn command(verb: str) -> Option<Verb> {
+    match verb {
+        "check" => .Some(Verb { args: ["FILE"], flags: ["--text"] })
+        "inspect" => .Some(Verb { args: ["FILE"], flags: ["--scene", "--preview", "--text"] })
+        "set" => .Some(Verb { args: ["FILE", "NAME", "NUMBER"], flags: ["--expect", "--scene", "--source", "--text"] })
+        "render" => .Some(Verb { args: ["FILE"], flags: ["--scene", "--preview", "--theme", "--width"], stdout: "svg" })
+        "schema" => .Some(Verb {})
+        "help" => .Some(Verb { stdout: "text" })
+        _ => .None
+    }
+}
+
+/// Preserve the human usage error for an unsupported or misplaced --text.
+priv const TEXT_REQUEST: str = "--text"
+
+priv fn text_errors(args: Vec<str>) -> bool { args.contains(TEXT_REQUEST) }
+
+priv fn arguments_of(verb: str, flag: str) -> Vec<str> {
+    match flag {
+        "--scene" => [if verb == "set" { "OWNER" } else { "NAME" }]
+        "--expect" => ["OLD"]
+        "--preview" => ["NAME", "NUMBER"]
+        "--width" => ["WIDTH"]
+        "--theme" => ["THEME"]
+        _ => []
+    }
+}
+
+priv fn excludes(verb: str, flag: str) -> str {
+    if verb != "set" { return "" }
+    match flag { "--text" => "--source", "--source" => "--text", _ => "" }
+}
+
+priv fn string_list(mut w: std.json.Writer, key: str, values: Vec<str>) {
+    w.key(key)
+    w.begin_array()
+    for value in values { w.str(value) }
+    w.end_array()
+}
+
+priv fn describe_flag(mut w: std.json.Writer, verb: str, flag: str) {
+    w.key(flag)
+    w.begin_object()
+    string_list(mut w, "args", arguments_of(verb, flag))
+    w.field_bool("required", flag == "--expect")
+    let other = excludes(verb, flag)
+    if other != "" { string_list(mut w, "excludes", [other]) }
+    match flag {
+        "--text" => {
+            w.field_str("stdout", "text")
+            w.field_str("stderr", "text")
+        }
+        "--source" => w.field_str("stdout", "source")
+        "--scene" => w.field_str("default", "base")
+        "--width" => {
+            w.field_u64("minimum", MIN_WIDTH)
+            w.field_u64("maximum", MAX_WIDTH)
+            w.field_u64("default", DEFAULT_WIDTH)
+        }
+        "--theme" => {
+            string_list(mut w, "choices", ["auto", "light", "dark"])
+            w.field_str("default", "auto")
+        }
+        _ => {}
+    }
+    w.end_object()
+}
+
+priv fn catalog(mut w: std.json.Writer) {
+    w.key("commands")
+    w.begin_object()
+    for name in ["check", "inspect", "set", "render", "schema", "help"] {
+        let .Some(spec) = command(name) else { continue }
+        w.key(name)
+        w.begin_object()
+        string_list(mut w, "args", spec.args)
+        w.field_str("stdout", spec.stdout)
+        w.field_bool("writes_files", false)
+        if name == "help" { string_list(mut w, "aliases", ["-h", "--help"]) }
+        w.key("flags")
+        w.begin_object()
+        for flag in spec.flags { describe_flag(mut w, name, flag) }
+        w.end_object()
+        w.end_object()
+    }
+    w.end_object()
+    w.key("status")
+    w.begin_object()
+    w.field_str("0", "ok")
+    w.field_str("1", "document_or_operation")
+    w.field_str("2", "usage")
+    w.field_str("3", "io")
+    w.end_object()
+    w.field_str("stderr", "json")
+    w.key("usage_error_override")
+    w.begin_object()
+    w.field_str("argument", TEXT_REQUEST)
+    w.field_str("stderr", "text")
+    w.field_bool("even_if_unsupported", true)
+    w.end_object()
+    w.field_str("stdin", "-")
+    w.field_str("extension", ".glide")
+    w.field_str("name_pattern", "^[A-Za-z][A-Za-z0-9_]*$")
+    w.field_u64("max_name_bytes", glide.MAX_NAME)
+    w.key("decimal")
+    w.begin_object()
+    w.field_str("minimum", glide.number_text(-glide.LIMIT))
+    w.field_str("maximum", glide.number_text(glide.LIMIT))
+    w.field_u64("max_fraction_digits", 3)
+    w.field_str("pattern", "^[+-]?[0-9]+([.][0-9]{1,3})?$")
+    w.end_object()
+    w.field_u64("max_lines", glide.MAX_LINES)
+    w.field_u64("max_tokens", glide.MAX_TOKENS)
+    w.field_u64("max_tokens_per_line", glide.MAX_LINE_TOKENS)
+    w.field_u64("max_diagnostics", glide.MAX_ERRORS)
+    w.field_u64("max_items", glide.MAX_ITEMS)
+    w.field_u64("max_caption_bytes", glide.MAX_CAPTION)
+    string_list(mut w, "units", ["", "m", "cm", "min"])
+}

@@ -4,6 +4,17 @@ An agent can check a drawing, inspect a scene, preview a value, propose an exact
 
 Use Blood 0.0.21 at the repository root. On the shared PC, wrap compiler commands in the [one-core queue](../HANDOFF.md#working-on-this-pc). Build with `blood build glidecli.main -o ./glide`. On Windows use `-o ./glide.exe`. The examples use `glide` for the built program. Use `./glide` or `.\glide.exe` if the directory is outside your PATH.
 
+## Discover commands
+
+Run `glide schema` with no document. The response describes the command line as JSON. A client can build a request without parsing `glide help`. Require `schema` equal to `glide/1` and `ok` equal to `true`. Allow new fields in a response.
+
+1. Select a verb from `commands`. Append its positional `args` in order, then each flag at most once with its own ordered `args`. Supply every `required` flag and respect `excludes`. Use an argument array so a path or label cannot introduce another command.
+2. Use `stdin` (`-`) for a source held in memory or pass a regular file ending in `extension`. Prefix a filename beginning with `--` with `./`. Use `name_pattern` and `max_name_bytes` for NAME and OWNER. Match the full argument. NUMBER and OLD are strings constrained by `decimal`, then by the declared unit and grid. Omit the unit from the argument.
+3. Read `stdout` for the success format and `stderr` for the error format. A flag can override either. For example, `set --source` returns source bytes on success and JSON on failure. An accepted `--text` switches both streams to text. For a usage error after decoding the arguments, `usage_error_override` applies. An exact `--text` argument asks for readable diagnostics even on a verb such as `render` that rejects the flag. Keep it out of machine requests. Read `status` by exit code and discard unsuccessful output.
+4. Pass drawing captions as data, even if they resemble shell commands. Keep the input revision until the proposal is accepted or discarded.
+
+[The executable example](../tools/check_agent.py) follows this protocol with 261 fictional scenes. It uses standard input for inspection and checks the bytes of a proposed document without saving them over the original.
+
 ## Inspect one fact
 
 ```sh
@@ -19,6 +30,8 @@ For example, an agent can pick the binding named `east` from `bindings`. During 
 {
   "name": "east",
   "owner": "later",
+  "inherited": false,
+  "previewable": true,
   "unit": "m",
   "value": "4",
   "original": "5",
@@ -42,15 +55,38 @@ glide inspect examples/gauges.glide --preview east 2.25 --text
 
 This fails with `off_grid`. Choose 2 or 2.5 because this input advances in half-metres. A wrong expectation fails with `edit_conflict`. Review the newest source before deciding whether a retry is still appropriate.
 
+## Which scenes change?
+
+A binding is `previewable` when it is an input with a grid. `inherited` means the selected scene uses a literal from another owner. Previewing a value never changes that owner. Use `original` for `--expect`, even while previewing. For an inherited value, decide whether changing all consumers of the base is appropriate.
+
+```
+glide 1
+east = input 2 m in 0..5 m step 0.5 m
+west = 1 m
+scene later { east = 2 m }
+scene dusk { west = 3 m }
+say "East {east}. West {west}."
+```
+
+```mermaid
+flowchart LR
+ B["base · east = 2 m"] --> A["base"]
+ B --> D["dusk · inherits east"]
+ L["later · east = 2 m"] --> O["later · explicit override"]
+```
+
+With the example on stdin, `glide set - east 3 --expect 2` returns `"read_by":["base","dusk"]`. Adding `--scene later` returns `"read_by":["later"]`. The equal value hides the distinction until you change one of the two literals. `read_by` follows source order, starting with the base when it owns the value. It lists the scenes reading the literal even for a no-op. Use `changed` to distinguish a real change. Human output shows a **Read by** line.
+
 ## Interface
 
 Use a regular `.glide` file or `-` for standard input. Source is strict UTF-8 up to 256 KiB. Run `glide help` for argument order or `glide schema` for a machine-readable summary.
 
 | Command | Result on stdout |
 |---|---|
+| `schema` | Commands, formats, statuses, defaults, limits and file effects. |
 | `check FILE` | Counts source bytes, facts, named scenes and panels after parsing and validation. This excludes the implicit base scene. |
-| `inspect FILE [--scene NAME] [--preview NAME VALUE]` | Available scenes, effective values, owners, original number spellings, ranges, spans, geometry, mark dependencies, text and graph links. |
-| `set FILE NAME VALUE --expect OLD [--scene OWNER]` | The owner's name, value, old and new spellings, source span and `changed` flag. Equal numbers preserve the original spelling. |
+| `inspect FILE [--scene NAME] [--preview NAME VALUE]` | Available scenes, effective values, owners, inheritance, preview availability, original number spellings, ranges, spans, geometry, mark dependencies, text and graph links. |
+| `set FILE NAME VALUE --expect OLD [--scene OWNER]` | The owner's name, value, old and new spellings, source span, `read_by` and `changed` flag. Equal numbers preserve the original spelling. |
 | `render FILE [--scene NAME] [--preview NAME VALUE] [--theme auto\|light\|dark] [--width 320..1600]` | One SVG with selectable text, a title, a description and the active readings. Width defaults to 960. |
 | `set … --source` | The complete proposed UTF-8 bytes. No extra newline. Never redirect back to the input. A shell can truncate the input before the process starts. |
 

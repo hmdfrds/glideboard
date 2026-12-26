@@ -29,12 +29,13 @@ blood build glideview.main -o ./glideview.exe
 An agent can ask for exact byte positions and an edit proposal. A person can add `--text` for a reading. Both use the same source. Here is a working example with [two gauges](examples/gauges.glide). See the [build instructions](docs/cli.md) first.
 
 ```sh
+./glide.exe schema
 ./glide.exe check examples/gauges.glide
 ./glide.exe inspect examples/gauges.glide --scene later --preview east 4 --text
 ./glide.exe set examples/gauges.glide east 4 --expect 5 --scene later
 ```
 
-In the preview, east reads 4 m, the grip sits at y = 32 and west still reads 1 m. The proposal changes one token on line four. The file stays untouched. To export the whole drawing as a labelled picture, see [render an SVG](docs/cli.md#render-one-scene).
+In the preview, east reads 4 m, the grip sits at y = 32 and west still reads 1 m. The proposal changes one token on line four. Its [`read_by` list](docs/cli.md#which-scenes-change) contains only `later`. The file stays untouched. To export the whole drawing as a labelled picture, see [render an SVG](docs/cli.md#render-one-scene).
 
 ## The wider design
 
