@@ -125,7 +125,7 @@ def check_pixels(raw, report, dark=False, vacant=None):
     dots = {m["row"]: m for m in plot["marks"] if m["row"]}
     expected = {row["key"] for row in report["table"]["rows"]}
     for notice in report["notices"]:
-        if notice["code"] == "outside_domain":
+        if notice["code"] in {"outside_domain", "outside_frame"}:
             expected.difference_update(notice["keys"])
     assert dots.keys() == expected, (context, "dots", dots.keys(), expected)
     selected = centre(dots[key]) if key in dots else None
@@ -245,13 +245,21 @@ def check(viewer, cli, folder):
     assert hidden["notices"][0]["code"] == "outside_domain" and hidden["pick"]["key"] == "wait"
     assert all(m["row"] != "wait" for m in hidden["frames"][1]["marks"])
     check_pixels(capture(beyond, *wait, width=320), hidden, vacant=old)
+    # A valid measurement near the edge can have a radius that will not fit.
+    edge = lock.replace(b"min to 20..290", b"min to 20..309")
+    clipped = inspect(edge, *go)
+    notice, = clipped["notices"]
+    assert notice["code"] == "outside_frame" and notice["keys"] == ["go"]
+    assert clipped["pick"]["key"] == "go" and clipped["caption"].endswith("Upper open.")
+    check_pixels(capture(edge, *go, theme="dark"), clipped, dark=True,
+                 vacant={"centre": {"x": 309, "y": 46}, "radius": 6})
     near = substitute("time", b"4.875")
     assert near.count(b"radius 6 fill ink select") == 1
     near = near.replace(b"radius 6 fill ink select", b"radius 1 fill ink select")
     check_pixels(capture(near, theme="dark"), inspect(near), dark=True, vacant=old)
 
-    literal = "{now.time} # --scene base"
-    quoted = substitute("gates", json.dumps(literal).encode())
+    literal = "{now.time} · time = 99 # --scene base"
+    quoted = substitute("gates", json.dumps(literal, ensure_ascii=False).encode())
     assert inspect(quoted)["caption"].endswith(f"Gates — {literal}.")
     assert capture(quoted, width=320) != reset[320]
     last = ("--pick", "visit", "last")
@@ -259,6 +267,35 @@ def check(viewer, cli, folder):
     assert plant["caption"] == "Basil · day 14. Height 16 cm. Ready for a larger pot."
     check_pixels(capture(basil, theme="dark"), inspect(basil), dark=True)
     check_pixels(capture(basil, *last, theme="dark"), plant, dark=True)
+
+    # A deliberately tiny scale range loses one coordinate distinction.
+    # Two measurements agree exactly. A third has its own numeric reading.
+    levels = b"""glide rows 1
+rows levels(depth m) {
+  exact -1000000
+  close -999999.999
+  same -1000000.000
+}
+pick here from levels at close
+frame 1000000 1000000 {
+  u = scale -1000000..1000000 m to 900000..900000.001
+  each r in levels {
+    dot = circle (u(r.depth),u(r.depth)) radius 20000 fill ink select here
+  }
+}
+say "{here.depth}"
+"""
+    shots = []
+    for key in ("exact", "close", "same"):
+        args = ("--pick", "here", key)
+        result = inspect(levels, *args)
+        equal, rounded = result["notices"]
+        assert equal["code"] == "coincident" and equal["keys"] == ["exact", "same"]
+        assert rounded["code"] == "rounded_overlap" and rounded["keys"] == ["exact", "close", "same"]
+        assert result["pick"]["key"] == key
+        assert result["caption"] == ("-999999.999 m" if key == "close" else "-1000000 m")
+        shots.append(capture(levels, *args, theme="dark"))
+    assert len(set(shots)) == 3
 
     rows = lock.splitlines(keepends=True)
     gone, = [line for line in rows if line.lstrip().startswith(b"go ")]

@@ -79,6 +79,21 @@ test "persistent keys select both tied readings and the omitted one, with visibl
     }
 }
 
+test "an in-range measurement whose dot would be cut off is still a named reading" {
+    let source = pond_source().replace("min to 10..90", "min to 1..90")
+    let o = glide.observe(source, glide.RowPick {})
+    let s = RowView { source, o, theme: "light", hint: .None }
+    assert visit(mut s, "low") && s.notice.contains("0 min") && s.notice.contains("entire point must fit")
+    assert s.o.notices.find_index(|n| n.code == "outside_frame" && n.keys.contains("low")) is .Some(_)
+    assert s.o.frames[0].marks.len() == 2
+    for m in s.o.frames[0].marks { assert m.row != "low" }
+    let scene = ui.Scene.new<Msg>(960.0, 1200.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let button = ui.key("root").child("scroll").child("samples").child("choice low").child("select")
+    assert scene.control(button) is .Some(_) && scene.a11y.speak(button).contains("entire point must fit")
+}
+
 test "the canvas is passive and a named list choice returns to the drawing" {
     for width in [320.0f32, 960.0] {
         let s = pond("dark")
