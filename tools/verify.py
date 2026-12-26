@@ -65,6 +65,8 @@ def main():
         verify([sys.executable, "tools/smoke.py", str(program)], env)
         verify([sys.executable, "tools/check_agent.py", str(program)], env)
         verify([sys.executable, "tools/check_svg.py", str(program)], env)
+        verify([sys.executable, "tools/check_rows.py", str(program)], env)
+        verify([sys.executable, "tools/check_rows_svg.py", str(program)], env)
         viewer = Path(folder) / ("glideview.exe" if os.name == "nt" else "glideview")
         verify(["blood", "build", "glideview.main", "-o", str(viewer)], env)
         verify([sys.executable, "tools/check_view.py", str(viewer)], env)

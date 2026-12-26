@@ -2,7 +2,7 @@
 
 Describe a picture in text. An agent can inspect each named value, preview a change and propose one precise edit. A person can explore the same file with a mouse or keyboard. Both use the same drawing model, implemented in Blood.
 
-**[Command line](docs/cli.md)** · [Desktop viewer](docs/viewer.md) · [Glide 1 language](docs/glide.md) · [Examples](examples/) · [Implementation progress](https://github.com/hmdfrds/glideboard/issues/11)
+**[Command line](docs/cli.md)** · [Desktop viewer](docs/viewer.md) · [Named readings](docs/observations.md) · [Glide 1 language](docs/glide.md) · [Examples](examples/) · [Implementation progress](https://github.com/hmdfrds/glideboard/issues/11)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/design/pictures/gull-point-dark.png">
@@ -39,7 +39,14 @@ In the preview, east reads 4 m, the grip sits at y = 32 and west still reads 1 m
 
 ## Link a picture to named readings
 
-The [observation experiment](docs/observations.md) follows the same row through a drawing, a plot and a sentence. Compare a [canal lock](examples/observations/lock.glide) and a [basil plant](examples/observations/basil.glide). The opt-in `glide rows 1` reader is available through `glide.observe_bytes` in Blood. Command and viewer support are tracked in [#30](https://github.com/hmdfrds/glideboard/issues/30) and [#31](https://github.com/hmdfrds/glideboard/issues/31).
+The [observation experiment](docs/observations.md) follows the same row through a drawing, a plot and a sentence. Compare a [canal lock](examples/observations/lock.glide) and a [basil plant](examples/observations/basil.glide). Use [the command guide](docs/read-observations.md) to inspect the source of each mark or export a labelled still. The `glide rows 1` experiment is read-only.
+
+```sh
+./glide.exe inspect examples/observations/lock.glide --pick now go --text
+./glide.exe render examples/observations/basil.glide --pick visit week --theme dark
+```
+
+![Blood SVG showing a canal lock with a boat, four measurements and the wait point selected at four minutes and four metres.](docs/design/pictures/lock-wait.svg)
 
 ## Save in a private session
 

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="708" viewBox="0 0 960 708" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">basil · visit = week</title>
+<desc id="desc">Observations · Dark basil · visit = week Basil · day 7. Height 9.5 cm. Leaves unfold. Drawing. sun. ruler. twenty. fifteen. ten. five. zero. measure. tip. stem. left. right. shoot. ribA. ribB. topRib. pot. lip. soil. base. Drawing. axis. days. halfway. measurement-first. measurement-bud. measurement-week. measurement-bend. measurement-last. day  0 to 14  ·  left to right height  0 to 20 cm  ·  bottom to top Readings · 5 rows first    day = 2  ·  height = 3 cm  ·  notes = &quot;Two leaves&quot; bud    day = 4  ·  height = 5 cm  ·  notes = &quot;Fresh tip&quot; Selected · week    day = 7  ·  height = 9.5 cm  ·  notes = &quot;Leaves unfold&quot; bend    day = 10  ·  height = 13 cm  ·  notes = &quot;Leans to the light&quot; last    day = 14  ·  height = 16 cm  ·  notes = &quot;Ready for a larger pot&quot; </desc>
+<rect width="960" height="708" fill="#102630"/>
+<text x="24" y="30" font-size="14" font-weight="600" fill="#72DED3" xml:space="preserve">Observations · Dark</text>
+<text x="24" y="63" font-size="25" font-weight="600" fill="#F6F2E7" xml:space="preserve">basil · visit = week</text>
+<text x="24" y="89" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">Basil · day 7. Height 9.5 cm. Leaves unfold.</text>
+<g transform="translate(24 109)">
+<defs><clipPath id="clip-0"><rect width="454" height="322.84444444444443"/></clipPath></defs>
+<rect width="454" height="322.84444444444443" fill="#102630" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<g clip-path="url(#clip-0)"><g transform="scale(1.008888888888889)" stroke-linecap="butt">
+<circle id="mark-0-sun" cx="376" cy="50" r="24" fill="#EFC668"/>
+<line id="mark-0-ruler" x1="85" y1="38" x2="85" y2="238" stroke="#F6F2E7" stroke-width="2"/>
+<line id="mark-0-twenty" x1="85" y1="38" x2="112" y2="38" stroke="#F6F2E7" stroke-width="2"/>
+<line id="mark-0-fifteen" x1="85" y1="88" x2="101" y2="88" stroke="#F6F2E7" stroke-width="2"/>
+<line id="mark-0-ten" x1="85" y1="138" x2="112" y2="138" stroke="#F6F2E7" stroke-width="2"/>
+<line id="mark-0-five" x1="85" y1="188" x2="101" y2="188" stroke="#F6F2E7" stroke-width="2"/>
+<line id="mark-0-zero" x1="85" y1="238" x2="112" y2="238" stroke="#F6F2E7" stroke-width="2"/>
+<line id="mark-0-measure" x1="85" y1="143" x2="233" y2="143" stroke="#EFC668" stroke-width="2"/>
+<circle id="mark-0-tip" cx="85" cy="143" r="5" fill="#F6F2E7"/>
+<line id="mark-0-stem" x1="233" y1="238" x2="233" y2="143" stroke="#AFD777" stroke-width="6"/>
+<circle id="mark-0-left" cx="203" cy="152" r="16" fill="#AFD777"/>
+<circle id="mark-0-right" cx="263" cy="152" r="16" fill="#72DED3"/>
+<circle id="mark-0-shoot" cx="233" cy="152" r="9" fill="#AFD777"/>
+<line id="mark-0-ribA" x1="233" y1="167" x2="202" y2="152" stroke="#F6F2E7" stroke-width="2.5"/>
+<line id="mark-0-ribB" x1="233" y1="167" x2="264" y2="152" stroke="#F6F2E7" stroke-width="2.5"/>
+<line id="mark-0-topRib" x1="233" y1="167" x2="233" y2="161" stroke="#F6F2E7" stroke-width="2.5"/>
+<rect id="mark-0-pot" x="174" y="249" width="118" height="53" fill="#FFAC91"/>
+<rect id="mark-0-lip" x="162" y="238" width="142" height="15" fill="#EFC668"/>
+<line id="mark-0-soil" x1="162" y1="238" x2="304" y2="238" stroke="#F6F2E7" stroke-width="4"/>
+<line id="mark-0-base" x1="130" y1="303" x2="340" y2="303" stroke="#F6F2E7" stroke-width="3"/>
+</g></g>
+</g>
+<g transform="translate(502 109)">
+<defs><clipPath id="clip-1"><rect width="434.00000000000006" height="324.05333333333334"/></clipPath></defs>
+<rect width="434.00000000000006" height="324.05333333333334" fill="#102630" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<g clip-path="url(#clip-1)"><g transform="scale(1.4466666666666668)" stroke-linecap="butt">
+<line id="mark-1-axis" x1="22" y1="14" x2="22" y2="198" stroke="#F6F2E7" stroke-width="1.5"/>
+<line id="mark-1-days" x1="22" y1="198" x2="284" y2="198" stroke="#F6F2E7" stroke-width="1.5"/>
+<line id="mark-1-halfway" x1="22" y1="106" x2="282" y2="106" stroke="#AFD777" stroke-width="1"/>
+</g></g>
+<g id="selected-1-week" transform="translate(219.89333333333335 160.00133333333335)" fill="none"><title>Selected · week</title><circle r="13.68" stroke="#102630" stroke-width="5"/><circle r="13.68" stroke="#F6F2E7" stroke-width="2.5"/></g>
+<g clip-path="url(#clip-1)"><g transform="scale(1.4466666666666668)">
+<circle id="mark-1-measurement-first" stroke="#F6F2E7" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="59.142857142857146" cy="170.4" r="6" fill="#AFD777"/>
+<circle id="mark-1-measurement-bud" stroke="#F6F2E7" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="96.28571428571429" cy="152" r="6" fill="#AFD777"/>
+<circle id="mark-1-measurement-week" stroke="#F6F2E7" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="152" cy="110.6" r="6" fill="#AFD777"/>
+<circle id="mark-1-measurement-bend" stroke="#F6F2E7" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="207.71428571428572" cy="78.4" r="6" fill="#AFD777"/>
+<circle id="mark-1-measurement-last" stroke="#F6F2E7" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="282" cy="50.8" r="6" fill="#AFD777"/>
+</g></g>
+</g>
+<text x="502" y="460" font-size="14" font-weight="400" fill="#F6F2E7" xml:space="preserve">day  0 to 14  ·  left to right</text>
+<text x="502" y="482" font-size="14" font-weight="400" fill="#F6F2E7" xml:space="preserve">height  0 to 20 cm  ·  bottom to top</text>
+<text x="24" y="514" font-size="16" font-weight="600" fill="#72DED3" xml:space="preserve">Readings · 5 rows</text>
+<path d="M24 522h912" stroke="#F6F2E7" stroke-opacity="0.2"/>
+<text x="24" y="544" font-size="16" font-weight="400" fill="#F6F2E7" xml:space="preserve">first    day = 2  ·  height = 3 cm  ·  notes = &quot;Two leaves&quot;</text>
+<path d="M24 556h912" stroke="#F6F2E7" stroke-opacity="0.2"/>
+<text x="24" y="578" font-size="16" font-weight="400" fill="#F6F2E7" xml:space="preserve">bud    day = 4  ·  height = 5 cm  ·  notes = &quot;Fresh tip&quot;</text>
+<path d="M24 590h912" stroke="#F6F2E7" stroke-opacity="0.2"/>
+<text x="24" y="612" font-size="16" font-weight="600" fill="#F6F2E7" xml:space="preserve">Selected · week    day = 7  ·  height = 9.5 cm  ·  notes = &quot;Leaves unfold&quot;</text>
+<path d="M24 624h912" stroke="#F6F2E7" stroke-opacity="0.2"/>
+<text x="24" y="646" font-size="16" font-weight="400" fill="#F6F2E7" xml:space="preserve">bend    day = 10  ·  height = 13 cm  ·  notes = &quot;Leans to the light&quot;</text>
+<path d="M24 658h912" stroke="#F6F2E7" stroke-opacity="0.2"/>
+<text x="24" y="680" font-size="16" font-weight="400" fill="#F6F2E7" xml:space="preserve">last    day = 14  ·  height = 16 cm  ·  notes = &quot;Ready for a larger pot&quot;</text>
+</svg>

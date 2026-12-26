@@ -1,0 +1,171 @@
+/// The print view carries a full table, even for points outside the plot.
+/// Selection is a fixed-width double outline and an explicit text label.
+namespace glide
+
+/// A wrapped block has a single accessible reading at every page width.
+/// Each visible piece goes through the usual grapheme, escape and size checks.
+priv fn svg_reading_block(mut page: SvgPage, block: SvgPage, reading: str) -> bool {
+    if reading.len > MAX_READING { return false }
+    page.description.push(escape_xml(reading))
+    page.description.push(" ")
+    page.body.push(block.body)
+    page.y = block.y
+    svg_fits(page)
+}
+
+/// Keep the direction or selected binding together if the full label wraps.
+priv fn svg_pair(mut page: SvgPage, reading: str, first: str, second: str,
+                 size: u64, weight: u64, ink: str, x: u64) -> bool {
+    if svg_break(reading, 0, page.inner, size) == reading.len {
+        return svg_words(mut page, reading, size, weight, ink, x)
+    }
+    let block = SvgPage { dark: page.dark, inner: page.inner, y: page.y }
+    if !svg_words(mut block, first, size, weight, ink, x) ||
+       !svg_words(mut block, second, size, weight, ink, x) { return false }
+    svg_reading_block(mut page, block, reading)
+}
+
+priv fn svg_axis(mut page: SvgPage, t: Table, a: SampleAxis, horizontal: bool, ink: str, x: u64) -> bool {
+    let extent = axis_range(t, a) ?? return false
+    let direction = a.direction(horizontal)
+    svg_pair(mut page, "$extent  ·  $direction", extent, direction, 14, 400, ink, x)
+}
+
+/// Prefer one inline row. If it needs a header, pack whole fields beneath
+/// it, wrapping inside a field only when that field exceeds the line width.
+priv fn svg_table_row(mut page: SvgPage, label: str, fields: Vec<str>, selected: bool, ink: str) -> bool {
+    let reading = "$label    ${joined_fields(fields)}"
+    if svg_break(reading, 0, page.inner, 16) == reading.len {
+        return svg_words(mut page, reading, 16, if selected { 600 } else { 400 }, ink)
+    }
+    let block = SvgPage { dark: page.dark, inner: page.inner, y: page.y }
+    if !svg_words(mut block, label, 16, 600, ink) { return false }
+    let line = ""
+    for field in fields {
+        if line.len > 0 {
+            let group = "$line  ·  $field"
+            if svg_break(group, 0, block.inner, 16) == group.len { line = group; continue }
+            if !svg_words(mut block, line, 16, 400, ink) { return false }
+        }
+        line = field.clone()
+    }
+    if !svg_words(mut block, line, 16, 400, ink) { return false }
+    svg_reading_block(mut page, block, reading)
+}
+
+priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left: f64) -> bool {
+    let frame = o.frames[index]
+    let .Some(box) = svg_open(mut page, frame.width, frame.height, index, left) else { return false }
+    let ink = ink_hex(page.dark, "ink")
+    let paper = ink_hex(page.dark, "paper")
+    let overlay = ""
+    let points = SvgPage { dark: page.dark, inner: page.inner }
+    let names: Vec<str> = []
+    for mark in frame.marks {
+        if !valid_name(mark.name) { return false }
+        let suffix = mark.name.clone()
+        let attributes = ""
+        if mark.row != "" {
+            if !valid_name(mark.row) || o.table.row(mark.row) is .None { return false }
+            let .Circle { centre, radius, .. } = mark.geometry else { return false }
+            if !svg_position(centre) || !svg_size(radius) { return false }
+            suffix.push("-${mark.row}")
+            attributes = " stroke=\"$ink\" stroke-width=\"1.5\" vector-effect=\"non-scaling-stroke\""
+            if mark.row == o.pick.key {
+                let x = draw_number(centre.x * box.factor)
+                let y = draw_number(centre.y * box.factor)
+                let r = draw_number(radius * box.factor + 5.0)
+                overlay.push("<g id=\"selected-$index-${mark.row}\" transform=\"translate($x $y)\" fill=\"none\"><title>Selected · ${mark.row}</title>")
+                overlay.push("<circle r=\"$r\" stroke=\"$paper\" stroke-width=\"5\"/><circle r=\"$r\" stroke=\"$ink\" stroke-width=\"2.5\"/></g>\n")
+            }
+        }
+        if names.contains(suffix) { return false }
+        names.push(suffix.clone())
+        let id = "id=\"mark-$index-$suffix\"$attributes"
+        page.description.push("$suffix. ")
+        if mark.row != "" {
+            if !svg_mark(mut points, id, mark.geometry) { return false }
+        } else if points.body.len > 0 || !svg_mark(mut page, id, mark.geometry) { return false }
+    }
+    // Paint the cue between the fixed drawing and all samples. A small
+    // neighbouring point can sit exactly on the ring and must stay visible.
+    if points.body.len > 0 {
+        let scale = draw_number(box.factor)
+        overlay.push("<g clip-path=\"url(#clip-$index)\"><g transform=\"scale($scale)\">\n")
+        overlay.push(points.body)
+        overlay.push("</g></g>\n")
+    }
+    if !svg_close(mut page, box, overlay) { return false }
+    if frame.plot is .Some(axes) {
+        if !svg_axis(mut page, o.table, axes.x, true, ink, left.to_u64()) ||
+           !svg_axis(mut page, o.table, axes.y, false, ink, left.to_u64()) { return false }
+    }
+    true
+}
+
+priv fn svg_observed_art(mut page: SvgPage, o: Observations) -> bool {
+    let width = page.inner
+    if row_split(o, width, 24) is .Some(first) {
+        let start = page.y
+        page.inner = first
+        if !svg_observed_frame(mut page, o, 0, 24.0) { return false }
+        let end = page.y
+        page.y = start
+        page.inner = width - 24 - first
+        if !svg_observed_frame(mut page, o, 1, 48.0 + first.to_f64()) { return false }
+        page.y = std.num.max(page.y, end)
+        page.inner = width
+    } else {
+        for i in 0..o.frames.len() {
+            if !svg_observed_frame(mut page, o, i, 24.0) { return false }
+        }
+    }
+    true
+}
+
+pub fn rows_svg(o: Observations, dark: bool, width: u64) -> Option<str> {
+    if !o.ok() || width < 320 || width > 1600 || !valid_name(o.table.name) || !valid_name(o.pick.name) ||
+       o.table.rows.len() > MAX_ROWS || o.frames.len() == 0 || o.frames.len() > MAX_ROW_FRAMES ||
+       o.words.len() > MAX_ITEMS || o.notices.len() > 2 * MAX_ROWS || !valid_name(o.pick.key) ||
+       o.table.row(o.pick.key) is .None || o.table.row(o.initial) is .None { return .None }
+    let left = MAX_ITEMS
+    for frame in o.frames {
+        if frame.marks.len() > left { return .None }
+        left -= frame.marks.len()
+    }
+    let caption = ""
+    for part in o.words {
+        if part.text.len > MAX_READING - caption.len { return .None }
+        caption.push(part.text)
+    }
+    let page = SvgPage { dark, inner: width - 48, y: 16 }
+    let ink = ink_hex(dark, "ink")
+    let accent = ink_hex(dark, "teal")
+    let scheme = if dark { "Dark" } else { "Light" }
+    let binding = "${o.pick.name} = ${o.pick.key}"
+    let title = "${o.table.name} · $binding"
+    let size = if svg_break(title, 0, page.inner, 25) == title.len { 25u64 } else { 20u64 }
+    if !svg_words(mut page, "Observations · $scheme", 14, 600, accent) ||
+       !svg_pair(mut page, title, o.table.name, binding, size, 600, ink, 24) ||
+       !svg_words(mut page, caption, 18, 400, ink) ||
+       !svg_observed_art(mut page, o) { return .None }
+    page.y += 8
+    for notice in o.notices {
+        if !svg_words(mut page, notice.message, 16, 600, ink) { return .None }
+    }
+    if !svg_words(mut page, "Readings · ${o.table.rows.len()} rows", 16, 600, accent) { return .None }
+    for i in 0..o.table.rows.len() {
+        let row = o.table.rows[i]
+        if o.table.row(row.key) != .Some(i) { return .None }
+        let fields = row_fields(o.table, i) ?? return .None
+        let selected = row.key == o.pick.key
+        let label = if selected { "Selected · ${row.key}" } else { row.key.clone() }
+        page.body.push("<path d=\"M24 ${page.y}h${page.inner}\" stroke=\"$ink\" stroke-opacity=\"0.2\"/>\n")
+        page.y += 6
+        if !svg_table_row(mut page, label, fields, selected, ink) { return .None }
+        page.y += 4
+    }
+    page.y += 16
+    if !svg_fits(page) { return .None }
+    svg_document(page, width, title)
+}

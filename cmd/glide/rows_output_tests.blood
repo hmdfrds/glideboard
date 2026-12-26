@@ -1,0 +1,83 @@
+namespace glidecli
+
+priv fn row_output_example() -> str {
+    let source = "\u{feff}glide rows 1\r\n# 水\r\nrows lock(time min, level m, gate text) {\r\n"
+    source.push("wait 4 +4.000 \"水 \\\"closed\\\" {now.time}\"\r\ngo 4 4 \"Open\"\r\nlate 6 1 \"\"\r\n}\r\n")
+    source.push("pick now from lock at go\nframe 100 100 {\nx = scale 0..5 min to 10..90\ny = scale 0..5 m to 90..10\n")
+    source.push("water = rect (10,y(now.level)) (90,95) fill teal\neach r in lock {\n")
+    source.push("dot = circle (x(r.time),y(r.level)) radius 3 fill ink select now\n}\n}\n")
+    source.push("say \"Level {now.level} · {now.gate}\"")
+    source
+}
+
+test "check carries the current pick, table count and resolvable notices without the full table" {
+    let source = row_output_example()
+    let o = glide.observe(source, glide.RowPick { name: "now", key: "late" })
+    let .Some(raw) = row_inspection(source, o, false) else { assert false; return }
+    let result = std.json.Value.parse(raw)?
+    assert result.get("schema")?.as_str() == .Some("glide-rows/1")
+    assert result.get("ok")?.as_bool() == .Some(true) && result.get("command")?.as_str() == .Some("check")
+    assert result.get("bytes")?.as_u64() == .Some(source.len)
+    let pick = result.get("pick")?
+    assert pick.get("name")?.as_str() == .Some("now") && pick.get("key")?.as_str() == .Some("late")
+    assert pick.get("initial")?.as_str() == .Some("go")
+    let table = result.get("table")?
+    assert table.get("name")?.as_str() == .Some("lock") && table.get("row_count")?.as_u64() == .Some(3)
+    assert table.get_view("rows") is .None && result.get_view("frames") is .None
+    let outside = result.get("notices")?.at(0)?
+    assert outside.get("code")?.as_str() == .Some("outside_domain")
+    assert outside.get("uses")?.at(0)?.get("column")?.as_str() == .Some("time")
+    assert outside.get("uses")?.at(0)?.get("span")?.get("line")?.as_u64() == .Some(6)
+    let tied = result.get("notices")?.at(1)?
+    assert tied.get("code")?.as_str() == .Some("coincident") && tied.get("uses")?.len() == 4
+    assert tied.get("keys")?.encode() == "[\"wait\",\"go\"]"
+    let text = row_reading(o)
+    assert text.contains("Pick  now = late  •  initial go") && text.contains("* late  time = 6 min")
+    assert text.contains("[outside_domain]") && text.contains("[coincident]")
+}
+
+test "inspection links a mark, plot occurrence and reading to one exact source token" {
+    let source = row_output_example()
+    let o = glide.observe(source, glide.RowPick { name: "now", key: "wait" })
+    let .Some(raw) = row_inspection(source, o, true) else { assert false; return }
+    assert !raw.contains("\n") && !raw.contains("\r")
+    let result = std.json.Value.parse(raw)?
+    assert result.get("command")?.as_str() == .Some("inspect")
+    let table = result.get("table")?
+    assert table.get("columns")?.at(1)?.get("kind")?.as_str() == .Some("m")
+    let first = table.get("rows")?.at(0)?
+    assert first.get("key")?.as_str() == .Some("wait")
+    let level = first.get("cells")?.at(1)?
+    assert level.get("column")?.as_str() == .Some("level") && level.get("kind")?.as_str() == .Some("number")
+    assert level.get("unit")?.as_str() == .Some("m") && level.get("value")?.as_str() == .Some("4")
+    assert level.get("spelling")?.as_str() == .Some("+4.000")
+    let gate = first.get("cells")?.at(2)?
+    assert gate.get("value")?.as_str() == .Some("水 \"closed\" {now.time}")
+    assert gate.get("spelling")?.as_str() == .Some("\"水 \\\"closed\\\" {now.time}\"")
+    let marks = result.get("frames")?.at(0)?.get("marks")?
+    assert marks.len() == 3 && marks.at(0)?.get("row")?.as_str() == .Some("")
+    assert marks.at(1)?.get("row")?.as_str() == .Some("wait") && marks.at(2)?.get("row")?.as_str() == .Some("go")
+    assert marks.at(0)?.get("a")?.get("y")?.as_f64() == .Some(26.0)
+    assert marks.at(1)?.get("centre")?.get("x")?.as_f64() == .Some(74.0)
+    let used = marks.at(0)?.get("uses")?.at(0)?
+    assert used.get("span")?.encode() == level.get("span")?.encode()
+    assert used.encode() == marks.at(1)?.get("uses")?.at(1)?.encode()
+    let words = result.get("words")?
+    assert words.at(0)?.get_view("cell") is .None
+    assert words.at(1)?.get("cell")?.encode() == used.encode()
+    assert result.get("caption")?.as_str() == .Some("Level 4 m · 水 \"closed\" {now.time}")
+}
+
+test "row inspection refuses invalid source spans, wrong spellings and detached references" {
+    let source = row_output_example()
+    let o = glide.observe(source, glide.RowPick {})
+    assert row_inspection(source, glide.Observations {}, true) is .None
+    assert row_inspection(source.replace("+4.000", "+3.000"), o, true) is .None
+    assert row_inspection(source.replace("Open", "Shut"), o, true) is .None
+    if !o.ok() || o.frames.len() == 0 || o.frames[0].marks.len() == 0 { assert false; return }
+    o.frames[0].marks[0].uses[0].key = "missing"
+    assert row_inspection(source, o, true) is .None
+    let invalid = glide.observe(source, glide.RowPick {})
+    invalid.table.rows[0].cells[0].span = glide.Span { start: 1, end: 2 }
+    assert row_inspection(source, invalid, true) is .None
+}

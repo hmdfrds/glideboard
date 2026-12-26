@@ -14,7 +14,7 @@ flowchart LR
  K --> D["Same water level, different dot and words"]
 ```
 
-This diagram explains the model. [The original study](design/language.md#observations) shows the design target. The [Blood reader](../pkg/glide/observations_read.blood) is the current implementation under [#29](https://github.com/hmdfrds/glideboard/issues/29). Command output and the native chooser are separate steps in [#30](https://github.com/hmdfrds/glideboard/issues/30) and [#31](https://github.com/hmdfrds/glideboard/issues/31).
+This diagram explains the model. [The original study](design/language.md#observations) shows the design target. Use the [Blood reader](../pkg/glide/observations_read.blood) directly or [inspect the drawing and export a labelled SVG](read-observations.md). [#31](https://github.com/hmdfrds/glideboard/issues/31) tracks the native chooser.
 
 ## A complete example
 

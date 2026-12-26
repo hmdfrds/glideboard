@@ -70,9 +70,25 @@ priv fn read_pick(tokens: Vec<Token>, t: Table, mut errors: Vec<Diagnostic>) -> 
     .Some(RowPick { name: name.text, key: key.text })
 }
 
+priv fn rows_start(lines: Vec<SourceLine>) -> bool {
+    lines.len() > 0 && lines[0].tokens.len() == 3 && lines[0].tokens[0].text == "glide" &&
+        lines[0].tokens[1].text == "rows" && lines[0].tokens[2].text == "1"
+}
+
+/// Dispatch from just the first physical line. Comments later in the file,
+/// captions and leading blank lines cannot switch the language.
+pub fn rows_header(bytes: [u8]) -> bool {
+    if bytes.len > MAX_BYTES { return false }
+    let end = 0u64
+    while end < bytes.len && bytes[end] != '\n' { end += 1 }
+    if end < bytes.len { end += 1 }
+    let head = try { std.text.from_utf8_slice(bytes[0..end])? } catch { _ => return false }
+    let input = scan_fields(head)
+    input.errors.len() == 0 && rows_start(input.lines)
+}
+
 priv fn read_observations(lines: Vec<SourceLine>, mut errors: Vec<Diagnostic>) -> Option<RowSpec> {
-    if lines.len() == 0 || lines[0].tokens.len() != 3 || lines[0].tokens[0].text != "glide" ||
-       lines[0].tokens[1].text != "rows" || lines[0].tokens[2].text != "1" {
+    if !rows_start(lines) {
         let span = if lines.len() == 0 { Span {} } else { lines[0].span }
         report(mut errors, span, "syntax_header", "Start this file with 'glide rows 1'.")
         return .None

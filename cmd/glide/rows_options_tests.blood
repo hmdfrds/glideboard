@@ -1,0 +1,27 @@
+namespace glidecli
+
+test "rows have a separate read-only contract and a named selection" {
+    let rows = std.json.Value.parse(schema())?.get("rows")?
+    assert rows.get("schema")?.as_str() == .Some("glide-rows/1")
+    assert rows.get("read_only")?.as_bool() == .Some(true)
+    let verbs = rows.get("commands")?
+    assert verbs.get_view("set") is .None
+    for verb in ["inspect", "render"] {
+        let flags = verbs.get(verb)?.get("flags")?
+        assert flags.get("--pick")?.get("args")?.encode() == "[\"PICK\",\"KEY\"]"
+        assert flags.get_view("--preview") is .None && flags.get_view("--scene") is .None
+        let .Some(cmd) = options([verb.clone(), "-", "--pick", "now", "wait"]) else { assert false; return }
+        assert !cmd.scene_given && cmd.pick.name == "now" && cmd.pick.key == "wait"
+    }
+    let .Some(cmd) = options(["inspect", "-", "--scene", "base"]) else { assert false; return }
+    assert cmd.scene_given
+    let bad: Vec<Vec<str>> = [
+        ["check", "-", "--pick", "now", "wait"],
+        ["set", "-", "x", "1", "--expect", "2", "--pick", "now", "go"],
+        ["inspect", "-", "--pick", "now"], ["inspect", "-", "--pick", "now", "_bad"],
+        ["inspect", "-", "--pick", "now", "go", "--scene", "base"],
+        ["render", "-", "--preview", "x", "1", "--pick", "now", "go"],
+        ["render", "-", "--pick", "now", "go", "--pick", "now", "wait"]
+    ]
+    for args in bad { assert options(args) is .None }
+}

@@ -10,7 +10,15 @@ priv struct Verb {
     args: Vec<str> = [], flags: Vec<str> = [], stdout: str = "json"
 }
 
-priv fn command(verb: str) -> Option<Verb> {
+priv fn command(verb: str, rows: bool = false) -> Option<Verb> {
+    if rows {
+        return match verb {
+            "check" => .Some(Verb { args: ["FILE"], flags: ["--text"] })
+            "inspect" => .Some(Verb { args: ["FILE"], flags: ["--pick", "--text"] })
+            "render" => .Some(Verb { args: ["FILE"], flags: ["--pick", "--theme", "--width"], stdout: "svg" })
+            _ => .None
+        }
+    }
     match verb {
         "check" => .Some(Verb { args: ["FILE"], flags: ["--text"] })
         "inspect" => .Some(Verb { args: ["FILE"], flags: ["--scene", "--preview", "--text"] })
@@ -32,6 +40,7 @@ priv fn arguments_of(verb: str, flag: str) -> Vec<str> {
         "--scene" => [if verb == "set" { "OWNER" } else { "NAME" }]
         "--expect" => ["OLD"]
         "--preview" => ["NAME", "NUMBER"]
+        "--pick" => ["PICK", "KEY"]
         "--width" => ["WIDTH"]
         "--theme" => ["THEME"]
         _ => []
@@ -78,11 +87,11 @@ priv fn describe_flag(mut w: std.json.Writer, verb: str, flag: str) {
     w.end_object()
 }
 
-priv fn catalog(mut w: std.json.Writer) {
+priv fn commands(mut w: std.json.Writer, rows: bool) {
     w.key("commands")
     w.begin_object()
     for name in ["check", "inspect", "set", "render", "schema", "help"] {
-        let .Some(spec) = command(name) else { continue }
+        let .Some(spec) = command(name, rows) else { continue }
         w.key(name)
         w.begin_object()
         string_list(mut w, "args", spec.args)
@@ -95,6 +104,23 @@ priv fn catalog(mut w: std.json.Writer) {
         w.end_object()
         w.end_object()
     }
+    w.end_object()
+}
+
+priv fn catalog(mut w: std.json.Writer) {
+    commands(mut w, false)
+    w.key("rows")
+    w.begin_object()
+    w.field_str("format", "glide rows 1")
+    w.field_str("schema", ROWS_FORMAT)
+    w.field_bool("writes_files", false)
+    w.field_bool("read_only", true)
+    w.field_u64("max_rows", glide.MAX_ROWS)
+    w.field_u64("max_columns", glide.MAX_COLUMNS)
+    w.field_u64("max_cell_text_bytes", glide.MAX_CELL_TEXT)
+    w.field_u64("max_frames", glide.MAX_ROW_FRAMES)
+    string_list(mut w, "column_types", ["number", "m", "cm", "min", "text"])
+    commands(mut w, true)
     w.end_object()
     w.key("status")
     w.begin_object()

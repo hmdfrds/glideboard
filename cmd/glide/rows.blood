@@ -1,0 +1,27 @@
+/// A selected table has no persistent changes, scene or value preview.
+namespace glidecli
+
+priv fn theme_of(cmd: Request) -> bool needs { std.sys.Env } {
+    let hint = glide.dark_theme(std.sys.Env.var("GLIDE_THEME") ?? "light", .None)
+    glide.dark_theme(cmd.theme, hint) ?? false
+}
+
+priv fn run_rows(cmd: Request, bytes: [u8]) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    if cmd.edit is .Some(_) || cmd.scene_given || cmd.selection.preview is .Some(_) {
+        return fault("read_only_rows", "Use check, inspect or render with named observations. Select a row with --pick.", cmd.text, 1, true)
+    }
+    let o = glide.observe_bytes(bytes, cmd.pick)
+    if !o.ok() { return failure(o.errors, cmd.text, 1, true) }
+    if cmd.verb == "render" {
+        let .Some(svg) = glide.rows_svg(o, theme_of(cmd), cmd.width) else {
+            return fault("render_limit", "Cannot export the complete drawing, readings and notices at this width.", false, 1, true)
+        }
+        return emit(svg, false, true)
+    }
+    if cmd.text { return emit(row_reading(o), true, true) }
+    let source = try { std.text.from_utf8_slice(bytes)? } catch { _ => return fault("invalid_utf8", "Use UTF-8.", false, 1, true) }
+    let .Some(report) = row_inspection(source, o, cmd.verb == "inspect") else {
+        return fault("invalid_output", "The observation is inconsistent. Read the table again.", false, 1, true)
+    }
+    emit(report.concat("\n"), false, true)
+}

@@ -1,0 +1,101 @@
+/// Keep readings identical in the command line, print and native controls.
+namespace glide
+
+/// Preserve field boundaries even when a quoted value contains a separator.
+/// The row key is separate so a view can style the selection independently.
+pub fn row_fields(t: Table, index: u64) -> Option<Vec<str>> {
+    if index >= t.rows.len() || t.columns.len() == 0 || t.columns.len() > MAX_COLUMNS { return .None }
+    let row = t.rows[index]
+    if row.cells.len() != t.columns.len() || !valid_name(row.key) { return .None }
+    let fields: Vec<str> = []
+    for i in 0..row.cells.len() {
+        let column = t.columns[i]
+        if !valid_name(column.name) { return .None }
+        let cell = row.cells[i]
+        match cell.value {
+            .Number(n) => if n < -LIMIT || n > LIMIT || (column.kind != "number" &&
+                column.kind != "m" && column.kind != "cm" && column.kind != "min") { return .None }
+            .Words(text) => if column.kind != "text" || text.len > MAX_CELL_TEXT { return .None }
+        }
+        let field = "${column.name} = "
+        match cell.value {
+            .Number(_) => field.push(cell_text(column, cell))
+            .Words(text) => {
+                field.push("\"")
+                field.push(text.replace("\\", "\\\\").replace("\"", "\\\""))
+                field.push("\"")
+            }
+        }
+        fields.push(field)
+    }
+    .Some(fields)
+}
+
+priv fn joined_fields(fields: Vec<str>) -> str {
+    let details = ""
+    for field in fields {
+        if details.len > 0 { details.push("  ·  ") }
+        details.push(field)
+    }
+    details
+}
+
+pub fn row_details(t: Table, index: u64) -> Option<str> {
+    let fields = row_fields(t, index) ?? return .None
+    .Some(joined_fields(fields))
+}
+
+/// Prefer equal-height drawings side by side when both would be readable.
+/// The return value is the first width. The caller owns the inter-frame gap.
+pub fn row_split(o: Observations, width: u64, gap: u64) -> Option<u64> {
+    if width < 740 || width > 1600 || gap > 64 || o.frames.len() != 2 { return .None }
+    for frame in o.frames { if !svg_size(frame.width) || !svg_size(frame.height) { return .None } }
+    let a = o.frames[0].width / o.frames[0].height
+    let b = o.frames[1].width / o.frames[1].height
+    let room = width - gap
+    let height = room.to_f64() / (a + b)
+    let left = (height * a).to_u64()
+    if left < 240 || left > room - 240 || height < 120.0 { return .None }
+    .Some(left)
+}
+
+/// Break a bounded reading at the print view's conservative grapheme and
+/// word boundaries. Native lists can lay out every key without measuring
+/// each intermediate prefix through the window's finite font cache.
+pub fn reading_lines(text: str, width: u64, size: u64) -> Option<Vec<str>> {
+    if text.len > MAX_READING || width == 0 || width > 1600 || size == 0 || size > 64 { return .None }
+    let rows: Vec<str> = []
+    let at = 0u64
+    while at < text.len {
+        let end = svg_break(text, at, width, size)
+        if end <= at || end > text.len { return .None }
+        rows.push(text[at..end].clone())
+        at = end
+    }
+    .Some(rows)
+}
+
+/// Direction is measured from the low value to the high value. Drawing y
+/// increases down the page. Endpoints can be reversed on either axis.
+pub fn SampleAxis.direction(a: SampleAxis, horizontal: bool) -> str {
+    if horizontal {
+        if a.scale.first < a.scale.last { "left to right" } else { "right to left" }
+    } else {
+        if a.scale.first < a.scale.last { "top to bottom" } else { "bottom to top" }
+    }
+}
+
+priv fn axis_range(t: Table, a: SampleAxis) -> Option<str> {
+    if a.column >= t.columns.len() || !valid_name(a.name) || a.scale.first == a.scale.last { return .None }
+    let c = t.columns[a.column]
+    let d = a.scale.domain
+    if !valid_name(c.name) || c.kind == "text" || column_unit(c) != d.unit ||
+       d.low >= d.high || d.low < -LIMIT || d.high > LIMIT { return .None }
+    let unit = if d.unit == "" { "" } else { " ${d.unit}" }
+    .Some("${c.name}  ${number_text(d.low)} to ${number_text(d.high)}$unit")
+}
+
+pub fn axis_reading(t: Table, a: SampleAxis, horizontal: bool) -> Option<str> {
+    let extent = axis_range(t, a) ?? return .None
+    .Some("$extent  ·  ${a.direction(horizontal)}")
+}
