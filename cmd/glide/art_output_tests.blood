@@ -1,0 +1,124 @@
+namespace glidecli
+
+priv fn art_trace_example() -> str {
+    let s = "\u{feff}glide trial 1\r\n# 朝\r\nrows visits(n number, note text) {\r\n"
+    s.push("a 2 \"First\"\r\nb +4.000 \"Later\"\r\n}\npick here from visits at a\n")
+    s.push("swatch blue = rgb(0,10,255)\nswatch night = rgb(0,0,0)\n")
+    s.push("part leaf(tone paint) {\n edge = quad (0,0) (1,-3) (0,-8) stroke tone width 2\n anchor tip = (0,-8)\n}\n")
+    s.push("part fan(n count, tint paint) {\n repeat j in n {\n  vane = leaf(tint) turn (360*j/n)\n }\n anchor hub = (0,0)\n}\n")
+    s.push("frame 40 40 fill night {\n tool = fan(here . n,blue) at (20,20)\n guide = line (2,3) tool.hub stroke ink width 1\n")
+    s.push(" dot = circle tool.hub radius 2 fill blue\n name = text \"A \\\"tip\\\"\" at tool.hub offset (0,10) size 8 fill paper\n}\n")
+    s.push("frame 60 60 fill paper {\n root = leaf(ink) at (20,20)\n rooted = leaf(blue) at root.tip\n anchor top = root.tip\n}\n")
+    s.push("say \"Count {here.n} · {here.note}\"")
+    s
+}
+
+test "trial check keeps source counts and ground without returning expanded lists" {
+    let source = art_trace_example()
+    let c = glide.compose(source, glide.RowPick {})
+    let .Some(raw) = art_inspection(source, c, false) else { assert false; return }
+    let result = std.json.Value.parse(raw)?
+    assert result.get("schema")?.as_str() == .Some("glide-trial/1") && result.get("ok")?.as_bool() == .Some(true)
+    assert result.get("command")?.as_str() == .Some("check") && result.get("bytes")?.as_u64() == .Some(source.len)
+    assert result.get("frame_count")?.as_u64() == .Some(2) && result.get("swatch_count")?.as_u64() == .Some(2)
+    assert result.get("pick")?.get("key")?.as_str() == .Some("a")
+    assert result.get("table")?.get("row_count")?.as_u64() == .Some(2)
+    assert result.get("table")?.get_view("rows") is .None && result.get_view("words") is .None
+    assert result.get_view("caption") is .None && result.get_view("swatches") is .None
+    let first = result.get("frames")?.at(0)?
+    assert first.get("number")?.as_u64() == .Some(1) && first.get("width")?.as_f64() == .Some(40.0)
+    assert first.get("ground")?.get("hex")?.as_str() == .Some("#000000")
+    assert first.get("mark_count")?.as_u64() == .Some(5) && first.get("instance_count")?.as_u64() == .Some(3)
+    assert first.get("anchor_count")?.as_u64() == .Some(3)
+    assert first.get_view("marks") is .None && first.get_view("anchors") is .None && first.get_view("instances") is .None
+    assert result.get("frames")?.at(1)?.get("ground")?.get_view("hex") is .None
+}
+
+test "trial inspect traces a selected cell, a passed paint, geometry and literal text" {
+    let source = art_trace_example()
+    let c = glide.compose(source, glide.RowPick { name: "here", key: "b" })
+    let .Some(raw) = art_inspection(source, c, true) else { assert false; return }
+    assert !raw.contains("\n") && !raw.contains("\r")
+    let result = std.json.Value.parse(raw)?
+    assert result.get("command")?.as_str() == .Some("inspect") && result.get("caption")?.as_str() == .Some("Count 4 · Later")
+    assert result.get("pick")?.get("initial")?.as_str() == .Some("a")
+    let cell = result.get("table")?.get("rows")?.at(1)?.get("cells")?.at(0)?
+    assert cell.get("spelling")?.as_str() == .Some("+4.000")
+    let swatch = result.get("swatches")?.at(0)?
+    assert swatch.get("hex")?.as_str() == .Some("#000AFF")
+    assert swatch.get("value_span")?.get("start")?.as_u64() == .Some(c.swatches[0].value.start)
+    let first = result.get("frames")?.at(0)?
+    let outer = first.get("instances")?.at(0)?
+    let count = outer.get("arguments")?.at(0)?
+    assert count.get("kind")?.as_str() == .Some("count") && count.get("value")?.as_u64() == .Some(4)
+    assert count.get("origin")?.encode() == cell.get("span")?.encode()
+    assert count.get("argument")?.get("start")?.as_u64() == .Some(c.frames[0].instances[0].arguments[0].argument.start)
+    assert count.get("cell")?.encode() == result.get("words")?.at(1)?.get("cell")?.encode()
+    assert count.get("cell")?.encode() == outer.get("uses")?.at(0)?.encode()
+    let paint = first.get("instances")?.at(2)?.get("arguments")?.at(0)?
+    assert paint.get("kind")?.as_str() == .Some("paint") && paint.get_view("cell") is .None
+    assert paint.get("origin")?.encode() == outer.get("arguments")?.at(1)?.get("argument")?.encode()
+    assert paint.get("value")?.get("hex")?.as_str() == .Some("#000AFF")
+    let marks = first.get("marks")?
+    assert marks.len() == 7 && marks.at(1)?.get("kind")?.as_str() == .Some("quad")
+    assert marks.at(1)?.get("control")?.get("x")?.as_f64() == .Some(23.0)
+    assert marks.at(1)?.get("ink")?.get("origin")?.encode() == paint.get("origin")?.encode()
+    assert marks.at(4)?.get("kind")?.as_str() == .Some("line") && marks.at(5)?.get("kind")?.as_str() == .Some("circle")
+    let label = marks.at(6)?
+    assert label.get("kind")?.as_str() == .Some("text") && label.get("text")?.as_str() == .Some("A \"tip\"")
+    assert label.get("at")?.get("y")?.as_f64() == .Some(20.0) && label.get("offset")?.get("y")?.as_f64() == .Some(10.0)
+    assert label.get("links")?.at(0)?.get("path")?.as_str() == .Some("tool.hub")
+}
+
+test "a focused trace includes only exact ancestors, with links to other paths" {
+    let source = art_trace_example()
+    let c = glide.compose(source, glide.RowPick {})
+    let .Some(raw) = art_inspection(source, c, true, 1, "tool.vane[1].edge") else { assert false; return }
+    let result = std.json.Value.parse(raw)?
+    assert result.get("frame_count")?.as_u64() == .Some(2) && result.get("frames")?.len() == 1
+    let f = result.get("frames")?.at(0)?
+    assert f.get("mark_count")?.as_u64() == .Some(5) && f.get("marks")?.len() == 1 && f.get("anchors")?.len() == 0
+    assert f.get("marks")?.at(0)?.get("path")?.as_str() == .Some("tool.vane[1].edge")
+    let calls = f.get("instances")?
+    assert calls.len() == 2 && calls.at(0)?.get("path")?.as_str() == .Some("tool")
+    assert calls.at(0)?.get_view("index") is .None && calls.at(1)?.get("index")?.as_u64() == .Some(1)
+    assert calls.at(1)?.get("count")?.as_u64() == .Some(2) && calls.at(1)?.get("turn")?.as_f64() == .Some(180.0)
+    assert calls.at(1)?.get("repeat_span")?.get("line")?.as_u64() == .Some(15)
+    assert calls.at(1)?.get("call")?.get("line")?.as_u64() == .Some(16)
+    assert calls.at(1)?.get("definition")?.get("line")?.as_u64() == .Some(10)
+    let .Some(one) = art_inspection(source, c, true, 2, "rooted") else { assert false; return }
+    let inst = std.json.Value.parse(one)?.get("frames")?.at(0)?
+    assert inst.get("number")?.as_u64() == .Some(2) && inst.get("instances")?.len() == 1
+    assert inst.get("marks")?.len() == 0 && inst.get("anchors")?.len() == 0
+    let link = inst.get("instances")?.at(0)?.get("links")?.at(0)?
+    assert link.get("path")?.as_str() == .Some("root.tip")
+    let .Some(point) = art_inspection(source, c, true, 2, "top") else { assert false; return }
+    let anchor = std.json.Value.parse(point)?.get("frames")?.at(0)?.get("anchors")?.at(0)?
+    assert anchor.get("links")?.at(0)?.get("path")?.as_str() == .Some("root.tip")
+    assert anchor.get("position")?.get("y")?.as_f64() == .Some(12.0)
+}
+
+test "no table invents no selection, and detached origins and invalid focus fail closed" {
+    let plain = "glide trial 1\nframe 10 10 fill paper {\n dot = circle (5,5) radius 1 fill ink\n}\nsay \"One\""
+    let .Some(raw) = art_inspection(plain, glide.compose(plain, glide.RowPick {}), true) else { assert false; return }
+    let result = std.json.Value.parse(raw)?
+    assert result.get_view("table") is .None && result.get_view("pick") is .None && result.get("swatches")?.len() == 0
+    let source = art_trace_example()
+    let c = glide.compose(source, glide.RowPick {})
+    if !c.ok() { assert false; return }
+    assert art_inspection(source, c, true, 1, "tool.vane") is .None
+    assert art_inspection(source, c, true, 3, "top") is .None && art_inspection(source, c, true, 0, "top") is .None
+    assert art_inspection(source.replace("a 2", "a 3"), c, true) is .None
+    let bad = c.clone()
+    bad.frames[0].instances[0].uses[0].key = "b"
+    assert art_inspection(source, bad, true) is .None
+    bad = c.clone()
+    bad.frames[0].marks[0].ink.origin = glide.Span { start: 1, end: 2 }
+    assert art_inspection(source, bad, true) is .None
+    bad = c.clone()
+    bad.frames[1].anchors[2].links[0].path = "missing"
+    assert art_inspection(source, bad, true) is .None
+    bad = c.clone()
+    bad.frames[0].height = std.f64.NAN
+    assert art_inspection(source, bad, false) is .None
+}

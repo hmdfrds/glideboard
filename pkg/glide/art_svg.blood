@@ -1,0 +1,128 @@
+/// Print the same ordered marks and label plan as the native canvas.
+/// All strings from the author pass through XML escaping or a strict name grammar.
+namespace glide
+
+priv fn art_xy(p: Position) -> str { "${draw_number(p.x)} ${draw_number(p.y)}" }
+
+priv fn art_id(frame: u64, index: u64, path: str) -> str {
+    "id=\"mark-$frame-$index\" data-path=\"$path\""
+}
+
+priv fn svg_stroke(mut page: SvgPage, shape: Artwork, ink: str, id: str) -> bool {
+    match shape {
+        .Disc { centre, radius } => {
+            page.body.push("<circle $id cx=\"${draw_number(centre.x)}\" cy=\"${draw_number(centre.y)}\" r=\"${draw_number(radius)}\" fill=\"$ink\"/>\n")
+        }
+        .Line { a, b, width } => {
+            page.body.push("<path $id d=\"M${art_xy(a)} L${art_xy(b)}\" stroke=\"$ink\" stroke-width=\"${draw_number(width)}\"/>\n")
+        }
+        .Quad { a, control, b, width } => {
+            page.body.push("<path $id d=\"M${art_xy(a)} Q${art_xy(control)} ${art_xy(b)}\" stroke=\"$ink\" stroke-width=\"${draw_number(width)}\"/>\n")
+        }
+        .Label { .. } => return false
+    }
+    svg_fits(page)
+}
+
+priv fn svg_print(mut page: SvgPage, f: ArtFrame, tile: ArtTile, frame: u64) -> bool {
+    let r = tile.bounds
+    let origin = "${draw_number(24.0 + r.left)} ${draw_number(page.y.to_f64() + r.top)}"
+    let edge = "width=\"${draw_number(r.width)}\" height=\"${draw_number(r.height)}\""
+    let paper = rgb_hex(tile.ground)
+    page.body.push("<g id=\"frame-$frame\" transform=\"translate($origin)\">\n")
+    page.body.push("<defs><clipPath id=\"clip-$frame\"><rect $edge/></clipPath></defs>\n")
+    page.body.push("<rect $edge fill=\"$paper\"/>\n")
+    page.body.push("<g clip-path=\"url(#clip-$frame)\">\n")
+    page.body.push("<g transform=\"scale(${draw_number(tile.factor)})\" stroke-linecap=\"butt\" fill=\"none\">\n")
+    page.description.push("Frame $frame. ")
+    for i in 0..(f.marks.len() - tile.labels.len()) {
+        let mark = f.marks[i]
+        let id = art_id(frame, i, mark.path)
+        if !svg_stroke(mut page, mark.shape, rgb_hex(tile.colours[i]), id) { return false }
+    }
+    page.body.push("</g>\n")
+    for label in tile.labels {
+        let i = label.index
+        let m = f.marks[i]
+        let .Label { text, .. } = m.shape else { return false }
+        let id = art_id(frame, i, m.path)
+        let ink = rgb_hex(tile.colours[i])
+        let b = label.bounds
+        let p = label.baseline
+        let value = escape_xml(text)
+        page.description.push("$value. ")
+        page.body.push("<rect x=\"${draw_number(b.left)}\" y=\"${draw_number(b.top)}\" width=\"${draw_number(b.width)}\" height=\"${draw_number(b.height)}\" fill=\"$paper\"/>\n")
+        page.body.push("<text $id x=\"${draw_number(p.x)}\" y=\"${draw_number(p.y)}\" font-size=\"${draw_number(label.size)}\" text-anchor=\"middle\" xml:space=\"preserve\" fill=\"$ink\">$value</text>\n")
+        if !svg_fits(page) { return false }
+    }
+    page.body.push("</g></g>\n")
+    svg_fits(page)
+}
+
+/// A named RGB value remains readable even if two inks look identical.
+/// Prefer compact columns, falling back to a wrapped single list.
+priv fn svg_swatches(mut page: SvgPage, swatches: Vec<Swatch>, ink: str) -> bool {
+    if swatches.len() == 0 { return true }
+    page.y += 14
+    if !svg_words(mut page, "Fixed inks", 16, 600, ink_hex(page.dark, "teal")) { return false }
+    let columns = std.num.min(4u64, page.inner / 136)
+    for entry in swatches {
+        while columns > 1 && svg_break(entry.name, 0, page.inner / columns - 44, 14) < entry.name.len {
+            columns -= 1
+        }
+    }
+    let full = page.inner
+    let row = page.y
+    let bottom = row
+    page.inner = full / columns - 44
+    for i in 0..swatches.len() {
+        let col = i % columns
+        if col == 0 { row = bottom + 8 }
+        page.y = row
+        let x = 24 + (full * col) / columns
+        let name = swatches[i].name
+        let code = rgb_hex(swatches[i].rgb)
+        page.body.push("<rect x=\"$x\" y=\"${row + 2}\" width=\"27\" height=\"34\" fill=\"$code\" stroke=\"$ink\" stroke-opacity=\"0.25\"/>\n")
+        if !svg_words(mut page, name, 14, 600, ink, x + 36) ||
+           !svg_words(mut page, code, 13, 400, ink, x + 36) { return false }
+        bottom = std.num.max(bottom, page.y)
+    }
+    page.inner = full
+    page.y = bottom
+    true
+}
+
+pub fn art_svg(c: Composition, dark: bool, width: u64) -> Option<str> {
+    if width < 320 || width > 1600 || c.words.len() > MAX_ITEMS || c.table.rows.len() > MAX_ROWS { return .None }
+    let plan = art_layout(c, dark, width - 48) ?? return .None
+    let page = SvgPage { dark, inner: width - 48, y: 16 }
+    let ink = ink_hex(dark, "ink")
+    let theme = if dark { "Dark" } else { "Light" }
+    let title = if c.frames.len() == 1 { "Illustration" } else { "Series · ${c.frames.len()} frames" }
+    if !svg_words(mut page, "$title · $theme", 14, 600, ink_hex(dark, "teal")) { return .None }
+    if c.pick.name != "" {
+        if !valid_name(c.pick.name) || !valid_name(c.table.name) || !valid_name(c.pick.key) ||
+           c.table.row(c.initial) is .None { return .None }
+        let i = c.table.row(c.pick.key) ?? return .None
+        let detail = row_details(c.table, i) ?? return .None
+        let binding = "${c.pick.name} = ${c.pick.key}"
+        title = "${c.table.name} · $binding"
+        if !svg_pair(mut page, title, c.table.name, binding, 20, 600, ink, 24) ||
+           !svg_words(mut page, detail, 15, 400, ink) { return .None }
+    } else if c.table.rows.len() != 0 || c.pick.key != "" || c.initial != "" { return .None }
+    let words = ""
+    for part in c.words {
+        if part.text.len > MAX_READING - words.len { return .None }
+        words.push(part.text)
+    }
+    if !svg_words(mut page, words, 18, 400, ink) { return .None }
+    page.y += 14
+    for i in 0..c.frames.len() {
+        if !svg_print(mut page, c.frames[i], plan.frames[i], i + 1) { return .None }
+    }
+    page.y += plan.height
+    if !svg_swatches(mut page, c.swatches, ink) { return .None }
+    page.y += 24
+    if !svg_fits(page) { return .None }
+    svg_document(page, width, title)
+}

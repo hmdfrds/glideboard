@@ -39,6 +39,31 @@ priv fn svg_fits(page: SvgPage) -> bool {
     page.y <= SVG_HEIGHT && page.body.len <= SVG_BYTES && page.description.len <= SVG_BYTES - page.body.len
 }
 
+/// Conservative hundredths of an em for one cluster, shared by page
+/// wrapping and single-line label placement without host font access.
+priv fn cluster_width(text: str, at: u64, next: u64) -> u64 {
+    let c = text.byte(at)
+    // Count joined symbols separately in case fallback fonts draw them
+    // apart. Never split a grapheme or squeeze it into a partial row.
+    if next - at == 2 && std.text.decode_char(text, at).c == 0xb7 { 55u64 }
+    else if next - at > 1 {
+        let bytes = at
+        let count = 0u64
+        while bytes < next {
+            bytes += std.text.decode_char(text, bytes).len
+            count += 1
+        }
+        125u64 * count
+    } else if c == ' ' { 38u64 }
+    else if c == '.' || c == ',' || c == 'i' || c == 'l' { 42u64 }
+    else if c == 'r' || c == 't' || c == 'f' { 55u64 }
+    else if c == '=' { 90u64 }
+    else if c >= '0' && c <= '9' { 68u64 }
+    else if c >= 'a' && c <= 'z' && c != 'm' && c != 'w' { 72u64 }
+    else if c >= 'A' && c <= 'Z' && c != 'W' && c != 'M' { 88u64 }
+    else { 115u64 }
+}
+
 /// Reserve extra space for wide glyphs. These are estimates without host font
 /// metrics. Prefer spaces, then break unspaced text only between graphemes.
 priv fn svg_break(text: str, start: u64, width: u64, size: u64) -> u64 {
@@ -47,27 +72,8 @@ priv fn svg_break(text: str, start: u64, width: u64, size: u64) -> u64 {
     let used = 0u64
     while at < text.len {
         let next = std.text.next_grapheme(text, at)
-        let c = text.byte(at)
         if word == start && at > start && starts_measurement(text, at) { word = at }
-        // Count joined symbols separately in case fallback fonts draw them
-        // apart. Never split a grapheme or squeeze it into a partial row.
-        let em = if next - at == 2 && std.text.decode_char(text, at).c == 0xb7 { 55u64 }
-        else if next - at > 1 {
-            let bytes = at
-            let count = 0u64
-            while bytes < next {
-                bytes += std.text.decode_char(text, bytes).len
-                count += 1
-            }
-            125u64 * count
-        } else if c == ' ' { 38u64 }
-        else if c == '.' || c == ',' || c == 'i' || c == 'l' { 42u64 }
-        else if c == 'r' || c == 't' || c == 'f' { 55u64 }
-        else if c == '=' { 90u64 }
-        else if c >= '0' && c <= '9' { 68u64 }
-        else if c >= 'a' && c <= 'z' && c != 'm' && c != 'w' { 72u64 }
-        else if c >= 'A' && c <= 'Z' && c != 'W' && c != 'M' { 88u64 }
-        else { 115u64 }
+        let em = cluster_width(text, at, next)
         if size * em > width * 100 { return start }
         used += size * em
         if used > width * 100 && at > start { return if word > start { word } else { at } }
@@ -292,7 +298,7 @@ pub fn svg(pic: Picture, dark: bool, width: u64) -> Option<str> {
 priv fn svg_document(page: SvgPage, width: u64, title: str) -> Option<str> {
     let paper = ink_hex(page.dark, "paper")
     let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"$width\" height=\"${page.y}\" viewBox=\"0 0 $width ${page.y}\" role=\"img\" aria-labelledby=\"title\" aria-describedby=\"desc\" font-family=\"Segoe UI, Arial, sans-serif\">\n"
-    out.push("<title id=\"title\">$title</title>\n<desc id=\"desc\">")
+    out.push("<title id=\"title\">${escape_xml(title)}</title>\n<desc id=\"desc\">")
     let ground = "</desc>\n<rect width=\"$width\" height=\"${page.y}\" fill=\"$paper\"/>\n"
     let end = "</svg>\n"
     if out.len + page.description.len + ground.len + page.body.len + end.len > SVG_BYTES { return .None }

@@ -1,0 +1,546 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="1683" viewBox="0 0 320 1683" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">Series · 3 frames</title>
+<desc id="desc">Series · 3 frames · Dark Night Garden at Moon House. The same petal narrows as it repeats around the centre. Ember has six petals, Blush has ten and Fern has sixteen. Frame 1. MOON HOUSE. PRINT I. Night Garden. AN EVENING OF PRINTMAKING. Frame 2. MOON HOUSE. PRINT II. Night Garden. AN EVENING OF PRINTMAKING. Frame 3. MOON HOUSE. PRINT III. Night Garden. AN EVENING OF PRINTMAKING. Fixed inks aubergine #2F2444 ember #FF784C candle #FBE5BA honey #FFDA7D peach #FFBB91 rose #B62D41 plum #49213A butter #FFE3AC evergreen #103C3B fern #A9D9A2 ivory #FAECB7 amber #F3B850 </desc>
+<rect width="320" height="1683" fill="#102630"/>
+<text x="24" y="30" font-size="14" font-weight="600" fill="#72DED3" xml:space="preserve">Series · 3 frames · Dark</text>
+<text x="24" y="56" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">Night Garden at Moon </text>
+<text x="24" y="82" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">House. The same petal </text>
+<text x="24" y="108" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">narrows as it repeats </text>
+<text x="24" y="134" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">around the centre. </text>
+<text x="24" y="160" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">Ember has six petals, </text>
+<text x="24" y="186" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">Blush has ten and Fern </text>
+<text x="24" y="212" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">has sixteen.</text>
+<g id="frame-1" transform="translate(24 234)">
+<defs><clipPath id="clip-1"><rect width="272" height="349.6045197740113"/></clipPath></defs>
+<rect width="272" height="349.6045197740113" fill="#2F2444"/>
+<g clip-path="url(#clip-1)">
+<g transform="scale(0.768361581920904)" stroke-linecap="butt" fill="none">
+<path id="mark-1-0" data-path="border.top" d="M18.3 19 L335.7 19" stroke="#FBE5BA" stroke-width="1.4"/>
+<path id="mark-1-1" data-path="border.left" d="M19 19 L19 436" stroke="#FBE5BA" stroke-width="1.4"/>
+<path id="mark-1-2" data-path="border.right" d="M335 19 L335 436" stroke="#FBE5BA" stroke-width="1.4"/>
+<path id="mark-1-3" data-path="border.bottom" d="M18.3 436 L335.7 436" stroke="#FBE5BA" stroke-width="1.4"/>
+<circle id="mark-1-4" data-path="border.night.orbit[0].point" cx="177" cy="73" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-5" data-path="border.night.orbit[1].point" cx="202.36174186209666" cy="75.49791354758004" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-6" data-path="border.night.orbit[2].point" cx="226.74884620746167" cy="82.89566077353273" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-7" data-path="border.night.orbit[3].point" cx="249.2241302925483" cy="94.90895040066911" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-8" data-path="border.night.orbit[4].point" cx="268.9238815542512" cy="111.07611844574883" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-9" data-path="border.night.orbit[5].point" cx="285.09104959933086" cy="130.7758697074517" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-10" data-path="border.night.orbit[6].point" cx="297.1043392264673" cy="153.25115379253833" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-11" data-path="border.night.orbit[7].point" cx="304.50208645242" cy="177.63825813790334" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-12" data-path="border.night.orbit[8].point" cx="307" cy="203" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-13" data-path="border.night.orbit[9].point" cx="304.50208645242" cy="228.36174186209666" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-14" data-path="border.night.orbit[10].point" cx="297.1043392264673" cy="252.74884620746167" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-15" data-path="border.night.orbit[11].point" cx="285.09104959933086" cy="275.2241302925483" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-16" data-path="border.night.orbit[12].point" cx="268.9238815542512" cy="294.9238815542512" r="1.3999999999999997" fill="#FBE5BA"/>
+<circle id="mark-1-17" data-path="border.night.orbit[13].point" cx="249.2241302925483" cy="311.0910495993309" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-18" data-path="border.night.orbit[14].point" cx="226.7488462074617" cy="323.1043392264673" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-19" data-path="border.night.orbit[15].point" cx="202.36174186209666" cy="330.50208645242" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-20" data-path="border.night.orbit[16].point" cx="177" cy="333" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-21" data-path="border.night.orbit[17].point" cx="151.63825813790334" cy="330.50208645242" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-22" data-path="border.night.orbit[18].point" cx="127.2511537925383" cy="323.1043392264673" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-23" data-path="border.night.orbit[19].point" cx="104.77586970745172" cy="311.0910495993309" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-24" data-path="border.night.orbit[20].point" cx="85.07611844574883" cy="294.9238815542512" r="1.3999999999999997" fill="#FBE5BA"/>
+<circle id="mark-1-25" data-path="border.night.orbit[21].point" cx="68.90895040066913" cy="275.2241302925483" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-26" data-path="border.night.orbit[22].point" cx="56.895660773532725" cy="252.74884620746167" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-27" data-path="border.night.orbit[23].point" cx="49.49791354758004" cy="228.36174186209666" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-28" data-path="border.night.orbit[24].point" cx="47" cy="203" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-29" data-path="border.night.orbit[25].point" cx="49.49791354758004" cy="177.63825813790334" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-30" data-path="border.night.orbit[26].point" cx="56.895660773532725" cy="153.25115379253833" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-31" data-path="border.night.orbit[27].point" cx="68.90895040066911" cy="130.7758697074517" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-32" data-path="border.night.orbit[28].point" cx="85.07611844574882" cy="111.07611844574883" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-33" data-path="border.night.orbit[29].point" cx="104.77586970745172" cy="94.90895040066911" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-34" data-path="border.night.orbit[30].point" cx="127.25115379253833" cy="82.89566077353273" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-35" data-path="border.night.orbit[31].point" cx="151.63825813790334" cy="75.49791354758004" r="1.4" fill="#FBE5BA"/>
+<circle id="mark-1-36" data-path="border.night.moon" cx="56" cy="92" r="14" fill="#FBE5BA"/>
+<circle id="mark-1-37" data-path="border.night.shadow" cx="51" cy="86" r="12.5" fill="#2F2444"/>
+<path id="mark-1-38" data-path="border.night.dawn.ne" d="M294 87 Q293 97 302 96" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-39" data-path="border.night.dawn.se" d="M302 96 Q293 95 294 105" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-40" data-path="border.night.dawn.sw" d="M294 105 Q295 95 286 96" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-41" data-path="border.night.dawn.nw" d="M286 96 Q295 97 294 87" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-42" data-path="border.night.dusk.ne" d="M62 280 Q61 290 70 289" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-43" data-path="border.night.dusk.se" d="M70 289 Q61 288 62 298" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-44" data-path="border.night.dusk.sw" d="M62 298 Q63 288 54 289" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-45" data-path="border.night.dusk.nw" d="M54 289 Q63 290 62 280" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-46" data-path="border.night.north.ne" d="M54 114 Q53 124 62 123" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-47" data-path="border.night.north.se" d="M62 123 Q53 122 54 132" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-48" data-path="border.night.north.sw" d="M54 132 Q55 122 46 123" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-49" data-path="border.night.north.nw" d="M46 123 Q55 124 54 114" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-50" data-path="border.night.south.ne" d="M280 296 Q279 306 288 305" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-51" data-path="border.night.south.se" d="M288 305 Q279 304 280 314" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-52" data-path="border.night.south.sw" d="M280 314 Q281 304 272 305" stroke="#FBE5BA" stroke-width="2.2"/>
+<path id="mark-1-53" data-path="border.night.south.nw" d="M272 305 Q281 306 280 296" stroke="#FBE5BA" stroke-width="2.2"/>
+<circle id="mark-1-54" data-path="border.night.first" cx="96" cy="87" r="2.5" fill="#FBE5BA"/>
+<circle id="mark-1-55" data-path="border.night.second" cx="298" cy="275" r="2" fill="#FBE5BA"/>
+<circle id="mark-1-56" data-path="border.night.third" cx="53" cy="315" r="2" fill="#FBE5BA"/>
+<circle id="mark-1-57" data-path="border.night.fourth" cx="311" cy="145" r="3" fill="#FBE5BA"/>
+<path id="mark-1-58" data-path="border.night.west" d="M31 167 L31 239" stroke="#FBE5BA" stroke-width="1.4"/>
+<path id="mark-1-59" data-path="border.night.east" d="M323 167 L323 239" stroke="#FBE5BA" stroke-width="1.4"/>
+<path id="mark-1-60" data-path="flower.leaf[0].outerLeft" d="M177 188 Q131 164 177 87" stroke="#FF784C" stroke-width="5.2"/>
+<path id="mark-1-61" data-path="flower.leaf[0].outerRight" d="M177 188 Q223 164 177 87" stroke="#FF784C" stroke-width="5.2"/>
+<path id="mark-1-62" data-path="flower.leaf[0].bodyLeft" d="M177 186 Q145.5 160 177 95" stroke="#FF784C" stroke-width="9.9"/>
+<path id="mark-1-63" data-path="flower.leaf[0].bodyRight" d="M177 186 Q208.5 160 177 95" stroke="#FF784C" stroke-width="9.9"/>
+<path id="mark-1-64" data-path="flower.leaf[0].cutLeft" d="M177 183 Q160.2 158 177 104" stroke="#2F2444" stroke-width="6.9"/>
+<path id="mark-1-65" data-path="flower.leaf[0].cutRight" d="M177 183 Q193.8 158 177 104" stroke="#2F2444" stroke-width="6.9"/>
+<path id="mark-1-66" data-path="flower.leaf[0].veinLeft" d="M177 181 Q172.7 153 177 116" stroke="#FF784C" stroke-width="4.5"/>
+<path id="mark-1-67" data-path="flower.leaf[0].veinRight" d="M177 181 Q181.3 153 177 116" stroke="#FF784C" stroke-width="4.5"/>
+<path id="mark-1-68" data-path="flower.leaf[1].outerLeft" d="M189.99038105676658 195.5 Q187.7749907475931 143.66283142591584 277.45894683899485 145" stroke="#FF784C" stroke-width="5.2"/>
+<path id="mark-1-69" data-path="flower.leaf[1].outerRight" d="M189.99038105676658 195.5 Q233.7749907475931 223.33716857408416 277.45894683899485 145" stroke="#FF784C" stroke-width="5.2"/>
+<path id="mark-1-70" data-path="flower.leaf[1].bodyLeft" d="M191.72243186433545 194.5 Q198.48909236273084 154.22019978079018 270.5307436087194 149" stroke="#FF784C" stroke-width="9.9"/>
+<path id="mark-1-71" data-path="flower.leaf[1].bodyRight" d="M191.72243186433545 194.5 Q229.98909236273084 208.77980021920982 270.5307436087194 149" stroke="#FF784C" stroke-width="9.9"/>
+<path id="mark-1-72" data-path="flower.leaf[1].cutLeft" d="M194.32050807568876 193 Q207.57114317029973 165.95077321642142 262.7365149746594 153.5" stroke="#2F2444" stroke-width="6.9"/>
+<path id="mark-1-73" data-path="flower.leaf[1].cutRight" d="M194.32050807568876 193 Q224.37114317029975 195.04922678357858 262.7365149746594 153.5" stroke="#2F2444" stroke-width="6.9"/>
+<path id="mark-1-74" data-path="flower.leaf[1].veinLeft" d="M196.05255888325766 192 Q218.15127018922192 174.27609076372693 252.34421012924616 159.5" stroke="#FF784C" stroke-width="4.5"/>
+<path id="mark-1-75" data-path="flower.leaf[1].veinRight" d="M196.05255888325766 192 Q222.45127018922193 181.72390923627307 252.34421012924616 159.5" stroke="#FF784C" stroke-width="4.5"/>
+<path id="mark-1-76" data-path="flower.leaf[2].outerLeft" d="M189.99038105676658 210.5 Q233.7749907475931 182.6628314259158 277.4589468389949 261" stroke="#FF784C" stroke-width="5.2"/>
+<path id="mark-1-77" data-path="flower.leaf[2].outerRight" d="M189.99038105676658 210.5 Q187.7749907475931 262.33716857408416 277.4589468389949 261" stroke="#FF784C" stroke-width="5.2"/>
+<path id="mark-1-78" data-path="flower.leaf[2].bodyLeft" d="M191.72243186433545 211.5 Q229.98909236273084 197.22019978079018 270.5307436087194 257" stroke="#FF784C" stroke-width="9.9"/>
+<path id="mark-1-79" data-path="flower.leaf[2].bodyRight" d="M191.72243186433545 211.5 Q198.48909236273087 251.77980021920982 270.5307436087194 257" stroke="#FF784C" stroke-width="9.9"/>
+<path id="mark-1-80" data-path="flower.leaf[2].cutLeft" d="M194.32050807568876 213 Q224.37114317029975 210.95077321642142 262.7365149746594 252.5" stroke="#2F2444" stroke-width="6.9"/>
+<path id="mark-1-81" data-path="flower.leaf[2].cutRight" d="M194.32050807568876 213 Q207.57114317029973 240.04922678357855 262.7365149746594 252.5" stroke="#2F2444" stroke-width="6.9"/>
+<path id="mark-1-82" data-path="flower.leaf[2].veinLeft" d="M196.05255888325766 214 Q222.45127018922193 224.2760907637269 252.34421012924616 246.5" stroke="#FF784C" stroke-width="4.5"/>
+<path id="mark-1-83" data-path="flower.leaf[2].veinRight" d="M196.05255888325766 214 Q218.15127018922195 231.72390923627307 252.34421012924616 246.5" stroke="#FF784C" stroke-width="4.5"/>
+<path id="mark-1-84" data-path="flower.leaf[3].outerLeft" d="M177 218 Q223 242 177 319" stroke="#FF784C" stroke-width="5.2"/>
+<path id="mark-1-85" data-path="flower.leaf[3].outerRight" d="M177 218 Q131 242 177 319" stroke="#FF784C" stroke-width="5.2"/>
+<path id="mark-1-86" data-path="flower.leaf[3].bodyLeft" d="M177 220 Q208.5 246 177 311" stroke="#FF784C" stroke-width="9.9"/>
+<path id="mark-1-87" data-path="flower.leaf[3].bodyRight" d="M177 220 Q145.5 246 177 311" stroke="#FF784C" stroke-width="9.9"/>
+<path id="mark-1-88" data-path="flower.leaf[3].cutLeft" d="M177 223 Q193.8 248 177 302" stroke="#2F2444" stroke-width="6.9"/>
+<path id="mark-1-89" data-path="flower.leaf[3].cutRight" d="M177 223 Q160.2 248 177 302" stroke="#2F2444" stroke-width="6.9"/>
+<path id="mark-1-90" data-path="flower.leaf[3].veinLeft" d="M177 225 Q181.3 253 177 290" stroke="#FF784C" stroke-width="4.5"/>
+<path id="mark-1-91" data-path="flower.leaf[3].veinRight" d="M177 225 Q172.7 253 177 290" stroke="#FF784C" stroke-width="4.5"/>
+<path id="mark-1-92" data-path="flower.leaf[4].outerLeft" d="M164.00961894323342 210.5 Q166.2250092524069 262.33716857408416 76.54105316100511 261" stroke="#FF784C" stroke-width="5.2"/>
+<path id="mark-1-93" data-path="flower.leaf[4].outerRight" d="M164.00961894323342 210.5 Q120.22500925240689 182.6628314259158 76.54105316100511 261" stroke="#FF784C" stroke-width="5.2"/>
+<path id="mark-1-94" data-path="flower.leaf[4].bodyLeft" d="M162.27756813566455 211.5 Q155.51090763726913 251.77980021920982 83.46925639128062 257" stroke="#FF784C" stroke-width="9.9"/>
+<path id="mark-1-95" data-path="flower.leaf[4].bodyRight" d="M162.27756813566455 211.5 Q124.01090763726914 197.22019978079018 83.46925639128062 257" stroke="#FF784C" stroke-width="9.9"/>
+<path id="mark-1-96" data-path="flower.leaf[4].cutLeft" d="M159.67949192431124 213 Q146.42885682970027 240.04922678357855 91.26348502534057 252.5" stroke="#2F2444" stroke-width="6.9"/>
+<path id="mark-1-97" data-path="flower.leaf[4].cutRight" d="M159.67949192431124 213 Q129.62885682970025 210.95077321642142 91.26348502534057 252.5" stroke="#2F2444" stroke-width="6.9"/>
+<path id="mark-1-98" data-path="flower.leaf[4].veinLeft" d="M157.94744111674234 214 Q135.84872981077805 231.72390923627307 101.65578987075384 246.5" stroke="#FF784C" stroke-width="4.5"/>
+<path id="mark-1-99" data-path="flower.leaf[4].veinRight" d="M157.94744111674234 214 Q131.54872981077807 224.2760907637269 101.65578987075384 246.5" stroke="#FF784C" stroke-width="4.5"/>
+<path id="mark-1-100" data-path="flower.leaf[5].outerLeft" d="M164.00961894323342 195.5 Q120.22500925240689 223.33716857408416 76.54105316100512 145" stroke="#FF784C" stroke-width="5.2"/>
+<path id="mark-1-101" data-path="flower.leaf[5].outerRight" d="M164.00961894323342 195.5 Q166.2250092524069 143.66283142591584 76.54105316100512 145" stroke="#FF784C" stroke-width="5.2"/>
+<path id="mark-1-102" data-path="flower.leaf[5].bodyLeft" d="M162.27756813566455 194.5 Q124.01090763726914 208.77980021920982 83.46925639128064 149" stroke="#FF784C" stroke-width="9.9"/>
+<path id="mark-1-103" data-path="flower.leaf[5].bodyRight" d="M162.27756813566455 194.5 Q155.51090763726916 154.22019978079018 83.46925639128064 149" stroke="#FF784C" stroke-width="9.9"/>
+<path id="mark-1-104" data-path="flower.leaf[5].cutLeft" d="M159.67949192431124 193 Q129.62885682970025 195.04922678357858 91.26348502534059 153.5" stroke="#2F2444" stroke-width="6.9"/>
+<path id="mark-1-105" data-path="flower.leaf[5].cutRight" d="M159.67949192431124 193 Q146.42885682970027 165.95077321642142 91.26348502534059 153.5" stroke="#2F2444" stroke-width="6.9"/>
+<path id="mark-1-106" data-path="flower.leaf[5].veinLeft" d="M157.94744111674234 192 Q131.54872981077807 181.72390923627307 101.65578987075384 159.5" stroke="#FF784C" stroke-width="4.5"/>
+<path id="mark-1-107" data-path="flower.leaf[5].veinRight" d="M157.94744111674234 192 Q135.84872981077808 174.27609076372693 101.65578987075384 159.5" stroke="#FF784C" stroke-width="4.5"/>
+<circle id="mark-1-108" data-path="flower.heart" cx="177" cy="203" r="30" fill="#2F2444"/>
+<circle id="mark-1-109" data-path="flower.halo" cx="177" cy="203" r="26" fill="#FFDA7D"/>
+<circle id="mark-1-110" data-path="flower.well" cx="177" cy="203" r="16" fill="#2F2444"/>
+<circle id="mark-1-111" data-path="flower.eye" cx="177" cy="203" r="11" fill="#FFDA7D"/>
+<circle id="mark-1-112" data-path="flower.pupil" cx="177" cy="203" r="5" fill="#2F2444"/>
+</g>
+<rect x="18.534463276836142" y="24.50960451977401" width="102.77288135593223" height="18.481355932203392" fill="#2F2444"/>
+<text id="mark-1-113" data-path="studio" x="69.92090395480226" y="38.4180790960452" font-size="11.52542372881356" text-anchor="middle" xml:space="preserve" fill="#FBE5BA">MOON HOUSE</text>
+<rect x="188.43841807909604" y="24.50960451977401" width="59.55254237288136" height="18.481355932203392" fill="#2F2444"/>
+<text id="mark-1-114" data-path="edition" x="218.21468926553672" y="38.4180790960452" font-size="11.52542372881356" text-anchor="middle" xml:space="preserve" fill="#FBE5BA">PRINT I</text>
+<rect x="35.89559322033898" y="265.74440677966106" width="200.20881355932204" height="37.16022598870057" fill="#2F2444"/>
+<text id="mark-1-115" data-path="title" x="136" y="294.28248587570624" font-size="24.587570621468927" text-anchor="middle" xml:space="preserve" fill="#FBE5BA">Night Garden</text>
+<rect x="21.569491525423715" y="304.19322033898305" width="228.86101694915257" height="18.481355932203392" fill="#2F2444"/>
+<text id="mark-1-116" data-path="event" x="136" y="318.10169491525426" font-size="11.52542372881356" text-anchor="middle" xml:space="preserve" fill="#FBE5BA">AN EVENING OF PRINTMAKING</text>
+</g></g>
+<g id="frame-2" transform="translate(24 599.6045197740114)">
+<defs><clipPath id="clip-2"><rect width="272" height="349.6045197740113"/></clipPath></defs>
+<rect width="272" height="349.6045197740113" fill="#FFBB91"/>
+<g clip-path="url(#clip-2)">
+<g transform="scale(0.768361581920904)" stroke-linecap="butt" fill="none">
+<path id="mark-2-0" data-path="border.top" d="M18.3 19 L335.7 19" stroke="#49213A" stroke-width="1.4"/>
+<path id="mark-2-1" data-path="border.left" d="M19 19 L19 436" stroke="#49213A" stroke-width="1.4"/>
+<path id="mark-2-2" data-path="border.right" d="M335 19 L335 436" stroke="#49213A" stroke-width="1.4"/>
+<path id="mark-2-3" data-path="border.bottom" d="M18.3 436 L335.7 436" stroke="#49213A" stroke-width="1.4"/>
+<circle id="mark-2-4" data-path="border.night.orbit[0].point" cx="177" cy="73" r="1.4" fill="#49213A"/>
+<circle id="mark-2-5" data-path="border.night.orbit[1].point" cx="202.36174186209666" cy="75.49791354758004" r="1.4" fill="#49213A"/>
+<circle id="mark-2-6" data-path="border.night.orbit[2].point" cx="226.74884620746167" cy="82.89566077353273" r="1.4" fill="#49213A"/>
+<circle id="mark-2-7" data-path="border.night.orbit[3].point" cx="249.2241302925483" cy="94.90895040066911" r="1.4" fill="#49213A"/>
+<circle id="mark-2-8" data-path="border.night.orbit[4].point" cx="268.9238815542512" cy="111.07611844574883" r="1.4" fill="#49213A"/>
+<circle id="mark-2-9" data-path="border.night.orbit[5].point" cx="285.09104959933086" cy="130.7758697074517" r="1.4" fill="#49213A"/>
+<circle id="mark-2-10" data-path="border.night.orbit[6].point" cx="297.1043392264673" cy="153.25115379253833" r="1.4" fill="#49213A"/>
+<circle id="mark-2-11" data-path="border.night.orbit[7].point" cx="304.50208645242" cy="177.63825813790334" r="1.4" fill="#49213A"/>
+<circle id="mark-2-12" data-path="border.night.orbit[8].point" cx="307" cy="203" r="1.4" fill="#49213A"/>
+<circle id="mark-2-13" data-path="border.night.orbit[9].point" cx="304.50208645242" cy="228.36174186209666" r="1.4" fill="#49213A"/>
+<circle id="mark-2-14" data-path="border.night.orbit[10].point" cx="297.1043392264673" cy="252.74884620746167" r="1.4" fill="#49213A"/>
+<circle id="mark-2-15" data-path="border.night.orbit[11].point" cx="285.09104959933086" cy="275.2241302925483" r="1.4" fill="#49213A"/>
+<circle id="mark-2-16" data-path="border.night.orbit[12].point" cx="268.9238815542512" cy="294.9238815542512" r="1.3999999999999997" fill="#49213A"/>
+<circle id="mark-2-17" data-path="border.night.orbit[13].point" cx="249.2241302925483" cy="311.0910495993309" r="1.4" fill="#49213A"/>
+<circle id="mark-2-18" data-path="border.night.orbit[14].point" cx="226.7488462074617" cy="323.1043392264673" r="1.4" fill="#49213A"/>
+<circle id="mark-2-19" data-path="border.night.orbit[15].point" cx="202.36174186209666" cy="330.50208645242" r="1.4" fill="#49213A"/>
+<circle id="mark-2-20" data-path="border.night.orbit[16].point" cx="177" cy="333" r="1.4" fill="#49213A"/>
+<circle id="mark-2-21" data-path="border.night.orbit[17].point" cx="151.63825813790334" cy="330.50208645242" r="1.4" fill="#49213A"/>
+<circle id="mark-2-22" data-path="border.night.orbit[18].point" cx="127.2511537925383" cy="323.1043392264673" r="1.4" fill="#49213A"/>
+<circle id="mark-2-23" data-path="border.night.orbit[19].point" cx="104.77586970745172" cy="311.0910495993309" r="1.4" fill="#49213A"/>
+<circle id="mark-2-24" data-path="border.night.orbit[20].point" cx="85.07611844574883" cy="294.9238815542512" r="1.3999999999999997" fill="#49213A"/>
+<circle id="mark-2-25" data-path="border.night.orbit[21].point" cx="68.90895040066913" cy="275.2241302925483" r="1.4" fill="#49213A"/>
+<circle id="mark-2-26" data-path="border.night.orbit[22].point" cx="56.895660773532725" cy="252.74884620746167" r="1.4" fill="#49213A"/>
+<circle id="mark-2-27" data-path="border.night.orbit[23].point" cx="49.49791354758004" cy="228.36174186209666" r="1.4" fill="#49213A"/>
+<circle id="mark-2-28" data-path="border.night.orbit[24].point" cx="47" cy="203" r="1.4" fill="#49213A"/>
+<circle id="mark-2-29" data-path="border.night.orbit[25].point" cx="49.49791354758004" cy="177.63825813790334" r="1.4" fill="#49213A"/>
+<circle id="mark-2-30" data-path="border.night.orbit[26].point" cx="56.895660773532725" cy="153.25115379253833" r="1.4" fill="#49213A"/>
+<circle id="mark-2-31" data-path="border.night.orbit[27].point" cx="68.90895040066911" cy="130.7758697074517" r="1.4" fill="#49213A"/>
+<circle id="mark-2-32" data-path="border.night.orbit[28].point" cx="85.07611844574882" cy="111.07611844574883" r="1.4" fill="#49213A"/>
+<circle id="mark-2-33" data-path="border.night.orbit[29].point" cx="104.77586970745172" cy="94.90895040066911" r="1.4" fill="#49213A"/>
+<circle id="mark-2-34" data-path="border.night.orbit[30].point" cx="127.25115379253833" cy="82.89566077353273" r="1.4" fill="#49213A"/>
+<circle id="mark-2-35" data-path="border.night.orbit[31].point" cx="151.63825813790334" cy="75.49791354758004" r="1.4" fill="#49213A"/>
+<circle id="mark-2-36" data-path="border.night.moon" cx="56" cy="92" r="14" fill="#49213A"/>
+<circle id="mark-2-37" data-path="border.night.shadow" cx="51" cy="86" r="12.5" fill="#FFBB91"/>
+<path id="mark-2-38" data-path="border.night.dawn.ne" d="M294 87 Q293 97 302 96" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-39" data-path="border.night.dawn.se" d="M302 96 Q293 95 294 105" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-40" data-path="border.night.dawn.sw" d="M294 105 Q295 95 286 96" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-41" data-path="border.night.dawn.nw" d="M286 96 Q295 97 294 87" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-42" data-path="border.night.dusk.ne" d="M62 280 Q61 290 70 289" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-43" data-path="border.night.dusk.se" d="M70 289 Q61 288 62 298" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-44" data-path="border.night.dusk.sw" d="M62 298 Q63 288 54 289" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-45" data-path="border.night.dusk.nw" d="M54 289 Q63 290 62 280" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-46" data-path="border.night.north.ne" d="M54 114 Q53 124 62 123" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-47" data-path="border.night.north.se" d="M62 123 Q53 122 54 132" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-48" data-path="border.night.north.sw" d="M54 132 Q55 122 46 123" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-49" data-path="border.night.north.nw" d="M46 123 Q55 124 54 114" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-50" data-path="border.night.south.ne" d="M280 296 Q279 306 288 305" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-51" data-path="border.night.south.se" d="M288 305 Q279 304 280 314" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-52" data-path="border.night.south.sw" d="M280 314 Q281 304 272 305" stroke="#49213A" stroke-width="2.2"/>
+<path id="mark-2-53" data-path="border.night.south.nw" d="M272 305 Q281 306 280 296" stroke="#49213A" stroke-width="2.2"/>
+<circle id="mark-2-54" data-path="border.night.first" cx="96" cy="87" r="2.5" fill="#49213A"/>
+<circle id="mark-2-55" data-path="border.night.second" cx="298" cy="275" r="2" fill="#49213A"/>
+<circle id="mark-2-56" data-path="border.night.third" cx="53" cy="315" r="2" fill="#49213A"/>
+<circle id="mark-2-57" data-path="border.night.fourth" cx="311" cy="145" r="3" fill="#49213A"/>
+<path id="mark-2-58" data-path="border.night.west" d="M31 167 L31 239" stroke="#49213A" stroke-width="1.4"/>
+<path id="mark-2-59" data-path="border.night.east" d="M323 167 L323 239" stroke="#49213A" stroke-width="1.4"/>
+<path id="mark-2-60" data-path="flower.leaf[0].outerLeft" d="M177 188 Q149.4 164 177 87" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-61" data-path="flower.leaf[0].outerRight" d="M177 188 Q204.6 164 177 87" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-62" data-path="flower.leaf[0].bodyLeft" d="M177 186 Q158.1 160 177 95" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-63" data-path="flower.leaf[0].bodyRight" d="M177 186 Q195.9 160 177 95" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-64" data-path="flower.leaf[0].cutLeft" d="M177 183 Q166.92 158 177 104" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-65" data-path="flower.leaf[0].cutRight" d="M177 183 Q187.08 158 177 104" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-66" data-path="flower.leaf[0].veinLeft" d="M177 181 Q174.42 153 177 116" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-67" data-path="flower.leaf[0].veinRight" d="M177 181 Q179.58 153 177 116" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-68" data-path="flower.leaf[1].outerLeft" d="M185.8167787843871 190.86474508437578 Q177.5947557946579 155.22546425610477 245.18308926592687 109.1540286525061" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-69" data-path="flower.leaf[1].outerRight" d="M185.8167787843871 190.86474508437578 Q222.252493884155 187.6712101826493 245.18308926592687 109.1540286525061" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-70" data-path="flower.leaf[1].bodyLeft" d="M186.99234928897204 189.2467110956259 Q186.98434465488984 157.10312797354953 240.4808072475871 115.62616460750567" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-71" data-path="flower.leaf[1].bodyRight" d="M186.99234928897204 189.2467110956259 Q217.56518704226283 179.321410510205 240.4808072475871 115.62616460750567" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-72" data-path="flower.leaf[1].cutLeft" d="M188.75570504584945 186.81966011250105 Q195.29544504986183 160.66935991001924 235.19073997695483 122.9073175568802" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-73" data-path="flower.leaf[1].cutRight" d="M188.75570504584945 186.81966011250105 Q211.60522765646076 172.5191105962355 235.19073997695483 122.9073175568802" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-74" data-path="flower.leaf[1].veinLeft" d="M189.9312755504344 185.20162612375117 Q204.3019987691363 161.03266433033804 228.13731694944516 132.61552148937957" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-75" data-path="flower.leaf[1].veinRight" d="M189.9312755504344 185.20162612375117 Q208.47652646011102 164.0656362321672 228.13731694944516 132.61552148937957" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-76" data-path="flower.leaf[2].outerLeft" d="M191.2658477444273 198.36474508437578 Q205.56233509076245 164.69917736963083 287.3225558902378 167.1540286525061" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-77" data-path="flower.leaf[2].outerRight" d="M191.2658477444273 198.36474508437578 Q222.62007318025954 217.19749706912327 287.3225558902378 167.1540286525061" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-78" data-path="flower.leaf[2].bodyLeft" d="M193.1679607770176 197.7467110956259 Q212.05500900700508 171.73730108389887 279.7141037598766 169.62616460750567" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-79" data-path="flower.leaf[2].bodyRight" d="M193.1679607770176 197.7467110956259 Q223.7358513943781 207.68723739985566 279.7141037598766 169.62616460750567" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-80" data-path="flower.leaf[2].cutLeft" d="M196.02113032590307 196.81966011250105 Q216.68265192998243 179.50758556887223 271.1545951132202 172.4073175568802" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-81" data-path="flower.leaf[2].cutRight" d="M196.02113032590307 196.81966011250105 Q222.91243453658137 198.6808849373825 271.1545951132202 172.4073175568802" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-82" data-path="flower.leaf[2].veinLeft" d="M197.92324335849338 196.20162612375117 Q223.7555619692703 185.09542446921114 259.74191691767834 176.11552148937957" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-83" data-path="flower.leaf[2].veinRight" d="M197.92324335849338 196.20162612375117 Q225.35008966024503 190.00287609329413 259.74191691767834 176.11552148937957" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-84" data-path="flower.leaf[3].outerLeft" d="M191.2658477444273 207.63525491562422 Q222.62007318025954 188.8025029308767 287.3225558902378 238.8459713474939" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-85" data-path="flower.leaf[3].outerRight" d="M191.2658477444273 207.63525491562422 Q205.56233509076245 241.30082263036917 287.3225558902378 238.8459713474939" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-86" data-path="flower.leaf[3].bodyLeft" d="M193.1679607770176 208.2532889043741 Q223.7358513943781 198.31276260014434 279.7141037598766 236.3738353924943" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-87" data-path="flower.leaf[3].bodyRight" d="M193.1679607770176 208.2532889043741 Q212.0550090070051 234.26269891610113 279.7141037598766 236.3738353924943" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-88" data-path="flower.leaf[3].cutLeft" d="M196.02113032590307 209.18033988749895 Q222.91243453658137 207.31911506261747 271.15459511322024 233.5926824431198" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-89" data-path="flower.leaf[3].cutRight" d="M196.02113032590307 209.18033988749895 Q216.68265192998246 226.49241443112777 271.15459511322024 233.5926824431198" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-90" data-path="flower.leaf[3].veinLeft" d="M197.92324335849338 209.79837387624883 Q225.35008966024503 215.99712390670587 259.7419169176784 229.88447851062043" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-91" data-path="flower.leaf[3].veinRight" d="M197.92324335849338 209.79837387624883 Q223.75556196927033 220.90457553078886 259.7419169176784 229.88447851062043" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-92" data-path="flower.leaf[4].outerLeft" d="M185.8167787843871 215.13525491562422 Q222.252493884155 218.3287898173507 245.1830892659269 296.8459713474939" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-93" data-path="flower.leaf[4].outerRight" d="M185.8167787843871 215.13525491562422 Q177.5947557946579 250.77453574389523 245.1830892659269 296.8459713474939" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-94" data-path="flower.leaf[4].bodyLeft" d="M186.99234928897204 216.7532889043741 Q217.56518704226286 226.678589489795 240.4808072475871 290.3738353924943" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-95" data-path="flower.leaf[4].bodyRight" d="M186.99234928897204 216.7532889043741 Q186.98434465488984 248.89687202645047 240.4808072475871 290.3738353924943" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-96" data-path="flower.leaf[4].cutLeft" d="M188.75570504584945 219.18033988749895 Q211.60522765646078 233.4808894037645 235.19073997695486 283.09268244311977" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-97" data-path="flower.leaf[4].cutRight" d="M188.75570504584945 219.18033988749895 Q195.29544504986183 245.33064008998076 235.19073997695486 283.09268244311977" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-98" data-path="flower.leaf[4].veinLeft" d="M189.9312755504344 220.79837387624883 Q208.47652646011102 241.9343637678328 228.13731694944516 273.3844785106204" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-99" data-path="flower.leaf[4].veinRight" d="M189.9312755504344 220.79837387624883 Q204.3019987691363 244.96733566966194 228.13731694944516 273.3844785106204" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-100" data-path="flower.leaf[5].outerLeft" d="M177 218 Q204.6 242 177 319" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-101" data-path="flower.leaf[5].outerRight" d="M177 218 Q149.4 242 177 319" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-102" data-path="flower.leaf[5].bodyLeft" d="M177 220 Q195.9 246 177 311" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-103" data-path="flower.leaf[5].bodyRight" d="M177 220 Q158.1 246 177 311" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-104" data-path="flower.leaf[5].cutLeft" d="M177 223 Q187.08 248 177 302" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-105" data-path="flower.leaf[5].cutRight" d="M177 223 Q166.92 248 177 302" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-106" data-path="flower.leaf[5].veinLeft" d="M177 225 Q179.58 253 177 290" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-107" data-path="flower.leaf[5].veinRight" d="M177 225 Q174.42 253 177 290" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-108" data-path="flower.leaf[6].outerLeft" d="M168.1832212156129 215.13525491562422 Q176.4052442053421 250.77453574389523 108.8169107340731 296.8459713474939" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-109" data-path="flower.leaf[6].outerRight" d="M168.1832212156129 215.13525491562422 Q131.747506115845 218.3287898173507 108.8169107340731 296.8459713474939" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-110" data-path="flower.leaf[6].bodyLeft" d="M167.00765071102796 216.7532889043741 Q167.01565534511016 248.89687202645047 113.51919275241289 290.3738353924943" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-111" data-path="flower.leaf[6].bodyRight" d="M167.00765071102796 216.7532889043741 Q136.43481295773714 226.678589489795 113.51919275241289 290.3738353924943" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-112" data-path="flower.leaf[6].cutLeft" d="M165.24429495415055 219.18033988749895 Q158.70455495013817 245.33064008998076 118.80926002304514 283.09268244311977" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-113" data-path="flower.leaf[6].cutRight" d="M165.24429495415055 219.18033988749895 Q142.39477234353922 233.4808894037645 118.80926002304514 283.09268244311977" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-114" data-path="flower.leaf[6].veinLeft" d="M164.0687244495656 220.79837387624883 Q149.6980012308637 244.96733566966194 125.86268305055484 273.3844785106204" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-115" data-path="flower.leaf[6].veinRight" d="M164.0687244495656 220.79837387624883 Q145.52347353988898 241.9343637678328 125.86268305055484 273.3844785106204" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-116" data-path="flower.leaf[7].outerLeft" d="M162.7341522555727 207.63525491562422 Q148.43766490923755 241.30082263036917 66.67744410976218 238.8459713474939" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-117" data-path="flower.leaf[7].outerRight" d="M162.7341522555727 207.63525491562422 Q131.37992681974046 188.8025029308767 66.67744410976218 238.8459713474939" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-118" data-path="flower.leaf[7].bodyLeft" d="M160.8320392229824 208.2532889043741 Q141.9449909929949 234.26269891610113 74.2858962401234 236.3738353924943" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-119" data-path="flower.leaf[7].bodyRight" d="M160.8320392229824 208.2532889043741 Q130.2641486056219 198.31276260014434 74.2858962401234 236.3738353924943" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-120" data-path="flower.leaf[7].cutLeft" d="M157.97886967409693 209.18033988749895 Q137.31734807001754 226.49241443112777 82.84540488677979 233.5926824431198" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-121" data-path="flower.leaf[7].cutRight" d="M157.97886967409693 209.18033988749895 Q131.08756546341863 207.31911506261747 82.84540488677979 233.5926824431198" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-122" data-path="flower.leaf[7].veinLeft" d="M156.07675664150662 209.79837387624883 Q130.24443803072967 220.90457553078886 94.25808308232163 229.88447851062043" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-123" data-path="flower.leaf[7].veinRight" d="M156.07675664150662 209.79837387624883 Q128.64991033975497 215.99712390670587 94.25808308232163 229.88447851062043" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-124" data-path="flower.leaf[8].outerLeft" d="M162.7341522555727 198.36474508437578 Q131.37992681974046 217.19749706912327 66.67744410976219 167.1540286525061" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-125" data-path="flower.leaf[8].outerRight" d="M162.7341522555727 198.36474508437578 Q148.43766490923755 164.69917736963083 66.67744410976219 167.1540286525061" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-126" data-path="flower.leaf[8].bodyLeft" d="M160.8320392229824 197.7467110956259 Q130.2641486056219 207.68723739985566 74.28589624012342 169.62616460750567" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-127" data-path="flower.leaf[8].bodyRight" d="M160.8320392229824 197.7467110956259 Q141.94499099299492 171.73730108389887 74.28589624012342 169.62616460750567" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-128" data-path="flower.leaf[8].cutLeft" d="M157.97886967409693 196.81966011250105 Q131.08756546341863 198.6808849373825 82.8454048867798 172.4073175568802" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-129" data-path="flower.leaf[8].cutRight" d="M157.97886967409693 196.81966011250105 Q137.31734807001757 179.50758556887223 82.8454048867798 172.4073175568802" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-130" data-path="flower.leaf[8].veinLeft" d="M156.07675664150662 196.20162612375117 Q128.64991033975497 190.00287609329413 94.25808308232165 176.11552148937957" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-131" data-path="flower.leaf[8].veinRight" d="M156.07675664150662 196.20162612375117 Q130.2444380307297 185.09542446921114 94.25808308232165 176.11552148937957" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-132" data-path="flower.leaf[9].outerLeft" d="M168.1832212156129 190.86474508437578 Q131.747506115845 187.6712101826493 108.81691073407312 109.1540286525061" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-133" data-path="flower.leaf[9].outerRight" d="M168.1832212156129 190.86474508437578 Q176.4052442053421 155.22546425610477 108.81691073407312 109.1540286525061" stroke="#B62D41" stroke-width="5.2"/>
+<path id="mark-2-134" data-path="flower.leaf[9].bodyLeft" d="M167.00765071102796 189.2467110956259 Q136.43481295773717 179.321410510205 113.51919275241289 115.62616460750567" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-135" data-path="flower.leaf[9].bodyRight" d="M167.00765071102796 189.2467110956259 Q167.01565534511016 157.10312797354953 113.51919275241289 115.62616460750567" stroke="#B62D41" stroke-width="9.9"/>
+<path id="mark-2-136" data-path="flower.leaf[9].cutLeft" d="M165.24429495415055 186.81966011250105 Q142.39477234353924 172.5191105962355 118.80926002304517 122.9073175568802" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-137" data-path="flower.leaf[9].cutRight" d="M165.24429495415055 186.81966011250105 Q158.70455495013817 160.66935991001924 118.80926002304517 122.9073175568802" stroke="#FFBB91" stroke-width="6.9"/>
+<path id="mark-2-138" data-path="flower.leaf[9].veinLeft" d="M164.0687244495656 185.20162612375117 Q145.52347353988898 164.0656362321672 125.86268305055484 132.61552148937957" stroke="#B62D41" stroke-width="4.5"/>
+<path id="mark-2-139" data-path="flower.leaf[9].veinRight" d="M164.0687244495656 185.20162612375117 Q149.6980012308637 161.03266433033804 125.86268305055484 132.61552148937957" stroke="#B62D41" stroke-width="4.5"/>
+<circle id="mark-2-140" data-path="flower.heart" cx="177" cy="203" r="30" fill="#FFBB91"/>
+<circle id="mark-2-141" data-path="flower.halo" cx="177" cy="203" r="26" fill="#FFE3AC"/>
+<circle id="mark-2-142" data-path="flower.well" cx="177" cy="203" r="16" fill="#FFBB91"/>
+<circle id="mark-2-143" data-path="flower.eye" cx="177" cy="203" r="11" fill="#FFE3AC"/>
+<circle id="mark-2-144" data-path="flower.pupil" cx="177" cy="203" r="5" fill="#FFBB91"/>
+</g>
+<rect x="18.534463276836142" y="24.50960451977401" width="102.77288135593223" height="18.481355932203392" fill="#FFBB91"/>
+<text id="mark-2-145" data-path="studio" x="69.92090395480226" y="38.4180790960452" font-size="11.52542372881356" text-anchor="middle" xml:space="preserve" fill="#49213A">MOON HOUSE</text>
+<rect x="184.25084745762712" y="24.50960451977401" width="64.85423728813561" height="18.481355932203392" fill="#FFBB91"/>
+<text id="mark-2-146" data-path="edition" x="216.67796610169492" y="38.4180790960452" font-size="11.52542372881356" text-anchor="middle" xml:space="preserve" fill="#49213A">PRINT II</text>
+<rect x="35.89559322033898" y="265.74440677966106" width="200.20881355932204" height="37.16022598870057" fill="#FFBB91"/>
+<text id="mark-2-147" data-path="title" x="136" y="294.28248587570624" font-size="24.587570621468927" text-anchor="middle" xml:space="preserve" fill="#49213A">Night Garden</text>
+<rect x="21.569491525423715" y="304.19322033898305" width="228.86101694915257" height="18.481355932203392" fill="#FFBB91"/>
+<text id="mark-2-148" data-path="event" x="136" y="318.10169491525426" font-size="11.52542372881356" text-anchor="middle" xml:space="preserve" fill="#49213A">AN EVENING OF PRINTMAKING</text>
+</g></g>
+<g id="frame-3" transform="translate(24 965.2090395480226)">
+<defs><clipPath id="clip-3"><rect width="272" height="349.6045197740113"/></clipPath></defs>
+<rect width="272" height="349.6045197740113" fill="#103C3B"/>
+<g clip-path="url(#clip-3)">
+<g transform="scale(0.768361581920904)" stroke-linecap="butt" fill="none">
+<path id="mark-3-0" data-path="border.top" d="M18.3 19 L335.7 19" stroke="#FAECB7" stroke-width="1.4"/>
+<path id="mark-3-1" data-path="border.left" d="M19 19 L19 436" stroke="#FAECB7" stroke-width="1.4"/>
+<path id="mark-3-2" data-path="border.right" d="M335 19 L335 436" stroke="#FAECB7" stroke-width="1.4"/>
+<path id="mark-3-3" data-path="border.bottom" d="M18.3 436 L335.7 436" stroke="#FAECB7" stroke-width="1.4"/>
+<circle id="mark-3-4" data-path="border.night.orbit[0].point" cx="177" cy="73" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-5" data-path="border.night.orbit[1].point" cx="202.36174186209666" cy="75.49791354758004" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-6" data-path="border.night.orbit[2].point" cx="226.74884620746167" cy="82.89566077353273" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-7" data-path="border.night.orbit[3].point" cx="249.2241302925483" cy="94.90895040066911" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-8" data-path="border.night.orbit[4].point" cx="268.9238815542512" cy="111.07611844574883" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-9" data-path="border.night.orbit[5].point" cx="285.09104959933086" cy="130.7758697074517" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-10" data-path="border.night.orbit[6].point" cx="297.1043392264673" cy="153.25115379253833" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-11" data-path="border.night.orbit[7].point" cx="304.50208645242" cy="177.63825813790334" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-12" data-path="border.night.orbit[8].point" cx="307" cy="203" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-13" data-path="border.night.orbit[9].point" cx="304.50208645242" cy="228.36174186209666" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-14" data-path="border.night.orbit[10].point" cx="297.1043392264673" cy="252.74884620746167" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-15" data-path="border.night.orbit[11].point" cx="285.09104959933086" cy="275.2241302925483" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-16" data-path="border.night.orbit[12].point" cx="268.9238815542512" cy="294.9238815542512" r="1.3999999999999997" fill="#FAECB7"/>
+<circle id="mark-3-17" data-path="border.night.orbit[13].point" cx="249.2241302925483" cy="311.0910495993309" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-18" data-path="border.night.orbit[14].point" cx="226.7488462074617" cy="323.1043392264673" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-19" data-path="border.night.orbit[15].point" cx="202.36174186209666" cy="330.50208645242" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-20" data-path="border.night.orbit[16].point" cx="177" cy="333" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-21" data-path="border.night.orbit[17].point" cx="151.63825813790334" cy="330.50208645242" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-22" data-path="border.night.orbit[18].point" cx="127.2511537925383" cy="323.1043392264673" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-23" data-path="border.night.orbit[19].point" cx="104.77586970745172" cy="311.0910495993309" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-24" data-path="border.night.orbit[20].point" cx="85.07611844574883" cy="294.9238815542512" r="1.3999999999999997" fill="#FAECB7"/>
+<circle id="mark-3-25" data-path="border.night.orbit[21].point" cx="68.90895040066913" cy="275.2241302925483" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-26" data-path="border.night.orbit[22].point" cx="56.895660773532725" cy="252.74884620746167" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-27" data-path="border.night.orbit[23].point" cx="49.49791354758004" cy="228.36174186209666" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-28" data-path="border.night.orbit[24].point" cx="47" cy="203" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-29" data-path="border.night.orbit[25].point" cx="49.49791354758004" cy="177.63825813790334" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-30" data-path="border.night.orbit[26].point" cx="56.895660773532725" cy="153.25115379253833" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-31" data-path="border.night.orbit[27].point" cx="68.90895040066911" cy="130.7758697074517" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-32" data-path="border.night.orbit[28].point" cx="85.07611844574882" cy="111.07611844574883" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-33" data-path="border.night.orbit[29].point" cx="104.77586970745172" cy="94.90895040066911" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-34" data-path="border.night.orbit[30].point" cx="127.25115379253833" cy="82.89566077353273" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-35" data-path="border.night.orbit[31].point" cx="151.63825813790334" cy="75.49791354758004" r="1.4" fill="#FAECB7"/>
+<circle id="mark-3-36" data-path="border.night.moon" cx="56" cy="92" r="14" fill="#FAECB7"/>
+<circle id="mark-3-37" data-path="border.night.shadow" cx="51" cy="86" r="12.5" fill="#103C3B"/>
+<path id="mark-3-38" data-path="border.night.dawn.ne" d="M294 87 Q293 97 302 96" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-39" data-path="border.night.dawn.se" d="M302 96 Q293 95 294 105" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-40" data-path="border.night.dawn.sw" d="M294 105 Q295 95 286 96" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-41" data-path="border.night.dawn.nw" d="M286 96 Q295 97 294 87" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-42" data-path="border.night.dusk.ne" d="M62 280 Q61 290 70 289" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-43" data-path="border.night.dusk.se" d="M70 289 Q61 288 62 298" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-44" data-path="border.night.dusk.sw" d="M62 298 Q63 288 54 289" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-45" data-path="border.night.dusk.nw" d="M54 289 Q63 290 62 280" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-46" data-path="border.night.north.ne" d="M54 114 Q53 124 62 123" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-47" data-path="border.night.north.se" d="M62 123 Q53 122 54 132" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-48" data-path="border.night.north.sw" d="M54 132 Q55 122 46 123" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-49" data-path="border.night.north.nw" d="M46 123 Q55 124 54 114" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-50" data-path="border.night.south.ne" d="M280 296 Q279 306 288 305" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-51" data-path="border.night.south.se" d="M288 305 Q279 304 280 314" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-52" data-path="border.night.south.sw" d="M280 314 Q281 304 272 305" stroke="#FAECB7" stroke-width="2.2"/>
+<path id="mark-3-53" data-path="border.night.south.nw" d="M272 305 Q281 306 280 296" stroke="#FAECB7" stroke-width="2.2"/>
+<circle id="mark-3-54" data-path="border.night.first" cx="96" cy="87" r="2.5" fill="#FAECB7"/>
+<circle id="mark-3-55" data-path="border.night.second" cx="298" cy="275" r="2" fill="#FAECB7"/>
+<circle id="mark-3-56" data-path="border.night.third" cx="53" cy="315" r="2" fill="#FAECB7"/>
+<circle id="mark-3-57" data-path="border.night.fourth" cx="311" cy="145" r="3" fill="#FAECB7"/>
+<path id="mark-3-58" data-path="border.night.west" d="M31 167 L31 239" stroke="#FAECB7" stroke-width="1.4"/>
+<path id="mark-3-59" data-path="border.night.east" d="M323 167 L323 239" stroke="#FAECB7" stroke-width="1.4"/>
+<path id="mark-3-60" data-path="flower.leaf[0].outerLeft" d="M177 188 Q159.75 164 177 87" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-61" data-path="flower.leaf[0].outerRight" d="M177 188 Q194.25 164 177 87" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-62" data-path="flower.leaf[0].bodyLeft" d="M177 186 Q165.1875 160 177 95" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-63" data-path="flower.leaf[0].bodyRight" d="M177 186 Q188.8125 160 177 95" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-64" data-path="flower.leaf[0].cutLeft" d="M177 183 Q170.7 158 177 104" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-65" data-path="flower.leaf[0].cutRight" d="M177 183 Q183.3 158 177 104" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-66" data-path="flower.leaf[0].veinLeft" d="M177 181 Q175.3875 153 177 116" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-67" data-path="flower.leaf[0].veinRight" d="M177 181 Q178.6125 153 177 116" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-68" data-path="flower.leaf[1].outerLeft" d="M182.74025148547634 189.1418070123307 Q175.9877319264188 160.367409023762 221.3912781543504 95.82997422869074" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-69" data-path="flower.leaf[1].outerRight" d="M182.74025148547634 189.1418070123307 Q207.8615757980582 173.5699874403576 221.3912781543504 95.82997422869074" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-70" data-path="flower.leaf[1].bodyLeft" d="M183.50561835020653 187.29404794730812 Q182.54206061390929 158.75273205720205 218.3298106954297 103.22101048878103" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-71" data-path="flower.leaf[1].bodyRight" d="M183.50561835020653 187.29404794730812 Q204.36871456948845 167.7936281468273 218.3298106954297 103.22101048878103" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-72" data-path="flower.leaf[1].cutLeft" d="M184.6536686473018 184.52240934977425 Q188.40031340160795 159.01451541309203 214.8856598041439 111.53592628138261" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-73" data-path="flower.leaf[1].cutRight" d="M184.6536686473018 184.52240934977425 Q200.04119551125015 163.83632666089215 214.8856598041439 111.53592628138261" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-74" data-path="flower.leaf[1].veinLeft" d="M185.41903551203197 182.6746502847517 Q194.64441587208003 156.18894633974696 210.2934586157628 122.62248067151805" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-75" data-path="flower.leaf[1].veinRight" d="M185.41903551203197 182.6746502847517 Q197.62392736442894 157.42310040912437 210.2934586157628 122.62248067151805" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-76" data-path="flower.leaf[2].outerLeft" d="M187.6066017177982 192.3933982822018 Q192.37957249080742 163.2252435582567 259.0243866176395 120.97561338236049" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-77" data-path="flower.leaf[2].outerRight" d="M187.6066017177982 192.3933982822018 Q216.7747564417433 187.62042750919258 259.0243866176395 120.97561338236049" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-78" data-path="flower.leaf[2].bodyLeft" d="M189.02081528017132 190.97918471982868 Q199.05289273825545 164.24170955621236 253.36753236814712 126.63246763185288" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-79" data-path="flower.leaf[2].bodyRight" d="M189.02081528017132 190.97918471982868 Q215.75829044378764 180.94710726174455 253.36753236814712 126.63246763185288" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-80" data-path="flower.leaf[2].cutLeft" d="M191.14213562373095 188.85786437626905 Q204.3650324319194 166.7254221251301 247.0035713374682 132.9964286625318" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-81" data-path="flower.leaf[2].cutRight" d="M191.14213562373095 188.85786437626905 Q213.2745778748699 175.6349675680806 247.0035713374682 132.9964286625318" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-82" data-path="flower.leaf[2].veinLeft" d="M192.55634918610406 187.44365081389594 Q211.21512937466406 166.5044512560093 238.51828996322965 141.48171003677038" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-83" data-path="flower.leaf[2].veinRight" d="M192.55634918610406 187.44365081389594 Q213.4955487439907 168.78487062533594 238.51828996322965 141.48171003677038" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-84" data-path="flower.leaf[3].outerLeft" d="M190.8581929876693 197.25974851452366 Q206.4300125596424 172.1384242019418 284.17002577130927 158.60872184564957" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-85" data-path="flower.leaf[3].outerRight" d="M190.8581929876693 197.25974851452366 Q219.632590976238 204.0122680735812 284.17002577130927 158.60872184564957" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-86" data-path="flower.leaf[3].bodyLeft" d="M192.70595205269188 196.49438164979347 Q212.2063718531727 175.63128543051155 276.778989511219 161.6701893045703" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-87" data-path="flower.leaf[3].bodyRight" d="M192.70595205269188 196.49438164979347 Q221.24726794279795 197.45793938609071 276.778989511219 161.6701893045703" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-88" data-path="flower.leaf[3].cutLeft" d="M195.47759065022575 195.3463313526982 Q216.16367333910785 179.95880448874985 268.4640737186174 165.1143401958561" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-89" data-path="flower.leaf[3].cutRight" d="M195.47759065022575 195.3463313526982 Q220.98548458690797 191.59968659839205 268.4640737186174 165.1143401958561" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-90" data-path="flower.leaf[3].veinLeft" d="M197.3253497152483 194.58096448796803 Q222.57689959087563 182.37607263557106 257.377519328482 169.7065413842372" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-91" data-path="flower.leaf[3].veinRight" d="M197.3253497152483 194.58096448796803 Q223.81105366025304 185.35558412791997 257.377519328482 169.7065413842372" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-92" data-path="flower.leaf[4].outerLeft" d="M192 203 Q216 185.75 293 203" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-93" data-path="flower.leaf[4].outerRight" d="M192 203 Q216 220.25 293 203" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-94" data-path="flower.leaf[4].bodyLeft" d="M194 203 Q220 191.1875 285 203" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-95" data-path="flower.leaf[4].bodyRight" d="M194 203 Q220 214.8125 285 203" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-96" data-path="flower.leaf[4].cutLeft" d="M197 203 Q222 196.7 276 203" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-97" data-path="flower.leaf[4].cutRight" d="M197 203 Q222 209.3 276 203" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-98" data-path="flower.leaf[4].veinLeft" d="M199 203 Q227 201.3875 264 203" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-99" data-path="flower.leaf[4].veinRight" d="M199 203 Q227 204.6125 264 203" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-100" data-path="flower.leaf[5].outerLeft" d="M190.8581929876693 208.74025148547634 Q219.632590976238 201.9877319264188 284.17002577130927 247.3912781543504" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-101" data-path="flower.leaf[5].outerRight" d="M190.8581929876693 208.74025148547634 Q206.4300125596424 233.8615757980582 284.17002577130927 247.3912781543504" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-102" data-path="flower.leaf[5].bodyLeft" d="M192.70595205269188 209.50561835020653 Q221.24726794279795 208.54206061390929 276.778989511219 244.3298106954297" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-103" data-path="flower.leaf[5].bodyRight" d="M192.70595205269188 209.50561835020653 Q212.2063718531727 230.36871456948842 276.778989511219 244.3298106954297" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-104" data-path="flower.leaf[5].cutLeft" d="M195.47759065022575 210.6536686473018 Q220.98548458690797 214.40031340160795 268.4640737186174 240.88565980414387" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-105" data-path="flower.leaf[5].cutRight" d="M195.47759065022575 210.6536686473018 Q216.16367333910785 226.04119551125015 268.4640737186174 240.88565980414387" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-106" data-path="flower.leaf[5].veinLeft" d="M197.3253497152483 211.41903551203197 Q223.81105366025304 220.64441587208003 257.377519328482 236.2934586157628" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-107" data-path="flower.leaf[5].veinRight" d="M197.3253497152483 211.41903551203197 Q222.57689959087563 223.62392736442894 257.377519328482 236.2934586157628" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-108" data-path="flower.leaf[6].outerLeft" d="M187.6066017177982 213.6066017177982 Q216.7747564417433 218.37957249080742 259.0243866176395 285.0243866176395" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-109" data-path="flower.leaf[6].outerRight" d="M187.6066017177982 213.6066017177982 Q192.37957249080742 242.7747564417433 259.0243866176395 285.0243866176395" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-110" data-path="flower.leaf[6].bodyLeft" d="M189.02081528017132 215.02081528017132 Q215.75829044378764 225.05289273825545 253.36753236814712 279.3675323681471" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-111" data-path="flower.leaf[6].bodyRight" d="M189.02081528017132 215.02081528017132 Q199.05289273825545 241.75829044378764 253.36753236814712 279.3675323681471" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-112" data-path="flower.leaf[6].cutLeft" d="M191.14213562373095 217.14213562373095 Q213.2745778748699 230.3650324319194 247.0035713374682 273.0035713374682" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-113" data-path="flower.leaf[6].cutRight" d="M191.14213562373095 217.14213562373095 Q204.3650324319194 239.2745778748699 247.0035713374682 273.0035713374682" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-114" data-path="flower.leaf[6].veinLeft" d="M192.55634918610406 218.55634918610406 Q213.49554874399067 237.21512937466406 238.51828996322962 264.5182899632296" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-115" data-path="flower.leaf[6].veinRight" d="M192.55634918610406 218.55634918610406 Q211.21512937466406 239.49554874399067 238.51828996322962 264.5182899632296" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-116" data-path="flower.leaf[7].outerLeft" d="M182.74025148547634 216.8581929876693 Q207.8615757980582 232.4300125596424 221.39127815435043 310.17002577130927" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-117" data-path="flower.leaf[7].outerRight" d="M182.74025148547634 216.8581929876693 Q175.9877319264188 245.632590976238 221.39127815435043 310.17002577130927" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-118" data-path="flower.leaf[7].bodyLeft" d="M183.50561835020653 218.70595205269188 Q204.36871456948845 238.2063718531727 218.3298106954297 302.778989511219" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-119" data-path="flower.leaf[7].bodyRight" d="M183.50561835020653 218.70595205269188 Q182.54206061390929 247.24726794279795 218.3298106954297 302.778989511219" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-120" data-path="flower.leaf[7].cutLeft" d="M184.6536686473018 221.47759065022575 Q200.04119551125015 242.16367333910785 214.8856598041439 294.4640737186174" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-121" data-path="flower.leaf[7].cutRight" d="M184.6536686473018 221.47759065022575 Q188.40031340160795 246.98548458690797 214.8856598041439 294.4640737186174" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-122" data-path="flower.leaf[7].veinLeft" d="M185.41903551203197 223.3253497152483 Q197.62392736442894 248.57689959087563 210.29345861576283 283.377519328482" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-123" data-path="flower.leaf[7].veinRight" d="M185.41903551203197 223.3253497152483 Q194.64441587208006 249.81105366025304 210.29345861576283 283.377519328482" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-124" data-path="flower.leaf[8].outerLeft" d="M177 218 Q194.25 242 177 319" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-125" data-path="flower.leaf[8].outerRight" d="M177 218 Q159.75 242 177 319" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-126" data-path="flower.leaf[8].bodyLeft" d="M177 220 Q188.8125 246 177 311" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-127" data-path="flower.leaf[8].bodyRight" d="M177 220 Q165.1875 246 177 311" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-128" data-path="flower.leaf[8].cutLeft" d="M177 223 Q183.3 248 177 302" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-129" data-path="flower.leaf[8].cutRight" d="M177 223 Q170.7 248 177 302" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-130" data-path="flower.leaf[8].veinLeft" d="M177 225 Q178.6125 253 177 290" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-131" data-path="flower.leaf[8].veinRight" d="M177 225 Q175.3875 253 177 290" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-132" data-path="flower.leaf[9].outerLeft" d="M171.25974851452366 216.8581929876693 Q178.0122680735812 245.632590976238 132.60872184564957 310.17002577130927" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-133" data-path="flower.leaf[9].outerRight" d="M171.25974851452366 216.8581929876693 Q146.1384242019418 232.4300125596424 132.60872184564957 310.17002577130927" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-134" data-path="flower.leaf[9].bodyLeft" d="M170.49438164979347 218.70595205269188 Q171.45793938609071 247.24726794279795 135.6701893045703 302.778989511219" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-135" data-path="flower.leaf[9].bodyRight" d="M170.49438164979347 218.70595205269188 Q149.63128543051155 238.2063718531727 135.6701893045703 302.778989511219" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-136" data-path="flower.leaf[9].cutLeft" d="M169.3463313526982 221.47759065022575 Q165.59968659839205 246.98548458690797 139.1143401958561 294.4640737186174" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-137" data-path="flower.leaf[9].cutRight" d="M169.3463313526982 221.47759065022575 Q153.95880448874985 242.16367333910785 139.1143401958561 294.4640737186174" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-138" data-path="flower.leaf[9].veinLeft" d="M168.58096448796803 223.3253497152483 Q159.35558412791994 249.81105366025304 143.70654138423717 283.377519328482" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-139" data-path="flower.leaf[9].veinRight" d="M168.58096448796803 223.3253497152483 Q156.37607263557106 248.57689959087563 143.70654138423717 283.377519328482" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-140" data-path="flower.leaf[10].outerLeft" d="M166.3933982822018 213.6066017177982 Q161.62042750919258 242.7747564417433 94.97561338236049 285.0243866176395" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-141" data-path="flower.leaf[10].outerRight" d="M166.3933982822018 213.6066017177982 Q137.2252435582567 218.37957249080742 94.97561338236049 285.0243866176395" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-142" data-path="flower.leaf[10].bodyLeft" d="M164.97918471982868 215.02081528017132 Q154.94710726174455 241.75829044378764 100.63246763185288 279.3675323681471" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-143" data-path="flower.leaf[10].bodyRight" d="M164.97918471982868 215.02081528017132 Q138.24170955621236 225.05289273825545 100.63246763185288 279.3675323681471" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-144" data-path="flower.leaf[10].cutLeft" d="M162.85786437626905 217.14213562373095 Q149.6349675680806 239.2745778748699 106.9964286625318 273.0035713374682" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-145" data-path="flower.leaf[10].cutRight" d="M162.85786437626905 217.14213562373095 Q140.7254221251301 230.3650324319194 106.9964286625318 273.0035713374682" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-146" data-path="flower.leaf[10].veinLeft" d="M161.44365081389594 218.55634918610406 Q142.78487062533594 239.49554874399067 115.48171003677038 264.5182899632296" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-147" data-path="flower.leaf[10].veinRight" d="M161.44365081389594 218.55634918610406 Q140.50445125600933 237.21512937466406 115.48171003677038 264.5182899632296" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-148" data-path="flower.leaf[11].outerLeft" d="M163.1418070123307 208.74025148547634 Q147.5699874403576 233.8615757980582 69.82997422869074 247.3912781543504" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-149" data-path="flower.leaf[11].outerRight" d="M163.1418070123307 208.74025148547634 Q134.367409023762 201.9877319264188 69.82997422869074 247.3912781543504" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-150" data-path="flower.leaf[11].bodyLeft" d="M161.29404794730812 209.50561835020653 Q141.7936281468273 230.36871456948842 77.22101048878103 244.3298106954297" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-151" data-path="flower.leaf[11].bodyRight" d="M161.29404794730812 209.50561835020653 Q132.75273205720205 208.54206061390929 77.22101048878103 244.3298106954297" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-152" data-path="flower.leaf[11].cutLeft" d="M158.52240934977425 210.6536686473018 Q137.83632666089215 226.04119551125015 85.53592628138261 240.88565980414387" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-153" data-path="flower.leaf[11].cutRight" d="M158.52240934977425 210.6536686473018 Q133.01451541309203 214.40031340160795 85.53592628138261 240.88565980414387" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-154" data-path="flower.leaf[11].veinLeft" d="M156.6746502847517 211.41903551203197 Q131.42310040912437 223.62392736442894 96.62248067151805 236.2934586157628" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-155" data-path="flower.leaf[11].veinRight" d="M156.6746502847517 211.41903551203197 Q130.18894633974696 220.64441587208003 96.62248067151805 236.2934586157628" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-156" data-path="flower.leaf[12].outerLeft" d="M162 203 Q138 220.25 61 203" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-157" data-path="flower.leaf[12].outerRight" d="M162 203 Q138 185.75 61 203" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-158" data-path="flower.leaf[12].bodyLeft" d="M160 203 Q134 214.8125 69 203" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-159" data-path="flower.leaf[12].bodyRight" d="M160 203 Q134 191.1875 69 203" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-160" data-path="flower.leaf[12].cutLeft" d="M157 203 Q132 209.3 78 203" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-161" data-path="flower.leaf[12].cutRight" d="M157 203 Q132 196.7 78 203" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-162" data-path="flower.leaf[12].veinLeft" d="M155 203 Q127 204.6125 90 203" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-163" data-path="flower.leaf[12].veinRight" d="M155 203 Q127 201.3875 90 203" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-164" data-path="flower.leaf[13].outerLeft" d="M163.1418070123307 197.25974851452366 Q134.367409023762 204.0122680735812 69.82997422869074 158.60872184564957" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-165" data-path="flower.leaf[13].outerRight" d="M163.1418070123307 197.25974851452366 Q147.5699874403576 172.1384242019418 69.82997422869074 158.60872184564957" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-166" data-path="flower.leaf[13].bodyLeft" d="M161.29404794730812 196.49438164979347 Q132.75273205720205 197.45793938609071 77.22101048878103 161.6701893045703" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-167" data-path="flower.leaf[13].bodyRight" d="M161.29404794730812 196.49438164979347 Q141.7936281468273 175.63128543051155 77.22101048878103 161.6701893045703" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-168" data-path="flower.leaf[13].cutLeft" d="M158.52240934977425 195.3463313526982 Q133.01451541309203 191.59968659839205 85.53592628138261 165.1143401958561" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-169" data-path="flower.leaf[13].cutRight" d="M158.52240934977425 195.3463313526982 Q137.83632666089215 179.95880448874985 85.53592628138261 165.1143401958561" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-170" data-path="flower.leaf[13].veinLeft" d="M156.6746502847517 194.58096448796803 Q130.18894633974696 185.35558412791997 96.62248067151805 169.7065413842372" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-171" data-path="flower.leaf[13].veinRight" d="M156.6746502847517 194.58096448796803 Q131.42310040912437 182.37607263557106 96.62248067151805 169.7065413842372" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-172" data-path="flower.leaf[14].outerLeft" d="M166.3933982822018 192.3933982822018 Q137.2252435582567 187.62042750919258 94.97561338236048 120.97561338236049" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-173" data-path="flower.leaf[14].outerRight" d="M166.3933982822018 192.3933982822018 Q161.62042750919258 163.2252435582567 94.97561338236048 120.97561338236049" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-174" data-path="flower.leaf[14].bodyLeft" d="M164.97918471982868 190.97918471982868 Q138.24170955621236 180.94710726174455 100.63246763185286 126.63246763185288" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-175" data-path="flower.leaf[14].bodyRight" d="M164.97918471982868 190.97918471982868 Q154.94710726174455 164.24170955621236 100.63246763185286 126.63246763185288" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-176" data-path="flower.leaf[14].cutLeft" d="M162.85786437626905 188.85786437626905 Q140.7254221251301 175.6349675680806 106.99642866253178 132.9964286625318" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-177" data-path="flower.leaf[14].cutRight" d="M162.85786437626905 188.85786437626905 Q149.6349675680806 166.7254221251301 106.99642866253178 132.9964286625318" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-178" data-path="flower.leaf[14].veinLeft" d="M161.44365081389594 187.44365081389594 Q140.5044512560093 168.78487062533594 115.48171003677035 141.48171003677038" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-179" data-path="flower.leaf[14].veinRight" d="M161.44365081389594 187.44365081389594 Q142.78487062533594 166.5044512560093 115.48171003677035 141.48171003677038" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-180" data-path="flower.leaf[15].outerLeft" d="M171.25974851452366 189.1418070123307 Q146.1384242019418 173.5699874403576 132.6087218456496 95.82997422869074" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-181" data-path="flower.leaf[15].outerRight" d="M171.25974851452366 189.1418070123307 Q178.0122680735812 160.367409023762 132.6087218456496 95.82997422869074" stroke="#A9D9A2" stroke-width="5.2"/>
+<path id="mark-3-182" data-path="flower.leaf[15].bodyLeft" d="M170.49438164979347 187.29404794730812 Q149.63128543051155 167.7936281468273 135.6701893045703 103.22101048878103" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-183" data-path="flower.leaf[15].bodyRight" d="M170.49438164979347 187.29404794730812 Q171.45793938609071 158.75273205720205 135.6701893045703 103.22101048878103" stroke="#A9D9A2" stroke-width="9.9"/>
+<path id="mark-3-184" data-path="flower.leaf[15].cutLeft" d="M169.3463313526982 184.52240934977425 Q153.95880448874985 163.83632666089215 139.1143401958561 111.53592628138261" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-185" data-path="flower.leaf[15].cutRight" d="M169.3463313526982 184.52240934977425 Q165.59968659839205 159.01451541309203 139.1143401958561 111.53592628138261" stroke="#103C3B" stroke-width="6.9"/>
+<path id="mark-3-186" data-path="flower.leaf[15].veinLeft" d="M168.58096448796803 182.6746502847517 Q156.37607263557106 157.42310040912437 143.7065413842372 122.62248067151805" stroke="#A9D9A2" stroke-width="4.5"/>
+<path id="mark-3-187" data-path="flower.leaf[15].veinRight" d="M168.58096448796803 182.6746502847517 Q159.35558412791997 156.18894633974696 143.7065413842372 122.62248067151805" stroke="#A9D9A2" stroke-width="4.5"/>
+<circle id="mark-3-188" data-path="flower.heart" cx="177" cy="203" r="30" fill="#103C3B"/>
+<circle id="mark-3-189" data-path="flower.halo" cx="177" cy="203" r="26" fill="#F3B850"/>
+<circle id="mark-3-190" data-path="flower.well" cx="177" cy="203" r="16" fill="#103C3B"/>
+<circle id="mark-3-191" data-path="flower.eye" cx="177" cy="203" r="11" fill="#F3B850"/>
+<circle id="mark-3-192" data-path="flower.pupil" cx="177" cy="203" r="5" fill="#103C3B"/>
+</g>
+<rect x="18.534463276836142" y="24.50960451977401" width="102.77288135593223" height="18.481355932203392" fill="#103C3B"/>
+<text id="mark-3-193" data-path="studio" x="69.92090395480226" y="38.4180790960452" font-size="11.52542372881356" text-anchor="middle" xml:space="preserve" fill="#FAECB7">MOON HOUSE</text>
+<rect x="180.0632768361582" y="24.50960451977401" width="70.15593220338984" height="18.481355932203392" fill="#103C3B"/>
+<text id="mark-3-194" data-path="edition" x="215.14124293785312" y="38.4180790960452" font-size="11.52542372881356" text-anchor="middle" xml:space="preserve" fill="#FAECB7">PRINT III</text>
+<rect x="35.89559322033898" y="265.74440677966106" width="200.20881355932204" height="37.16022598870057" fill="#103C3B"/>
+<text id="mark-3-195" data-path="title" x="136" y="294.28248587570624" font-size="24.587570621468927" text-anchor="middle" xml:space="preserve" fill="#FAECB7">Night Garden</text>
+<rect x="21.569491525423715" y="304.19322033898305" width="228.86101694915257" height="18.481355932203392" fill="#103C3B"/>
+<text id="mark-3-196" data-path="event" x="136" y="318.10169491525426" font-size="11.52542372881356" text-anchor="middle" xml:space="preserve" fill="#FAECB7">AN EVENING OF PRINTMAKING</text>
+</g></g>
+<text x="24" y="1345" font-size="16" font-weight="600" fill="#72DED3" xml:space="preserve">Fixed inks</text>
+<rect x="24" y="1363" width="27" height="34" fill="#2F2444" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<text x="60" y="1375" font-size="14" font-weight="600" fill="#F6F2E7" xml:space="preserve">aubergine</text>
+<text x="60" y="1396" font-size="13" font-weight="400" fill="#F6F2E7" xml:space="preserve">#2F2444</text>
+<rect x="160" y="1363" width="27" height="34" fill="#FF784C" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<text x="196" y="1375" font-size="14" font-weight="600" fill="#F6F2E7" xml:space="preserve">ember</text>
+<text x="196" y="1396" font-size="13" font-weight="400" fill="#F6F2E7" xml:space="preserve">#FF784C</text>
+<rect x="24" y="1414" width="27" height="34" fill="#FBE5BA" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<text x="60" y="1426" font-size="14" font-weight="600" fill="#F6F2E7" xml:space="preserve">candle</text>
+<text x="60" y="1447" font-size="13" font-weight="400" fill="#F6F2E7" xml:space="preserve">#FBE5BA</text>
+<rect x="160" y="1414" width="27" height="34" fill="#FFDA7D" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<text x="196" y="1426" font-size="14" font-weight="600" fill="#F6F2E7" xml:space="preserve">honey</text>
+<text x="196" y="1447" font-size="13" font-weight="400" fill="#F6F2E7" xml:space="preserve">#FFDA7D</text>
+<rect x="24" y="1465" width="27" height="34" fill="#FFBB91" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<text x="60" y="1477" font-size="14" font-weight="600" fill="#F6F2E7" xml:space="preserve">peach</text>
+<text x="60" y="1498" font-size="13" font-weight="400" fill="#F6F2E7" xml:space="preserve">#FFBB91</text>
+<rect x="160" y="1465" width="27" height="34" fill="#B62D41" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<text x="196" y="1477" font-size="14" font-weight="600" fill="#F6F2E7" xml:space="preserve">rose</text>
+<text x="196" y="1498" font-size="13" font-weight="400" fill="#F6F2E7" xml:space="preserve">#B62D41</text>
+<rect x="24" y="1516" width="27" height="34" fill="#49213A" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<text x="60" y="1528" font-size="14" font-weight="600" fill="#F6F2E7" xml:space="preserve">plum</text>
+<text x="60" y="1549" font-size="13" font-weight="400" fill="#F6F2E7" xml:space="preserve">#49213A</text>
+<rect x="160" y="1516" width="27" height="34" fill="#FFE3AC" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<text x="196" y="1528" font-size="14" font-weight="600" fill="#F6F2E7" xml:space="preserve">butter</text>
+<text x="196" y="1549" font-size="13" font-weight="400" fill="#F6F2E7" xml:space="preserve">#FFE3AC</text>
+<rect x="24" y="1567" width="27" height="34" fill="#103C3B" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<text x="60" y="1579" font-size="14" font-weight="600" fill="#F6F2E7" xml:space="preserve">evergreen</text>
+<text x="60" y="1600" font-size="13" font-weight="400" fill="#F6F2E7" xml:space="preserve">#103C3B</text>
+<rect x="160" y="1567" width="27" height="34" fill="#A9D9A2" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<text x="196" y="1579" font-size="14" font-weight="600" fill="#F6F2E7" xml:space="preserve">fern</text>
+<text x="196" y="1600" font-size="13" font-weight="400" fill="#F6F2E7" xml:space="preserve">#A9D9A2</text>
+<rect x="24" y="1618" width="27" height="34" fill="#FAECB7" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<text x="60" y="1630" font-size="14" font-weight="600" fill="#F6F2E7" xml:space="preserve">ivory</text>
+<text x="60" y="1651" font-size="13" font-weight="400" fill="#F6F2E7" xml:space="preserve">#FAECB7</text>
+<rect x="160" y="1618" width="27" height="34" fill="#F3B850" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<text x="196" y="1630" font-size="14" font-weight="600" fill="#F6F2E7" xml:space="preserve">amber</text>
+<text x="196" y="1651" font-size="13" font-weight="400" fill="#F6F2E7" xml:space="preserve">#F3B850</text>
+</svg>

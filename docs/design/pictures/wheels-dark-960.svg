@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="719" viewBox="0 0 960 719" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">wheels · exhibit = dune</title>
+<desc id="desc">Illustration · Dark wheels · exhibit = dune vanes = 8  ·  reach = 52 cm  ·  site = &quot;South dune&quot; South dune. This wheel has 8 vanes. The recorded reach is 52 cm. Only the number of vanes changes in this drawing. Frame 1. Hub. Wind wheels. Count the vanes. </desc>
+<rect width="960" height="719" fill="#102630"/>
+<text x="24" y="30" font-size="14" font-weight="600" fill="#72DED3" xml:space="preserve">Illustration · Dark</text>
+<text x="24" y="58" font-size="20" font-weight="600" fill="#F6F2E7" xml:space="preserve">wheels · exhibit = dune</text>
+<text x="24" y="81" font-size="15" font-weight="400" fill="#F6F2E7" xml:space="preserve">vanes = 8  ·  reach = 52 cm  ·  site = &quot;South dune&quot;</text>
+<text x="24" y="107" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">South dune. This wheel has 8 vanes. The recorded reach is 52 cm. Only the </text>
+<text x="24" y="133" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">number of vanes changes in this drawing.</text>
+<g id="frame-1" transform="translate(85.18867924528303 155)">
+<defs><clipPath id="clip-1"><rect width="789.622641509434" height="540"/></clipPath></defs>
+<rect width="789.622641509434" height="540" fill="#102630"/>
+<g clip-path="url(#clip-1)">
+<g transform="scale(1.2735849056603774)" stroke-linecap="butt" fill="none">
+<circle id="mark-1-0" data-path="sun" cx="492" cy="108" r="44" fill="#EFC668"/>
+<path id="mark-1-1" data-path="far" d="M300 346 Q550 300 640 362" stroke="#AFD777" stroke-width="6"/>
+<path id="mark-1-2" data-path="hill" d="M-22 355 Q150 397 346 335" stroke="#AFD777" stroke-width="6"/>
+<path id="mark-1-3" data-path="slope" d="M341 335 Q463 319 635 391" stroke="#AFD777" stroke-width="6"/>
+<path id="mark-1-4" data-path="breeze" d="M370 90 Q467 135 580 91" stroke="#72DED3" stroke-width="4"/>
+<path id="mark-1-5" data-path="tail" d="M407 120 Q472 146 554 123" stroke="#72DED3" stroke-width="2"/>
+<path id="mark-1-6" data-path="tower.foot" d="M145 366 L259 366" stroke="#F6F2E7" stroke-width="6"/>
+<path id="mark-1-7" data-path="tower.left" d="M160 366 L202 188" stroke="#F6F2E7" stroke-width="5"/>
+<path id="mark-1-8" data-path="tower.right" d="M244 366 L202 188" stroke="#F6F2E7" stroke-width="5"/>
+<path id="mark-1-9" data-path="tower.brace" d="M170 326 L234 326" stroke="#F6F2E7" stroke-width="4"/>
+<path id="mark-1-10" data-path="wheel.sail[0].spar" d="M202 188 L202 63" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-11" data-path="wheel.sail[0].edge" d="M202 63 Q229 79 222 110" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-12" data-path="wheel.sail[0].inner" d="M202 73 Q214 84 217 116" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-13" data-path="wheel.sail[0].fold" d="M202 85 L215 119" stroke="#72DED3" stroke-width="7"/>
+<path id="mark-1-14" data-path="wheel.sail[0].heel" d="M202 140 L223 107" stroke="#72DED3" stroke-width="3"/>
+<path id="mark-1-15" data-path="wheel.sail[1].spar" d="M202 188 L290.3883476483185 99.61165235168157" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-16" data-path="wheel.sail[1].edge" d="M290.3883476483185 99.61165235168157 Q298.16652224137044 130.0172439427031 271.29646455628165 146.98780669118025" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-17" data-path="wheel.sail[1].inner" d="M283.31727983645294 106.68272016354705 Q284.0243866176395 122.94617613083763 263.5182899632296 147.6949134723668" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-18" data-path="wheel.sail[1].fold" d="M274.8319984622144 115.16800153778561 L259.9827560572969 148.40202025355336" stroke="#72DED3" stroke-width="7"/>
+<path id="mark-1-19" data-path="wheel.sail[1].heel" d="M235.94112549695427 154.05887450304573 L274.12489168102786 145.57359312880715" stroke="#72DED3" stroke-width="3"/>
+<path id="mark-1-20" data-path="wheel.sail[2].spar" d="M202 188 L327 188" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-21" data-path="wheel.sail[2].edge" d="M327 188 Q311 215 280 208" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-22" data-path="wheel.sail[2].inner" d="M317 188 Q306 200 274 203" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-23" data-path="wheel.sail[2].fold" d="M305 188 L271 201" stroke="#72DED3" stroke-width="7"/>
+<path id="mark-1-24" data-path="wheel.sail[2].heel" d="M250 188 L283 209" stroke="#72DED3" stroke-width="3"/>
+<path id="mark-1-25" data-path="wheel.sail[3].spar" d="M202 188 L290.3883476483184 276.3883476483184" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-26" data-path="wheel.sail[3].edge" d="M290.3883476483184 276.3883476483184 Q259.9827560572969 284.16652224137044 243.01219330881975 257.29646455628165" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-27" data-path="wheel.sail[3].inner" d="M283.31727983645294 269.31727983645294 Q267.0538238691624 270.0243866176395 242.3050865276332 249.51828996322962" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-28" data-path="wheel.sail[3].fold" d="M274.8319984622144 260.8319984622144 L241.59797974644664 245.9827560572969" stroke="#72DED3" stroke-width="7"/>
+<path id="mark-1-29" data-path="wheel.sail[3].heel" d="M235.94112549695427 221.94112549695427 L244.42640687119285 260.12489168102786" stroke="#72DED3" stroke-width="3"/>
+<path id="mark-1-30" data-path="wheel.sail[4].spar" d="M202 188 L202 313" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-31" data-path="wheel.sail[4].edge" d="M202 313 Q175 297 182 266" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-32" data-path="wheel.sail[4].inner" d="M202 303 Q190 292 187 260" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-33" data-path="wheel.sail[4].fold" d="M202 291 L189 257" stroke="#72DED3" stroke-width="7"/>
+<path id="mark-1-34" data-path="wheel.sail[4].heel" d="M202 236 L181 269" stroke="#72DED3" stroke-width="3"/>
+<path id="mark-1-35" data-path="wheel.sail[5].spar" d="M202 188 L113.61165235168157 276.3883476483184" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-36" data-path="wheel.sail[5].edge" d="M113.61165235168157 276.3883476483184 Q105.83347775862954 245.9827560572969 132.70353544371835 229.01219330881975" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-37" data-path="wheel.sail[5].inner" d="M120.68272016354705 269.31727983645294 Q119.97561338236049 253.0538238691624 140.48171003677038 228.3050865276332" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-38" data-path="wheel.sail[5].fold" d="M129.1680015377856 260.8319984622144 L144.0172439427031 227.59797974644664" stroke="#72DED3" stroke-width="7"/>
+<path id="mark-1-39" data-path="wheel.sail[5].heel" d="M168.05887450304573 221.94112549695427 L129.87510831897217 230.42640687119285" stroke="#72DED3" stroke-width="3"/>
+<path id="mark-1-40" data-path="wheel.sail[6].spar" d="M202 188 L77 188" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-41" data-path="wheel.sail[6].edge" d="M77 188 Q93 161 124 168" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-42" data-path="wheel.sail[6].inner" d="M87 188 Q98 176 130 173" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-43" data-path="wheel.sail[6].fold" d="M99 188 L133 175" stroke="#72DED3" stroke-width="7"/>
+<path id="mark-1-44" data-path="wheel.sail[6].heel" d="M154 188 L121 167" stroke="#72DED3" stroke-width="3"/>
+<path id="mark-1-45" data-path="wheel.sail[7].spar" d="M202 188 L113.61165235168156 99.61165235168157" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-46" data-path="wheel.sail[7].edge" d="M113.61165235168156 99.61165235168157 Q144.0172439427031 91.83347775862954 160.98780669118025 118.70353544371835" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-47" data-path="wheel.sail[7].inner" d="M120.68272016354703 106.68272016354705 Q136.9461761308376 105.97561338236049 161.69491347236678 126.48171003677037" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-48" data-path="wheel.sail[7].fold" d="M129.16800153778559 115.16800153778561 L162.40202025355333 130.0172439427031" stroke="#72DED3" stroke-width="7"/>
+<path id="mark-1-49" data-path="wheel.sail[7].heel" d="M168.05887450304573 154.05887450304573 L159.57359312880715 115.87510831897215" stroke="#72DED3" stroke-width="3"/>
+<circle id="mark-1-50" data-path="wheel.rim" cx="202" cy="188" r="24" fill="#F6F2E7"/>
+<circle id="mark-1-51" data-path="wheel.washer" cx="202" cy="188" r="20" fill="#102630"/>
+<circle id="mark-1-52" data-path="wheel.cap" cx="202" cy="188" r="15" fill="#EFC668"/>
+<circle id="mark-1-53" data-path="wheel.axle" cx="202" cy="188" r="5" fill="#F6F2E7"/>
+<path id="mark-1-54" data-path="guide" d="M202 188 L390 188" stroke="#F6F2E7" stroke-width="1.5"/>
+<circle id="mark-1-55" data-path="stop" cx="390" cy="188" r="3.5" fill="#F6F2E7"/>
+</g>
+<rect x="504.68301886792455" y="208.988679245283" width="80.82264150943396" height="49.35188679245284" fill="#102630"/>
+<text id="mark-1-56" data-path="tag" x="545.0943396226415" y="247.0754716981132" font-size="33.113207547169814" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">Hub</text>
+<rect x="431.7320754716982" y="270.477358490566" width="323.5169811320755" height="60.279245283018874" fill="#102630"/>
+<text id="mark-1-57" data-path="title" x="593.4905660377359" y="317.12264150943395" font-size="40.75471698113208" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">Wind wheels</text>
+<rect x="426.9179245283019" y="336.3471698113208" width="333.14528301886793" height="49.35188679245284" fill="#102630"/>
+<text id="mark-1-58" data-path="key" x="593.4905660377359" y="374.433962264151" font-size="33.113207547169814" text-anchor="middle" xml:space="preserve" fill="#72DED3">Count the vanes</text>
+</g></g>
+</svg>

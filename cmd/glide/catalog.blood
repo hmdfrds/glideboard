@@ -10,8 +10,11 @@ priv struct Verb {
     args: Vec<str> = [], flags: Vec<str> = [], stdout: str = "json"
 }
 
-priv fn command(verb: str, rows: bool = false) -> Option<Verb> {
-    if rows {
+priv fn command(verb: str, format: str) -> Option<Verb> {
+    if format == TRIAL_SCHEMA && verb == "inspect" {
+        return .Some(Verb { args: ["FILE"], flags: ["--pick", "--at", "--text"] })
+    }
+    if format == ROWS_FORMAT || format == TRIAL_SCHEMA {
         return match verb {
             "check" => .Some(Verb { args: ["FILE"], flags: ["--text"] })
             "inspect" => .Some(Verb { args: ["FILE"], flags: ["--pick", "--text"] })
@@ -41,6 +44,7 @@ priv fn arguments_of(verb: str, flag: str) -> Vec<str> {
         "--expect" => ["OLD"]
         "--preview" => ["NAME", "NUMBER"]
         "--pick" => ["PICK", "KEY"]
+        "--at" => ["FRAME", "PATH"]
         "--width" => ["WIDTH"]
         "--theme" => ["THEME"]
         _ => []
@@ -73,6 +77,13 @@ priv fn describe_flag(mut w: std.json.Writer, verb: str, flag: str) {
         }
         "--source" => w.field_str("stdout", "source")
         "--scene" => w.field_str("default", "base")
+        "--at" => {
+            w.field_u64("first_frame", 1)
+            w.field_u64("last_frame", glide.MAX_ART_FRAMES)
+            w.field_u64("first_index", 0)
+            w.field_str("example", "flower.leaf[1].tip")
+            w.field_str("result", "one occurrence with its ancestors and the original frame totals")
+        }
         "--width" => {
             w.field_u64("minimum", MIN_WIDTH)
             w.field_u64("maximum", MAX_WIDTH)
@@ -87,11 +98,11 @@ priv fn describe_flag(mut w: std.json.Writer, verb: str, flag: str) {
     w.end_object()
 }
 
-priv fn commands(mut w: std.json.Writer, rows: bool) {
+priv fn commands(mut w: std.json.Writer, format: str) {
     w.key("commands")
     w.begin_object()
     for name in ["check", "inspect", "set", "render", "schema", "help"] {
-        let .Some(spec) = command(name, rows) else { continue }
+        let .Some(spec) = command(name, format) else { continue }
         w.key(name)
         w.begin_object()
         string_list(mut w, "args", spec.args)
@@ -108,7 +119,7 @@ priv fn commands(mut w: std.json.Writer, rows: bool) {
 }
 
 priv fn catalog(mut w: std.json.Writer) {
-    commands(mut w, false)
+    commands(mut w, GLIDE_FORMAT)
     w.key("rows")
     w.begin_object()
     w.field_str("format", "glide rows 1")
@@ -120,7 +131,32 @@ priv fn catalog(mut w: std.json.Writer) {
     w.field_u64("max_cell_text_bytes", glide.MAX_CELL_TEXT)
     w.field_u64("max_frames", glide.MAX_ROW_FRAMES)
     string_list(mut w, "column_types", ["number", "m", "cm", "min", "text"])
-    commands(mut w, true)
+    commands(mut w, ROWS_FORMAT)
+    w.end_object()
+    w.key("trial")
+    w.begin_object()
+    w.field_str("format", "glide trial 1")
+    w.field_str("schema", TRIAL_SCHEMA)
+    w.field_bool("writes_files", false)
+    w.field_bool("read_only", true)
+    w.field_u64("max_parts", glide.MAX_PARTS)
+    w.field_u64("max_parameters", glide.MAX_PARAMS)
+    w.field_u64("max_swatches", glide.MAX_SWATCHES)
+    w.field_u64("max_repeat", glide.MAX_REPEAT)
+    w.field_u64("max_depth", glide.MAX_ART_DEPTH)
+    w.field_u64("max_frames", glide.MAX_ART_FRAMES)
+    w.field_u64("max_expanded_items", glide.MAX_ITEMS)
+    w.field_u64("max_source_items", glide.MAX_ITEMS)
+    w.field_u64("max_label_bytes", glide.MAX_CELL_TEXT)
+    w.field_u64("min_display_label_px", glide.MIN_LABEL_SIZE)
+    w.field_u64("max_display_label_px", glide.MAX_LABEL_SIZE)
+    w.field_f64("min_label_contrast", glide.MIN_LABEL_CONTRAST)
+    w.field_str("occurrence", "a frame number and an exact path from this inspection")
+    w.field_str("dependencies", "follow uses for direct count cells, parent for ancestors and links for named anchor references")
+    w.field_str("table", "optional, with the same types and bounds as rows")
+    w.field_str("colour", "opaque sRGB #RRGGBB or a named host role")
+    w.field_str("turn", "degrees clockwise in a frame with positive y downward")
+    commands(mut w, TRIAL_SCHEMA)
     w.end_object()
     w.key("status")
     w.begin_object()

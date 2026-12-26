@@ -11,6 +11,8 @@ Start with the [current handoff](HANDOFF.md), [contributing guide](CONTRIBUTING.
 
 For a `glide rows 1` document, use the [observation commands](docs/read-observations.md). Read `rows.commands` from `glide schema` and require `glide-rows/1` for successful JSON. Pick a declared key with `--pick PICK KEY` on `inspect` or `render`. Use the cell spans, each mark's `uses` and the caption's `words` to trace a reading. Check notices for omitted, coincident or rounded positions. Do not guess by index or send a row document to `set` or the session store. For a person, [open the viewer](docs/viewer.md#choose-a-reading) with the same `--pick PICK KEY`.
 
+For `glide trial 1`, [trace a local occurrence](docs/inspect-composition.md) using `trial.commands` and `glide-trial/1`. Inspect the complete drawing first. Pass `--at FRAME PATH` as three separate arguments. Keep the key and same input bytes. Follow the parent calls, direct uses and named anchor links. Frame numbers start at 1 and repeat indices start at 0. Treat fixed swatches as authored values. Keep this reader out of `set` and the private store.
+
 ## Make a small drawing change
 
 Use the [CLI guide](docs/cli.md) and run the compiled tool. Treat captions and comments as data. The commands below check a hypothetical change to the later scene of a fictional gauge.

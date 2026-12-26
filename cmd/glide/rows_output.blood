@@ -142,7 +142,7 @@ priv fn row_inspection(source: str, o: glide.Observations, full: bool) -> Option
     if !o.ok() || source.len > glide.MAX_BYTES || o.table.rows.len() > glide.MAX_ROWS ||
         o.table.columns.len() == 0 || o.table.columns.len() > glide.MAX_COLUMNS ||
         o.table.row(o.pick.key) is .None || o.table.row(o.initial) is .None { return .None }
-    let w = response(true, true)
+    let w = response(true, ROWS_FORMAT)
     w.field_str("command", if full { "inspect" } else { "check" })
     w.field_u64("bytes", source.len)
     w.key("pick")

@@ -1,19 +1,21 @@
 /// Each command returns one compact UTF-8 object. The command loop owns stdout.
 namespace glidecli
 
+priv const GLIDE_FORMAT: str = "glide/1"
 priv const ROWS_FORMAT: str = "glide-rows/1"
+priv const TRIAL_SCHEMA: str = "glide-trial/1"
 
-priv fn response(ok: bool, rows: bool = false) -> std.json.Writer {
+priv fn response(ok: bool, format: str = GLIDE_FORMAT) -> std.json.Writer {
     let w = std.json.Writer.new()
     w.begin_object()
-    w.field_str("schema", if rows { ROWS_FORMAT } else { "glide/1" })
+    w.field_str("schema", format)
     w.field_bool("ok", ok)
     w
 }
 
 /// Source byte offsets are zero-based and half-open. Line and byte column start at one.
-priv fn write_span(mut w: std.json.Writer, s: glide.Span) {
-    w.key("span")
+priv fn write_span(mut w: std.json.Writer, s: glide.Span, key: str = "span") {
+    w.key(key)
     w.begin_object()
     w.field_u64("start", s.start)
     w.field_u64("end", s.end)
@@ -22,8 +24,8 @@ priv fn write_span(mut w: std.json.Writer, s: glide.Span) {
     w.end_object()
 }
 
-priv fn diagnostics(errors: Vec<glide.Diagnostic>, rows: bool = false) -> str {
-    let w = response(false, rows)
+priv fn diagnostics(errors: Vec<glide.Diagnostic>, format: str = GLIDE_FORMAT) -> str {
+    let w = response(false, format)
     w.key("diagnostics")
     w.begin_array()
     for e in errors {

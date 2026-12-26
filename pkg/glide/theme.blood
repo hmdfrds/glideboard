@@ -26,6 +26,12 @@ pub fn rgb(dark: bool, role: str) -> Option<u32> {
 
 priv fn ink_hex(dark: bool, role: str) -> str {
     let colour = rgb(dark, role) ?? return ""
+    rgb_hex(colour)
+}
+
+/// Literal swatches retain the authored channels across host themes.
+pub fn rgb_hex(colour: u32) -> str {
+    if colour > 0xffffffu32 { return "" }
     let hex = "0123456789ABCDEF"
     let text = "#"
     for shift in [20u32, 16u32, 12u32, 8u32, 4u32, 0u32] {

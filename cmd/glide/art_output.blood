@@ -1,0 +1,306 @@
+/// Inspect the selected expansion without evaluating a second copy of it.
+/// Source locations and transformed positions belong to different spaces.
+namespace glidecli
+
+priv fn trace_span(source: str, s: glide.Span) -> bool {
+    s.start < s.end && s.end <= source.len && s.line > 0 && s.column > 0 &&
+        std.bytes.is_valid_utf8_range(std.bytes.of_str(source), s.start, s.end)
+}
+
+priv fn trace_name(source: str, s: glide.Span, name: str) -> bool {
+    glide.valid_name(name) && trace_span(source, s) && source[s.start..s.end] == name
+}
+
+priv fn write_art_ink(mut w: std.json.Writer, source: str, c: glide.Composition, key: str, ink: glide.ArtInk) -> bool {
+    if !trace_name(source, ink.origin, ink.name) || !trace_span(source, ink.span) { return false }
+    w.key(key)
+    w.begin_object()
+    w.field_str("name", ink.name)
+    write_span(mut w, ink.span)
+    write_span(mut w, ink.origin, "origin")
+    if ink.rgb is .Some(rgb) {
+        if rgb > 0xffffffu32 || c.swatches.find_index(|s| s.name == ink.name && s.rgb == rgb) is .None { return false }
+        w.field_str("hex", glide.rgb_hex(rgb))
+    } else if glide.rgb(false, ink.name) is .None { return false }
+    w.end_object()
+    true
+}
+
+priv fn write_art_argument(mut w: std.json.Writer, source: str, c: glide.Composition, a: glide.Argument) -> bool {
+    if !trace_name(source, a.parameter, a.name) || !trace_span(source, a.argument) ||
+       !trace_span(source, a.origin) { return false }
+    w.begin_object()
+    w.field_str("name", a.name)
+    write_span(mut w, a.parameter, "parameter")
+    write_span(mut w, a.argument, "argument")
+    write_span(mut w, a.origin, "origin")
+    match a.value {
+        .Count(n) => {
+            if n == 0 || n > glide.MAX_REPEAT ||
+               glide.decimal(source[a.origin.start..a.origin.end]) != .Some(n.to_i64() * glide.ONE) { return false }
+            w.field_str("kind", "count")
+            w.field_u64("value", n)
+            if a.cell is .Some(cell) {
+                if cell.key != c.pick.key || cell.span != a.origin { return false }
+                w.key("cell")
+                if !write_cell_ref(mut w, c.table, cell) { return false }
+            }
+        }
+        .Paint(ink) => {
+            if a.cell is .Some(_) || a.origin != ink.origin || a.argument != ink.span { return false }
+            w.field_str("kind", "paint")
+            if !write_art_ink(mut w, source, c, "value", ink) { return false }
+        }
+    }
+    w.end_object()
+    true
+}
+
+/// Check each local name against its source token and indexed path. An
+/// anchor's statement begins at 'anchor', before the name itself.
+priv fn write_art_path(mut w: std.json.Writer, source: str, f: glide.ArtFrame, path: str, parent: str,
+                       span: glide.Span, statement: glide.Span, links: Vec<glide.ArtLink>, index: Option<u64> = .None) -> bool {
+    if !trace_span(source, span) || !trace_span(source, statement) ||
+       statement.start > span.start || statement.end < span.end || links.len() > 3 { return false }
+    if parent != "" && f.instances.find_index(|p| p.path == parent) is .None { return false }
+    let name = source[span.start..span.end].clone()
+    if !glide.valid_name(name) { return false }
+    let expected = if parent == "" { name.clone() } else { "$parent.$name" }
+    if index is .Some(i) { expected.push("[$i]") }
+    if path != expected { return false }
+    w.field_str("path", path)
+    w.field_str("parent", parent)
+    write_span(mut w, span)
+    write_span(mut w, statement, "statement")
+    w.key("links")
+    w.begin_array()
+    for link in links {
+        if !trace_span(source, link.span) || link.span.start < statement.start || link.span.end > statement.end ||
+           f.anchors.find_index(|a| a.path == link.path) is .None { return false }
+        w.begin_object()
+        w.field_str("path", link.path)
+        write_span(mut w, link.span)
+        w.end_object()
+    }
+    w.end_array()
+    true
+}
+
+priv fn art_position(mut w: std.json.Writer, key: str, p: glide.Position) -> bool {
+    p.x.abs() <= 1000000.0 && p.y.abs() <= 1000000.0 && write_point(mut w, key, p)
+}
+
+priv fn art_size(n: f64) -> bool { n.is_finite() && n >= 0.001 && n <= 1000000.0 }
+
+priv fn write_art_instance(mut w: std.json.Writer, source: str, c: glide.Composition,
+                           f: glide.ArtFrame, item: glide.ArtInstance) -> bool {
+    if !trace_name(source, item.call, item.part) || !trace_name(source, item.definition, item.part) ||
+       item.arguments.len() > glide.MAX_PARAMS || item.uses.len() > glide.MAX_COLUMNS ||
+       item.count == 0 || item.count > glide.MAX_REPEAT || !item.turn.is_finite() ||
+       item.turn.abs() > 1000000.0 { return false }
+    for factor in [item.stretch_x, item.stretch_y] {
+        if !art_size(factor) || factor > 1000.0 { return false }
+    }
+    w.begin_object()
+    if !write_art_path(mut w, source, f, item.path, item.parent, item.span, item.statement, item.links, item.index) { return false }
+    w.field_str("part", item.part)
+    write_span(mut w, item.call, "call")
+    write_span(mut w, item.definition, "definition")
+    w.field_u64("count", item.count)
+    if item.index is .Some(i) {
+        let token = item.repeat_span ?? return false
+        if i >= item.count || !trace_span(source, token) { return false }
+        w.field_u64("index", i)
+        write_span(mut w, token, "repeat_span")
+    } else if item.repeat_span is .Some(_) || item.count != 1 { return false }
+    w.field_f64("stretch_x", item.stretch_x)
+    w.field_f64("stretch_y", item.stretch_y)
+    w.field_f64("turn", item.turn)
+    if !art_position(mut w, "origin", item.origin) { return false }
+    w.key("arguments")
+    w.begin_array()
+    for arg in item.arguments {
+        if !write_art_argument(mut w, source, c, arg) { return false }
+    }
+    w.end_array()
+    for use_ref in item.uses { if use_ref.key != c.pick.key { return false } }
+    if !write_cell_uses(mut w, c.table, item.uses) { return false }
+    w.end_object()
+    true
+}
+
+priv fn write_art_shape(mut w: std.json.Writer, f: glide.ArtFrame, shape: glide.Artwork) -> bool {
+    match shape {
+        .Line { a, b, width } => {
+            if !art_size(width) || !art_position(mut w, "a", a) || !art_position(mut w, "b", b) { return false }
+            w.field_str("kind", "line")
+            w.field_f64("width", width)
+        }
+        .Quad { a, control, b, width } => {
+            if !art_size(width) || !art_position(mut w, "a", a) || !art_position(mut w, "control", control) ||
+               !art_position(mut w, "b", b) { return false }
+            w.field_str("kind", "quad")
+            w.field_f64("width", width)
+        }
+        .Disc { centre, radius } => {
+            if !art_size(radius) || !art_position(mut w, "centre", centre) { return false }
+            w.field_str("kind", "circle")
+            w.field_f64("radius", radius)
+        }
+        .Label { text, at, offset, size } => {
+            if text.len > glide.MAX_CELL_TEXT || text.trim() == "" || !art_size(size) ||
+               !art_position(mut w, "at", at) || !art_position(mut w, "offset", offset) { return false }
+            if glide.art_baseline(at, offset, f.width, f.height) is .None { return false }
+            w.field_str("kind", "text")
+            w.field_str("text", text)
+            w.field_f64("size", size)
+        }
+    }
+    true
+}
+
+/// Expansion is in parent-first order. Require a dot boundary when looking
+/// up an ancestor so a longer sibling name cannot leak into the trace.
+priv fn write_art_items(mut w: std.json.Writer, source: str, c: glide.Composition, f: glide.ArtFrame, path: str) -> bool {
+    let matches = 0u64
+    let ancestor = ""
+    w.key("instances")
+    w.begin_array()
+    for item in f.instances {
+        if path != "" {
+            if item.path != path && !path.starts_with(item.path.concat(".")) { continue }
+            if item.parent != ancestor { return false }
+            ancestor = item.path.clone()
+            if path == item.path { matches += 1 }
+        }
+        if !write_art_instance(mut w, source, c, f, item) { return false }
+    }
+    w.end_array()
+    w.key("anchors")
+    w.begin_array()
+    for a in f.anchors {
+        if path != "" && path != a.path { continue }
+        if path != "" && a.parent != ancestor { return false }
+        matches += 1
+        w.begin_object()
+        if !write_art_path(mut w, source, f, a.path, a.parent, a.span, a.statement, a.links) ||
+           !art_position(mut w, "position", a.position) { return false }
+        w.end_object()
+    }
+    w.end_array()
+    w.key("marks")
+    w.begin_array()
+    for m in f.marks {
+        if path != "" && path != m.path { continue }
+        if path != "" && m.parent != ancestor { return false }
+        matches += 1
+        w.begin_object()
+        if !write_art_path(mut w, source, f, m.path, m.parent, m.span, m.statement, m.links) ||
+           !write_art_ink(mut w, source, c, "ink", m.ink) || !write_art_shape(mut w, f, m.shape) { return false }
+        w.end_object()
+    }
+    w.end_array()
+    path == "" || matches == 1
+}
+
+priv fn write_art_table(mut w: std.json.Writer, source: str, c: glide.Composition, full: bool) -> bool {
+    let t = c.table
+    if t.rows.len() == 0 {
+        return t.name == "" && t.columns.len() == 0 && c.initial == "" && c.pick.name == "" && c.pick.key == ""
+    }
+    if !trace_name(source, t.span, t.name) || !glide.valid_name(c.pick.name) || t.rows.len() > glide.MAX_ROWS ||
+       t.columns.len() == 0 || t.columns.len() > glide.MAX_COLUMNS ||
+       t.row(c.initial) is .None || t.row(c.pick.key) is .None { return false }
+    for col in t.columns { if !trace_name(source, col.span, col.name) { return false } }
+    for row in t.rows {
+        if !trace_name(source, row.span, row.key) || row.cells.len() != t.columns.len() { return false }
+    }
+    w.key("pick")
+    w.begin_object()
+    w.field_str("name", c.pick.name)
+    w.field_str("key", c.pick.key)
+    w.field_str("initial", c.initial)
+    w.end_object()
+    w.key("table")
+    w.begin_object()
+    w.field_str("name", t.name)
+    write_span(mut w, t.span)
+    w.field_u64("row_count", t.rows.len())
+    if full && !write_rows(mut w, source, t) { return false }
+    w.end_object()
+    true
+}
+
+priv fn write_art_details(mut w: std.json.Writer, source: str, c: glide.Composition) -> bool {
+    w.key("swatches")
+    w.begin_array()
+    for swatch in c.swatches {
+        if !trace_name(source, swatch.span, swatch.name) || !trace_span(source, swatch.value) ||
+           swatch.rgb > 0xffffffu32 { return false }
+        w.begin_object()
+        w.field_str("name", swatch.name)
+        w.field_str("hex", glide.rgb_hex(swatch.rgb))
+        write_span(mut w, swatch.span)
+        write_span(mut w, swatch.value, "value_span")
+        w.end_object()
+    }
+    w.end_array()
+    let caption = ""
+    w.key("words")
+    w.begin_array()
+    for part in c.words {
+        if !trace_span(source, part.span) || part.text.len > 4096 - caption.len { return false }
+        caption.push(part.text)
+        w.begin_object()
+        w.field_str("text", part.text)
+        write_span(mut w, part.span)
+        if part.cell is .Some(cell) {
+            w.key("cell")
+            if cell.key != c.pick.key || !write_cell_ref(mut w, c.table, cell) { return false }
+        }
+        w.end_object()
+    }
+    w.end_array()
+    w.field_str("caption", caption)
+    true
+}
+
+/// A focused result keeps the document and frame counts, so callers can
+/// distinguish a single returned item from a single-item drawing.
+priv fn art_inspection(source: str, c: glide.Composition, full: bool, frame: u64 = 0, path: str = "") -> Option<str> {
+    if !c.ok() || source.len > glide.MAX_BYTES || c.frames.len() > glide.MAX_ART_FRAMES ||
+       c.swatches.len() > glide.MAX_SWATCHES || c.words.len() == 0 || c.words.len() > glide.MAX_ITEMS ||
+       frame > c.frames.len() || (frame == 0) != (path == "") || (!full && frame != 0) { return .None }
+    let w = response(true, TRIAL_SCHEMA)
+    w.field_str("command", if full { "inspect" } else { "check" })
+    w.field_u64("bytes", source.len)
+    w.field_u64("frame_count", c.frames.len())
+    w.field_u64("swatch_count", c.swatches.len())
+    if !write_art_table(mut w, source, c, full) || (full && !write_art_details(mut w, source, c)) { return .None }
+    let left = glide.MAX_ITEMS
+    w.key("frames")
+    w.begin_array()
+    for i in 0..c.frames.len() {
+        let f = c.frames[i]
+        for count in [f.instances.len(), f.anchors.len(), f.marks.len()] {
+            if count > left { return .None }
+            left -= count
+        }
+        if !art_size(f.width) || !art_size(f.height) || !trace_span(source, f.span) || f.marks.len() == 0 { return .None }
+        if frame != 0 && frame != i + 1 { continue }
+        w.begin_object()
+        w.field_u64("number", i + 1)
+        w.field_f64("width", f.width)
+        w.field_f64("height", f.height)
+        write_span(mut w, f.span)
+        if !write_art_ink(mut w, source, c, "ground", f.ground) { return .None }
+        w.field_u64("mark_count", f.marks.len())
+        w.field_u64("instance_count", f.instances.len())
+        w.field_u64("anchor_count", f.anchors.len())
+        if full && !write_art_items(mut w, source, c, f, path) { return .None }
+        w.end_object()
+    }
+    w.end_array()
+    w.end_object()
+    .Some(w.finish())
+}
