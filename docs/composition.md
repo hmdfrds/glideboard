@@ -2,6 +2,8 @@
 
 In [Night Garden](../examples/composition/garden.glide) a printmaker draws a petal once. The three prints use six, ten and sixteen copies. In [Wind wheels](../examples/composition/wheels.glide) a count comes from the selected exhibit. Both use the same Blood reader.
 
+[Inspect a print and trace its source](inspect-composition.md) with the compiled tool. It can also export a labelled SVG.
+
 Start with the first line `glide trial 1`. This is a read-only experiment. A caller can use `glide.compose_bytes(bytes, glide.RowPick {})` on the original UTF-8, or `glide.compose(source, pick)` on a string. Check `ok()` before using a result. A failure returns diagnostics with source spans and no partial drawing. The older [Glide 1](glide.md), [observation](observations.md) and [.board](board.md) readers remain separate.
 
 ## Make a small rosette

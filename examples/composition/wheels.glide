@@ -38,7 +38,7 @@ part stand() {
 
 frame 620 424 fill paper {
   sun = circle (492,108) radius 44 fill gold
-  far = quad (300,346) (550,188) (640,362) stroke moss width 6
+  far = quad (300,346) (550,300) (640,362) stroke moss width 6
   hill = quad (-22,355) (150,397) (346,335) stroke moss width 6
   slope = quad (341,335) (463,319) (635,391) stroke moss width 6
   breeze = quad (370,90) (467,135) (580,91) stroke teal width 4
@@ -49,6 +49,6 @@ frame 620 424 fill paper {
   stop = circle (390,188) radius 3.5 fill ink
   tag = text "Hub" at wheel.centre offset (226,6) size 26 fill ink
   title = text "Wind wheels" at (466,249) size 32 fill ink
-  key = text "Vane count" at (466,294) size 26 fill teal
+  key = text "Count the vanes" at (466,294) size 26 fill teal
 }
 say "{exhibit.site}. This wheel has {exhibit.vanes} vanes. The recorded reach is {exhibit.reach}. Only the number of vanes changes in this drawing."

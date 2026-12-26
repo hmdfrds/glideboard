@@ -1,0 +1,159 @@
+/// One plan for both hosts. All measurements below are in display points.
+/// Each tile owns one clipped picture. Its labels use tile-local coordinates.
+namespace glide
+
+pub const MIN_LABEL_SIZE: u64 = 11
+pub const MAX_LABEL_SIZE: u64 = 128
+pub const MIN_LABEL_CONTRAST: f64 = 4.5
+
+@derive(Copy)
+pub struct ArtBox { left: f64, top: f64, width: f64, height: f64 }
+pub struct ArtLabel { index: u64, bounds: ArtBox, baseline: Position, size: f64 }
+pub struct ArtTile {
+    bounds: ArtBox, factor: f64, ground: u32
+    colours: Vec<u32> = [], labels: Vec<ArtLabel> = []
+}
+pub struct ArtLayout { frames: Vec<ArtTile> = [], height: u64 = 0 }
+
+priv fn channel(n: u32) -> f64 {
+    let c = (n & 255u32).to_f64() / 255.0
+    if c <= 0.04045 { c / 12.92 } else { std.f64.pow((c + 0.055) / 1.055, 2.4) }
+}
+
+priv fn lightness(colour: u32) -> f64 {
+    0.2126 * channel(colour >> 16u32) + 0.7152 * channel(colour >> 8u32) + 0.0722 * channel(colour)
+}
+
+priv fn label_contrast(ink: u32, ground: u32) -> bool {
+    let a = lightness(ink)
+    let b = lightness(ground)
+    std.num.max(a, b) + 0.05 >= MIN_LABEL_CONTRAST * (std.num.min(a, b) + 0.05)
+}
+
+/// Look up literals at their declaration. A changed snapshot cannot put
+/// different colours in its legend and its actual drawing.
+priv fn paint_value(c: Composition, paint: ArtInk, dark: bool) -> Option<u32> {
+    if !valid_name(paint.name) { return .None }
+    if paint.rgb is .Some(value) {
+        let i = c.swatches.find_index(|p| p.name == paint.name) ?? return .None
+        if c.swatches[i].rgb != value { return .None }
+        return .Some(value)
+    }
+    rgb(dark, paint.name)
+}
+
+priv fn label_width(text: str, size: f64) -> Option<f64> {
+    if text.len > MAX_CELL_TEXT || text.trim() == "" { return .None }
+    let width = 0u64
+    let i = 0u64
+    while i < text.len {
+        let ch = std.text.decode_char(text, i)
+        if caption_control(ch.c) || ch.c == 0xfffe || ch.c == 0xffff { return .None }
+        let end = std.text.next_grapheme(text, i)
+        // A plain capital I has a narrow advance in the supported faces.
+        // Repeated Roman numerals should not cover the frame's border.
+        width += if text.byte(i) == 'I' && end == i + 1 { 46u64 } else { cluster_width(text, i, end) }
+        i = end
+    }
+    .Some(width.to_f64() * size / 100.0)
+}
+
+/// A caption cannot float across two backgrounds. Paint a solid panel
+/// behind each label, and refuse it if the panel would hide another label.
+priv fn place_label(f: ArtFrame, tile: ArtTile, index: u64, ink: u32) -> Option<ArtLabel> {
+    let .Label { text, at, offset, size } = f.marks[index].shape else { return .None }
+    if !drawing_position(at) || !drawing_position(offset) || !drawing_size(size) ||
+       !label_contrast(ink, tile.ground) { return .None }
+    let point = art_baseline(at, offset, f.width, f.height) ?? return .None
+    let px = size * tile.factor
+    if px < MIN_LABEL_SIZE.to_f64() || px > MAX_LABEL_SIZE.to_f64() { return .None }
+    let width = label_width(text, px) ?? return .None
+    let p = Position { x: point.x * tile.factor, y: point.y * tile.factor }
+    // The Segoe UI line box can extend above a full em. Keep the
+    // allowance proportional at large sizes, plus one pixel for rounding.
+    let ascent = px * 1.12 + 1.0
+    let descent = px * 0.31 + 1.0
+    let box = ArtBox { left: p.x - width * 0.5 - 2.0, top: p.y - ascent,
+        width: width + 4.0, height: ascent + descent }
+    if box.left < 0.0 || box.top < 0.0 || box.left + box.width > tile.bounds.width ||
+       box.top + box.height > tile.bounds.height { return .None }
+    for other in tile.labels {
+        let b = other.bounds
+        if box.left < b.left + b.width && b.left < box.left + box.width &&
+           box.top < b.top + b.height && b.top < box.top + box.height { return .None }
+    }
+    .Some(ArtLabel { index, bounds: box, baseline: p, size: px })
+}
+
+priv fn drawable_mark(shape: Artwork) -> bool {
+    match shape {
+        .Disc { centre, radius } => drawing_position(centre) && drawing_size(radius)
+        .Quad { a, control, b, width } =>
+            drawing_position(a) && drawing_position(control) && drawing_position(b) && drawing_size(width)
+        .Line { a, b, width } => drawing_position(a) && drawing_position(b) && drawing_size(width)
+        .Label { .. } => false
+    }
+}
+
+priv fn art_tile(c: Composition, f: ArtFrame, dark: bool, x: f64, y: f64, room: f64) -> Option<ArtTile> {
+    if !drawing_size(f.width) || !drawing_size(f.height) || f.marks.len() == 0 { return .None }
+    let ground = paint_value(c, f.ground, dark) ?? return .None
+    let factor = std.num.min(room / f.width, 540.0 / f.height)
+    let w = f.width * factor
+    let h = f.height * factor
+    if w < 1.0 || h < 1.0 { return .None }
+    let bounds = ArtBox { left: x + (room - w) * 0.5, top: y, width: w, height: h }
+    let tile = ArtTile { bounds, factor, ground }
+    let paths: Vec<str> = []
+    for i in 0..f.marks.len() {
+        let m = f.marks[i]
+        if !art_path(m.path) || paths.contains(m.path) { return .None }
+        paths.push(m.path.clone())
+        let ink = paint_value(c, m.ink, dark) ?? return .None
+        if m.shape is .Label { .. } {
+            let label = place_label(f, tile, i, ink) ?? return .None
+            tile.labels.push(label)
+        } else if tile.labels.len() != 0 || !drawable_mark(m.shape) { return .None }
+        tile.colours.push(ink)
+    }
+    .Some(tile)
+}
+
+/// Try a strip of prints only when each gets at least a narrow page.
+/// Retry as a single column if the strip would make a label too small.
+priv fn art_strip(c: Composition, dark: bool, width: u64, columns: u64) -> Option<ArtLayout> {
+    let gap = 16.0
+    let room = (width.to_f64() + gap) / columns.to_f64() - gap
+    let out = ArtLayout {}
+    let bottom = 0.0
+    let top = 0.0
+    let balance = MAX_ITEMS
+    for i in 0..c.frames.len() {
+        let f = c.frames[i]
+        if f.marks.len() > balance { return .None }
+        balance -= f.marks.len()
+        let col = i % columns
+        if col == 0 && i > 0 { top = bottom + gap }
+        let tile = art_tile(c, f, dark, col.to_f64() * (room + gap), top, room) ?? return .None
+        bottom = std.num.max(bottom, top + tile.bounds.height)
+        out.frames.push(tile)
+    }
+    out.height = bottom.to_u64() + if bottom.to_u64().to_f64() < bottom { 1u64 } else { 0u64 }
+    .Some(out)
+}
+
+pub fn art_layout(c: Composition, dark: bool, width: u64) -> Option<ArtLayout> {
+    if !c.ok() || width < 272 || width > 1600 || c.frames.len() > MAX_ART_FRAMES ||
+       c.swatches.len() > MAX_SWATCHES { return .None }
+    let names: Vec<str> = []
+    for swatch in c.swatches {
+        if !valid_name(swatch.name) || art_role(swatch.name) || names.contains(swatch.name) ||
+           swatch.rgb > 0xffffffu32 { return .None }
+        names.push(swatch.name.clone())
+    }
+    let n = c.frames.len()
+    if n > 1 && (width + 16) / n >= 288 {
+        if art_strip(c, dark, width, n) is .Some(plan) { return .Some(plan.clone()) }
+    }
+    art_strip(c, dark, width, 1)
+}

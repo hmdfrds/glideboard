@@ -5,6 +5,7 @@ priv struct Request {
     verb: str, path: str, text: bool = false, source: bool = false
     selection: glide.Selection = glide.Selection {}
     scene_given: bool = false, pick: glide.RowPick = glide.RowPick {}
+    frame: u64 = 0, focus: str = ""
     edit: Option<glide.Edit> = .None
     width: u64 = DEFAULT_WIDTH, theme: str = "auto"
 }
@@ -20,6 +21,11 @@ priv fn usage() -> str {
     help.push("  glide check   FILE [--text]\n")
     help.push("  glide inspect FILE [--pick PICK KEY] [--text]\n")
     help.push("  glide render  FILE [--pick PICK KEY] [--theme auto|light|dark] [--width 320..1600]\n\n")
+    help.push("Glide trial 1   •   Read-only compositions.\n")
+    help.push("  glide check   FILE [--text]\n")
+    help.push("  glide inspect FILE [--pick PICK KEY] [--at FRAME PATH] [--text]\n")
+    help.push("  glide render  FILE [--pick PICK KEY] [--theme auto|light|dark] [--width 320..1600]\n")
+    help.push("  Frame numbers start at 1. Repeat indices start at 0. Example   --at 3 \"flower.leaf[1].tip\"\n\n")
     help.push("Use a .glide file or - for UTF-8 on stdin. The default scene is base.\n")
     help.push("JSON goes to stdout. Errors go to stderr. --source emits a proposal. render emits SVG.\n")
     help.push("Glide never saves to the input. Never redirect back to the input file.\n")
@@ -45,7 +51,9 @@ priv fn schema() -> str {
 priv fn options(args: Vec<str>) -> Option<Request> {
     if args.len() < 2 { return .None }
     let verb = args[0]
-    let spec = command(verb, args.contains("--pick")) ?? return .None
+    let format = if args.contains("--at") { TRIAL_SCHEMA }
+        else if args.contains("--pick") { ROWS_FORMAT } else { GLIDE_FORMAT }
+    let spec = command(verb, format) ?? return .None
     if spec.args.len() == 0 || args.len() - 1 < spec.args.len() { return .None }
     let path = args[1]
     if path != "-" && (!path.ends_with(".glide") || path.starts_with("--")) { return .None }
@@ -76,6 +84,12 @@ priv fn options(args: Vec<str>) -> Option<Request> {
             "--pick" => {
                 if !glide.valid_name(args[i]) || !glide.valid_name(args[i + 1]) { return .None }
                 cmd.pick = glide.RowPick { name: args[i].clone(), key: args[i + 1].clone() }
+            }
+            "--at" => {
+                let frame = std.text.parse_u64(args[i]) ?? return .None
+                if frame == 0 || frame > glide.MAX_ART_FRAMES || !glide.art_path(args[i + 1]) { return .None }
+                cmd.frame = frame
+                cmd.focus = args[i + 1].clone()
             }
             "--width" => {
                 let size = std.text.parse_u64(args[i]) ?? return .None

@@ -8,6 +8,8 @@ Use Blood 0.0.21 at the repository root. On the shared PC, wrap compiler command
 
 The first physical line selects the reader. The examples on this page use `glide 1`. Use the [observation guide](read-observations.md) for `glide rows 1`. That experiment supports `check`, `inspect` and `render`, with a temporary `--pick PICK KEY` on the last two. Look under `rows.commands` in the catalog. Successful JSON responses for this header use `glide-rows/1`. Keep these files read-only.
 
+Use the [composition guide](inspect-composition.md) for `glide trial 1`. Discover the read-only commands under `trial.commands`. The inspection schema is `glide-trial/1`. Refer to an occurrence with a frame number and a path from the current result.
+
 ## Discover commands
 
 Run `glide schema` with no document. The response describes the command line as JSON. A client can build a request without parsing `glide help`. Require `schema` equal to `glide/1` and `ok` equal to `true`. Allow new fields in a response.

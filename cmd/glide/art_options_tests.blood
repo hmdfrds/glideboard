@@ -1,0 +1,27 @@
+namespace glidecli
+
+test "the command catalog separates a literal occurrence from an editable scene" {
+    let trial = std.json.Value.parse(schema())?.get("trial")?
+    assert trial.get("schema")?.as_str() == .Some("glide-trial/1")
+    assert trial.get("read_only")?.as_bool() == .Some(true)
+    let commands = trial.get("commands")?
+    assert commands.get_view("set") is .None
+    let flags = commands.get("inspect")?.get("flags")?
+    assert flags.get("--at")?.get("args")?.encode() == "[\"FRAME\",\"PATH\"]"
+    assert flags.get_view("--scene") is .None && flags.get_view("--preview") is .None
+    let .Some(cmd) = options(["inspect", "-", "--at", "3", "pot.leaf[0].tip", "--pick", "sample", "b", "--text"]) else {
+        assert false
+        return
+    }
+    assert cmd.frame == 3 && cmd.focus == "pot.leaf[0].tip" && cmd.pick.key == "b" && cmd.text
+    for path in ["", ".", "x..a", "x.", "a.b[00]", "a.b[64]", "x[-1]", "x[*]", "a[0][1]", "a[1]b", "x.2"] {
+        assert options(["inspect", "-", "--at", "1", path.clone()]) is .None
+    }
+    for verb in ["check", "render", "set"] {
+        assert options([verb.clone(), "-", "--at", "1", "x"]) is .None
+    }
+    assert options(["inspect", "-", "--at", "0", "x"]) is .None
+    assert options(["inspect", "-", "--at", "9", "x"]) is .None
+    assert options(["inspect", "-", "--at", "1", "x", "--at", "1", "y"]) is .None
+    assert options(["inspect", "-", "--at", "1", "x", "--scene", "base"]) is .None
+}

@@ -1,0 +1,67 @@
+/// Read one occurrence by the exact path from inspect. The path is data.
+/// It never executes a selector or matches by prefix.
+namespace glidecli
+
+priv fn has_occurrence(c: glide.Composition, frame: u64, path: str) -> bool {
+    if frame == 0 || frame > c.frames.len() { return false }
+    let page = c.frames[frame - 1]
+    page.instances.find_index(|item| item.path == path) is .Some(_) ||
+        page.marks.find_index(|item| item.path == path) is .Some(_) ||
+        page.anchors.find_index(|item| item.path == path) is .Some(_)
+}
+
+priv fn art_reading(c: glide.Composition, frame: u64, path: str) -> str {
+    let out = "Composition  •  ${c.frames.len()} frames\n"
+    if c.pick.name != "" {
+        let i = c.table.row(c.pick.key) ?? return ""
+        let detail = glide.row_details(c.table, i) ?? return ""
+        out.push("Selected  ${c.pick.name} = ${c.pick.key}  •  $detail\n")
+    }
+    out.push("${c.caption()}\n")
+    for swatch in c.swatches {
+        out.push("  ${swatch.name}  ${glide.rgb_hex(swatch.rgb)}\n")
+    }
+    for i in 0..c.frames.len() {
+        if frame > 0 && frame != i + 1 { continue }
+        let p = c.frames[i]
+        out.push("Frame ${i + 1}  •  ${p.marks.len()} marks  •  ${p.instances.len()} calls  •  ${p.anchors.len()} anchors\n")
+        for a in p.instances {
+            if path != "" && path != a.path && !path.starts_with(a.path.concat(".")) { continue }
+            out.push("  ${a.path}  ←  ${a.part}  •  definition ${a.definition.line}, call ${a.span.line}\n")
+        }
+        for a in p.anchors {
+            if path == "" || path == a.path {
+                out.push("  ${a.path}  (${a.position.x}, ${a.position.y})  •  line ${a.span.line}\n")
+            }
+        }
+        for mark in p.marks {
+            if path != "" && path != mark.path { continue }
+            let painted = if mark.ink.rgb is .Some(rgb) { " ${glide.rgb_hex(rgb)}" } else { "" }
+            out.push("  ${mark.path}  ${mark.ink.name}$painted  •  line ${mark.span.line}\n")
+        }
+    }
+    out
+}
+
+priv fn run_art(cmd: Request, bytes: [u8]) -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    if cmd.edit is .Some(_) || cmd.scene_given || cmd.selection.preview is .Some(_) {
+        return fault("read_only_trial", "Use check, inspect or render with a composition.", cmd.text, 1, TRIAL_SCHEMA)
+    }
+    let c = glide.compose_bytes(bytes, cmd.pick)
+    if !c.ok() { return failure(c.errors, cmd.text, 1, TRIAL_SCHEMA) }
+    if cmd.frame > 0 && !has_occurrence(c, cmd.frame, cmd.focus) {
+        return fault("unknown_occurrence", "Copy the frame number and occurrence path from this selection.", cmd.text, 1, TRIAL_SCHEMA)
+    }
+    if cmd.verb == "render" {
+        let .Some(svg) = glide.art_svg(c, theme_of(cmd), cmd.width) else {
+            return fault("render_limit", "Check label placement, colours and frame dimensions at this width.", false, 1, TRIAL_SCHEMA)
+        }
+        return emit(svg, false, TRIAL_SCHEMA)
+    }
+    if cmd.text { return emit(art_reading(c, cmd.frame, cmd.focus), true, TRIAL_SCHEMA) }
+    let source = try { std.text.from_utf8_slice(bytes)? } catch { _ => return fault("invalid_utf8", "Use UTF-8.", false, 1, TRIAL_SCHEMA) }
+    let .Some(report) = art_inspection(source, c, cmd.verb == "inspect", cmd.frame, cmd.focus) else {
+        return fault("invalid_output", "Check the source and the selected occurrence.", false, 1, TRIAL_SCHEMA)
+    }
+    emit(report.concat("\n"), false, TRIAL_SCHEMA)
+}

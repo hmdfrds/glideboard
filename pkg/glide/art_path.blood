@@ -1,0 +1,29 @@
+/// A literal local path, with zero-based indices. No selectors or wildcards.
+namespace glide
+
+pub fn art_path(path: str) -> bool {
+    if path.len == 0 || path.len > (MAX_NAME + 5) * (MAX_ART_DEPTH + 1) { return false }
+    let at = 0u64
+    let parts = 0u64
+    while at < path.len {
+        parts += 1
+        if parts > MAX_ART_DEPTH + 1 { return false }
+        let start = at
+        while at < path.len && path.byte(at) != '.' && path.byte(at) != '[' { at += 1 }
+        if !valid_name(path[start..at]) { return false }
+        if at < path.len && path.byte(at) == '[' {
+            at += 1
+            let digit = at
+            while at < path.len && path.byte(at) >= '0' && path.byte(at) <= '9' { at += 1 }
+            if at == digit || at >= path.len || path.byte(at) != ']' || at - digit > 2 ||
+               (at > digit + 1 && path.byte(digit) == '0') { return false }
+            let index = std.text.parse_u64(path[digit..at]) ?? return false
+            if index >= MAX_REPEAT { return false }
+            at += 1
+        }
+        if at == path.len { return true }
+        if path.byte(at) != '.' { return false }
+        at += 1
+    }
+    false
+}

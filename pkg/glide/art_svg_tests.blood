@@ -1,0 +1,99 @@
+namespace glide
+
+priv fn print_sample() -> str {
+    let s = "glide trial 1\nswatch jet = rgb(0,0,0)\nswatch ice = rgb(255,255,255)\n"
+    s.push("frame 240 160 fill ice {\n night = circle (70,80) radius 70 fill jet\n")
+    s.push(" title = text \"A & <B>\" at (110,80) offset (10,5) size 14 fill jet\n}\n")
+    s.push("say \"Paper & ink <print>.\"")
+    s
+}
+
+test "the print strip falls back to one column and maps every mark in paint order" {
+    let c = compose(three_petals(), RowPick {})
+    let .Some(narrow) = art_layout(c, false, 272) else { assert false; return }
+    let .Some(wide) = art_layout(c, false, 912) else { assert false; return }
+    let .Some(night) = art_layout(c, true, 912) else { assert false; return }
+    assert narrow.frames.len() == 3 && wide.frames.len() == 3
+    assert narrow.frames[1].bounds.top > narrow.frames[0].bounds.height
+    assert wide.frames[1].bounds.top == 0.0 && wide.frames[2].bounds.left > 600.0
+    assert wide.height < narrow.height
+    for i in 0..c.frames.len() {
+        let page = wide.frames[i]
+        assert page.ground != night.frames[i].ground
+        assert page.colours.len() == c.frames[i].marks.len()
+        assert page.colours[0] == 0xb62d41u32 && page.colours[page.colours.len() - 1] == 0
+        assert page.colours == night.frames[i].colours
+    }
+    let .Some(svg) = art_svg(c, false, 960) else { assert false; return }
+    assert svg.contains("id=\"frame-3\"") && svg.contains("data-path=\"flower.leaf[15].left\"")
+    assert svg.contains("stroke=\"#B62D41\"") && svg.contains("#000000</text>")
+    assert !svg.contains("data-path=\"flower.leaf[16]") && !svg.contains("<script")
+    assert art_svg(c, false, 319) is .None && art_svg(c, false, 1601) is .None
+}
+
+test "a backed label over two backgrounds has stable placement and an escaped reading" {
+    let c = compose(print_sample(), RowPick {})
+    let .Some(plan) = art_layout(c, true, 360) else { assert false; return }
+    let tile = plan.frames[0]
+    let label = tile.labels[0]
+    assert label.index == 1 && tile.factor == 1.5 && label.size == 21.0
+    assert label.baseline.x == 180.0 && label.baseline.y == 127.5
+    assert label.bounds.left < 180.0 && label.bounds.left + label.bounds.width > 210.0
+    assert label.baseline.y - label.bounds.top >= 1.1 * label.size
+    assert label.bounds.top + label.bounds.height - label.baseline.y >= 0.30 * label.size
+    let digits = label_width("III", 24.0)
+    let wide = label_width("MMM", 24.0)
+    assert digits is .Some(thin) && wide is .Some(thick) && thin < thick * 0.5
+    let .Some(svg) = art_svg(c, true, 408) else { assert false; return }
+    assert svg.contains("fill=\"#FFFFFF\"/>\n<text id=\"mark-1-1\"")
+    assert svg.contains("A &amp; &lt;B&gt;</text>") && svg.contains("Paper &amp; ink &lt;print&gt;.")
+    assert !svg.contains("<B>") && !svg.contains("<print>")
+    let o = compose(count_series(), RowPick { name: "here", key: "b" })
+    let .Some(chart) = art_svg(o, false, 320) else { assert false; return }
+    assert chart.contains("visits · here = b") && chart.contains("6 vanes. High.")
+    assert chart.contains("dial.arm[5].rib") && !chart.contains("dial.arm[6].rib")
+}
+
+test "a label must fit, have contrast and leave every other label visible" {
+    let s = print_sample()
+    let another = " next = text \"Next\" at (120,95) size 14 fill jet\n}\nsay"
+    for source in [s.replace("size 14", "size 4"), s.replace("size 14", "size 129"),
+                   s.replace("size 14 fill jet", "size 14 fill ice"), s.replace("(110,80)", "(0,80)"),
+                   s.replace("}\nsay", another)] {
+        let c = compose(source, RowPick {})
+        assert c.ok() && art_svg(c, false, 320) is .None
+    }
+    assert label_contrast(0x767676u32, 0xffffffu32)
+    assert !label_contrast(0x777777u32, 0xffffffu32)
+    assert !label_contrast(0x010101u32, 0x020202u32)
+    let first = print_sample().replace("size 14", "size 9")
+    let c = compose(first, RowPick {})
+    assert c.ok() && art_svg(c, true, 320) is .None && art_svg(c, true, 640) is .Some(_)
+}
+
+test "a modified composition cannot smuggle SVG attributes or disagree with a swatch" {
+    let c = compose(print_sample(), RowPick {})
+    let changed = c.clone()
+    changed.frames[0].marks[1].path = "x\" onclick=\"x"
+    assert art_svg(changed, false, 960) is .None
+    changed = c.clone()
+    changed.frames[0].marks[1].path = "night"
+    assert art_svg(changed, false, 960) is .None
+    changed = c.clone()
+    changed.frames[0].marks[0].ink.rgb = .Some(0xffffffu32)
+    assert art_svg(changed, false, 960) is .None
+    changed = c.clone()
+    changed.frames[0].ground.name = "missing"
+    assert art_svg(changed, false, 960) is .None
+    changed = c.clone()
+    changed.frames[0].marks[1].shape = Artwork.Label { text: "x\nx", size: 20.0,
+        at: Position { x: 120.0, y: 64.0 }, offset: Position { x: 0.0, y: 0.0 } }
+    assert art_svg(changed, false, 960) is .None
+    changed = c.clone()
+    changed.frames[0].marks[0].shape = Artwork.Disc { centre: Position { x: 0.0, y: std.f64.NAN }, radius: 1.0 }
+    assert art_svg(changed, false, 960) is .None
+    changed = c.clone()
+    changed.frames[0].marks.push(changed.frames[0].marks[0].clone())
+    changed.frames[0].marks[2].path = "last"
+    assert art_svg(changed, false, 960) is .None
+}

@@ -51,7 +51,14 @@ The [observation experiment](docs/observations.md) follows the same row through 
 
 ## Reuse a drawing
 
-[Local parts](docs/composition.md) let one petal produce an entire series of prints. The [Night Garden](examples/composition/garden.glide) and [wind wheels](examples/composition/wheels.glide) examples use the experimental `glide trial 1` reader. A Blood caller can trace a transformed point to the part, its call and any selected cell.
+[Local parts](docs/composition.md) let one petal produce an entire series of prints. The [Night Garden](examples/composition/garden.glide) and [wind wheels](examples/composition/wheels.glide) examples use the experimental `glide trial 1` reader. [Inspect a single tip or render a series](docs/inspect-composition.md). A Blood caller can trace a transformed point to the part, its call and any selected cell.
+
+```sh
+./glide.exe inspect examples/composition/garden.glide --at 3 "flower.leaf[1].tip" --text
+./glide.exe render examples/composition/wheels.glide --pick exhibit dune --theme dark
+```
+
+![Three Night Garden prints, each using a different count and a fixed set of inks.](docs/design/pictures/garden-light-960.svg)
 
 ## Save in a private session
 

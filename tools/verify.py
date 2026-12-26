@@ -1,5 +1,6 @@
 """Local verification for a clean checkout. Run inside the host's build queue."""
 
+import argparse
 import os
 from pathlib import Path
 import re
@@ -29,6 +30,9 @@ def verify(command, env):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--browser-shell", type=Path, help="also measure the print examples with this local Chromium headless shell")
+    args = parser.parse_args()
     # Respect the caller's PATH, native compiler and system resource guard.
     env = dict(
         os.environ,
@@ -37,6 +41,7 @@ def main():
         BLOOD_THREADS="1",
         BLOOD_NO_VERDICT_CACHE="1",
         BLOOD_TEST_VM="0",
+        PYTHONDONTWRITEBYTECODE="1",
     )
     pin = (ROOT / "workspace.blood").read_text(encoding="utf-8")
     if f'toolchain: "{COMPILER}"' not in pin:
@@ -67,6 +72,11 @@ def main():
         verify([sys.executable, "tools/check_svg.py", str(program)], env)
         verify([sys.executable, "tools/check_rows.py", str(program)], env)
         verify([sys.executable, "tools/check_rows_svg.py", str(program)], env)
+        verify([sys.executable, "tools/check_composition.py", str(program)], env)
+        verify([sys.executable, "tools/check_reuse.py", str(program)], env)
+        verify([sys.executable, "tools/check_art_svg.py", str(program)], env)
+        if args.browser_shell is not None:
+            verify([sys.executable, "tools/check_print_browser.py", str(program), str(args.browser_shell.resolve())], env)
         viewer = Path(folder) / ("glideview.exe" if os.name == "nt" else "glideview")
         verify(["blood", "build", "glideview.main", "-o", str(viewer)], env)
         verify([sys.executable, "tools/check_view.py", str(viewer)], env)
