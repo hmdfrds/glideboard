@@ -6,6 +6,8 @@
 
 This is a design for [#3](https://github.com/hmdfrds/glideboard/issues/3). Firda chose Blood and invited the council to invent examples across fields. The subjects here are fictional. The first four illustrations and the light and dark comparison show the intended result. The sheet of sixteen woven samples comes from a native Blood drawing experiment. The notation is a proposal. The [existing board](../../README.md#the-existing-board) still lives in Workspace.
 
+**Review result.** After [four council rounds](council.md), [five independent panels](review.md#final-review-after-round-4) approved a small Blood prototype. The first engineering test is [the edit shown below](#4--which-line-changes-when-i-drag). The [plan](plan.md) keeps real saves and release behind separate tests.
+
 ## A few words should be enough
 
 ```text

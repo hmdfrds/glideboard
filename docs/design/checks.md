@@ -81,3 +81,20 @@ Two checkers reviewed the 31 proposal claims. The independent test sheets contai
 | N4 · Order by column | **12–16 held.** Fourteen mixed patterns could fit 232 ordinary test strokes, versus 336 originally. A single context retained 256 of 264. For two columns the repair count matched exhaustive ordering on 336 patterns of two to four rows. A Python simulation checked 2,496 toggles. In pattern 9 the preferred column differs from E1, so only E1 gets the second native picture as proof. |
 | N5 · Travel at an edge | **17–20 held.** At margins 0, 1, 2, 3 and 4, the counts of incomplete presses were 63, 45, 27, 9 and 0. The least symmetric margin is four on this particular integer grid with ties upwards. At coarser sampling, reaching both endpoints can still skip intermediate values. |
 | Standard control | **21 held.** A finite table, fixed expectations, ordinary strokes and explicit track bounds cover the model tests. Reader confidence, full input and real output costs remain open. |
+
+## Round 4
+
+Ten seats reported. Five submitted alternatives, with **twelve claims**. The two checkers found support for all twelve at their stated scope. Five seats found no stronger proposal. The independent sheets contained **22 entries**. Eighteen held, one was narrowed and three require a native test. The testers used arithmetic, source inspection and existing pixels. No new Blood package ran in this round.
+
+| Established challenge | Checks and results |
+|---|---|
+| E3 · Check the prepared colours | **1–3 held.** The supplied contrast checks precede packing in the optional Blood theme table. Grey on ivory crosses the text threshold after rounding. Two distinct authored blues pack alike. **4 narrowed.** This tells an adapter where to apply the existing test. Use the values actually consumed. **5 open.** Exercise both paths in a native view, including a source edit between the two blues. |
+| E4 · Three mixed labels | **6–8 held.** A label spanning indigo and paper fails in Light. Peach and paper fails in Dark. Teal and moss can take white in Light and black in Dark. Of eight fixed subsets, only moving all three to the reading or leaving the last one inline meets both schemes. Choosing in each scheme alone moves two labels. **9 open.** Check measurement and focus in a real switch in both directions. |
+| Standard control | **10 held.** Label a known sheet. On the saved plate the two diagram keys gave sixteen readable directions. Reversing the two axes failed all sixteen. The fixed cloth alone gave sixteen ambiguities when tested without hue. |
+
+| New challenge | Checks and results |
+|---|---|
+| N2 · Two-colour focus | **1–3 held.** Against one solid fill, at least one of two opaque inks reaches 3 when the inks have a ratio of at least 9 to each other. Two inks with ratio 8.8 can both miss. Both stock pairs and plain black with white covered all five solid grounds. A background split to match the two bands defeated the rule. |
+| N4 · True gaps | **4–7 held.** In a model of 16 patterns, eight disjoint rectangles each gave all 128 signed direction readings. A deliberately reversed bit in each pattern broke 32. Code 6 matched the existing key. Toggling its last crossing changed 1,716 square units in a 46 × 46 region on the doubled grid. A line under a gap survives. The line can also invalidate a test that expects a blank ground. |
+| N5 · Direct or separate text | **8–10 held.** The [two-ground calculation](evidence.md#can-a-label-stay-in-one-place) found 14 pairs suitable in both schemes. Deciding by the initial scheme alone can leave thirteen wrong placements starting in Light or seventeen starting in Dark. A check across both already gives the same answer. |
+| Standard control | **11 held.** The preferred ink cleared four of ten single-ground checks. Trying either stock ink covered eight. A checked black or white worked on all ten. The forty sampled cloth points matched the earlier Blood image. **12 open.** Native focus, placement and the alternate key on an actual scheme switch. |

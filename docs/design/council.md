@@ -119,3 +119,23 @@ The numbers restart for each camp. Proven means demonstrated **only within the s
 The judge kept the missing-stripe render outside this decision. A later experiment cannot change the historical vote.
 
 **Critic.** Revise. The sweep evaluates 550 settings in total, ten per table. The attribution test has 36 possible tables because only Omar's two replies can be absent in this fixture. Both corrections affect the report. The five decisions stand.
+
+## Round 4
+
+**Keep two palettes.** Auto follows the host. A reader can still force Light or Dark. An illustrator can use exact swatches on a fixed sheet. A chart can follow the reader. Show both on the same page. Keep labels steady, give the thread order a cue beyond hue and keep comparison signs distinct. The [paired study](appearance.md) was the baseline for the new theme question.
+
+The judge found **no demonstrated improvement over that baseline**. All ten seats reported. Five submitted proposals and five explained why they found no gain. Both debaters proposed combinations. The [22 independent checks](checks.md#round-4) include three open native trials. The new arithmetic and Windows preview do not establish a theme change in Blood.
+
+| Idea | Evidence | Outcome |
+|---|---|---|
+| E3 · Check the colours used in the view | Partial | Keep the rounding case for a host that supplies packed values. The ordinary check on the actual resolved colours already covers this. A separate adapter needs a reason. |
+| E4 · One place for each label | Partial | No new mechanism. Check the three labels in both schemes before choosing positions. Only one can stay on these swatches. |
+| N2 · A two-colour focus outline | Partial | Prefer the host's focus treatment. Ordinary black and white tie the stock pair on solid fills. A split ground defeats both. |
+| N4 · Leave an actual gap | Partial | Keep as a drawing option. The study already does it. The [comparison](evidence.md#leave-a-gap-or-paint-it) gives eight pieces per pattern. Ordering uses fewer overall on paper but needs nine in two cases. Neither establishes the native cost. |
+| N5 · Place labels for two schemes | Partial | Same choice as E4. The [55 pairs](evidence.md#can-a-label-stay-in-one-place) show why checking only the current mode fails. Both modes together already give the result. |
+| H1 · Measure after resolving both palettes | Untested combination | Hold. E3, E4 and N5 together show no further gain. The illustrative `river` pair already matches `teal`. Try a real author need before adding syntax. |
+| H2 · A stable strip with checked inks | Untested combination | Hold. All thirty mixed cases can use a strip here. A mandatory strip would consume space even where another palette works. |
+
+**The other five seats.** E1 found the proposed eight-piece key in the existing study. E2 found that simply reversing ink and paper can still miss the text target on orange. E5 tested peach against dark paper and retained separate text. N3 tried one shared ink and found no text colour for both papers. N1 tried retuning the whole set. Even requiring only 3 to 1 against paper leaves at most six of ten foreground pairs distinguishable at that ratio. Divide luminance plus 0.05 into `[0.05,0.15)`, `[0.15,0.45)` and `[0.45,1.05]`. Two members of the same band cannot reach 3. Excluding the paper's band leaves two. A split of two and three maximizes cross-band pairs. Keep a second cue.
+
+**Where the loop stopped.** This was the first measured round without a qualifying gain. The workflow stops at the judge here. There is no fourth synthesis or critic to recover. The last revised direction stands, with the theme study and the clarified tests. The [review record](review.md) tracks the independent reviews. Reopen a choice when an actual prototype, a new subject or a failing control supplies evidence.

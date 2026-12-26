@@ -207,7 +207,7 @@ say "Lina — {leg.lina}"
 say "Omar — {leg.omar}"
 ```
 
-**Switch speakers without switching the question.** Keep `back` selected even if the rows are reordered. Read “Omar — no account recorded”. For this trial an optional missing quotation prints an explicit absence label, and a missing route supplies no path. Do not reuse Lina's walk or substitute Omar's outbound denial. At `out` show both attributed statements. Check the attribution against a separate answer key. Changing row order must not swap who said what. Neither narrator is the base truth.
+**Switch speakers without switching the question.** Keep `back` selected even if the rows are reordered. Read “Omar — no account recorded”. For this trial an optional missing quotation prints an explicit absence label, and a missing route supplies no path. Do not reuse Lina's walk or substitute Omar's outbound denial. At `out` show both attributed statements. Check the attribution against a separate key for the exact quotation, its owner and the travel it supports. Both speakers say “no” once. [Swapping these two quotations](evidence.md#who-said-they-walked) would still change the story. Changing row order must not swap who said what. Neither narrator is the base truth.
 
 An illustrator could draw two labelled route panels by hand using local lines, points and paths keyed by speaker and leg. Keep the path linked to the report that supports it. A denial of a ferry crossing cannot supply the course of an alternative route. Let a reader focus a voice using the existing reading order, with both accounts available in print. Compare a single switchable map with the two panels. Leave a new language command out until the ordinary selection fails a reader test.
 
@@ -244,7 +244,7 @@ Use the same declared computation on each candidate. Start with one short, evenl
 
 ## What a first reader must understand
 
-This proposed **small grammar** covers the gauge, the shoot and the arrow chain. It is a starting point for comparing spellings. Clarity, safety and edit cost decide the grammar. Do not freeze it before the [trials](plan.md).
+This proposed **small grammar** covers the gauge, the shoot and the arrow chain. It is a starting point for comparing spellings. Clarity, safety and edit cost decide the grammar. The [example check](evidence.md#do-the-examples-fit-the-proposed-grammar) includes six errors that this grammar alone cannot catch. Keep the spelling open through the [trials](plan.md).
 
 ```ebnf
 document   = "glide" "1" NL { (statement | comment) NL | NL }
@@ -254,7 +254,7 @@ scene      = "scene" name "{" name "=" quantity "}"
 value      = quantity | "input" quantity "in" interval "step" quantity
 interval   = number ".." number [unit]
 quantity   = number [unit]
-frame      = "frame" number number "{" NL { mark NL | NL } "}"
+frame      = "frame" number number "{" NL { (mark | comment) NL | NL } "}"
 mark       = name "=" (scale | rect | line | circle | handle)
 scale      = "scale" interval "to" number ".." number
 rect       = "rect" point point "fill" name
@@ -265,9 +265,9 @@ point      = "(" coord "," coord ")"
 coord      = number | name "(" name ")"
 ```
 
-- UTF-8. Preserve a leading BOM, spaces, comments and line endings in the source. For parsing, accept LF and CRLF and treat end of file as a final line break if needed. `#` starts a comment outside strings. Keep a trailing comment on its line. In the grammar a standalone `comment` occupies an otherwise empty line. Blank lines and trailing comments are also allowed inside a frame.
+- UTF-8. Preserve a leading BOM, spaces, comments and line endings in the source. For parsing, accept LF and CRLF and treat end of file as a final line break if needed. `#` starts a comment outside strings. Keep a trailing comment on its line. In the grammar a standalone `comment` occupies an otherwise empty line. Allow blank lines, standalone comments and trailing comments inside a frame too.
 - Names begin with an ASCII letter, then letters, digits or underscore, case sensitive. Double-quoted text accepts Unicode, escaped quote and backslash. A single `{name}` inserts a value. Double the braces for literal braces. No nested code in a string. Show invisible controls in source review. Test richer identifiers and translated captions before committing to this limit.
-- Read a signed decimal with digits before and after any decimal point. `..` separates endpoints. A unit after a range applies to both. Start with a small known vocabulary such as `m`, `cm` and `min`. Check like units and a common origin before comparing levels. Implicit conversion is off. A point is in local drawing units. A scale is an explicit conversion.
+- Read a signed decimal with digits before and after any decimal point. `..` separates endpoints. A sign can start a number where a value is expected, including after `..`. In later formulas, a minus after a value means subtraction. Treat `112.5..-12` and `112.5 .. -12` alike, and `p.x-15` and `p.x - 15` alike. A unit after a range applies to both. Start with a small known vocabulary such as `m`, `cm` and `min`. Check like units and a common origin before comparing levels. Implicit conversion is off. A point is in local drawing units. A scale is an explicit conversion.
 - Frame dimensions, radii, stroke widths, input spans and steps are strictly positive. Require finite, representable numbers. Use checked scaled integers for input grids. The step must divide the closed span. Defaults, overrides and typed edits must be permitted grid values. At `0..5 m step 0.5 m` reject `2.25 m` visibly without rounding the source.
 - The first scale is linear. Require an increasing domain. Its drawing range can be reversed. For a guide require a unique input, matching units, nonzero drawing span, full coverage of the input domain and a reachable track in the frame. A scale ending at 4 m cannot drive a handle that goes to 5 m. Diagnose the binding and withhold that handle.
 - A press and release without movement preserves the value and writes nothing. During a drag retain the initial pointer offset, invert in local space, clamp at the ends and snap to the closest step from the lower bound. Break exact half-step ties toward the higher value. Compute from the release coordinates and the original grab offset, regardless of intermediate samples. Cancel discards the preview and sends no request. Arrow keys move one step. Suppress unchanged edits, including returning to the initial step.

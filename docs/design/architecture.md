@@ -121,7 +121,9 @@ Use [the two palette studies](appearance.md) as a test of the boundary. The host
 | Host | Resolved base, revision of supplied roles, concrete palette, output mode, legibility policy, type metrics and motion preference | An author cannot restyle edit controls, a trust decision, comparison meanings or focus. |
 | Prepared view | Resolve the authored paint against this host and actual background. Keep its origin, resolved colour and any declared meaning. Record substitutions in an accessible presentation. | No paint-only change rewrites source, changes a quantity or moves a measured feature. A fallback that changes layout needs new measurement and interaction regions. |
 
-Redraw together with the same scene and key. Invalidate the old targets. Cancel an active drag if presentation cannot be verified across the switch. A plain display preference must not create an edit or history entry. For a saved still resolve and record the palette explicitly. Retain authored swatch values in the reading even if the accessible output looks different.
+Check default labels against both stock palettes before reporting height. Use a shared location or reserve reading space in both. With a single supplied palette keep the verified sheet for any unresolved alternatives. A different host palette may require new measurement. Apply the existing contrast check to the [colours used by that path](evidence.md#check-the-colours-that-reach-the-view). Preserve authored sRGB separately for comparison.
+
+Redraw together with the same scene and key. Invalidate the old targets. Cancel an active drag if presentation cannot be verified across the switch or the pointer is released before the replacement frame is ready. A plain display preference must not create an edit or history entry. For a saved still resolve and record the palette explicitly. Retain authored swatch values in the reading even if the accessible output looks different.
 
 ### What the native view can actually tell us
 
@@ -134,6 +136,8 @@ On the pinned Windows path, budget for the **whole host frame**, including neigh
 ## Operating limits and access
 
 Treat a picture received in a chat, package or file as untrusted data. The first version can be useful with no imports. Keep network, script execution, file access and native plugins out of the evaluator. An existing host may resolve an approved image or board into a bounded, typed snapshot. A document cannot grant itself access. Deny unresolved, out-of-scope, recursively linked or unsupported resources. Opening an external destination must be a separate, visible user action under host policy.
+
+**Change of access.** Bind each view, comparison, queued action and pending output to the current access context. Recheck on dispatch and before publication. On revocation, invalidate that context first, remove stale content and readings from display and accessibility, clear associated caches and pins, and cancel unsubmitted work. Never display a last good frame from a revoked context. The responsible host still has to reconcile any submitted operation without revealing its contents to the new session.
 
 Before enabling external examples, set finite limits for each profile. The numbers below are **starting inputs to a trial**. They convey no measured capacity or promise to support a file of that size.
 

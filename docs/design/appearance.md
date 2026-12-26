@@ -68,6 +68,8 @@ frame 128 128 fill paper {
 say "At the {here.place} the {here.above} thread passes over."
 ```
 
+Use **flat ends** on these strokes or draw exact rectangles. The top-right repair ends at x = 98. At (106,45) the horizontal thread should still be teal. Round caps on the two repair strokes would [erase it there](evidence.md#leave-a-gap-or-paint-it).
+
 The page-coloured stroke leaves five units of space on either side of the narrower one. On a flat sheet this has the same intended geometry as leaving intervals out of the lower thread, as the illustrated key does. A textured ground needs a real gap. Do not paint a flat strip over the texture.
 
 **Flip only the bottom right.** Change `se` to “horizontal” and keep `nw` selected. Only one crossing in each drawing changes. The reading about the top left still says “vertical”. Select `se` to hear its new answer. Now switch to Dark. Check that the reading stays the same. This is a useful test for any subject where depth changes locally, including a route crossing over one road and under another.
@@ -102,10 +104,16 @@ The last two columns are screen contrast ratios to 1 for an opaque foreground ag
 
 **Why one check per theme is insufficient.** The dark mode ink against the peach poster gives just 1.47. The stock light ink gives 8.54. The printmaker's plum in the illustration gives 8.18 and stays on the sheet in both schemes. None of the ten possible pairs among the five foreground colours in either scheme clears 3 when placed directly against each other. A line chart can label its ends, a map can separate adjacent routes with paper, and a weave can break the lower line at a crossing. Verify that any separator survives the smallest output size and does not silently move a measurement.
 
+## A caption should stay put
+
+Suppose the word *Peach* sits half on a pink swatch and half on the page. In Light the ordinary ink works. In Dark no one flat text colour reaches the text target across both. If the swatch edge matters, put the caption on a strip of its own in both views. The reader can keep their place.
+
+An automatic label can stay on the drawing if a checked ink exists for each scheme at the same location. The inks may differ. Check the grounds that the text actually crosses, using the values available to the view. In the [55 background pairs](evidence.md#can-a-label-stay-in-one-place) we tried, fourteen allowed this. An author can always use a clear strip or keyed reading. No need for a colour-picking wizard.
+
 ## Contract to test in Blood
 
-- Resolve a style at the output boundary. A palette-only switch must keep the same values, keys, selected leg or sample, measured geometry, caption, comparison meaning, and source bytes. Invalidate old paint and wait for the replacement frame before re-enabling hits. A change in metrics, layout, clipping or meaning cancels a gesture. Preview a pinned comparison in one scheme on both sides.
-- For default text against a verified opaque area try the preferred ink, then a checked black or white. If a label crosses several fills, a photo or a translucent layer, require contrast everywhere it needs to be read. Where that cannot be established, move the label onto known paper or into a keyed reading. Keep other marks clear. An explicit artist's colour that fails should be identified at the source. Offer a separate readable rendition. Never silently “fix” the swatch.
+- Resolve a style at the output boundary. A palette-only switch must keep the same values, keys, selected leg or sample, measured geometry, caption, comparison meaning, and source bytes. Invalidate old paint and wait for the replacement frame before re-enabling hits. A change in metrics, layout, clipping or meaning cancels a gesture. A release during an unverified frame must cancel it too. Preview a pinned comparison in one scheme on both sides.
+- For default text against a verified opaque area try the preferred ink, then a checked black or white. If a label crosses several fills, a photo or a translucent layer, require contrast everywhere it needs to be read. Where that cannot be established, move the label onto known paper or into a keyed reading. Keep the chosen position stable across both palettes. Keep other marks clear. An explicit artist's colour that fails should be identified at the source. Offer a separate readable rendition. Never silently “fix” the swatch.
 - Use the same mechanism for important graphics on an unknown background. If the essential boundary cannot be verified, offer a labelled or patterned diagram and its values. Make system contrast settings authoritative for controls and safety messages. If an alternate drawing remaps an authored colour, identify that fact and retain access to the literal value. Test real system settings, keyboard focus and spoken descriptions.
 - Re-run the fixed artwork beside the diagram after an edit, a theme change, a switch back and an export. Also test a failing host palette, a theme change while pressing a handle, a colour-only diff, an object that is itself red or green, small labels over two fills and a chart with more categories than available colours. Assign names, shapes or patterns by stable category identity. Never wrap the palette and leave two unlabeled items indistinguishable.
 

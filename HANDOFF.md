@@ -29,7 +29,8 @@ Firda asked for a new visual language beyond software and diagrams, approved inv
 Start with the [illustrated proposal](docs/design/README.md), the [council record](docs/design/council.md) and
 [the proof and limits](docs/design/evidence.md). These cover the design part of #3. The earlier examples request is settled.
 The [light and dark study](docs/design/appearance.md) covers the new theme request. The [review record](docs/design/review.md) lists completed work and checks that still need a run.
-The [delivery plan](docs/design/plan.md) separates this work from the package move. Show the design before building.
+Four council rounds concluded. The [five final reviews](docs/design/review.md#final-review-after-round-4) support starting the [in-memory gauge](docs/design/plan.md#first-test-in-memory-then-in-a-host) once Firda has seen the design.
+The [delivery plan](docs/design/plan.md) separates this work from the package move.
 No syntax change is required for the v0.1.0 extraction.
 
 ## What you get

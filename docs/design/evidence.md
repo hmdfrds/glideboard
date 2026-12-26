@@ -214,3 +214,79 @@ Each tester ran a separate [five-test package](follow-up.md#third-round-independ
 **Recheck the plate.** In the 1,200 × 476 study, use the 256 × 256 samples at (38,98) and (638,98), and the keys at (306,98) and (906,98). The native reference is (528,256) in the 2× PNG. In each square the axes are 90 and 166. The off-diagonal crossings have a horizontal thread in front. In the key a visible thread extends 13 pixels either side of its axis. Break the lower thread to 23 pixels either side of the crossing, leaving ten pixels of paper. Both threads start at 26 and end at 230. Compare the horizontal and vertical samples 18 pixels from each crossing in both directions. A gap in just the vertical direction means the horizontal thread passes over. Reverse for vertical. Reject ties. Evaluate final output size, clipping, transparency, antialiasing, high contrast, and physical print separately.
 
 For a byte-level check use the saved PNG, SHA-256 `E7DBCD0CDB86B19D208A1D53B5F96498FD87D7F32CD86EA3F45921C0AD4EBFF7`. A browser rendering the vector study may rasterize type and edges differently. The study uses explicit breaks in the lower thread. The proposed program in [the notation sketch](appearance.md#a-drawing-anyone-could-change) instead covers those areas with the flat paper colour. Their equivalence on a native canvas needs a test.
+
+## Do the examples fit the proposed grammar?
+
+A small independent text check read the [sixteen printed rules](language.md#what-a-first-reader-must-understand) from this draft. It expanded the groups, choices and repetitions as regular expressions over tokens. Names, decimal numbers, strings, comments, newlines and the three example units were supplied separately. This checks the **shape** of an example. No Blood reader for the notation exists yet.
+
+| Inputs | Result |
+|---|---|
+| The two chains, the shoot and the gauge | All four fit in each of three forms, LF without a final newline, LF with one, and a leading BOM with CRLF. |
+| A comment between chains, a blank line with a trailing comment on the scale below it, a comment inside a frame, a quoted `#`, escaped quotes, and a scale with a decimal and a negative endpoint | All six fit. |
+| Wrong version, missing step, malformed interval, missing scale name, wrong handle axis, unbalanced parentheses, a name beginning with a digit, unknown unit, missing digit before a decimal point, a stray dot, two broken sentences, two broken chains, no break after the header and two assignments on one line | All sixteen failed. |
+| Lock, flower, mechanism and weave programs | All four use later features and failed the starter grammar as intended. |
+| A zero step, 2.25 m on a 0.5 m grid, minutes instead of metres, an undefined scale, an unknown paint and a frame with zero height | **All six still fit.** A reader that checks syntax alone would miss them. Require separate [name, type and range checks](architecture.md#read-and-evaluate). |
+
+To repeat, use the first four complete `glide 1` blocks in the [language examples](language.md) and substitute each fault in isolation. Treat a range such as `112.5..-12` as two signed numbers separated by `..`. Preserve original bytes when testing an editor. This scan discarded whitespace for matching, so it provides no evidence about round trips, ambiguity resolution, rendering or edits.
+
+## Can a label stay in one place?
+
+Try one opaque text colour across two touching areas. Keep the label exactly where it is when the reader switches between Light and Dark. Its ink can change. Where a label cannot stay, put it on a separate strip. This comparison assumes that putting a backing over the join would hide something important. A safe backing is an ordinary alternative where space permits, as in [W3C technique G18](https://www.w3.org/WAI/WCAG22/Techniques/general/G18).
+
+Combine the six [adaptive names](appearance.md#first-palette-to-try), including paper, with the [five fixed grounds](#the-same-drawing-in-light-and-dark). These eleven surfaces give 55 unordered pairs. For each scheme take the two luminances plus 0.05, ordered `a ≤ b`. A suitable ink with luminance plus 0.05 equal to `x` needs one of the following.
+
+- Darker than both, `0.05 ≤ x ≤ a / 4.5`.
+- Lighter than both, `4.5 b ≤ x ≤ 1.05`.
+- Between them, `4.5 a ≤ x ≤ b / 4.5`.
+
+| Grounds | Direct in both | Light only | Dark only | Neither |
+|---|---:|---:|---:|---:|
+| Two adaptive | 10 | 0 | 0 | 5 |
+| One adaptive and one fixed | 0 | 13 | 17 | 0 |
+| Two fixed | 4 | 0 | 0 | 6 |
+| Total | 14 | 13 | 17 | 11 |
+
+For these pairs the middle option is always empty. Black or white is sufficient wherever an ink exists. No need to move a label across a theme switch. Keep fourteen direct and put the others on known paper from the start. All thirty that would otherwise move cross a boundary between fixed and adaptive colours. **That split is specific to this study.** For example, over adjacent pure black and pure white, `#757575` clears 4.5 on both while black and white each fail on one. Check the actual backgrounds. The calculation omits glyph shape, overlap, clipping and reading ease.
+
+**Two-band focus.** A comparable idea for a control appears in [W3C technique C40](https://www.w3.org/WAI/WCAG22/Techniques/css/C40). On a single solid ground at least one band reaches a ratio of 3 if the bands have ratio 9 to one another. When the ground lies between them, the two ratios against the ground multiply to the ratio between the bands. A ground outside their range gives an even larger maximum. On a split ground each band can meet its own colour and disappear. Only test this as a fallback to the host's ordinary focus handling. A colour ratio alone cannot tell whether a reader finds a focus target.
+
+### Check the colours that reach the view
+
+Blood 0.0.21 can use a [floating-point table for sRGB](https://github.com/anomalyco/blood/blob/v0.0.21/pkg/ui/gpu/abi.blood#L25-L101). Its [theme table checks draft colours](https://github.com/anomalyco/blood/blob/v0.0.21/pkg/ui/tokens/theme_table.blood#L927-L955) before [packing linear channels](https://github.com/anomalyco/blood/blob/v0.0.21/pkg/ui/tokens/theme_table.blood#L699-L720). That second route rounds each opaque linear channel `v` to `floor(255 v + 0.5) / 255`. Do not decode these linear values again as sRGB.
+
+For an invented grey label `#6F6F6F` on ivory `#F8F3E1` the direct ratio is 4.52209. Rounding the text alone gives 4.48297. Rounding both gives 4.48753. Sweep all 256 greys on the two papers and five fixed grounds. At 4.5 this is the only decision that changes when rounding just the text. Rounding both also takes `#C5C5C5` on `#1A5971` from below the threshold to above it. All ten stock text-on-paper checks still pass. All 55 placement outcomes above held for direct sRGB, the floating-point lookup and the rounded model. Distinct source blues `#1A5971` and `#1B5971` both become the linear bytes (3, 25, 42). A colour edit must compare the authored values.
+
+These are arithmetic checks against pinned source. Nothing here shows that the existing host uses the rounded route or that a native label failed. Test the values actually consumed by the chosen path and the resulting view.
+
+### Leave a gap or paint it?
+
+The [weave key](appearance.md#a-drawing-anyone-could-change) interrupts the lower thread. The comparison here is on blank paper. Count each opaque rectangle or straight stroke as one piece, regardless of its colour.
+
+| Method | Pieces for the sixteen patterns | Most in one pattern |
+|---|---:|---:|
+| The sketch, with two strokes per horizontal repair | 160 | 14 |
+| The same recipe turned to need the fewest repairs | 136 | 10 |
+| Cut four underpasses out of four threads | 128 | 8 |
+| Order whole threads and repair one crossing where needed | 114 | 9 |
+
+For the last row try all 24 orders. Give a whole thread one wider paper stroke beneath it only when it crosses in front of another. In patterns 6 and 9 toggle the top left decision to find a whole order, then restore that crossing with a paper stroke and a narrow one. Two patterns cost six strokes, twelve cost seven and two cost nine. The result uses the [earlier ordering idea](#a-woven-page-drawn-by-blood) for the flat key. The striped fabric in the native Blood experiment has different costs.
+
+To repeat the geometric check, work in the doubled square of the plate. Partition **both** axes at `0 26 60 67 77 103 113 120 136 143 153 179 189 196 230 256`. These bounds include the ends, all patch edges and all widths. Sample one interior point per cell. The fixed recipe and the ordered one each agreed with the true gaps on blank paper across 16 × 15 × 15 cells. Reversing just the bottom right of pattern 6 changed 1,716 square units, entirely within its 46 × 46 square.
+
+An actual gap can preserve a rule at (166,72) on a patterned ground. A paper stroke would erase it. The rule would also occupy a point used for the colour-free direction test, so that test needs a clear background. The piece counts give no native record count, ordering guarantee or timing. This is a geometry model.
+
+**Why the ends matter.** At the top right, in ordinary drawing units, the horizontal repair runs from x = 68 to x = 98. The point (106,45) is eight units beyond the end. A round end on the paper stroke reaches 11.5 units, while the teal stroke reaches only 6.5. Their difference would leave a paper spot on the original teal line. Flat ends avoid it in the geometric model. Check the actual pixel and its neighbours in both palettes.
+
+## Who said they walked?
+
+The [Blood test](follow-up.md#questions-and-gestures) uses an independent key for the three ferry answers yes, no and absent. The final review asked whether those answers identify the speaker's actual words. They do not.
+
+Take the four cells in the [journey sketch](language.md#two-accounts-of-the-same-journey) and keep a separate copy of the exact expected quotations. The only statement supporting a walk belongs to Lina on return. Omar's outward denial supports no alternative route. Try both speakers on both legs in both row orders. This gives eight selections for each trial.
+
+| Change to the reported cells | Wrong ferry answers | Misattributed reports |
+|---|---:|---:|
+| No change | 0 | 0 |
+| Swap Lina's two reports | 4 | 4 |
+| Swap Omar's outward denial and Lina's return denial | 0 | 4 |
+
+The last swap gives Omar the words “We walked.” A design that checks only ferry answers would miss it. Compare the speaker, leg, exact quotation or absence and the transport supported by that quotation. A statement about walking does not identify the streets taken. These results come from enumerating the supplied text in memory, separately from the earlier Blood test. No reader, assistive technology or print trial ran.
