@@ -1,4 +1,5 @@
 name: Bug report
+labels: ["bug"]
 description: Show how to reproduce a wrong reading, drawing, edit or other failure.
 body:
   - type: markdown
