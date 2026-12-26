@@ -1,0 +1,89 @@
+/// Keep command discovery, argument counts and stream handling together.
+/// A client can read the catalog without opening a database or consuming stdin.
+namespace glidestore
+
+priv struct Verb {
+    args: Vec<str> = []
+    stdin: str = "none", stdout: str = "json", effect: str = "read"
+}
+
+priv fn command(name: str) -> Option<Verb> {
+    match name {
+        "schema" => .Some(Verb { effect: "describe" })
+        "init" => .Some(Verb { stdin: "source", effect: "create" })
+        "status" => .Some(Verb {})
+        "source" => .Some(Verb { args: ["DOC", "REV"], stdout: "source" })
+        "compare" => .Some(Verb { args: ["DOC", "REV"] })
+        "receipt" => .Some(Verb { args: ["DOC", "OP"] })
+        "set" => .Some(Verb {
+            args: ["DOC", "REV", "OP", "OWNER", "NAME", "OLD", "NEW"], effect: "change"
+        })
+        "replace" => .Some(Verb { args: ["DOC", "REV", "OP"], stdin: "source", effect: "change" })
+        "undo" => .Some(Verb { args: ["DOC", "REV", "OP"], effect: "change" })
+        "pause" | "resume" | "fence" => .Some(Verb { args: ["DOC", "REV", "OP"], effect: "control" })
+        _ => .None
+    }
+}
+
+priv fn catalog() -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("schema", FORMAT)
+    w.field_bool("ok", true)
+    w.field_str("status", "schema")
+    w.field_str("root", ROOT)
+    w.field_str("source", "glide 1")
+    w.field_str("encoding", "utf-8")
+    w.field_u64("max_bytes", glide.MAX_BYTES)
+    w.field_str("document", "uuid-v4-lowercase")
+    w.field_u64("first_revision", 1)
+    w.field_u64("limit", LIMIT)
+    w.field_u64("max_revision", MAX_REVISION)
+    w.field_str("name_pattern", "^[A-Za-z][A-Za-z0-9_]*$")
+    w.field_u64("max_name_bytes", glide.MAX_NAME)
+    w.key("decimal")
+    w.begin_object()
+    w.field_str("minimum", glide.number_text(-glide.LIMIT))
+    w.field_str("maximum", glide.number_text(glide.LIMIT))
+    w.field_str("pattern", "^[+-]?[0-9]+([.][0-9]{1,3})?$")
+    w.field_u64("max_fraction_digits", 3)
+    w.end_object()
+    w.key("commands")
+    w.begin_object()
+    for name in ["schema", "init", "status", "source", "compare", "receipt",
+                 "set", "replace", "undo", "pause", "resume", "fence"] {
+        let .Some(spec) = command(name) else { continue }
+        w.key(name)
+        w.begin_object()
+        w.key("args")
+        w.begin_array()
+        for arg in spec.args { w.str(arg) }
+        w.end_array()
+        w.field_str("stdin", spec.stdin)
+        w.field_str("stdout", spec.stdout)
+        w.field_str("effect", spec.effect)
+        w.field_bool("advances_revision", spec.effect == "change" || spec.effect == "control")
+        w.end_object()
+    }
+    w.end_object()
+    w.key("exit")
+    w.begin_object()
+    w.field_str("0", "ok")
+    w.field_str("1", "refused")
+    w.field_str("2", "usage")
+    w.field_str("3", "unavailable_or_unknown")
+    w.end_object()
+    w.field_str("stderr", "json")
+    w.key("recovery")
+    w.begin_object()
+    w.field_bool("init_has_receipt", false)
+    w.field_bool("auto_adopt_after_lost_init", false)
+    w.field_bool("receipt_confirms_payload", false)
+    w.field_bool("absent_rules_out_late_commit", false)
+    w.field_str("confirm_committed", "replay_identical_request_for_duplicate")
+    w.field_str("cancel_pending", "fence_expected_revision_then_recheck")
+    w.field_bool("fence_clears_undo", true)
+    w.end_object()
+    w.end_object()
+    w.finish()
+}

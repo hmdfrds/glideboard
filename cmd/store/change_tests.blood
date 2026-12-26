@@ -1,0 +1,209 @@
+namespace glidestore
+
+priv const CHANGE_DOC: str = "01234567-89ab-4cde-8234-56789abcdef0"
+
+priv fn change_gauge(amount: str) -> str {
+    let text = "\u{feff}glide 1\r\n# 水 3.5 +002.000\r\n"
+    text.push("east = input 2 m in 0..5 m step 0.5 m\r\nwest = 2 m\r\n")
+    text.push("scene later { east = $amount\tm } # 3.5 +002.000\r\n")
+    text.push("say \"2 and 3.5. East {east}. West {west}.\"")
+    text
+}
+
+priv fn change_start() -> State {
+    State { document: CHANGE_DOC, source: change_gauge("+002.000") }
+}
+
+priv fn change_request(s: State, verb: str) -> Request {
+    let r = Request { verb: verb.clone(), document: s.document.clone(), revision: s.revision, op: "test" }
+    if verb == "set" {
+        r.owner = "later"
+        r.name = "east"
+        r.expected = 2000
+        r.value = 3500
+    }
+    r
+}
+
+priv fn change_ok(s: State, r: Request) -> State {
+    let result = decide(s, r)
+    assert result.code == ""
+    let .Some(next) = result.next else { assert false; return s.clone() }
+    assert next.document == s.document && next.revision == s.revision + 1 && valid_state(next)
+    if r.verb != "set" { assert next.undo == Inverse {} }
+    next
+}
+
+priv fn change_denied(s: State, r: Request, code: str) {
+    let result = decide(s, r)
+    assert result.next is .None && result.code == code
+}
+
+test "set selects the equal explicit override and undo restores every original byte" {
+    let first = change_start()
+    assert valid_state(first)
+    let request = change_request(first, "set")
+    let changed = change_ok(first, request)
+    assert changed.source == change_gauge("3.5") && first.source == change_gauge("+002.000")
+    assert changed.undo.owner == "later" && changed.undo.name == "east"
+    assert changed.undo.before == "+002.000" && changed.undo.after == "3.5"
+    let restored = change_ok(changed, change_request(changed, "undo"))
+    assert restored.source == first.source && restored.revision == 3
+    change_denied(restored, request, "revision")
+    change_denied(restored, change_request(restored, "undo"), "undo")
+    let another = change_request(changed, "set")
+    another.expected = 3500
+    another.value = 4000
+    let twice = change_ok(changed, another)
+    assert twice.source == change_gauge("4")
+    let once = change_ok(twice, change_request(twice, "undo"))
+    assert once.source == changed.source
+    change_denied(once, change_request(once, "undo"), "undo")
+}
+
+test "document and reading guards refuse writes without returning a replacement" {
+    let s = change_start()
+    let r = change_request(s, "set")
+    r.document = "01234567-89ab-4cde-8234-56789abcdef1"
+    change_denied(s, r, "document")
+    r.document = CHANGE_DOC
+    r.expected = 1000
+    change_denied(s, r, "edit_conflict")
+    r.expected = 2000
+    r.value = 2250
+    change_denied(s, r, "edit_invalid")
+    r.value = 2000
+    change_denied(s, r, "unchanged")
+    r.name = "west"
+    change_denied(s, r, "edit_owner")
+    change_denied(s, change_request(s, "resume"), "unchanged")
+}
+
+test "replace rereads the complete import and invalidates undo, even for a comment" {
+    let first = change_start()
+    let s = change_ok(first, change_request(first, "set"))
+    let r = change_request(s, "replace")
+    r.source = s.source.clone()
+    change_denied(s, r, "unchanged")
+    r.source = "glide 1\nx=2\nx=2"
+    change_denied(s, r, "input")
+    r.source = s.source.concat("\r\n# 新")
+    let imported = change_ok(s, r)
+    assert imported.source == r.source
+    change_denied(imported, change_request(imported, "undo"), "undo")
+    let back = change_request(imported, "replace")
+    back.source = s.source.clone()
+    let same = change_ok(imported, back)
+    assert same.source == s.source
+    change_denied(same, r, "revision")
+    change_denied(same, change_request(s, "undo"), "revision")
+}
+
+test "revocation and fencing invalidate outstanding work without changing source bytes" {
+    let first = change_start()
+    let s = change_ok(first, change_request(first, "set"))
+    let prior = change_request(s, "undo")
+    let stopped = change_ok(s, change_request(s, "pause"))
+    assert !stopped.editing && stopped.source == s.source
+    for verb in ["set", "undo", "replace"] {
+        change_denied(stopped, change_request(stopped, verb), "paused")
+    }
+    change_denied(stopped, change_request(stopped, "pause"), "unchanged")
+    let fenced = change_ok(stopped, change_request(stopped, "fence"))
+    assert !fenced.editing && fenced.source == stopped.source
+    let active = change_ok(fenced, change_request(fenced, "resume"))
+    assert active.editing && active.source == s.source
+    change_denied(active, prior, "revision")
+    let fresh = change_ok(s, change_request(s, "fence"))
+    assert fresh.editing && fresh.source == s.source
+    change_denied(fresh, prior, "revision")
+    change_denied(fresh, change_request(fresh, "undo"), "undo")
+}
+
+test "storage rejects malformed state and stops source changes at the edit limit" {
+    let s = change_start()
+    s.format = "glide-store/2"
+    assert !valid_state(s)
+    s.format = FORMAT
+    s.document = "01234567-89AB-4CDE-8234-56789ABCDEF0"
+    assert !valid_state(s)
+    s.document = CHANGE_DOC
+    s.revision = 0
+    assert !valid_state(s)
+    s.revision = MAX_REVISION + 1
+    assert !valid_state(s)
+    s.revision = LIMIT - 1
+    let full = change_ok(s, change_request(s, "set"))
+    assert full.revision == LIMIT
+    for verb in ["set", "replace", "undo"] {
+        change_denied(full, change_request(full, verb), "limit")
+    }
+    s.undo.name = "east"
+    assert !valid_state(s)
+    s.undo = Inverse {}
+    s.source = "glide 1\nx="
+    assert !valid_state(s)
+}
+
+test "the source budget never prevents pause from clearing the exact comparison" {
+    for revision in [LIMIT - 2, LIMIT - 1] {
+        let initial = change_start()
+        initial.revision = revision
+        let edited = change_ok(initial, change_request(initial, "set"))
+        assert edited.undo.before != ""
+        let stopped = change_ok(edited, change_request(edited, "pause"))
+        assert !stopped.editing && stopped.undo == Inverse {}
+        let renewed = change_ok(stopped, change_request(stopped, "resume"))
+        assert renewed.editing && renewed.source == edited.source
+        change_denied(renewed, change_request(renewed, "undo"), "limit")
+        let fenced = change_ok(renewed, change_request(renewed, "fence"))
+        assert fenced.revision > LIMIT
+    }
+}
+
+test "an active store always has room for one final pause" {
+    let active = change_start()
+    active.revision = MAX_REVISION - 1
+    assert valid_state(active)
+    change_denied(active, change_request(active, "fence"), "limit")
+    let paused = change_ok(active, change_request(active, "pause"))
+    assert !paused.editing && paused.revision == MAX_REVISION
+    change_denied(paused, change_request(paused, "resume"), "limit")
+    paused.editing = true
+    assert !valid_state(paused)
+}
+
+priv fn bad_inverse(s: State) {
+    assert !valid_state(s)
+    change_denied(s, change_request(s, "undo"), "undo")
+}
+
+test "undo refuses invalid offsets, altered spelling, wrong ownership or an invalid prior read" {
+    let first = change_start()
+    let s = change_ok(first, change_request(first, "set"))
+    let bad = s.clone()
+    for offset in [1u64, std.u64.MAX, s.undo.start + 1] {
+        bad.undo.start = offset
+        bad_inverse(bad)
+    }
+    bad.undo.start = s.undo.start
+    bad.undo.owner = "base"
+    bad_inverse(bad)
+    bad.undo.owner = "later"
+    bad.undo.after = "3"
+    bad_inverse(bad)
+    bad.undo.after = "3.5"
+    for old in ["", "3.500", "2.25", "2 m", "2 # decoy"] {
+        bad.undo.before = old.clone()
+        bad_inverse(bad)
+    }
+    bad.undo.before = "+002.000"
+    bad.source = change_gauge("3.50")
+    bad_inverse(bad)
+    bad.source = s.source.clone()
+    bad.revision = 1
+    bad_inverse(bad)
+    bad.revision = s.revision
+    bad.editing = false
+    assert !valid_state(bad)
+}

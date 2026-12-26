@@ -3,6 +3,8 @@
 /*.exe
 /glide
 /glideview
+/glidestore
+glide.session/
 /.wt/
 *.log
 .env

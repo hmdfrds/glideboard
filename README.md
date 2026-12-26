@@ -37,6 +37,10 @@ An agent can ask for exact byte positions and an edit proposal. A person can add
 
 In the preview, east reads 4 m, the grip sits at y = 32 and west still reads 1 m. The proposal changes one token on line four. Its [`read_by` list](docs/cli.md#which-scenes-change) contains only `later`. The file stays untouched. To export the whole drawing as a labelled picture, see [render an SVG](docs/cli.md#render-one-scene).
 
+## Save in a private session
+
+The [session experiment](docs/store.md) lets a person and an agent import one fictional Glide 1 drawing, review the same revision, save one edit and undo it. Run `glidestore schema` to discover the commands and recovery rules. A competing edit requires a fresh review. The session stores its own copy under `glide.session`. The original file stays untouched.
+
 ## The wider design
 
 **[Explore the proposed visual language](docs/design/README.md)** · [Syntax](docs/design/language.md) · [Light and dark](docs/design/appearance.md) · [Blood architecture](docs/design/architecture.md) · [Council findings](docs/design/council.md)

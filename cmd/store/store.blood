@@ -1,0 +1,102 @@
+/// All reads, permission checks, decisions and writes in an operation use
+/// one exclusive KvDb handle. No lock is retained across client requests.
+namespace glidestore
+
+priv const HEAD: str = "glide-store/1/head"
+
+priv fn failed(code: str, exit: u8) -> Reply {
+    Reply { status: "refused", code: code.clone(), exit }
+}
+
+priv fn uncertain() -> Reply { Reply { status: "unknown", code: "unknown", exit: 3 } }
+
+priv fn answer(s: State, r: Request, status: str, applied: u64) -> Reply {
+    Reply {
+        status: status.clone(), document: s.document.clone(), revision: s.revision, editing: s.editing
+        can_undo: s.editing && s.revision < LIMIT && s.undo.before != ""
+        can_compare: s.editing && s.undo.before != "", op: r.op.clone(), applied
+    }
+}
+
+priv fn load_text(mut db: kv.KvDb, key: str) -> Option<str> needs { std.sys.Fs } fails { kv.Error } {
+    let .Some(bytes) = db.get(key)? else { return .None }
+    // Never confuse a damaged receipt with a missing one.
+    let text = try { std.text.from_utf8_slice(bytes.view_of())? } catch { _ => "" }
+    .Some(text)
+}
+
+priv fn recorded(text: str, current: State, op: str) -> Option<Request> {
+    let r = try { std.json.decode<Request>(text)? } catch { _ => return .None }
+    if std.json.encode(r) != text || r.document != current.document || r.op != op ||
+       r.revision == 0 || r.revision >= current.revision { return .None }
+    .Some(r)
+}
+
+priv fn receipt_key(op: str) -> str { "glide-store/1/receipt/$op" }
+
+/// Head and operation are in the same stable batch. A failure during publication,
+/// readback or close must never be reported to a writer as a clean refusal.
+priv fn publish(mut db: kv.KvDb, next: State, r: Request) -> Reply needs { std.sys.Fs } {
+    let creating = r.verb == "init"
+    let head = std.json.encode(next)
+    let key = receipt_key(r.op)
+    let payload = if creating { "" } else { std.json.encode(r) }
+    let batch = kv.WriteBatch.new()
+    batch.put(HEAD, head)
+    if !creating { batch.put(key, payload) }
+    if !recognized(next.document) { return failed("identity", 1) }
+    try {
+        // Test boundary before publication.
+        db.write_batch_with(batch, .Stable)?
+        // Test boundary after publication.
+        if load_text(mut db, HEAD)? != .Some(head) { return uncertain() }
+        if !creating && load_text(mut db, key)? != .Some(payload) { return uncertain() }
+        if creating { answer(next, r, "created", 0) } else { answer(next, r, "saved", next.revision) }
+    } catch { _ => uncertain() }
+}
+
+priv fn operate(mut db: kv.KvDb, r: Request, document: str) -> Reply needs { std.sys.Fs } fails { kv.Error } {
+    if r.verb == "init" {
+        if db.contains(HEAD)? { return failed("exists", 1) }
+        // The marker must be complete before any source bytes can commit.
+        if !mark_ready(document) { return failed("unavailable", 3) }
+        return publish(mut db, State { document: document.clone(), source: r.source.clone() }, r)
+    }
+    let .Some(head) = load_text(mut db, HEAD)? else { return failed("invalid_store", 1) }
+    let s = try { std.json.decode<State>(head)? } catch { _ => return failed("invalid_store", 1) }
+    if s.document != document || std.json.encode(s) != head || !valid_state(s) {
+        return failed("invalid_store", 1)
+    }
+    if r.verb == "status" { return answer(s, r, "current", 0) }
+    if r.document != s.document { return failed("document", 1) }
+    if r.verb == "source" || r.verb == "compare" {
+        if r.revision != s.revision { return failed("revision", 1) }
+        if !s.editing { return failed("paused", 1) }
+        if r.verb == "compare" {
+            // The pin is the exact document and revision. Only the immediately
+            // preceding set has a verified inverse. Pause and replacement clear it.
+            if s.undo.before == "" { return failed("comparison", 1) }
+            let out = answer(s, r, "compared", 0)
+            out.delta = s.undo.clone()
+            out.source = report(out).concat("\n")
+            return out
+        }
+        let out = answer(s, r, "source", 0)
+        out.source = s.source.clone()
+        return out
+    }
+    if r.op == "" { return failed("usage", 2) }
+    if load_text(mut db, receipt_key(r.op))? is .Some(text) {
+        let .Some(prior) = recorded(text, s, r.op) else { return failed("invalid_store", 1) }
+        if r.verb == "receipt" { return answer(s, r, "committed", prior.revision + 1) }
+        if prior != r { return failed("operation", 1) }
+        return answer(s, r, "duplicate", prior.revision + 1)
+    }
+    if r.verb == "receipt" { return answer(s, r, "absent", 0) }
+    let decision = decide(s, r)
+    let .Some(next) = decision.next else { return failed(decision.code, 1) }
+    if next.document != s.document || next.revision != s.revision + 1 || !valid_state(next) {
+        return failed("invalid_store", 1)
+    }
+    publish(mut db, next, r)
+}

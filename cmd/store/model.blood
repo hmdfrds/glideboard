@@ -1,0 +1,44 @@
+/// A private experiment for participating clients in one trusted user account.
+/// All clients must respect the protocol. No source file paths.
+namespace glidestore
+
+priv const FORMAT: str = "glide-store/1"
+/// Keep large source receipts bounded. An exhausted source budget must
+/// still allow revocation. Small control messages share the exact JSON clock.
+priv const LIMIT: u64 = 256
+priv const MAX_REVISION: u64 = 9007199254740991
+
+/// An empty before string means there is no inverse. Only an immediately
+/// preceding numeric set is eligible for undo. Keep the exact old spelling.
+@derive(Eq, std.Json)
+priv struct Inverse {
+    owner: str = "", name: str = "", start: u64 = 0
+    before: str = "", after: str = ""
+}
+
+@derive(Eq, std.Json)
+priv struct State {
+    format: str = FORMAT, document: str, revision: u64 = 1
+    editing: bool = true, source: str, undo: Inverse = Inverse {}
+}
+
+/// This record is the receipt payload. The operation key is unique per
+/// document. Compare the entire request before acknowledging a duplicate.
+@derive(Eq, std.Json)
+priv struct Request {
+    verb: str, document: str = "", revision: u64 = 0, op: str = ""
+    owner: str = "", name: str = "", expected: i64 = 0, value: i64 = 0
+    source: str = ""
+}
+
+priv struct Decision {
+    next: Option<State> = .None, code: str = ""
+}
+
+/// After a successful commit, applied is the revision of the original
+/// operation. A later read might already be at a newer revision.
+priv struct Reply {
+    status: str, document: str = "", revision: u64 = 0, editing: bool = false
+    can_undo: bool = false, can_compare: bool = false, op: str = "", applied: u64 = 0
+    source: str = "", delta: Inverse = Inverse {}, code: str = "", exit: u8 = 0
+}
