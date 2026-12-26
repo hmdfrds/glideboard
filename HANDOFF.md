@@ -1,0 +1,85 @@
+# Handoff: the board moves here
+
+2026-12-26, from the session that built the wiki of Workspace. Firda, today: "the stuff about the glideboard is ready right to do in its own repo. i will ask another session for this." So the word that #4 waited for is given. This file is where you begin; when a part is done or not true any more, change it here.
+
+## Your job, in one sentence
+
+Take `pkg/board` and `pkg/boardview` out of Workspace, free them from Workspace's look, tag `v0.1.0` here, and go on with the board in this repository.
+
+```mermaid
+flowchart LR
+  T["#2: two tiny packages from a private repository"] --> F["#4: take the code, free it from look and desk"]
+  F --> V["tag v0.1.0"]
+  V --> W["#5: Workspace takes the tag, deletes its copy"]
+  V --> A["#6 own window, #7 large boards, #8 does an AI change it with one line"]
+  I["#3: infographics, with examples from Firda"]
+```
+
+## Wait for one thing
+
+**Do not copy the code yet.** The branch `94-answer` of Workspace (a picture in an answer of the chat) still changes `pkg/boardview/boardview.blood`, `draw.blood` and their tests. When it is merged, **the commit to take is written into #4 as a comment**. From that commit on nobody changes the two packages in Workspace: faults of the board go to the issues here.
+
+**Until then:** #2 (the plan stands on it, and nobody has tried it) and #3 (it begins with examples from Firda: ask).
+
+## What you get
+
+| Package | What | Stands on |
+|---|---|---|
+| `pkg/board` | the text into boxes, arrows and scenes (`read`), their places (`place`), the curves (`route`), one line changed (`write`), two texts as one picture (`compare`) | Blood's `diff` only |
+| `pkg/boardview` | draws it small and large, glides, answers the mouse, gives out edits | `board`, Blood's `ui`, and **`look` of Workspace**; its tests on **`desk` of Workspace** |
+
+It can do more than the issues say, for they were written on 2026-12-25. New since then: old and new in one picture, a click on a name lights its box, a box handed to the chat, lines that cannot be read with their reason, a board inside of a box, less movement, a picture in an answer.
+
+## What ties it to Workspace
+
+Counted on `main`, commit 4b000a5, without tests:
+
+- **Colours:** `look.Theme.palette()` with `ink: Tones` (page, raised, side, active, line, quiet, soft, ink, accent, red, green, cyan, pink, yellow, orange, blue) and `calm` (nothing moves by itself).
+- **Letter sizes:** `look.CODE`, `look.SMALL`.
+- **Four functions:** `button`, `say`, `in_rows`, `icon` with its `Sign`s.
+- **`code_words` in `colors.blood` is public and takes `look.Tones`.** `pkg/editor` of Workspace colours its code with it. It needs a form that does not name `look`.
+- **`needs { look.Theme }`** stands on `small`, `large` and most of what they call.
+
+#4 proposes one plain value with colours and sizes, handed in by whoever shows the board, as Blood's own `mermaid` does. `calm` belongs into it too. That is a proposal and not tried.
+
+## What must not break
+
+Workspace calls these. Change one only together with #5:
+
+- `State.of`, `State.both`, `State.take`, `State.stay`, `State.light`, `State.grown`, `State.photos`, `State.links`, `State.on` (gives `Out`)
+- `State.high` (how high at this width), `small`, `large`
+- `Photo`, `Held`, `Msg`, `Out`, and of `board`: `read`, `edited`, `both`, `differs`, `Board.names`, `Board.find`
+
+Who calls them: `pkg/editor/blocks.blood`, `pkg/editor/album.blood`, `app/boards.blood`, `pkg/wiki/boards.blood`, `pkg/wiki/seen.blood`.
+
+Rules that cost something to find out:
+- **The text is the only truth.** The window writes one line into the newest text of the file, never its whole text over it. The trial did, and lost what an AI wrote in the same moment.
+- **Routes:** `near_dots` in `pkg/board/route.blood` took 100 boxes and 200 arrows from 163 ms to 5.6 ms (release build, no window, no real letters). Keep a test of that size.
+- **Red and green mean gone and new** in a compared board, so all boxes lose their own colours there.
+
+## What is not known
+
+- Whether Blood fetches from a private repository, and whether `boardview` then finds `board` beside it (#2).
+- Whether an AI really changes a board with one line (#8). Workspace's #94 had the same trial as "part D". It is yours now, so that it is not done twice. What the AI is told today stands in `app/assistant.blood` of Workspace (`ABOUT_FILES`, the part about `login.board`). It costs many small AI runs: tell Firda the number first.
+- A real mouse, and a large board in a real window (#7).
+- Limits known: screenshots in an inner board are only seen from inside of it; nothing glides from a box into its room; names of folded groups are cut in a narrow place (being corrected in `94-answer`).
+
+## Where to read
+
+In Workspace, branch `records` (on this PC: `C:/Users/Firda/Projects/my-enterprise-production-workspace`):
+- `docs/design/modules/wiki-board.md`: the design, the options, the states, the tests that would break it. **Read this first.**
+- `docs/design/modules/page-blocks.md`: how a page shows a board.
+- `docs/design/modules/diagram-repo.md`: who does what.
+- `docs/design/trials/wiki-board`: a window to try, `Open the board.cmd`. Its source, `boardapp`, is on the branch `trial-board` (59620e5): the begin of #6.
+
+The code: `github.com/hmdfrds/workspace`, `main`. Take it from a clone of your own. The checkouts of the other sessions are in use.
+
+## Working on this PC
+
+- Blood 0.0.21: `C:/Users/Firda/tools/blood-0.0.21/bin`. Its source and guide, only to read: `C:/Users/Firda/src/blood-v0.0.21`.
+- **Every run of the compiler goes through the line of this PC**, one core, 30 minutes at most:
+  `python C:/Users/Firda/Projects/games/.wt/salt-of-the-house-83-cool/tools/cool.py --desk --minutes 10 --memory 3 -- blood test`
+  with `BLOOD_JOBS=1`, `BLOOD_THREADS=1` and `BLOOD_CC=C:/Users/Firda/Projects/games/tools/LLVM-20.1.8/bin/clang.exe`, and the `bin` of Blood in `PATH`.
+- Pictures without a window: `<program>.exe --headless-render out.png --frames N`.
+- The house rules are those of Workspace's `AGENTS.md`: one branch for one piece of work, merged and cleaned up when its tests pass; a picture in every pull request and issue; proof for claims; no attribution lines; made-up samples only; plain and short words.
+- Every idea, to-do and result that was accepted is a line in an open issue here, ticked when it is done.
