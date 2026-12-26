@@ -1,0 +1,20 @@
+glide 1
+# Two adjustable readings. Only the east reading changes in the later scene.
+east = input 2 m in 0..5 m step 0.5 m
+west = input 1 m in 0..5 m step 0.5 m
+scene later { east = 5 m }
+
+frame 176 112 {
+  level = scale 0..5 m to 100..12
+  eastBar = rect (14,level(east)) (68,100) fill teal
+  westBar = rect (108,level(west)) (162,100) fill ink
+  low = line (8,100) (168,100) stroke ink width 1
+  five = line (84,12) (92,12) stroke ink width 1
+  four = line (84,29.6) (92,29.6) stroke ink width 1
+  three = line (84,47.2) (92,47.2) stroke ink width 1
+  two = line (84,64.8) (92,64.8) stroke ink width 1
+  one = line (84,82.4) (92,82.4) stroke ink width 1
+  leftGrip = handle east along level at x=68
+  rightGrip = handle west along level at x=162
+}
+say "East {east} on the left. West {west} on the right."

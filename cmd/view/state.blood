@@ -1,0 +1,171 @@
+/// The live view is a trial over an immutable read. No file or edit service.
+namespace glideview
+
+priv struct Drag {
+    grab: glide.Grab, before: glide.Selection, mark: str, block: u64, start: i64
+    area: Fit
+}
+
+priv struct State {
+    source: glide.EditSnapshot
+    selection: glide.Selection
+    image: glide.Picture
+    fixed: glide.Picture
+    theme: str = "auto"
+    hint: Option<bool> = .None
+    pinned: bool = false
+    drag: Option<Drag> = .None
+    notice: str = ""
+    page_down: Option<bool> = .None
+    next_scene: u64 = 0
+}
+
+priv enum Msg {
+    Reset
+    Cancel
+    Compare
+    NextScene
+    Theme
+    Page { down: bool }
+    Step { name: str, up: bool }
+    Press { track: glide.Track, y: f64, area: Fit }
+    Move { track: glide.Track, y: f64, done: bool }
+}
+
+priv fn dark(s: State) -> bool { glide.dark_theme(s.theme, s.hint) ?? false }
+
+/// Keep the worst case within the native frame budget even in a comparison.
+/// SVG and the text reading remain available outside the desktop limits.
+priv fn within_limits(pic: glide.Picture) -> bool {
+    if !pic.ok() || pic.panels.len() > 16 || pic.bindings.len() > 32 { return false }
+    let count = 0u64
+    let words = 0u64
+    let edges = 0u64
+    for panel in pic.panels {
+        match panel.output {
+            .Caption { text, .. } => words += text.len
+            .Drawing(_) => count += 1
+            .Chain(graph) => edges += graph.edges.len()
+        }
+    }
+    count <= 6 && words <= 4096 && edges <= 32
+}
+
+priv fn open_view(doc: glide.Document, selection: glide.Selection, theme: str, hint: Option<bool>) -> Option<State> {
+    if glide.dark_theme(theme, hint) is .None || !doc.ok() { return .None }
+    let image = glide.evaluate(doc, selection)
+    let fixed = glide.evaluate(doc, glide.Selection { scene: selection.scene.clone() })
+    if !within_limits(image) || !within_limits(fixed) { return .None }
+    .Some(State {
+        source: glide.EditSnapshot { doc: doc.clone(), revision: 1 },
+        next_scene: if doc.scene(selection.scene) is .Some(at) { at + 1 } else { 0u64 },
+        image, fixed, selection: selection.clone(), theme: theme.clone(), hint
+    })
+}
+
+priv fn announce(image: glide.Picture) -> str {
+    for b in image.bindings {
+        if b.temporary { return "Trial. ${b.name} ${glide.reading(b)}. Source unchanged." }
+    }
+    "Showing source values for ${image.scene}."
+}
+
+priv fn choose(mut s: State, selection: glide.Selection, active: Option<(u64, Fit)> = .None) -> bool {
+    let pic = glide.evaluate(s.source.doc, selection)
+    if !within_limits(pic) {
+        s.notice = "Cannot show this trial. Check the reading limits."
+        return false
+    }
+    // A preview can turn a zero-height bar into another stroke, or move a
+    // point out of native range. Never remove the current pointer's owner.
+    if active is .Some(pair) {
+        if pair.0 >= pic.panels.len() { return false }
+        let .Drawing(frame) = pic.panels[pair.0].output else { return false }
+        if !paint_room(frame, pair.1, ui.canvas.CTX_STROKES) { return false }
+    }
+    if selection.scene != s.selection.scene {
+        s.fixed = pic.clone()
+        s.pinned = false
+    }
+    s.selection = selection.clone()
+    s.notice = announce(pic)
+    s.image = pic
+    true
+}
+
+priv fn restore(mut s: State) {
+    if s.drag is .Some(d) {
+        let previous = d.before.clone()
+        s.drag = .None
+        let _ = choose(mut s, previous)
+    }
+}
+
+priv fn update(mut s: State, move msg: Msg) {
+    if msg is .Move { .. } {
+        let .Move { track, y, done } = msg else { return }
+        if s.drag is .None { return }
+        let .Some(drag) = s.drag.take() else { return }
+        let choice = drag.grab.preview(s.source, track, y)
+        if choice is .Some(next) && next.preview is .Some(value) {
+            let wanted = if value.value == drag.start { drag.before.clone() } else { next.clone() }
+            if choose(mut s, wanted, .Some((drag.block, drag.area))) {
+                if !done { s.drag = .Some(drag) }
+                return
+            }
+            let _ = choose(mut s, drag.before)
+            s.notice = "Cannot show that position. The previous reading was restored."
+            return
+        }
+        let _ = choose(mut s, drag.before)
+        return
+    }
+    let dragging = s.drag is .Some(_)
+    restore(mut s)
+    match move msg {
+        .Cancel => if !dragging {
+            let initial = glide.Selection { scene: s.selection.scene.clone() }
+            let _ = choose(mut s, initial)
+        }
+        .Reset => {
+            let source = glide.Selection { scene: s.selection.scene.clone() }
+            let _ = choose(mut s, source)
+            s.pinned = false
+        }
+        .Compare => s.pinned = !s.pinned
+        .Page { down } => s.page_down = .Some(down)
+        .NextScene => {
+            let scenes = s.source.doc.scenes
+            if scenes.len() == 0 { return }
+            // One bounded attempt per press, including after an oversized scene.
+            let i = s.next_scene
+            let name = if i >= scenes.len() { "base" } else { scenes[i].name.clone() }
+            s.next_scene = if i >= scenes.len() { 0u64 } else { i + 1 }
+            if !choose(mut s, glide.Selection { scene: name.clone() }) {
+                s.notice = "Cannot show $name within the desktop limits. Press again for the next scene."
+            }
+        }
+        .Theme => {
+            s.theme = match s.theme { "auto" => "light", "light" => "dark", _ => "auto" }
+            s.notice = "Theme ${s.theme}."
+        }
+        .Step { name, up } => {
+            let .Some(i) = s.image.find(name) else { return }
+            let .Some(value) = glide.step(s.image.bindings[i], up) else { return }
+            let selection = glide.Selection { scene: s.image.scene.clone(), preview: .Some(value) }
+            let _ = choose(mut s, selection)
+        }
+        .Press { track, y, area } => {
+            let .Some(grab) = glide.Grab.explore(s.source, track, y, s.selection) else { return }
+            let .Some(at_press) = grab.preview(s.source, track, y) else { return }
+            let .Some(start) = at_press.preview else { return }
+            s.drag = .Some(Drag { grab, before: s.selection.clone(), mark: track.mark.clone(), block: track.block, start: start.value, area })
+        }
+        .Move { .. } => {}
+    }
+}
+
+priv fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    update(mut s, move msg)
+    move cmds
+}

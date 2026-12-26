@@ -46,6 +46,11 @@ def main():
     version = verify(["blood", "--version"], env).split()
     if len(version) < 2 or version[1] != COMPILER:
         raise SystemExit(f"Expected Blood {COMPILER} on PATH.")
+    lockfile = ROOT / "package.lock"
+    locked = lockfile.read_bytes()
+    verify(["blood", "pkg", "fetch"], env)
+    if lockfile.read_bytes() != locked:
+        raise SystemExit("The package lock changed during verification.")
     verify(["blood", "check"], env)
     report = verify(["blood", "test"], env)
     counts = re.findall(r"\b(executed|failed|skipped|refused)=(\d+)\b", report)
@@ -58,6 +63,12 @@ def main():
         program = Path(folder) / ("glide.exe" if os.name == "nt" else "glide")
         verify(["blood", "build", "glidecli.main", "-o", str(program)], env)
         verify([sys.executable, "tools/smoke.py", str(program)], env)
+        verify([sys.executable, "tools/check_svg.py", str(program)], env)
+        viewer = Path(folder) / ("glideview.exe" if os.name == "nt" else "glideview")
+        verify(["blood", "build", "glideview.main", "-o", str(viewer)], env)
+        verify([sys.executable, "tools/check_view.py", str(viewer)], env)
+    if lockfile.read_bytes() != locked:
+        raise SystemExit("The package lock changed during verification.")
 
 
 if __name__ == "__main__":

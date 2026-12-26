@@ -1,20 +1,40 @@
 # Glideboard
 
-**[Use the command line](docs/cli.md)** · [Glide 1 language](docs/glide.md) · [Examples](examples/) · [Implementation progress](https://github.com/hmdfrds/glideboard/issues/11)
+Describe a picture in text. An agent can inspect each named value, preview a change and propose one precise edit. A person can explore the same file with a mouse or keyboard. Both use the same drawing model, implemented in Blood.
 
-Give a measurement a name. Use it in marks and sentences. In the [shoot](examples/shoot.glide), changing one number moves the stem and the bud together and updates the caption. The experimental reader is a separate Blood package with no file or window access.
+**[Command line](docs/cli.md)** · [Desktop viewer](docs/viewer.md) · [Glide 1 language](docs/glide.md) · [Examples](examples/) · [Implementation progress](https://github.com/hmdfrds/glideboard/issues/11)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/design/pictures/gull-point-dark.png">
+  <img alt="Glideboard showing a fictional harbour. At 2 m the pier is clear of the water. In a 4.5 m trial the sea covers the pier. The source and trial have different captions." src="docs/design/pictures/gull-point-light.png">
+</picture>
+
+The [harbour](examples/harbour.glide) is running in the native viewer. One quantity controls the water, the grip and the caption. The source stays at 2 m while you try 4.5 m.
+
+## Run the prototype
+
+Use Blood 0.0.21 with Clang and a native linker. These commands use Windows executable names. On the shared PC, wrap each build and render in the [one-core queue](HANDOFF.md#working-on-this-pc).
+
+```sh
+blood pkg fetch
+blood build glidecli.main -o ./glide.exe
+blood build glideview.main -o ./glideview.exe
+./glideview.exe examples/harbour.glide --preview tide 4.5 --compare
+```
+
+[Glide 1](docs/glide.md) is experimental. Checking, inspecting, proposing edits and rendering work without an account or a model. The viewer reads one file and keeps its trials in memory. [What has been checked](docs/visual-checks.md) includes the limits on native input, themes, output and accessibility.
 
 ## One edit, two ways to inspect it
 
 An agent can ask for exact byte positions and an edit proposal. A person can add `--text` for a reading. Both use the same source. Here is a working example with [two gauges](examples/gauges.glide). See the [build instructions](docs/cli.md) first.
 
 ```sh
-glide check examples/gauges.glide
-glide inspect examples/gauges.glide --scene later --preview east 4 --text
-glide set examples/gauges.glide east 4 --expect 5 --scene later
+./glide.exe check examples/gauges.glide
+./glide.exe inspect examples/gauges.glide --scene later --preview east 4 --text
+./glide.exe set examples/gauges.glide east 4 --expect 5 --scene later
 ```
 
-In the preview, east reads 4 m, the grip sits at y = 32 and west still reads 1 m. The proposal changes one token on line four. The file stays untouched.
+In the preview, east reads 4 m, the grip sits at y = 32 and west still reads 1 m. The proposal changes one token on line four. The file stays untouched. To export the whole drawing as a labelled picture, see [render an SVG](docs/cli.md#render-one-scene).
 
 ## The wider design
 

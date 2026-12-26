@@ -1,0 +1,36 @@
+/// One set of role colours for the screen and exported image.
+namespace glide
+
+/// Resolve Auto using a host hint. No hint means a light background.
+pub fn dark_theme(name: str, hint: Option<bool>) -> Option<bool> {
+    match name {
+        "auto" => .Some(hint ?? false)
+        "light" => .Some(false)
+        "dark" => .Some(true)
+        _ => .None
+    }
+}
+
+/// Return a packed RGB colour or refuse an unknown role.
+pub fn rgb(dark: bool, role: str) -> Option<u32> {
+    match role {
+        "paper" => .Some(if dark { 0x102630 } else { 0xFAF9F4 })
+        "ink" => .Some(if dark { 0xF6F2E7 } else { 0x152F38 })
+        "teal" => .Some(if dark { 0x72DED3 } else { 0x006967 })
+        "moss" => .Some(if dark { 0xAFD777 } else { 0x436A33 })
+        "gold" => .Some(if dark { 0xEFC668 } else { 0x8C590A })
+        "coral" => .Some(if dark { 0xFFAC91 } else { 0xA13F31 })
+        _ => .None
+    }
+}
+
+priv fn ink_hex(dark: bool, role: str) -> str {
+    let colour = rgb(dark, role) ?? return ""
+    let hex = "0123456789ABCDEF"
+    let text = "#"
+    for shift in [20u32, 16u32, 12u32, 8u32, 4u32, 0u32] {
+        let digit = ((colour >> shift) & 15u32).to_u64()
+        text.push(hex[digit..digit + 1])
+    }
+    text
+}

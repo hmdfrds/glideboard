@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="431" viewBox="0 0 320 431" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">Scene later · Trial · Dark</title>
+<desc id="desc">Scene later Drawing. eastBar east. westBar west. low. five. four. three. two. one. leftGrip east. rightGrip west. East 0 m on the left. West 1 m on the right. Trial · later.east = 0 m base.west = 1 m </desc>
+<rect width="320" height="431" fill="#102630"/>
+<path d="M24 26h24" stroke="#72DED3" stroke-width="4"/>
+<text x="58" y="31" font-size="14" font-weight="600" fill="#72DED3">Trial · Dark</text>
+<text x="24" y="67" font-size="25" font-weight="600" fill="#F6F2E7" xml:space="preserve">Scene later</text>
+<g transform="translate(24 93)">
+<defs><clipPath id="clip-0"><rect width="272" height="173.0909090909091"/></clipPath></defs>
+<rect width="272" height="173.0909090909091" fill="#102630" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<g clip-path="url(#clip-0)"><g transform="scale(1.5454545454545454)" stroke-linecap="butt">
+<rect id="mark-0-eastBar" x="14" y="100" width="54" height="0" fill="#72DED3"/>
+<rect id="mark-0-westBar" x="108" y="82.4" width="54" height="17.599999999999994" fill="#F6F2E7"/>
+<line id="mark-0-low" x1="8" y1="100" x2="168" y2="100" stroke="#F6F2E7" stroke-width="1"/>
+<line id="mark-0-five" x1="84" y1="12" x2="92" y2="12" stroke="#F6F2E7" stroke-width="1"/>
+<line id="mark-0-four" x1="84" y1="29.6" x2="92" y2="29.6" stroke="#F6F2E7" stroke-width="1"/>
+<line id="mark-0-three" x1="84" y1="47.2" x2="92" y2="47.2" stroke="#F6F2E7" stroke-width="1"/>
+<line id="mark-0-two" x1="84" y1="64.8" x2="92" y2="64.8" stroke="#F6F2E7" stroke-width="1"/>
+<line id="mark-0-one" x1="84" y1="82.4" x2="92" y2="82.4" stroke="#F6F2E7" stroke-width="1"/>
+</g></g>
+<g id="mark-0-leftGrip" transform="translate(105.0909090909091 154.54545454545453)"><title>east · 0 m</title><circle r="9" fill="#102630" stroke="#F6F2E7" stroke-width="2"/><circle r="5" fill="#FFAC91"/></g>
+<g id="mark-0-rightGrip" transform="translate(250.36363636363635 127.34545454545454)"><title>west · 1 m</title><circle r="9" fill="#102630" stroke="#F6F2E7" stroke-width="2"/><circle r="5" fill="#FFAC91"/></g>
+</g>
+<text x="24" y="309" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">East 0 m on the left. </text>
+<text x="24" y="335" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">West 1 m on the right.</text>
+<path d="M24 355h272" stroke="#F6F2E7" stroke-opacity="0.3"/>
+<text x="24" y="383" font-size="16" font-weight="600" fill="#72DED3" xml:space="preserve">Trial · later.east = 0 m</text>
+<text x="24" y="407" font-size="16" font-weight="400" fill="#F6F2E7" xml:space="preserve">base.west = 1 m</text>
+</svg>

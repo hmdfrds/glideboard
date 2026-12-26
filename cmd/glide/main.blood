@@ -57,7 +57,7 @@ priv fn show_reading(pic: glide.Picture) -> str {
     out
 }
 
-priv fn run(cmd: Request, doc: glide.Document) -> u8 needs { std.sys.Stdio } {
+priv fn run(cmd: Request, doc: glide.Document) -> u8 needs { std.sys.Env, std.sys.Stdio } {
     if !doc.ok() { return failure(doc.errors, cmd.text, 1) }
     if cmd.verb == "check" {
         if !cmd.text { return emit(summary(doc).concat("\n")) }
@@ -75,6 +75,14 @@ priv fn run(cmd: Request, doc: glide.Document) -> u8 needs { std.sys.Stdio } {
     }
     let pic = glide.evaluate(doc, cmd.selection)
     if !pic.ok() { return failure(pic.errors, cmd.text, 1) }
+    if cmd.verb == "render" {
+        let hint = glide.dark_theme(std.sys.Env.var("GLIDE_THEME") ?? "light", .None)
+        let dark = glide.dark_theme(cmd.theme, hint) ?? false
+        let .Some(svg) = glide.svg(pic, dark, cmd.width) else {
+            return fault("render_limit", "Cannot export this picture at the requested size. Check the frame, text and page limits.", false, 1)
+        }
+        return emit(svg)
+    }
     if cmd.text { return emit(show_reading(pic)) }
     let .Some(report) = inspection(doc, pic) else {
         return fault("invalid_output", "The result is inconsistent. Read the drawing again.", false, 1)

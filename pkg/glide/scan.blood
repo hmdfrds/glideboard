@@ -65,6 +65,10 @@ priv fn clean_line(source: str, row: Span, start: u64, mut errors: Vec<Diagnosti
             report(mut errors, scan_span(row, i, i + ch.len), "bom", "A byte order mark belongs only at the start of the file.")
             return false
         }
+        if ch.c == 0xfffe || ch.c == 0xffff {
+            report(mut errors, scan_span(row, i, i + ch.len), "noncharacter", "Remove this Unicode noncharacter. It cannot appear in an SVG.")
+            return false
+        }
         if caption_control(ch.c) {
             let why = if c == '\r' || ch.c == 0x2028 || ch.c == 0x2029 {
                 "Use LF or CRLF to end a line."

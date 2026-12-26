@@ -58,8 +58,10 @@ priv fn validate(doc: Document) -> Vec<Diagnostic> {
     errors
 }
 
+fn known_unit(unit: str) -> bool { unit == "m" || unit == "cm" || unit == "min" }
+
 priv fn check_unit(unit: str, span: Span, mut errors: Vec<Diagnostic>) {
-    if unit != "" && unit != "m" && unit != "cm" && unit != "min" {
+    if unit != "" && !known_unit(unit) {
         report(mut errors, span, "unknown_unit", "Unknown unit \"$unit\". Use m, cm, min or no unit.")
     }
 }

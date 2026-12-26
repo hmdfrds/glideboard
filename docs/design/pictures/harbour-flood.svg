@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="740" viewBox="0 0 960 740" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">Scene flood · Source · Dark</title>
+<desc id="desc">Scene flood Drawing. sun. streak. glow. cloud. cloudlet. gullA. gullB. gullC. gullD. island. cliff. ledge. tower. stripe. door. balcony. lantern. beam. roof. mast. cap. deck. postA. postB. postC. stripeA. stripeB. stripeC. sea tide. foam tide. shimmerA. shimmerB. wake. gauge. level0. level1. level2. level3. level4. level5. buoy tide. The tide at Gull Point is 4.5 m. flood.tide = 4.5 m </desc>
+<rect width="960" height="740" fill="#102630"/>
+<path d="M24 26h24" stroke="#72DED3" stroke-width="4"/>
+<text x="58" y="31" font-size="14" font-weight="600" fill="#72DED3">Source · Dark</text>
+<text x="24" y="67" font-size="25" font-weight="600" fill="#F6F2E7" xml:space="preserve">Scene flood</text>
+<g transform="translate(24 93)">
+<defs><clipPath id="clip-0"><rect width="912" height="532"/></clipPath></defs>
+<rect width="912" height="532" fill="#102630" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<g clip-path="url(#clip-0)"><g transform="scale(3.8)" stroke-linecap="butt">
+<circle id="mark-0-sun" cx="167" cy="41" r="26" fill="#EFC668"/>
+<line id="mark-0-streak" x1="148" y1="51" x2="201" y2="51" stroke="#102630" stroke-width="2"/>
+<line id="mark-0-glow" x1="129" y1="55" x2="183" y2="55" stroke="#102630" stroke-width="1"/>
+<line id="mark-0-cloud" x1="9" y1="46" x2="43" y2="46" stroke="#AFD777" stroke-width="1.5"/>
+<line id="mark-0-cloudlet" x1="22" y1="42" x2="38" y2="42" stroke="#AFD777" stroke-width="1.5"/>
+<line id="mark-0-gullA" x1="98" y1="28" x2="105" y2="32" stroke="#F6F2E7" stroke-width="1.6"/>
+<line id="mark-0-gullB" x1="104" y1="32" x2="111" y2="27" stroke="#F6F2E7" stroke-width="1.6"/>
+<line id="mark-0-gullC" x1="117" y1="18" x2="122" y2="21" stroke="#F6F2E7" stroke-width="1.5"/>
+<line id="mark-0-gullD" x1="121" y1="21" x2="127" y2="17" stroke="#F6F2E7" stroke-width="1.5"/>
+<circle id="mark-0-island" cx="3" cy="124" r="57" fill="#AFD777"/>
+<circle id="mark-0-cliff" cx="51" cy="120" r="45" fill="#F6F2E7"/>
+<rect id="mark-0-ledge" x="39" y="74" width="48" height="12" fill="#F6F2E7"/>
+<rect id="mark-0-tower" x="51" y="32" width="24" height="42" fill="#FFAC91"/>
+<rect id="mark-0-stripe" x="51" y="44" width="24" height="11" fill="#102630"/>
+<rect id="mark-0-door" x="60" y="64" width="6" height="10" fill="#F6F2E7"/>
+<rect id="mark-0-balcony" x="46" y="29" width="34" height="4" fill="#F6F2E7"/>
+<rect id="mark-0-lantern" x="55" y="18" width="16" height="11" fill="#EFC668"/>
+<rect id="mark-0-beam" x="62" y="18" width="2" height="11" fill="#F6F2E7"/>
+<line id="mark-0-roof" x1="52" y1="17" x2="74" y2="17" stroke="#F6F2E7" stroke-width="3"/>
+<line id="mark-0-mast" x1="63" y1="8" x2="63" y2="16" stroke="#F6F2E7" stroke-width="2"/>
+<circle id="mark-0-cap" cx="63" cy="8" r="2" fill="#FFAC91"/>
+<rect id="mark-0-deck" x="90" y="90" width="64" height="4" fill="#F6F2E7"/>
+<rect id="mark-0-postA" x="98" y="94" width="5" height="46" fill="#F6F2E7"/>
+<rect id="mark-0-postB" x="122" y="94" width="5" height="46" fill="#F6F2E7"/>
+<rect id="mark-0-postC" x="146" y="94" width="5" height="46" fill="#F6F2E7"/>
+<rect id="mark-0-stripeA" x="98" y="100" width="5" height="4" fill="#FFAC91"/>
+<rect id="mark-0-stripeB" x="122" y="100" width="5" height="4" fill="#FFAC91"/>
+<rect id="mark-0-stripeC" x="146" y="100" width="5" height="4" fill="#FFAC91"/>
+<rect id="mark-0-sea" x="0" y="88" width="240" height="52" fill="#72DED3"/>
+<line id="mark-0-foam" x1="0" y1="88" x2="240" y2="88" stroke="#102630" stroke-width="1"/>
+<line id="mark-0-shimmerA" x1="170" y1="129" x2="183" y2="129" stroke="#102630" stroke-width="1.5"/>
+<line id="mark-0-shimmerB" x1="152" y1="134" x2="177" y2="134" stroke="#102630" stroke-width="1"/>
+<line id="mark-0-wake" x1="35" y1="132" x2="62" y2="132" stroke="#102630" stroke-width="1.5"/>
+<rect id="mark-0-gauge" x="212" y="79" width="9" height="51" fill="#102630"/>
+<line id="mark-0-level0" x1="214" y1="124" x2="219" y2="124" stroke="#F6F2E7" stroke-width="1"/>
+<line id="mark-0-level1" x1="214" y1="116" x2="219" y2="116" stroke="#F6F2E7" stroke-width="1"/>
+<line id="mark-0-level2" x1="214" y1="108" x2="219" y2="108" stroke="#F6F2E7" stroke-width="1"/>
+<line id="mark-0-level3" x1="214" y1="100" x2="219" y2="100" stroke="#F6F2E7" stroke-width="1"/>
+<line id="mark-0-level4" x1="214" y1="92" x2="219" y2="92" stroke="#F6F2E7" stroke-width="1"/>
+<line id="mark-0-level5" x1="214" y1="84" x2="219" y2="84" stroke="#F6F2E7" stroke-width="1"/>
+</g></g>
+<g id="mark-0-buoy" transform="translate(775.1999999999999 334.4)"><title>tide · 4.5 m</title><circle r="9" fill="#102630" stroke="#F6F2E7" stroke-width="2"/><circle r="5" fill="#FFAC91"/></g>
+</g>
+<text x="24" y="668" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">The tide at Gull Point is 4.5 m.</text>
+<path d="M24 688h912" stroke="#F6F2E7" stroke-opacity="0.3"/>
+<text x="24" y="716" font-size="16" font-weight="400" fill="#F6F2E7" xml:space="preserve">flood.tide = 4.5 m</text>
+</svg>

@@ -1,0 +1,51 @@
+glide 1
+# Fictional coast. Compare the waterline to the stripes on the pier.
+tide = input 2 m in 0..5 m step 0.5 m
+scene flood { tide = 4.5 m }
+scene ebb { tide = 0.5 m }
+
+frame 240 140 {
+  y = scale 0..5 m to 124..84
+  sun = circle (167,41) radius 26 fill gold
+  streak = line (148,51) (201,51) stroke paper width 2
+  glow = line (129,55) (183,55) stroke paper width 1
+  cloud = line (9,46) (43,46) stroke moss width 1.5
+  cloudlet = line (22,42) (38,42) stroke moss width 1.5
+  gullA = line (98,28) (105,32) stroke ink width 1.6
+  gullB = line (104,32) (111,27) stroke ink width 1.6
+  gullC = line (117,18) (122,21) stroke ink width 1.5
+  gullD = line (121,21) (127,17) stroke ink width 1.5
+  island = circle (3,124) radius 57 fill moss
+  cliff = circle (51,120) radius 45 fill ink
+  ledge = rect (39,74) (87,86) fill ink
+  tower = rect (51,32) (75,74) fill coral
+  stripe = rect (51,44) (75,55) fill paper
+  door = rect (60,64) (66,74) fill ink
+  balcony = rect (46,29) (80,33) fill ink
+  lantern = rect (55,18) (71,29) fill gold
+  beam = rect (62,18) (64,29) fill ink
+  roof = line (52,17) (74,17) stroke ink width 3
+  mast = line (63,8) (63,16) stroke ink width 2
+  cap = circle (63,8) radius 2 fill coral
+  deck = rect (90,90) (154,94) fill ink
+  postA = rect (98,94) (103,140) fill ink
+  postB = rect (122,94) (127,140) fill ink
+  postC = rect (146,94) (151,140) fill ink
+  stripeA = rect (98,100) (103,104) fill coral
+  stripeB = rect (122,100) (127,104) fill coral
+  stripeC = rect (146,100) (151,104) fill coral
+  sea = rect (0,y(tide)) (240,140) fill teal
+  foam = line (0,y(tide)) (240,y(tide)) stroke paper width 1
+  shimmerA = line (170,129) (183,129) stroke paper width 1.5
+  shimmerB = line (152,134) (177,134) stroke paper width 1
+  wake = line (35,132) (62,132) stroke paper width 1.5
+  gauge = rect (212,79) (221,130) fill paper
+  level0 = line (214,124) (219,124) stroke ink width 1
+  level1 = line (214,116) (219,116) stroke ink width 1
+  level2 = line (214,108) (219,108) stroke ink width 1
+  level3 = line (214,100) (219,100) stroke ink width 1
+  level4 = line (214,92) (219,92) stroke ink width 1
+  level5 = line (214,84) (219,84) stroke ink width 1
+  buoy = handle tide along y at x=204
+}
+say "The tide at Gull Point is {tide}."

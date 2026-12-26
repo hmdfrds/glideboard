@@ -6,6 +6,8 @@ Firda approved implementation in Blood. Make the tools usable by agents and peop
 
 The [reader](docs/glide.md) and [CLI](docs/cli.md) now cover check, inspect, preview and a one-token proposal. The editor tests use a revisioned in-memory buffer. Persistent saves belong to [#15](https://github.com/hmdfrds/glideboard/issues/15). Follow [the contributor guide](CONTRIBUTING.md) for the native verification and review process.
 
+The [native viewer](docs/viewer.md) and [SVG export](docs/cli.md#render-one-scene) both draw the evaluated panels. Use [these captures and checks](docs/visual-checks.md) to distinguish the running program from the design studies. The [agent instructions](AGENTS.md) cover source changes. Run `python tools/verify.py` through the guard for the full check. The viewer can write only an explicitly requested new PNG. It cannot save the document.
+
 The [private dependency trial](https://github.com/hmdfrds/glideboard/issues/2) passed with empty and populated caches. The trial refs were removed. [#4](https://github.com/hmdfrds/glideboard/issues/4) can use the pinned transfer commit below. Keep changes in the other application's checkout with its owner.
 
 2026-12-26, from the session that built the wiki of Workspace. Firda, today: "the stuff about the glideboard is ready right to do in its own repo. i will ask another session for this." So the word that #4 waited for is given. This file is where you begin; when a part is done or not true any more, change it here.
@@ -36,7 +38,7 @@ The private package trial in #2 and design in #3 are complete. No legacy package
 Firda asked for a new visual language beyond software and diagrams, approved invented examples and confirmed Blood.
 Start with the [illustrated proposal](docs/design/README.md), the [council record](docs/design/council.md) and
 [the proof and limits](docs/design/evidence.md). These cover the design part of #3. The earlier examples request is settled.
-The [light and dark study](docs/design/appearance.md) covers the new theme request. The [review record](docs/design/review.md) lists completed work and checks that still need a run.
+The [light and dark study](docs/design/appearance.md) records the proposals. The native viewer and CLI implement Light and Dark, with Auto reading a caller hint. The [review record](docs/design/review.md) lists completed work and checks that still need a run.
 Four council rounds concluded. The [five final reviews](docs/design/review.md#final-review-after-round-4) supported the [in-memory gauge](docs/design/plan.md#first-test-in-memory-then-in-a-host), now covered by the [Blood editor tests](pkg/glide/edit_tests.blood).
 The [delivery plan](docs/design/plan.md) separates this work from the package move.
 No syntax change is required for the v0.1.0 extraction.

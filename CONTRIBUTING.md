@@ -32,7 +32,7 @@ Use Python 3.9+ and Blood 0.0.21 with a compatible Clang and native linker. On t
 python tools/verify.py
 ```
 
-The script checks the installed version, type-checks the workspace, runs native tests and reports missing or skipped execution. It then builds a temporary CLI and checks its output, exit statuses and source preservation against the examples. A nonzero exit stops verification. Preserve the output with the revision you tested. Repeat the checks on a clean checkout when a change affects installation, packaging or build setup.
+The script checks the installed version, type-checks the workspace, runs native tests and reports missing or skipped execution. It fetches locked dependencies and builds temporary copies of the CLI and viewer. It checks JSON, source bytes, SVG geometry and contrast, native PNG structure and refusal to replace a file. A working native UI backend is required for the headless viewer checks. On the shared Windows machine set `BLOOD_UI_FORCE_WARP=1` inside the queue shell. A nonzero exit stops verification. Preserve the output with the revision you tested. Repeat the checks on a clean checkout when a change affects installation, packaging or build setup.
 
 ## Organize the GitHub work
 

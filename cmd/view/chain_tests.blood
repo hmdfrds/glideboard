@@ -1,0 +1,53 @@
+namespace glideview
+
+test "the tree turns down at narrow widths without shrinking the measured labels" {
+    let doc = glide.read("glide 1\nseed -> sprout -> tree")
+    if !doc.ok() || doc.blocks.len() != 1 { assert false; return }
+    let .Chain(graph) = doc.blocks[0].content else { assert false; return }
+    let .Some(spots) = glide.graph_layers(graph) else { assert false; return }
+    let .Some(wide) = chain_layout(spots, 100.0, 412.0) else { assert false; return }
+    let .Some(slim) = chain_layout(spots, 100.0, 252.0) else { assert false; return }
+    assert !wide.down && wide.width == 412.0 && wide.height == 48.0
+    assert slim.down && slim.width == 100.0 && slim.height == 256.0
+    assert chain_layout(spots, 253.0, 252.0) is .None
+    for plan in [wide, slim] {
+        let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, plan.width, plan.height), 0)
+        chain_links(mut c, graph, spots, plan, tone(false, "teal"))
+        assert c.len() == 6 && c.tri_len() == 0
+    }
+}
+
+test "the loom keeps its two input tips apart in native drawing records" {
+    let doc = glide.read("glide 1\nwarp -> loom -> cloth\nweft -> loom")
+    if !doc.ok() || doc.blocks.len() != 1 { assert false; return }
+    let .Chain(graph) = doc.blocks[0].content else { assert false; return }
+    let .Some(spots) = glide.graph_layers(graph) else { assert false; return }
+    assert chain_layout(spots, 118.0, 252.0) is .Some(p) && p.width == 252.0 && p.down
+    assert chain_layout(spots, 119.0, 252.0) is .None
+    for w in [252.0f32, 1180.0f32] {
+        let v = ui.View.empty<Msg>(w, 400.0)
+        chain(mut v, graph, w, true)
+        v.finish_build()
+        if v.decl.canvases.len() != 1 || v.decl.strokes.len() != 11 { assert false; return }
+        assert v.decl.canvases[0].dropped == 0
+        let first = std.simd.f32x4.to_array(v.decl.strokes[1].end_w)
+        let last = std.simd.f32x4.to_array(v.decl.strokes[8].end_w)
+        if w == 252.0 {
+            assert first[1] == 98.0 && last[1] == 98.0 && last[0] - first[0] == 14.0
+        } else {
+            assert first[0] == last[0] && first[1] == 49.0 && last[1] == 63.0
+        }
+    }
+}
+
+test "a cycle and a repeated edge yield a native text row per link" {
+    let doc = glide.read("glide 1\na -> b -> a -> b")
+    if !doc.ok() || doc.blocks.len() != 1 { assert false; return }
+    let .Chain(graph) = doc.blocks[0].content else { assert false; return }
+    let v = ui.View.empty<Msg>(252.0, 400.0)
+    chain(mut v, graph, 252.0, false)
+    v.finish_build()
+    let words = 0u64
+    for kind in v.decl.kind { if kind is .Text { words += 1 } }
+    assert words == 9 && v.decl.canvases.len() == 0
+}

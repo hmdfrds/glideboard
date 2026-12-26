@@ -1,0 +1,52 @@
+namespace glideview
+
+test "a scene over the caption budget cannot trap navigation on the previous scene" {
+    let caption = ""
+    for _ in 0..293u64 { caption.push("{x}") }
+    let source = "glide 1\nx = 1\nscene huge { x = 1000000 }\nscene later { x = 2 }\nsay \"$caption\"\nsay \"$caption\""
+    let .Some(s) = open_view(glide.read(source), glide.Selection {}, "light", .None) else { assert false; return }
+    update(mut s, .NextScene)
+    assert s.selection.scene == "base" && s.notice.contains("Cannot show huge")
+    update(mut s, .NextScene)
+    assert s.selection.scene == "later" && s.image.bindings[0].value == 2000
+    update(mut s, .NextScene)
+    assert s.selection.scene == "base"
+    assert s.source.doc.source == source
+}
+
+test "a captured drag stops before it would remove its own visible frame" {
+    for capacity in [true, false] {
+        let source = "glide 1\na = input 0 in 0..1 step 1\nframe 100 100 {\ny = scale 0..1 to 80..20\n"
+        if capacity {
+            // The empty bar uses no strokes at 0, one at 1.
+            source.push("bar = rect (1,y(a)) (30,80) fill teal\n")
+            for i in 0..253u64 { source.push("c$i = circle (4,4) radius 1 fill ink\n") }
+        } else {
+            source.push("f = scale 0..1 to 0..1000000\ndot = circle (1,f(a)) radius 1 fill ink\n")
+        }
+        source.push("pull = handle a along y at x=50\n}")
+        for release in [false, true] {
+            let .Some(s) = open_view(glide.read(source), glide.Selection {}, "light", .None) else { assert false; return }
+            let scene = ui.Scene.new<Msg>(960.0, 720.0)
+            scene.prefer(.Instant)
+            let shell = ui.FakeShell {}
+            show(s, mut scene, mut shell)
+            let id = body_id(960.0).child("pages").child("live").child("panel").index(0).child("art")
+            let .Some(r) = scene.rect_of(id) else { assert false; return }
+            let .Drawing(frame) = s.image.panels[0].output else { assert false; return }
+            let .Some(area) = fit(frame, r.w, 430.0) else { assert false; return }
+            let x = r.x + area.x + 50.0 * area.zoom
+            let y = r.y + area.y + 80.0 * area.zoom
+            send(mut s, mut scene, mut shell, .Down { x, y })
+            assert s.drag is .Some(_)
+            let end = y - 55.0 * area.zoom
+            send(mut s, mut scene, mut shell, .Move { x, y: end })
+            assert s.drag is .None && s.selection.preview is .None
+            assert scene.rect_of(id) is .Some(_) && s.notice.starts_with("Cannot")
+            if release { send(mut s, mut scene, mut shell, .Up { x, y: end }) }
+            else { send(mut s, mut scene, mut shell, .Cancel) }
+            assert s.drag is .None && s.selection.preview is .None
+            assert s.image.bindings[0].value == 0 && s.source.doc.source == source
+        }
+    }
+}

@@ -25,11 +25,13 @@ In [shoot.glide](../examples/shoot.glide), change just the `4` on line 2 to `7`.
 |---|---|
 | [A short sequence](../examples/tree.glide) | `seed -> sprout -> tree` gives three nodes and two directed links. |
 | [Two inputs to a loom](../examples/loom.glide) | Repeating `loom` reuses one node. A blank line ends a graph. A comment alone keeps it together. |
+| [Tide at Gull Point](../examples/harbour.glide) | Change one input to move the sea, the grip and the reading. The `flood` and `ebb` scenes use the same artwork. |
+| [Two editable readings](../examples/twin-gauges.glide) | Try each grip independently. Reset to the selected source scene. |
 | [Two gauges](../examples/gauges.glide) | The base has east at 2 m and west at 1 m. The `later` scene sets east to 5 m. The west bar stays put. |
 
 ## What the reader accepts
 
-- Put one statement or mark on a physical line. Use `#` to start a comment outside quoted text. Use spaces or tabs between adjacent words and numbers. Names start with an ASCII letter followed by letters, digits or underscores. Names are case sensitive. Captions and comments support Unicode.
+- Put one statement or mark on a physical line. Use `#` to start a comment outside quoted text. Use spaces or tabs between adjacent words and numbers. Names start with an ASCII letter followed by letters, digits or underscores. Names are case sensitive. Captions and comments support Unicode. Directional controls and U+FFFE and U+FFFF are refused with a source location.
 - Use `west = 1 m` for a fixed quantity. `input` adds an increasing closed interval and a positive step that divides it exactly. Values are signed decimals with up to three fractional digits, between −1,000,000 and 1,000,000. Write `0.5` for a half. Supported units are `m`, `cm`, `min` or no unit. Units must match exactly.
 - `scene later { east = 5 m }` overrides one named value. Every other value comes from `base`. An explicit override equal to the base still owns its number. Each scene and value needs a unique name.
 - A `frame` starts with positive width and height, then `{`. End with `}` on a line of its own. Coordinates start at the top left and increase to the right and down. A point takes two literal coordinates or scale calls, in any combination. Scale names and mark names belong to their frame. A scale must cover all allowed values it uses.
@@ -54,5 +56,7 @@ A span uses zero-based byte offsets `[start, end)` and one-based line and byte c
 | Diagnostics returned | 32 |
 
 Each group of linked chains counts as one graph block plus its distinct nodes and every directed link. Blank lines separate groups. The text reading numbers graph panels so that a repeated name across independent graphs stays distinct.
+
+Run [the viewer](viewer.md) to control a value or [export a still](cli.md#render-one-scene) with `glide render`. Both consume the same evaluated panels and bindings as `glide inspect`.
 
 The [reader tests](../pkg/glide/glide_tests.blood) exercise failed reads and byte positions. The [example tests](../pkg/glide/example_tests.blood) check the two drawings above. The full package test command is `blood test` with Blood 0.0.21. Follow the [local run instructions](../HANDOFF.md#working-on-this-pc) on the shared machine.

@@ -1,0 +1,287 @@
+/// A static page for one resolved state. No source text is interpreted as markup.
+namespace glide
+
+priv const SVG_BYTES: u64 = 4194304
+priv const SVG_HEIGHT: u64 = 16384
+
+priv fn escape_xml(text: str) -> str {
+    let out = ""
+    let at = 0u64
+    while at < text.len {
+        let ch = std.text.decode_char(text, at)
+        match ch.c {
+            38 => out.push("&amp;")
+            60 => out.push("&lt;")
+            62 => out.push("&gt;")
+            34 => out.push("&quot;")
+            39 => out.push("&apos;")
+            _ => out.push_char(ch.c)
+        }
+        at += ch.len
+    }
+    out
+}
+
+priv fn draw_number(x: f64) -> str {
+    if !x.is_finite() { return "" }
+    if x == 0.0 { return "0" }
+    let out = ""
+    std.text.push_f64_shortest_compact(mut out, x)
+    out
+}
+
+priv struct SvgPage {
+    dark: bool, inner: u64, y: u64 = 0
+    body: str = "", description: str = ""
+}
+
+priv fn svg_fits(page: SvgPage) -> bool {
+    page.y <= SVG_HEIGHT && page.body.len <= SVG_BYTES && page.description.len <= SVG_BYTES - page.body.len
+}
+
+/// Reserve extra space for wide glyphs. These are estimates without host font
+/// metrics. Prefer spaces, then break unspaced text only between graphemes.
+priv fn svg_break(text: str, start: u64, width: u64, size: u64) -> u64 {
+    let at = start
+    let word = start
+    let used = 0u64
+    while at < text.len {
+        let next = std.text.next_grapheme(text, at)
+        let c = text.byte(at)
+        if word == start && at > start && starts_measurement(text, at) { word = at }
+        // Count joined symbols separately in case fallback fonts draw them
+        // apart. Never split a grapheme or squeeze it into a partial row.
+        let em = if next - at == 2 && std.text.decode_char(text, at).c == 0xb7 { 55u64 }
+        else if next - at > 1 {
+            let bytes = at
+            let count = 0u64
+            while bytes < next {
+                bytes += std.text.decode_char(text, bytes).len
+                count += 1
+            }
+            125u64 * count
+        } else if c == ' ' { 38u64 }
+        else if c == '.' || c == ',' || c == 'i' || c == 'l' { 42u64 }
+        else if c == 'r' || c == 't' || c == 'f' { 55u64 }
+        else if c == '=' { 90u64 }
+        else if c >= '0' && c <= '9' { 68u64 }
+        else if c >= 'a' && c <= 'z' && c != 'm' && c != 'w' { 72u64 }
+        else if c >= 'A' && c <= 'Z' && c != 'W' && c != 'M' { 88u64 }
+        else { 115u64 }
+        if size * em > width * 100 { return start }
+        used += size * em
+        if used > width * 100 && at > start { return if word > start { word } else { at } }
+        if breakable_space(text, at) { word = next }
+        at = next
+    }
+    at
+}
+
+priv fn svg_words(mut page: SvgPage, text: str, size: u64, weight: u64, paint: str) -> bool {
+    // An expanded run may be longer than the 2048-byte source caption.
+    if text.len > MAX_READING { return false }
+    let at = 0u64
+    while at < text.len {
+        let ch = std.text.decode_char(text, at)
+        if caption_control(ch.c) || ch.c == 0xfffe || ch.c == 0xffff { return false }
+        at += ch.len
+    }
+    page.description.push(escape_xml(text))
+    page.description.push(" ")
+    at = 0
+    while at < text.len {
+        let end = svg_break(text, at, page.inner, size)
+        if end <= at || end > text.len { return false }
+        let row = escape_xml(text[at..end])
+        page.y += size
+        page.body.push("<text x=\"24\" y=\"${page.y}\" font-size=\"$size\" font-weight=\"$weight\" fill=\"$paint\" xml:space=\"preserve\">$row</text>\n")
+        page.y += 8
+        if !svg_fits(page) { return false }
+        at = end
+    }
+    true
+}
+
+priv fn svg_position(p: Position) -> bool {
+    p.x.is_finite() && p.y.is_finite() && p.x.abs() <= 1000000.0 && p.y.abs() <= 1000000.0
+}
+
+priv fn svg_size(x: f64) -> bool { x.is_finite() && x >= 0.001 && x <= 1000000.0 }
+
+/// The clip belongs to the authored geometry. Grips are a separate overlay
+/// with a fixed page radius, so even a zero-height bar has a visible grip.
+priv fn svg_frame(mut page: SvgPage, pic: Picture, frame: Canvas, index: u64) -> bool {
+    if !svg_size(frame.width) || !svg_size(frame.height) { return false }
+    let factor = std.num.min(page.inner.to_f64() / frame.width, 540.0 / frame.height)
+    let w = frame.width * factor
+    let h = frame.height * factor
+    if w < 1.0 || h < 1.0 { return false }
+    let inset = draw_number(24.0 + (page.inner.to_f64() - w) / 2.0)
+    let outline = ink_hex(page.dark, "ink")
+    let paper = ink_hex(page.dark, "paper")
+    let accent = ink_hex(page.dark, "coral")
+    let clip = "clip-$index"
+    let border = "width=\"${draw_number(w)}\" height=\"${draw_number(h)}\""
+    let grips = ""
+    page.y += 12
+    page.body.push("<g transform=\"translate($inset ${page.y})\">\n")
+    page.body.push("<defs><clipPath id=\"$clip\"><rect $border/></clipPath></defs>\n")
+    page.body.push("<rect $border fill=\"$paper\" stroke=\"$outline\" stroke-opacity=\"0.25\"/>\n")
+    page.body.push("<g clip-path=\"url(#$clip)\"><g transform=\"scale(${draw_number(factor)})\" stroke-linecap=\"butt\">\n")
+    page.description.push("Drawing. ")
+    for i in 0..frame.elements.len() {
+        let mark = frame.elements[i]
+        if !valid_name(mark.name) || mark.uses.len() > 4 { return false }
+        if frame.elements.find_index(|e| e.name == mark.name) != .Some(i) { return false }
+        let id = "id=\"mark-$index-${mark.name}\""
+        page.description.push("${mark.name}")
+        for fact in mark.uses {
+            if !valid_name(fact) || pic.find(fact) is .None { return false }
+            page.description.push(" $fact")
+        }
+        page.description.push(". ")
+        match mark.geometry {
+            .Rect { a, b, fill } => {
+                let colour = ink_hex(page.dark, fill)
+                if colour == "" || !svg_position(a) || !svg_position(b) { return false }
+                let x = draw_number(std.num.min(a.x, b.x))
+                let y = draw_number(std.num.min(a.y, b.y))
+                let rw = draw_number((a.x - b.x).abs())
+                let rh = draw_number((a.y - b.y).abs())
+                page.body.push("<rect $id x=\"$x\" y=\"$y\" width=\"$rw\" height=\"$rh\" fill=\"$colour\"/>\n")
+            }
+            .Line { a, b, ink, width } => {
+                let colour = ink_hex(page.dark, ink)
+                if colour == "" || !svg_size(width) || !svg_position(a) || !svg_position(b) { return false }
+                page.body.push("<line $id x1=\"${draw_number(a.x)}\" y1=\"${draw_number(a.y)}\" x2=\"${draw_number(b.x)}\" y2=\"${draw_number(b.y)}\" stroke=\"$colour\" stroke-width=\"${draw_number(width)}\"/>\n")
+            }
+            .Circle { centre, radius, fill } => {
+                let colour = ink_hex(page.dark, fill)
+                if colour == "" || !svg_size(radius) || !svg_position(centre) { return false }
+                page.body.push("<circle $id cx=\"${draw_number(centre.x)}\" cy=\"${draw_number(centre.y)}\" r=\"${draw_number(radius)}\" fill=\"$colour\"/>\n")
+            }
+            .Handle { fact, scale, point, low_y, high_y } => {
+                if !valid_name(fact) || !valid_name(scale) || !svg_position(point) { return false }
+                let .Some(key) = pic.find(fact) else { return false }
+                if key >= pic.bindings.len() || pic.bindings[key].grid is .None { return false }
+                if !low_y.is_finite() || !high_y.is_finite() || low_y == high_y { return false }
+                let lo = std.num.min(low_y, high_y)
+                let hi = std.num.max(low_y, high_y)
+                if lo < 0.0 || hi > frame.height || point.y < lo || point.y > hi || point.x < 0.0 || point.x > frame.width { return false }
+                let x = draw_number(point.x * factor)
+                let y = draw_number(point.y * factor)
+                grips.push("<g $id transform=\"translate($x $y)\"><title>$fact · ${reading(pic.bindings[key])}</title>")
+                grips.push("<circle r=\"9\" fill=\"$paper\" stroke=\"$outline\" stroke-width=\"2\"/><circle r=\"5\" fill=\"$accent\"/></g>\n")
+            }
+        }
+        if !svg_fits(page) { return false }
+    }
+    page.body.push("</g></g>\n")
+    page.body.push(grips)
+    page.body.push("</g>\n")
+    page.y += h.to_u64() + 13
+    svg_fits(page)
+}
+
+priv fn svg_chain(mut page: SvgPage, graph: Graph) -> bool {
+    for node in graph.nodes { if !valid_name(node.name) { return false } }
+    for pair in graph.edges {
+        if pair.0 >= graph.nodes.len() || pair.1 >= graph.nodes.len() { return false }
+        page.description.push("${graph.nodes[pair.0].name} to ${graph.nodes[pair.1].name}. ")
+    }
+    let .Some(group) = graph_svg(graph, page.dark, page.inner) else { return false }
+    if group.1 == 0 || group.1 > SVG_HEIGHT || group.0.len > SVG_BYTES { return false }
+    if !svg_fits(page) || group.0.len > SVG_BYTES - page.body.len { return false }
+    page.body.push("<g transform=\"translate(24 ${page.y})\">\n")
+    page.body.push(group.0)
+    page.body.push("</g>\n")
+    page.y += group.1
+    svg_fits(page)
+}
+
+priv fn svg_binding(pic: Picture, index: u64) -> bool {
+    if index >= pic.bindings.len() { return false }
+    let item = pic.bindings[index]
+    if !valid_name(item.name) || pic.find(item.name) != .Some(index) { return false }
+    if item.owner != "base" && item.owner != pic.scene { return false }
+    let unit = item.original.unit
+    if unit != "" && unit != "m" && unit != "cm" && unit != "min" { return false }
+    if item.value < -LIMIT || item.value > LIMIT || item.original.value < -LIMIT || item.original.value > LIMIT { return false }
+    if !item.temporary && item.value != item.original.value { return false }
+    if item.grid is .Some(grid) {
+        return grid.domain.unit == unit && on_grid(grid, item.value) && on_grid(grid, item.original.value)
+    }
+    !item.temporary
+}
+
+/// The only generated URLs are identifiers of local clipping rectangles.
+/// Refuse incomplete, unrepresentable or oversize pages as a whole.
+pub fn svg(pic: Picture, dark: bool, width: u64) -> Option<str> {
+    if !pic.ok() || !valid_name(pic.scene) || width < 320 || width > 1600 { return .None }
+    if pic.bindings.len() > MAX_ITEMS || pic.panels.len() > MAX_ITEMS - pic.bindings.len() { return .None }
+    let room = MAX_ITEMS - pic.bindings.len() - pic.panels.len()
+    let trial = false
+    for i in 0..pic.bindings.len() {
+        if !svg_binding(pic, i) { return .None }
+        if pic.bindings[i].temporary {
+            if trial { return .None }
+            trial = true
+        }
+    }
+    let page = SvgPage { dark, inner: width - 48, y: 16 }
+    let ink = ink_hex(dark, "ink")
+    let accent = ink_hex(dark, "teal")
+    let paper = ink_hex(dark, "paper")
+    let scheme = if dark { "Dark" } else { "Light" }
+    let state = if trial { "Trial" } else { "Source" }
+    let title = "Scene ${pic.scene} · $state · $scheme"
+    page.body.push("<path d=\"M24 26h24\" stroke=\"$accent\" stroke-width=\"4\"/>\n")
+    page.body.push("<text x=\"58\" y=\"31\" font-size=\"14\" font-weight=\"600\" fill=\"$accent\">$state · $scheme</text>\n")
+    page.y = 42
+    if !svg_words(mut page, "Scene ${pic.scene}", 25, 600, ink) { return .None }
+    page.y += 6
+    for i in 0..pic.panels.len() {
+        match pic.panels[i].output {
+            .Drawing(frame) => {
+                if frame.elements.len() > room { return .None }
+                room -= frame.elements.len()
+                if !svg_frame(mut page, pic, frame, i) { return .None }
+            }
+            .Caption { text, uses } => {
+                if uses.len() > room { return .None }
+                room -= uses.len()
+                for fact in uses { if !valid_name(fact) || pic.find(fact) is .None { return .None } }
+                if !svg_words(mut page, text, 18, 400, ink) { return .None }
+            }
+            .Chain(graph) => {
+                if graph.nodes.len() > room || graph.edges.len() > room - graph.nodes.len() { return .None }
+                room -= graph.nodes.len() + graph.edges.len()
+                if !svg_words(mut page, "Graph · panel ${i + 1}", 16, 600, accent) { return .None }
+                if !svg_chain(mut page, graph) { return .None }
+            }
+        }
+        page.y += 12
+    }
+    if pic.bindings.len() > 0 {
+        page.body.push("<path d=\"M24 ${page.y}h${page.inner}\" stroke=\"$ink\" stroke-opacity=\"0.3\"/>\n")
+        page.y += 12
+        for b in pic.bindings {
+            let label = "${b.owner}.${b.name} = ${reading(b)}"
+            if b.temporary {
+                if !svg_words(mut page, "Trial · $label", 16, 600, accent) { return .None }
+            } else if !svg_words(mut page, label, 16, 400, ink) { return .None }
+        }
+    }
+    page.y += 16
+    if !svg_fits(page) { return .None }
+    let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"$width\" height=\"${page.y}\" viewBox=\"0 0 $width ${page.y}\" role=\"img\" aria-labelledby=\"title\" aria-describedby=\"desc\" font-family=\"Segoe UI, Arial, sans-serif\">\n"
+    out.push("<title id=\"title\">$title</title>\n<desc id=\"desc\">")
+    let ground = "</desc>\n<rect width=\"$width\" height=\"${page.y}\" fill=\"$paper\"/>\n"
+    let end = "</svg>\n"
+    if out.len + page.description.len + ground.len + page.body.len + end.len > SVG_BYTES { return .None }
+    out.push(page.description)
+    out.push(ground)
+    out.push(page.body)
+    out.push(end)
+    .Some(out)
+}

@@ -1,0 +1,165 @@
+/// From a named document to a native reader. All interaction is temporary.
+namespace glideview
+
+priv struct Launch {
+    path: str
+    selection: glide.Selection = glide.Selection {}
+    theme: str = "auto"
+    w: f32 = 960.0, h: f32 = 720.0
+    compare: bool = false
+    capture: str = ""
+    frames: u64 = 1
+}
+
+priv fn arguments(words: Vec<str>) -> Option<Launch> {
+    if words.len() == 0 || !words[0].ends_with(".glide") || words[0].starts_with("--") { return .None }
+    let out = Launch { path: words[0].clone() }
+    let seen: Vec<str> = []
+    let i = 1u64
+    while i < words.len() {
+        let flag = words[i]
+        if seen.contains(flag) { return .None }
+        seen.push(flag.clone())
+        i += 1
+        if flag == "--compare" { out.compare = true; continue }
+        if i == words.len() { return .None }
+        let arg = words[i]
+        i += 1
+        match flag {
+            "--theme" => {
+                if glide.dark_theme(arg, .None) is .None { return .None }
+                out.theme = arg.clone()
+            }
+            "--scene" => {
+                if !glide.valid_name(arg) { return .None }
+                out.selection.scene = arg.clone()
+            }
+            "--preview" => {
+                if !glide.valid_name(arg) || i == words.len() { return .None }
+                let value = glide.decimal(words[i]) ?? return .None
+                out.selection.preview = .Some(glide.Setting { name: arg.clone(), value })
+                i += 1
+            }
+            "--width" | "--height" | "--frames" => {
+                let value = std.text.parse_u64(arg) ?? return .None
+                if flag == "--frames" {
+                    if value == 0 || value > 10 { return .None }
+                    out.frames = value
+                } else {
+                    if value < 320 || value > 1600 { return .None }
+                    if flag == "--width" { out.w = value.to_f32() } else { out.h = value.to_f32() }
+                }
+            }
+            "--headless-render" => {
+                if !arg.ends_with(".png") || arg.starts_with("--") || arg.len >= 512 { return .None }
+                out.capture = arg.clone()
+            }
+            _ => return .None
+        }
+    }
+    if seen.contains("--frames") && out.capture == "" { return .None }
+    .Some(out)
+}
+
+priv fn chrome(s: State) -> ui.tokens.Theme { if dark(s) { .Dark } else { .Light } }
+
+priv fn display(mut s: State, launch: Launch) -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs } {
+    let mode = if launch.capture == "" {
+        ui.SurfaceMode.Standard { min_w_pt: 320.0, min_h_pt: 320.0 }
+    } else { ui.SurfaceMode.Headless { scale: .Scale1x } }
+    let window = ui.Window.open(launch.w, launch.h, "Glideboard", chrome(s), mode)
+    if !window.is_open() {
+        std.sys.Stdio.eprintln("Glideboard could not open the native view.")
+        return 3
+    }
+    defer window.close()
+    let scene = ui.Scene.new<Msg>(launch.w, launch.h)
+    scene.prefer(.Instant)
+    if launch.capture != "" {
+        // A still never polls the platform's synthetic key and pointer script.
+        for _ in 0..launch.frames {
+            scene.invalidate()
+            let kind = scene.step_host_with(s, mut window, draw)
+            let _ = window.present(mut scene, kind, false)
+        }
+        if !capture(window, launch) {
+            std.sys.Stdio.eprintln("Capture failed. Choose a new PNG path and check the output directory.")
+            return 3
+        }
+        return 0
+    }
+
+    let events: Vec<ui.engine.HostEvent> = []
+    // Handle interruption and paging before accepting another input. A resize
+    // followed by release must never complete a gesture in the old coordinates.
+    events.push(ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+    let night = dark(s)
+    let last = ""
+    loop {
+        if night != dark(s) {
+            night = dark(s)
+            let _ = window.set_theme(chrome(s))
+            scene.invalidate()
+        }
+        let kind = scene.step_host_with(s, mut window, draw)
+        let _ = window.present(mut scene, kind, scene.wants_frame())
+        if s.notice != last && s.drag is .None {
+            let _ = window.a11y_announce(s.notice, true)
+            last = s.notice.clone()
+        }
+        events[0].kind = 0
+        if !window.poll_inputs_with(16, mut events, mut scene, mut s, ui.OutlineText {}, draw, on) { break }
+        if events[0].kind == ui.engine.EV_BLUR || events[0].kind == ui.engine.EV_RESIZE {
+            interrupt(mut s, mut scene)
+        }
+        apply_scroll(mut s, mut scene)
+    }
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let args: Vec<str> = []
+    for raw in std.os.args_bytes() {
+        let word = try { std.text.from_utf8_slice(raw.view_of())? } catch {
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln("Use UTF-8 for command arguments.")
+                return 2
+            }
+        }
+        args.push(word)
+    }
+    let usage = "glideview FILE.glide [--scene NAME] [--preview NAME VALUE] [--compare] [--theme auto|light|dark] [--width 320..1600] [--height 320..1600] [--headless-render NEW.png [--frames 1..10]]"
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help") {
+        let help = "$usage\n"
+        help.push("Tab to a button. Enter or Space activates it. Left and Right change the focused value.\n")
+        help.push("Page Up and Page Down scroll. Escape cancels a drag or clears a trial. The source stays unchanged.\n")
+        return try {
+            std.sys.Stdio.write_out(help)?
+            0u8
+        } catch {
+            std.sys.IoError { .. } => 3u8
+        }
+    }
+    let .Some(launch) = arguments(args) else {
+        std.sys.Stdio.eprintln(usage)
+        return 2
+    }
+    let bytes = try { std.sys.Fs.read_regular_bounded(launch.path, glide.MAX_BYTES)? } catch {
+        std.sys.IoError { kind, .. } => {
+            std.sys.Stdio.eprintln("Could not open the drawing. ${kind.message()}")
+            return 3
+        }
+    }
+    let doc = glide.read_bytes(bytes.view_of())
+    if !doc.ok() {
+        for e in doc.errors { std.sys.Stdio.eprintln("${e.span.line}:${e.span.column}  [${e.code}] ${e.message}") }
+        return 1
+    }
+    let hint = glide.dark_theme(std.sys.Env.var("GLIDE_THEME") ?? "light", .None)
+    let .Some(s) = open_view(doc, launch.selection, launch.theme, hint) else {
+        std.sys.Stdio.eprintln("Check the scene, preview and desktop limits with 'glide inspect'.")
+        return 1
+    }
+    s.pinned = launch.compare
+    provide { ui.WindowHost } { display(mut s, launch) }
+}

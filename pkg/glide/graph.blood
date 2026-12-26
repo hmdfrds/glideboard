@@ -1,0 +1,198 @@
+/// Source-order chain diagrams. All coordinates are local whole SVG units.
+/// Arrowheads are paths, so separate panels need no shared marker IDs.
+namespace glide
+
+@derive(Copy)
+pub struct GraphSpot {
+    level: u64 = 0, slot: u64 = 0, peers: u64 = 0
+    x: u64 = 0, y: u64 = 0
+}
+
+/// Try adjacent layers with up to three lanes each. Relaxing a longest
+/// path for n passes detects cycles without recursion. A shortcut, duplicate
+/// or inversion of lane order would obscure an edge. Use the list instead.
+pub fn graph_layers(graph: Graph) -> Option<Vec<GraphSpot>> {
+    let n = graph.nodes.len()
+    if n == 0 || n > 32 || graph.edges.len() == 0 || graph.edges.len() > 64 { return .None }
+    for edge in graph.edges {
+        if edge.0 >= n || edge.1 >= n { return .None }
+    }
+    let spots: Vec<GraphSpot> = []
+    for _i in 0..n { spots.push(GraphSpot {}) }
+    for pass in 0..n {
+        let changed = false
+        for edge in graph.edges {
+            let next = spots[edge.0].level + 1
+            if next > spots[edge.1].level {
+                spots[edge.1].level = next
+                changed = true
+            }
+        }
+        if !changed { break }
+        if pass + 1 == n { return .None }
+    }
+    for i in 0..n {
+        let slot = 0u64
+        let peers = 0u64
+        for j in 0..n {
+            if spots[j].level != spots[i].level { continue }
+            if j < i { slot += 1 }
+            peers += 1
+        }
+        if peers > 3 { return .None }
+        spots[i].slot = slot
+        spots[i].peers = peers
+    }
+    for i in 0..graph.edges.len() {
+        let edge = graph.edges[i]
+        let a = spots[edge.0]
+        let b = spots[edge.1]
+        if b.level != a.level + 1 { return .None }
+        for j in 0..i {
+            let other = graph.edges[j]
+            let c = spots[other.0]
+            let d = spots[other.1]
+            if a.level != c.level { continue }
+            if edge.0 == other.0 && edge.1 == other.1 { return .None }
+            if (a.slot < c.slot && b.slot > d.slot) || (a.slot > c.slot && b.slot < d.slot) { return .None }
+        }
+    }
+    .Some(spots)
+}
+
+priv fn graph_arrow(mut svg: str, tint: str, down: bool, x: u64, y: u64, u: u64, v: u64) {
+    let line = "M$x $y"
+    let head = "M$u $v"
+    if down {
+        let mid = (y + v) / 2
+        if x == u { line.push("V${v - 7}") }
+        else { line.push("C$x $mid $u $mid $u ${v - 7}") }
+        head.push("l-5 -9h10Z")
+    } else {
+        let mid = (x + u) / 2
+        if y == v { line.push("H${u - 7}") }
+        else { line.push("C$mid $y $mid $v ${u - 7} $v") }
+        head.push("l-9 -5v10Z")
+    }
+    svg.push("<path d=\"$line\" fill=\"none\" stroke=\"$tint\" stroke-width=\"2\"/>")
+    svg.push("<path d=\"$head\" fill=\"$tint\"/>")
+}
+
+/// A validated name is ASCII. Keep every byte, even in a narrow list.
+priv fn graph_box(mut svg: str, name: str, tint: str, x: u64, y: u64, w: u64, h: u64) {
+    svg.push("<rect x=\"${x - w / 2}\" y=\"${y - h / 2}\" width=\"$w\" height=\"$h\" rx=\"9\" fill=\"none\" stroke=\"$tint\" stroke-width=\"1.5\"/>")
+    let cols = (w - 20) / 10
+    let lines = (name.len + cols - 1) / cols
+    let top = y + 5 - 9 * (lines - 1)
+    for i in 0..lines {
+        let start = i * cols
+        let end = std.num.min(name.len, start + cols)
+        let label = escape_xml(name[start..end])
+        svg.push("<text x=\"$x\" y=\"${top + 18 * i}\">$label</text>")
+    }
+}
+
+/// The longest label determines the shared width. Rotate the flow, never
+/// the type. Separate incoming and outgoing ports keep each tip visible.
+priv fn graph_diagram(graph: Graph, width: u64, tint: str, mut svg: str) -> Option<u64> {
+    let spots = graph_layers(graph) ?? return .None
+    let w = 92u64
+    let levels = 0u64
+    let lanes = 0u64
+    for i in 0..spots.len() {
+        w = std.num.max(w, graph.nodes[i].name.len * 10 + 28)
+        levels = std.num.max(levels, spots[i].level + 1)
+        lanes = std.num.max(lanes, spots[i].peers)
+    }
+    let across = levels * (w + 52) - 52
+    let down = across + 8 > width
+    if down && lanes * (w + 16) - 16 + 8 > width { return .None }
+    let height = if down { levels * 88 - 44 } else { lanes * 64 - 20 }
+    for p in mut spots {
+        if down {
+            let row = p.peers * (w + 16) - 16
+            p.x = (width - row) / 2 + w / 2 + p.slot * (w + 16)
+            p.y = 26 + p.level * 88
+        } else {
+            p.x = (width - across) / 2 + w / 2 + p.level * (w + 52)
+            p.y = 26 + (lanes - p.peers) * 32 + p.slot * 64
+        }
+    }
+    for edge in graph.edges {
+        let a = spots[edge.0]
+        let b = spots[edge.1]
+        if down {
+            let start = a.x + 14 * b.slot - 7 * (b.peers - 1)
+            let end = b.x + 14 * a.slot - 7 * (a.peers - 1)
+            graph_arrow(mut svg, tint, true, start, a.y + 26, end, b.y - 26)
+        } else {
+            let start = a.y + 14 * b.slot - 7 * (b.peers - 1)
+            let end = b.y + 14 * a.slot - 7 * (a.peers - 1)
+            graph_arrow(mut svg, tint, false, a.x + w / 2 + 4, start, b.x - w / 2 - 4, end)
+        }
+    }
+    for i in 0..spots.len() {
+        let p = spots[i]
+        graph_box(mut svg, graph.nodes[i].name, tint, p.x, p.y, w, 44)
+    }
+    .Some(height + 8)
+}
+
+/// Each list row is one directed edge. A repeated name denotes the same
+/// node. Never discard a loop, parallel edge or the tail of a long name.
+priv fn graph_list(graph: Graph, width: u64, tint: str, mut svg: str) -> Option<u64> {
+    let w = std.num.min(668u64, (width - 48) / 2)
+    let cols = (w - 20) / 10
+    let mid = width / 2
+    let offset = 20 + w / 2
+    let top = 4u64
+    for edge in graph.edges {
+        let a = graph.nodes[edge.0].name
+        let b = graph.nodes[edge.1].name
+        let extra = (std.num.max(a.len, b.len) - 1) / cols
+        let h = 40 + 18 * extra
+        if top + h + 4 > 16384 { return .None }
+        let y = top + h / 2
+        graph_box(mut svg, a, tint, mid - offset, y, w, h)
+        graph_arrow(mut svg, tint, false, mid - 16, y, mid + 16, y)
+        graph_box(mut svg, b, tint, mid + offset, y, w, h)
+        top += h + 12
+    }
+    .Some(top - 8)
+}
+
+/// One block plus its nodes and arrows must fit the reader's item budget.
+/// Reject malformed external Graph values before indexing their endpoints.
+priv fn graph_svg(graph: Graph, dark: bool, width: u64) -> Option<(str, u64)> {
+    if width < 240 || width > 1600 { return .None }
+    let n = graph.nodes.len()
+    let m = graph.edges.len()
+    if n == 0 || m == 0 || n >= MAX_ITEMS || m >= MAX_ITEMS || n + m >= MAX_ITEMS { return .None }
+    let seen: Vec<bool> = []
+    for i in 0..n {
+        let name = graph.nodes[i].name
+        if !valid_name(name) || graph.nodes.find_index(|node| node.name == name) != .Some(i) { return .None }
+        seen.push(false)
+    }
+    for edge in graph.edges {
+        if edge.0 >= n || edge.1 >= n { return .None }
+        seen[edge.0] = true
+        seen[edge.1] = true
+    }
+    for used in seen { if !used { return .None } }
+    let ink = ink_hex(dark, "ink")
+    let tint = ink_hex(dark, "teal")
+    let svg = "<g fill=\"$ink\" font-family=\"Consolas, monospace\" font-size=\"15\" text-anchor=\"middle\"><desc>"
+    for edge in graph.edges {
+        let a = escape_xml(graph.nodes[edge.0].name)
+        let b = escape_xml(graph.nodes[edge.1].name)
+        svg.push("$a to $b. ")
+    }
+    svg.push("</desc>")
+    let height = match graph_diagram(graph, width, tint, mut svg) {
+        .Some(h) => h
+        .None => graph_list(graph, width, tint, mut svg) ?? return .None
+    }
+    svg.push("</g>")
+    .Some((svg, height))
+}

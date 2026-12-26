@@ -1,0 +1,81 @@
+/// The page, controls and drawing all use the same role colours.
+namespace glideview
+
+priv fn tone(dark: bool, name: str) -> ui.Color {
+    ui.Color.from_rgb(glide.rgb(dark, name) ?? 0u32, 1.0)
+}
+
+priv fn surround(night: bool) -> ui.Color { ui.Color.from_rgb(if night { 0x091B23 } else { 0xE8EEE9 }, 1.0) }
+priv fn raised(night: bool) -> ui.Color { ui.Color.from_rgb(if night { 0x19343E } else { 0xFFFFFF }, 1.0) }
+priv fn rule(night: bool) -> ui.Color { ui.Color.from_rgb(if night { 0x38535C } else { 0xCAD8D3 }, 1.0) }
+priv fn muted(night: bool) -> ui.Color { ui.Color.from_rgb(if night { 0xB5CACB } else { 0x405C60 }, 1.0) }
+
+priv fn font_of(size: f32, strong: bool) -> ui.Font {
+    ui.Font.sized(size, if strong { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR })
+}
+
+priv fn label(mut v: ui.View<Msg>, key: str, text: str, size: f32, strong: bool, ink: ui.Color) {
+    v.text(key, text, v.style(ui.Style { font: font_of(size, strong), color: .Some(ink) }))
+}
+
+/// Text remains readable on a narrow page, even for an unbroken identifier.
+priv fn lines(mut v: ui.View<Msg>, key: str, text: str, width: f32, size: f32, strong: bool, ink: ui.Color) {
+    let font = font_of(size, strong)
+    let style = v.style(ui.Style { font, color: .Some(ink) })
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: 2.0 }) { mut v =>
+        let start = 0u64
+        while start < text.len {
+            let end = start
+            let word = start
+            while end < text.len {
+                let next = std.text.next_grapheme(text, end)
+                if next <= end || next > text.len { break }
+                if word == start && end > start && glide.starts_measurement(text, end) { word = end }
+                if end > start && v.measure_text(text[start..next], font) > width - 3.0 {
+                    if word > start { end = word }
+                    break
+                }
+                if glide.breakable_space(text, end) { word = next }
+                end = next
+            }
+            if end == start { break }
+            v.text_box("line $start", text[start..end], .Fill, .Hug, style)
+            start = end
+        }
+    }
+}
+
+priv fn action(mut v: ui.View<Msg>, key: str, text: str, w: f32, strong: bool, enabled: bool, night: bool, move msg: Msg) {
+    let teal = tone(night, "teal")
+    let ink = tone(night, "ink")
+    let paper = tone(night, "paper")
+    let hot = enabled && strong
+    let style = v.style(ui.Style {
+        radius: 9.0, border_w: 2.0, pad: ui.Insets.xy(4.0, 5.0)
+        color: .Some(if hot { paper } else if enabled { ink } else { muted(night) })
+        bg: .Some(if hot { teal } else if enabled { raised(night) } else { surround(night) })
+        border: .Some(if hot { teal } else { rule(night) })
+        hover_border: .Some(teal), pressed_border: .Some(tone(night, "coral"))
+        pressed_bg: .Some(paper), pressed_color: .Some(ink)
+        font: ui.Font { align: .Center, ..font_of(14.0, true) }
+    })
+    v.button_box(key, text, .Fixed(w), .Fixed(38.0), style, move msg)
+    if !enabled { v.describe(ui.DISABLED, "Unavailable") }
+}
+
+priv fn divider(mut v: ui.View<Msg>, key: str, night: bool) {
+    v.rect(key, ui.Box { w: .Fill, h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(rule(night)) }) })
+}
+
+priv fn brand(mut v: ui.View<Msg>, night: bool) {
+    let colour = tone(night, "teal")
+    let dot = tone(night, "coral")
+    v.canvas("sign", ui.Size { w: 31.0, h: 30.0 }) { mut c, _ =>
+        let pen = ui.canvas.StrokeStyle { width: 5.0, ink: colour, caps: ui.CAP_ROUND }
+        c.line(ui.canvas.Pt.new(4.0, 24.0), ui.canvas.Pt.new(4.0, 14.0), pen)
+        c.line(ui.canvas.Pt.new(14.0, 24.0), ui.canvas.Pt.new(14.0, 5.0), pen)
+        c.line(ui.canvas.Pt.new(24.0, 24.0), ui.canvas.Pt.new(24.0, 19.0), pen)
+        c.arc(ui.canvas.Pt.new(24.0, 9.0), 1.5, 0.0, 6.2831853, ui.canvas.StrokeStyle { width: 4.0, ink: dot })
+    }
+    label(mut v, "name", "Glideboard", 20.0, true, tone(night, "ink"))
+}

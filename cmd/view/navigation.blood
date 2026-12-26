@@ -1,0 +1,21 @@
+/// Apply one page request between inputs. Reuse the wheel's viewport and
+/// clamping, preserving the real pointer position and the page overlap.
+namespace glideview
+
+priv fn apply_scroll(mut s: State, mut scene: ui.Scene<Msg>) {
+    let .Some(down) = s.page_down.take() else { return }
+    let id = ui.key("root").child("scroll")
+    let .Some(r) = scene.rect_of(id) else { return }
+    let .Some(area) = scene.scroll_range(r.x + r.w * 0.5, r.y + r.h * 0.5) else { return }
+    if area.key != id.bits || area.most <= 0.0 { return }
+    let distance = std.num.max(1.0, area.height - 64.0)
+    let delta = if down { distance } else { 0.0 - distance }
+    let now = scene.now_ns
+    let _ = scene.eph.scroll_by(id, delta, area.most, now)
+}
+
+priv fn interrupt(mut s: State, mut scene: ui.Scene<Msg>) {
+    if s.drag is .None { return }
+    restore(mut s)
+    scene.invalidate()
+}
