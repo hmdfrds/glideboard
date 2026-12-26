@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="609" viewBox="0 0 960 609" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">lock · now = enter</title>
+<desc id="desc">Observations · Dark lock · now = enter At 0 min the chamber reads 1 m. Gates — Lower open. Drawing. sun. hill. bank. rise. far. lower. upper. water. leftWall. rightWall. floor. lowerCap. upperCap. datum. high. hull. house. awning. hatch. paneA. paneB. paneC. boat. Drawing. level. time. low. high. dot-enter. dot-shut. dot-wait. dot-go. time  0 to 5 min  ·  left to right level  0 to 5 m  ·  bottom to top Readings · 4 rows Selected · enter    time = 0 min  ·  level = 1 m  ·  gates = &quot;Lower open&quot; shut    time = 1 min  ·  level = 1 m  ·  gates = &quot;Both shut&quot; wait    time = 4 min  ·  level = 4 m  ·  gates = &quot;Both shut&quot; go    time = 5 min  ·  level = 4 m  ·  gates = &quot;Upper open&quot; </desc>
+<rect width="960" height="609" fill="#102630"/>
+<text x="24" y="30" font-size="14" font-weight="600" fill="#72DED3" xml:space="preserve">Observations · Dark</text>
+<text x="24" y="63" font-size="25" font-weight="600" fill="#F6F2E7" xml:space="preserve">lock · now = enter</text>
+<text x="24" y="89" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">At 0 min the chamber reads 1 m. Gates — Lower open.</text>
+<g transform="translate(24 109)">
+<defs><clipPath id="clip-0"><rect width="523" height="258.59444444444443"/></clipPath></defs>
+<rect width="523" height="258.59444444444443" fill="#102630" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<g clip-path="url(#clip-0)"><g transform="scale(0.7263888888888889)" stroke-linecap="butt">
+<circle id="mark-0-sun" cx="614" cy="59" r="24" fill="#EFC668"/>
+<circle id="mark-0-hill" cx="87" cy="210" r="111" fill="#AFD777"/>
+<rect id="mark-0-bank" x="0" y="210" width="160" height="116" fill="#AFD777"/>
+<circle id="mark-0-rise" cx="706" cy="187" r="76" fill="#AFD777"/>
+<rect id="mark-0-far" x="170" y="0" width="391" height="326" fill="#102630"/>
+<rect id="mark-0-lower" x="0" y="282" width="138" height="44" fill="#72DED3"/>
+<rect id="mark-0-upper" x="593" y="180" width="127" height="146" fill="#72DED3"/>
+<rect id="mark-0-water" x="170" y="282" width="391" height="44" fill="#72DED3"/>
+<rect id="mark-0-leftWall" x="138" y="124" width="32" height="202" fill="#F6F2E7"/>
+<rect id="mark-0-rightWall" x="561" y="124" width="32" height="202" fill="#F6F2E7"/>
+<rect id="mark-0-floor" x="0" y="326" width="720" height="30" fill="#F6F2E7"/>
+<line id="mark-0-lowerCap" x1="132" y1="124" x2="176" y2="124" stroke="#EFC668" stroke-width="8"/>
+<line id="mark-0-upperCap" x1="555" y1="124" x2="599" y2="124" stroke="#EFC668" stroke-width="8"/>
+<line id="mark-0-datum" x1="170" y1="282" x2="202" y2="282" stroke="#F6F2E7" stroke-width="3"/>
+<line id="mark-0-high" x1="529" y1="180" x2="561" y2="180" stroke="#F6F2E7" stroke-width="3"/>
+<rect id="mark-0-hull" x="267" y="272" width="198" height="10" fill="#FFAC91"/>
+<rect id="mark-0-house" x="306" y="243" width="94" height="29" fill="#EFC668"/>
+<line id="mark-0-awning" x1="298" y1="243" x2="408" y2="243" stroke="#F6F2E7" stroke-width="6"/>
+<rect id="mark-0-hatch" x="368" y="237" width="20" height="6" fill="#FFAC91"/>
+<circle id="mark-0-paneA" cx="322" cy="258" r="6" fill="#F6F2E7"/>
+<circle id="mark-0-paneB" cx="342" cy="258" r="6" fill="#F6F2E7"/>
+<circle id="mark-0-paneC" cx="362" cy="258" r="6" fill="#F6F2E7"/>
+<line id="mark-0-boat" x1="263" y1="282" x2="469" y2="282" stroke="#F6F2E7" stroke-width="8"/>
+</g></g>
+</g>
+<g transform="translate(571 109)">
+<defs><clipPath id="clip-1"><rect width="365" height="259.03225806451616"/></clipPath></defs>
+<rect width="365" height="259.03225806451616" fill="#102630" stroke="#F6F2E7" stroke-opacity="0.25"/>
+<g clip-path="url(#clip-1)"><g transform="scale(1.1774193548387097)" stroke-linecap="butt">
+<line id="mark-1-level" x1="20" y1="10" x2="20" y2="190" stroke="#F6F2E7" stroke-width="1"/>
+<line id="mark-1-time" x1="20" y1="190" x2="290" y2="190" stroke="#F6F2E7" stroke-width="1"/>
+<line id="mark-1-low" x1="20" y1="154" x2="290" y2="154" stroke="#72DED3" stroke-width="0.75"/>
+<line id="mark-1-high" x1="20" y1="46" x2="290" y2="46" stroke="#72DED3" stroke-width="0.75"/>
+</g></g>
+<g id="selected-1-enter" transform="translate(23.548387096774196 181.3225806451613)" fill="none"><title>Selected · enter</title><circle r="12.064516129032258" stroke="#102630" stroke-width="5"/><circle r="12.064516129032258" stroke="#F6F2E7" stroke-width="2.5"/></g>
+<g clip-path="url(#clip-1)"><g transform="scale(1.1774193548387097)">
+<circle id="mark-1-dot-enter" stroke="#F6F2E7" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="20" cy="154" r="6" fill="#F6F2E7"/>
+<circle id="mark-1-dot-shut" stroke="#F6F2E7" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="74" cy="154" r="6" fill="#F6F2E7"/>
+<circle id="mark-1-dot-wait" stroke="#F6F2E7" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="236" cy="46" r="6" fill="#F6F2E7"/>
+<circle id="mark-1-dot-go" stroke="#F6F2E7" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="290" cy="46" r="6" fill="#F6F2E7"/>
+</g></g>
+</g>
+<text x="571" y="395" font-size="14" font-weight="400" fill="#F6F2E7" xml:space="preserve">time  0 to 5 min  ·  left to right</text>
+<text x="571" y="417" font-size="14" font-weight="400" fill="#F6F2E7" xml:space="preserve">level  0 to 5 m  ·  bottom to top</text>
+<text x="24" y="449" font-size="16" font-weight="600" fill="#72DED3" xml:space="preserve">Readings · 4 rows</text>
+<path d="M24 457h912" stroke="#F6F2E7" stroke-opacity="0.2"/>
+<text x="24" y="479" font-size="16" font-weight="600" fill="#F6F2E7" xml:space="preserve">Selected · enter    time = 0 min  ·  level = 1 m  ·  gates = &quot;Lower open&quot;</text>
+<path d="M24 491h912" stroke="#F6F2E7" stroke-opacity="0.2"/>
+<text x="24" y="513" font-size="16" font-weight="400" fill="#F6F2E7" xml:space="preserve">shut    time = 1 min  ·  level = 1 m  ·  gates = &quot;Both shut&quot;</text>
+<path d="M24 525h912" stroke="#F6F2E7" stroke-opacity="0.2"/>
+<text x="24" y="547" font-size="16" font-weight="400" fill="#F6F2E7" xml:space="preserve">wait    time = 4 min  ·  level = 4 m  ·  gates = &quot;Both shut&quot;</text>
+<path d="M24 559h912" stroke="#F6F2E7" stroke-opacity="0.2"/>
+<text x="24" y="581" font-size="16" font-weight="400" fill="#F6F2E7" xml:space="preserve">go    time = 5 min  ·  level = 4 m  ·  gates = &quot;Upper open&quot;</text>
+</svg>

@@ -1,0 +1,112 @@
+namespace glide
+
+test "the observation export includes the current selection and every row at either width" {
+    let o = observe(lock_data(), follow("enter"))
+    assert o.ok() && row_split(o, 272, 24) is .None
+    assert row_split(o, 912, 24) is .Some(w) && w > 450 && w < 640
+    for width in [320u64, 960u64, 1600u64] {
+        for dark in [false, true] {
+            let .Some(svg) = rows_svg(o, dark, width) else { assert false; return }
+            assert svg.contains("lock · now = enter")
+            assert svg.contains("Selected · enter") && svg.contains("Gates — Lower open.")
+            assert svg.contains("go    time = 5 min") && svg.contains("gates = &quot;Upper open&quot;")
+            assert svg.contains("id=\"selected-1-enter\"") && !svg.contains("id=\"selected-1-wait\"")
+            assert svg.contains("id=\"mark-1-dot-enter\"") && svg.contains("id=\"mark-1-dot-go\"")
+        }
+    }
+    assert rows_svg(o, false, 319) is .None
+    assert rows_svg(o, true, 1601) is .None
+}
+
+test "a narrow table keeps measured fields together and retains its wide reading" {
+    let o = observe(lock_data(), follow("wait"))
+    let .Some(narrow) = rows_svg(o, false, 320) else { assert false; return }
+    let .Some(wide) = rows_svg(o, false, 960) else { assert false; return }
+    let numbers = "time = 4 min  ·  level = 4 m"
+    let gates = "gates = &quot;Both shut&quot;"
+    let reading = "Selected · wait    $numbers  ·  $gates"
+    assert narrow.contains(">lock · now = wait</text>")
+    assert narrow.contains(">Selected · wait</text>") && narrow.contains(">go</text>")
+    assert narrow.contains(">$numbers</text>") && narrow.contains(">$gates</text>")
+    assert narrow.contains(reading) && wide.contains(">$reading</text>")
+    let longer = lock_data().replace("level", "water_level").replace("lock", "river_navigation_lock")
+    let .Some(page) = rows_svg(observe(longer, follow("wait")), true, 320) else { assert false; return }
+    assert page.contains(">now = wait</text>") && page.contains(">bottom to top</text>")
+    assert page.contains("water_level  0 to 5 m  ·  bottom to top")
+}
+
+test "off-axis samples have a reading and explanation but no invisible selectable mark" {
+    let source = lock_data().replace("wait 4", "wait 6")
+    let .Some(svg) = rows_svg(observe(source, follow("wait")), true, 320) else { assert false; return }
+    assert svg.contains("Selected · wait") && svg.contains("beyond the 0–5 min plot")
+    assert !svg.contains("id=\"selected-") && !svg.contains("mark-1-dot-wait")
+    let tied = observe(source.replace("wait 6", "wait 5"), follow("go"))
+    let .Some(both) = rows_svg(tied, false, 960) else { assert false; return }
+    assert both.contains("observations share a point · wait, go") && both.contains("id=\"selected-1-go\"")
+    assert !both.contains("id=\"selected-1-wait\"")
+}
+
+test "the printable view refuses inconsistent dimensions, identifiers and broken table rows" {
+    let o = observe(lock_data(), RowPick {})
+    let invalid = o.clone()
+    invalid.frames[1].marks[0].row = "bad<text"
+    assert rows_svg(invalid, false, 960) is .None
+    invalid = o.clone()
+    invalid.frames[0].height = -1.0
+    assert rows_svg(invalid, false, 960) is .None
+    invalid = o.clone()
+    invalid.table.rows[0].cells = []
+    assert rows_svg(invalid, false, 960) is .None
+    invalid = o.clone()
+    invalid.table.rows[1].key = invalid.table.rows[0].key.clone()
+    assert rows_svg(invalid, false, 960) is .None
+    invalid = o.clone()
+    invalid.frames[0].marks[1].name = invalid.frames[0].marks[0].name.clone()
+    assert rows_svg(invalid, false, 960) is .None
+    let quoted = observe(lock_data().replace("Upper open", "<g> & {now.key}"), follow("go"))
+    let .Some(svg) = rows_svg(quoted, false, 960) else { assert false; return }
+    assert svg.contains("&lt;g&gt; &amp; {now.key}") && !svg.contains("<g> & {now.key}")
+}
+
+test "a changed snapshot cannot repeat a row or put a selected ring outside the plot" {
+    let o = observe(lock_data(), follow("wait"))
+    let changed = o.clone()
+    for point in [Position { x: 236.0, y: 290.0 }, Position { x: 5.99, y: 6.0 },
+                  Position { x: 304.001, y: 46.0 }, Position { x: 6.0, y: 5.999 }] {
+        changed.frames[1].marks[2].geometry = Geometry.Circle { centre: point.clone(), radius: 6.0, fill: "ink" }
+        assert rows_svg(changed, false, 960) is .None
+    }
+    changed = o.clone()
+    changed.frames[1].marks[0].name = "second"
+    changed.frames[1].marks[0].row = "wait"
+    assert rows_svg(changed, false, 960) is .None
+    changed = o.clone()
+    changed.frames[1].plot = .None
+    assert rows_svg(changed, false, 960) is .None
+    let edge = short_plot().replace("100 100", "0.3 0.3").replace("0..5 m to 10..90", "0..1 m to 0.1..0.2")
+    let tangent = observe(edge.replace("radius 2", "radius 0.1"), RowPick {})
+    assert rows_svg(tangent, true, 320) is .Some(_)
+}
+
+test "a field separator inside a text cell cannot introduce a second measurement" {
+    let source = lock_data().replace("Upper open", "Open  ·  level = 99 m")
+    let o = observe(source, follow("go"))
+    let .Some(fields) = row_fields(o.table, 3) else { assert false; return }
+    assert fields.len() == 3 && fields[0] == "time = 5 min" && fields[1] == "level = 4 m"
+    assert fields[2] == "gates = \"Open  ·  level = 99 m\""
+    assert row_fields(o.table, 4) is .None
+    let .Some(details) = row_details(o.table, 3) else { assert false; return }
+    assert details == "time = 5 min  ·  level = 4 m  ·  gates = \"Open  ·  level = 99 m\""
+    let .Some(narrow) = rows_svg(o, false, 320) else { assert false; return }
+    assert narrow.contains("gates = &quot;Open  ·  level = 99 m&quot;")
+    let .Some(parts) = reading_lines(details, 140, 15) else { assert false; return }
+    assert parts.len() > 1
+    let reading = ""
+    for part in parts { reading.push(part) }
+    assert reading == details
+    assert reading_lines("xx", 0, 10) is .None && reading_lines("xx", 150, 0) is .None
+    assert reading_lines("👩‍🎨", 2, 18) is .None && reading_lines("x".repeat(MAX_READING + 1), 144, 14) is .None
+    let empty = observe(lock_data().replace("Upper open", ""), follow("go"))
+    let .Some(last) = row_details(empty.table, 3) else { assert false; return }
+    assert last.contains("gates = \"\"")
+}

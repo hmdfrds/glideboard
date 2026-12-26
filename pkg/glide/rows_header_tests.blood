@@ -1,0 +1,14 @@
+namespace glide
+
+test "the exact first line dispatches a table with the normal UTF-8 and whitespace rules" {
+    assert rows_header(b"glide rows 1")
+    assert rows_header(b"  glide\trows   1 # results\n")
+    assert rows_header(std.bytes.of_str("\u{feff}glide rows 1\r\nx"))
+    assert rows_header(b"glide rows 1\nwrong input")
+    assert !rows_header(b"")
+    assert !rows_header(b"glide rows 10\n")
+    assert !rows_header(b"glide rows 1 extra\n")
+    assert !rows_header(b"# glide rows 1\n")
+    assert !rows_header(b"\nglide rows 1")
+    assert !rows_header(b"glide 1\nsay \"glide rows 1\"")
+}

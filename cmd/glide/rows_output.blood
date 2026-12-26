@@ -1,0 +1,213 @@
+/// Both reports come from the same checked, read-only observation.
+namespace glidecli
+
+priv fn write_cell_ref(mut w: std.json.Writer, table: glide.Table, cell: glide.CellRef) -> bool {
+    let row = table.row(cell.key) ?? return false
+    let col = table.column(cell.column) ?? return false
+    if col >= table.rows[row].cells.len() || table.rows[row].cells[col].span != cell.span { return false }
+    w.begin_object()
+    w.field_str("key", cell.key)
+    w.field_str("column", cell.column)
+    write_span(mut w, cell.span)
+    w.end_object()
+    true
+}
+
+priv fn write_cell_uses(mut w: std.json.Writer, table: glide.Table, uses: Vec<glide.CellRef>) -> bool {
+    w.key("uses")
+    w.begin_array()
+    for cell in uses {
+        if !write_cell_ref(mut w, table, cell) { return false }
+    }
+    w.end_array()
+    true
+}
+
+priv fn write_cell(mut w: std.json.Writer, source: str, column: glide.Column, cell: glide.Cell) -> bool {
+    let s = cell.span
+    if s.start >= s.end || s.end > source.len { return false }
+    if !std.bytes.is_valid_utf8_range(std.bytes.of_str(source), s.start, s.end) { return false }
+    let spelling = source[s.start..s.end]
+    w.begin_object()
+    w.field_str("column", column.name)
+    match cell.value {
+        .Number(n) => {
+            if column.kind == "text" || glide.decimal(spelling) != .Some(n) { return false }
+            w.field_str("kind", "number")
+            w.field_str("unit", if column.kind == "number" { "" } else { column.kind.clone() })
+            w.field_str("value", glide.number_text(n))
+        }
+        .Words(text) => {
+            // Every validated cell string is also a JSON string literal.
+            if column.kind != "text" || spelling.len > glide.MAX_CELL_TEXT + 2 { return false }
+            let decoded = try { std.json.decode<str>(spelling)? } catch { _ => return false }
+            if decoded != text { return false }
+            w.field_str("kind", "text")
+            w.field_str("unit", "")
+            w.field_str("value", text)
+        }
+    }
+    w.field_str("spelling", spelling)
+    write_span(mut w, s)
+    w.end_object()
+    true
+}
+
+priv fn write_rows(mut w: std.json.Writer, source: str, table: glide.Table) -> bool {
+    w.key("columns")
+    w.begin_array()
+    for column in table.columns {
+        w.begin_object()
+        w.field_str("name", column.name)
+        w.field_str("kind", column.kind)
+        write_span(mut w, column.span)
+        w.end_object()
+    }
+    w.end_array()
+    w.key("rows")
+    w.begin_array()
+    for row in table.rows {
+        if row.cells.len() != table.columns.len() { return false }
+        w.begin_object()
+        w.field_str("key", row.key)
+        write_span(mut w, row.span)
+        w.key("cells")
+        w.begin_array()
+        for i in 0..row.cells.len() {
+            if !write_cell(mut w, source, table.columns[i], row.cells[i]) { return false }
+        }
+        w.end_array()
+        w.end_object()
+    }
+    w.end_array()
+    true
+}
+
+priv fn write_axis(mut w: std.json.Writer, t: glide.Table, a: glide.SampleAxis, horizontal: bool) -> bool {
+    let .Some(label) = glide.axis_reading(t, a, horizontal) else { return false }
+    w.key(if horizontal { "x" } else { "y" })
+    w.begin_object()
+    w.field_str("column", t.columns[a.column].name)
+    w.field_str("scale", a.name)
+    w.field_str("unit", a.scale.domain.unit)
+    w.field_str("low", glide.number_text(a.scale.domain.low))
+    w.field_str("high", glide.number_text(a.scale.domain.high))
+    w.field_f64("first", a.scale.first.to_f64() / glide.ONE.to_f64())
+    w.field_f64("last", a.scale.last.to_f64() / glide.ONE.to_f64())
+    w.field_str("direction", a.direction(horizontal))
+    w.field_str("label", label)
+    write_span(mut w, a.span)
+    w.key("expression")
+    w.begin_object()
+    write_span(mut w, a.expression)
+    w.end_object()
+    w.end_object()
+    true
+}
+
+priv fn write_row_frames(mut w: std.json.Writer, o: glide.Observations) -> bool {
+    w.key("frames")
+    w.begin_array()
+    for frame in o.frames {
+        if !frame.width.is_finite() || !frame.height.is_finite() { return false }
+        w.begin_object()
+        w.field_f64("width", frame.width)
+        w.field_f64("height", frame.height)
+        write_span(mut w, frame.span)
+        if frame.plot is .Some(axes) {
+            w.key("axes")
+            w.begin_object()
+            if !write_axis(mut w, o.table, axes.x, true) || !write_axis(mut w, o.table, axes.y, false) { return false }
+            w.end_object()
+        }
+        w.key("marks")
+        w.begin_array()
+        for mark in frame.marks {
+            if mark.row != "" && o.table.row(mark.row) is .None { return false }
+            w.begin_object()
+            w.field_str("name", mark.name)
+            w.field_str("row", mark.row)
+            write_span(mut w, mark.span)
+            if !write_cell_uses(mut w, o.table, mark.uses) || !write_geometry(mut w, mark.geometry) { return false }
+            w.end_object()
+        }
+        w.end_array()
+        w.end_object()
+    }
+    w.end_array()
+    true
+}
+
+priv fn row_inspection(source: str, o: glide.Observations, full: bool) -> Option<str> {
+    if !o.ok() || source.len > glide.MAX_BYTES || o.table.rows.len() > glide.MAX_ROWS ||
+        o.table.columns.len() == 0 || o.table.columns.len() > glide.MAX_COLUMNS ||
+        o.table.row(o.pick.key) is .None || o.table.row(o.initial) is .None { return .None }
+    let w = response(true, true)
+    w.field_str("command", if full { "inspect" } else { "check" })
+    w.field_u64("bytes", source.len)
+    w.key("pick")
+    w.begin_object()
+    w.field_str("name", o.pick.name)
+    w.field_str("key", o.pick.key)
+    w.field_str("initial", o.initial)
+    w.end_object()
+    w.key("table")
+    w.begin_object()
+    w.field_str("name", o.table.name)
+    write_span(mut w, o.table.span)
+    w.field_u64("row_count", o.table.rows.len())
+    if full && !write_rows(mut w, source, o.table) { return .None }
+    w.end_object()
+    w.key("notices")
+    w.begin_array()
+    for notice in o.notices {
+        w.begin_object()
+        w.field_str("code", notice.code)
+        w.field("keys", notice.keys)
+        w.field_str("message", notice.message)
+        if !write_cell_uses(mut w, o.table, notice.uses) { return .None }
+        w.end_object()
+    }
+    w.end_array()
+    if full {
+        if !write_row_frames(mut w, o) { return .None }
+        w.field_str("caption", o.caption())
+        w.key("words")
+        w.begin_array()
+        for part in o.words {
+            w.begin_object()
+            w.field_str("text", part.text)
+            write_span(mut w, part.span)
+            if part.cell is .Some(cell) {
+                w.key("cell")
+                if !write_cell_ref(mut w, o.table, cell) { return .None }
+            }
+            w.end_object()
+        }
+        w.end_array()
+    }
+    w.end_object()
+    .Some(w.finish())
+}
+
+priv fn row_reading(o: glide.Observations) -> str {
+    if !o.ok() { return "" }
+    let out = "Table  ${o.table.name}  •  ${o.table.rows.len()} rows\n"
+    out.push("Pick  ${o.pick.name} = ${o.pick.key}  •  initial ${o.initial}\n")
+    out.push("${o.caption()}\n")
+    for frame in o.frames {
+        if frame.plot is .Some(axes) {
+            let x = glide.axis_reading(o.table, axes.x, true) ?? return ""
+            let y = glide.axis_reading(o.table, axes.y, false) ?? return ""
+            out.push("  $x\n  $y\n")
+        }
+    }
+    for i in 0..o.table.rows.len() {
+        let key = o.table.rows[i].key
+        let .Some(details) = glide.row_details(o.table, i) else { return "" }
+        out.push(if key == o.pick.key { "* " } else { "  " })
+        out.push("$key  $details\n")
+    }
+    for notice in o.notices { out.push("[${notice.code}] ${notice.message}\n") }
+    out
+}

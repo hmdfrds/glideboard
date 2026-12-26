@@ -1,8 +1,12 @@
-# Glide CLI · first working version
+# Glide CLI
 
 An agent can check a drawing, inspect a scene, preview a value, propose an exact source edit and export a labelled SVG. Add `--text` to `check`, `inspect` or `set` for a short reading. Open [the native viewer](viewer.md) to explore the same document. No account or model is needed.
 
 Use Blood 0.0.21 at the repository root. On the shared PC, wrap compiler commands in the [one-core queue](../HANDOFF.md#working-on-this-pc). Build with `blood build glidecli.main -o ./glide`. On Windows use `-o ./glide.exe`. The examples use `glide` for the built program. Use `./glide` or `.\glide.exe` if the directory is outside your PATH.
+
+## Choose the document format
+
+The first physical line selects the reader. The examples on this page use `glide 1`. Use the [observation guide](read-observations.md) for `glide rows 1`. That experiment supports `check`, `inspect` and `render`, with a temporary `--pick PICK KEY` on the last two. Look under `rows.commands` in the catalog. Successful JSON responses for this header use `glide-rows/1`. Keep these files read-only.
 
 ## Discover commands
 

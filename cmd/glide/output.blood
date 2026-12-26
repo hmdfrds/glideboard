@@ -1,10 +1,12 @@
 /// Each command returns one compact UTF-8 object. The command loop owns stdout.
 namespace glidecli
 
-priv fn response(ok: bool) -> std.json.Writer {
+priv const ROWS_FORMAT: str = "glide-rows/1"
+
+priv fn response(ok: bool, rows: bool = false) -> std.json.Writer {
     let w = std.json.Writer.new()
     w.begin_object()
-    w.field_str("schema", "glide/1")
+    w.field_str("schema", if rows { ROWS_FORMAT } else { "glide/1" })
     w.field_bool("ok", ok)
     w
 }
@@ -20,8 +22,8 @@ priv fn write_span(mut w: std.json.Writer, s: glide.Span) {
     w.end_object()
 }
 
-priv fn diagnostics(errors: Vec<glide.Diagnostic>) -> str {
-    let w = response(false)
+priv fn diagnostics(errors: Vec<glide.Diagnostic>, rows: bool = false) -> str {
+    let w = response(false, rows)
     w.key("diagnostics")
     w.begin_array()
     for e in errors {
@@ -98,7 +100,14 @@ priv fn write_element(mut w: std.json.Writer, e: glide.Element) -> bool {
     w.field_str("name", e.name)
     write_span(mut w, e.span)
     w.field("uses", e.uses)
-    match e.geometry {
+    if !write_geometry(mut w, e.geometry) { return false }
+    w.end_object()
+    true
+}
+
+/// Ordinary marks and row occurrences share the same geometry fields.
+priv fn write_geometry(mut w: std.json.Writer, geometry: glide.Geometry) -> bool {
+    match geometry {
         .Rect { a, b, fill } => {
             w.field_str("kind", "rect")
             if !write_point(mut w, "a", a) || !write_point(mut w, "b", b) { return false }
@@ -125,7 +134,6 @@ priv fn write_element(mut w: std.json.Writer, e: glide.Element) -> bool {
             w.field_f64("high_y", high_y)
         }
     }
-    w.end_object()
     true
 }
 
