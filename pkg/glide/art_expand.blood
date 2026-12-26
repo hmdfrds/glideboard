@@ -1,0 +1,142 @@
+/// Charge a fresh expansion budget for each possible selection. A failed
+/// expansion never publishes a partial picture or a partial list of paths.
+namespace glide
+
+priv fn expand_call(spec: ArtSpec, scope: ArtScope, item: ArtLine, call: ArtCall,
+                    mut frame: ArtFrame, mut left: u64, mut errors: Vec<Diagnostic>) -> bool {
+    if scope.depth >= MAX_ART_DEPTH {
+        report(mut errors, call.part.span, "limit_depth", "Nest at most $MAX_ART_DEPTH part calls.")
+        return false
+    }
+    let .Some(target) = call_target(spec, scope, call, mut errors) else { return false }
+    let count = 1u64
+    let binder = ""
+    let repeat_span: Option<Span> = .None
+    let uses: Vec<CellRef> = []
+    if item.repeat is .Some(looping) {
+        let .Some(n) = art_count(spec, scope, looping.count, mut errors) else { return false }
+        binder = looping.index.text.clone()
+        count = n.value
+        repeat_span = .Some(looping.count.span)
+        add_art_use(mut uses, n.cell)
+    }
+    // Reserve the calls before iterating. Their bodies charge anchors,
+    // marks and further calls separately. No counts are multiplied.
+    if !charge(mut left, count, item.name.span, mut errors) { return false }
+    let .Some(args) = call_arguments(spec, scope, target, call, mut uses, mut errors) else { return false }
+    let base = named_path(scope, item.name.text)
+    for step in 0..count {
+        let .Some(x) = measure_ratio(spec, scope, call.x, binder, step, mut uses, mut errors) else { return false }
+        let .Some(y) = measure_ratio(spec, scope, call.y, binder, step, mut uses, mut errors) else { return false }
+        let .Some(turn) = measure_ratio(spec, scope, call.turn, binder, step, mut uses, mut errors) else { return false }
+        let .Some(matrix) = call_matrix(scope, call, frame, x, y, turn, mut errors) else { return false }
+        let path = if binder == "" { base.clone() } else { "$base[$step]" }
+        let index: Option<u64> = if binder == "" { .None } else { .Some(step) }
+        let part = spec.parts[target]
+        let origin = Position { x: matrix.tx, y: matrix.ty }
+        frame.instances.push(ArtInstance {
+            path: path.clone(), parent: scope.path.clone(), part: part.name.text.clone(),
+            span: item.name.span, statement: item.statement, call: call.part.span, definition: part.name.span,
+            arguments: args.clone(), index, count, repeat_span, uses: uses.clone(),
+            stretch_x: x, stretch_y: y, turn, origin, links: anchor_links(scope, [call.at.clone()])
+        })
+        let child = ArtScope { before: target, selected: scope.selected, args: args.clone(),
+            path, depth: scope.depth + 1, matrix }
+        if !expand_block(spec, child, part.body, mut frame, mut left, mut errors) { return false }
+    }
+    true
+}
+
+priv fn expand_block(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>,
+                     mut frame: ArtFrame, mut left: u64, mut errors: Vec<Diagnostic>) -> bool {
+    for item in body {
+        if item.shape is .Call(call) {
+            if !expand_call(spec, scope, item, call, mut frame, mut left, mut errors) { return false }
+            continue
+        }
+        if !charge(mut left, 1, item.name.span, mut errors) { return false }
+        if item.shape is .Anchor(point) {
+            let .Some(position) = resolve_art_point(scope, point, frame, mut errors) else { return false }
+            frame.anchors.push(ExposedPoint { path: named_path(scope, item.name.text), parent: scope.path.clone(),
+                span: item.name.span, statement: item.statement, position, links: anchor_links(scope, [point.clone()]) })
+            continue
+        }
+        let .Some(mark) = art_geometry(spec, scope, item, frame, mut errors) else { return false }
+        let n = frame.marks.len()
+        if n > 0 && frame.marks[n - 1].shape is .Label { .. } && !(mark.shape is .Label { .. }) {
+            report(mut errors, mark.span, "label_order", "Keep the labels after all shapes in this frame.")
+            return false
+        }
+        frame.marks.push(mark)
+    }
+    true
+}
+
+priv fn art_frames(spec: ArtSpec, selected: u64, mut errors: Vec<Diagnostic>) -> Option<Vec<ArtFrame>> {
+    let frames: Vec<ArtFrame> = []
+    let scope = ArtScope { before: spec.parts.len(), selected }
+    let left = MAX_ITEMS
+    for page in spec.pages {
+        let ground = art_ink(spec, scope, page.ground, mut errors) ?? return .None
+        let frame = ArtFrame { ground, span: page.span, width: local_units(page.width), height: local_units(page.height) }
+        if !expand_block(spec, scope, page.body, mut frame, mut left, mut errors) { return .None }
+        if frame.marks.len() == 0 {
+            report(mut errors, page.span, "empty_frame", "Add at least one visible mark or label to each frame.")
+            return .None
+        }
+        frames.push(frame)
+    }
+    .Some(frames)
+}
+
+priv fn art_result(spec: ArtSpec, selection: RowPick, mut errors: Vec<Diagnostic>) -> Option<Composition> {
+    if !check_art_spec(spec, mut errors) { return .None }
+    let index = 0u64
+    let out = Composition { initial: spec.pick.key.clone() }
+    if spec.table.rows.len() > 0 {
+        index = selected_row(spec.table, spec.pick, selection, mut errors) ?? return .None
+        out.pick = RowPick { name: spec.pick.name.clone(), key: spec.table.rows[index].key.clone() }
+        resolve_field_words(spec.table, spec.pick, spec.runs, index, mut out.words, mut errors, true)
+        if errors.len() > 0 { return .None }
+    } else {
+        if selection.name != "" || selection.key != "" {
+            report(mut errors, Span {}, "unknown_pick", "This composition has no selectable table.")
+            return .None
+        }
+        for run in spec.runs {
+            if run.fact != "" {
+                report(mut errors, run.span, "field_scope", "Add a table and pick before referring to a field.")
+                return .None
+            }
+            out.words.push(Words { text: run.text.clone(), span: run.span })
+        }
+        if out.caption().trim() == "" {
+            report(mut errors, spec.runs[0].span, "empty_caption", "Give this drawing a nonblank reading.")
+            return .None
+        }
+    }
+    for row in 0..std.num.max(spec.table.rows.len(), 1u64) {
+        let frames = art_frames(spec, row, mut errors) ?? return .None
+        if row == index { out.frames = frames }
+    }
+    out.table = spec.table.clone()
+    out.swatches = spec.paints.clone()
+    .Some(out)
+}
+
+pub fn compose_bytes(bytes: [u8], selection: RowPick) -> Composition {
+    let input = decode_source(bytes)
+    if !input.ok() { return Composition { errors: input.errors } }
+    compose(input.source, selection)
+}
+
+pub fn compose(source: str, selection: RowPick) -> Composition {
+    let input = scan_art(source)
+    if input.errors.len() > 0 { return Composition { errors: input.errors } }
+    let errors: Vec<Diagnostic> = []
+    if read_art_spec(input.lines, mut errors) is .Some(spec) {
+        if art_result(spec, selection, mut errors) is .Some(out) && errors.len() == 0 { return out }
+    }
+    if errors.len() == 0 { report(mut errors, Span {}, "art_input", "Check the parts, drawings and final reading.") }
+    Composition { errors }
+}

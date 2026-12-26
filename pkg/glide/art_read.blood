@@ -1,0 +1,97 @@
+/// Opt in on the first physical line. Tables, fields and captions share
+/// their grammar and byte offsets with the observation experiment.
+namespace glide
+
+pub fn trial_header(bytes: [u8]) -> bool { experiment_header(bytes, "trial") }
+
+priv fn art_role(name: str) -> bool {
+    rgb(false, name) is .Some(_)
+}
+
+priv fn art_swatch(tokens: Vec<Token>, mut errors: Vec<Diagnostic>) -> Option<Swatch> {
+    let at = 1u64
+    let name = take_name(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "=", mut errors) { return .None }
+    let value = cursor_span(tokens, at)
+    if !expect_token(tokens, mut at, "rgb", mut errors) ||
+       !expect_token(tokens, mut at, "(", mut errors) { return .None }
+    let rgb = 0u32
+    for i in 0..3u64 {
+        if i != 0 && !expect_token(tokens, mut at, ",", mut errors) { return .None }
+        let span = cursor_span(tokens, at)
+        let component = take_number(tokens, mut at, mut errors) ?? return .None
+        if component < 0 || component > 255 * ONE || component % ONE != 0 {
+            report(mut errors, span, "colour_channel", "Each sRGB channel needs a whole value from 0 to 255.")
+            return .None
+        }
+        rgb = rgb * 256 + (component / ONE).to_u32()
+    }
+    if !expect_token(tokens, mut at, ")", mut errors) || !finished(tokens, at, mut errors) { return .None }
+    value.end = tokens[at - 1].span.end
+    .Some(Swatch { name: name.text, rgb, span: name.span, value })
+}
+
+priv fn art_global(spec: ArtSpec, name: str) -> bool {
+    art_role(name) || name == spec.table.name || name == spec.pick.name ||
+        spec.paints.find_index(|s| s.name == name) is .Some(_) ||
+        spec.parts.find_index(|p| p.name.text == name) is .Some(_)
+}
+
+priv fn read_art_spec(lines: Vec<SourceLine>, mut errors: Vec<Diagnostic>) -> Option<ArtSpec> {
+    if !experiment_start(lines, "trial") {
+        let span = if lines.len() == 0 { Span {} } else { lines[0].span }
+        report(mut errors, span, "syntax_header", "Start a composition with 'glide trial 1'.")
+        return .None
+    }
+    let row = 1u64
+    let left = MAX_ITEMS
+    let spec = ArtSpec {}
+    if next_data(lines, mut row) && lines[row].tokens[0].text == "rows" {
+        let (table, pick) = read_selected_table(lines, mut row, mut left, mut errors) ?? return .None
+        spec.table = table
+        spec.pick = pick
+    }
+    while next_data(lines, mut row) && lines[row].tokens[0].text == "swatch" {
+        if spec.paints.len() >= MAX_SWATCHES {
+            report(mut errors, lines[row].span, "limit_swatches", "Declare at most $MAX_SWATCHES swatches.")
+            return .None
+        }
+        if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
+        let swatch = art_swatch(lines[row].tokens, mut errors) ?? return .None
+        if art_global(spec, swatch.name) {
+            report(mut errors, swatch.span, "duplicate_name", "Use a fresh swatch name, distinct from a theme role.")
+            return .None
+        }
+        spec.paints.push(swatch)
+        row += 1
+    }
+    while next_data(lines, mut row) && lines[row].tokens[0].text == "part" {
+        if spec.parts.len() >= MAX_PARTS {
+            report(mut errors, lines[row].span, "limit_parts", "Declare at most $MAX_PARTS parts.")
+            return .None
+        }
+        if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
+        let part = art_part(lines, mut row, mut left, mut errors) ?? return .None
+        if art_global(spec, part.name.text) {
+            report(mut errors, part.name.span, "duplicate_name", "Use a distinct name for each part.")
+            return .None
+        }
+        spec.parts.push(part)
+    }
+    while next_data(lines, mut row) && lines[row].tokens[0].text == "frame" {
+        if spec.pages.len() >= MAX_ART_FRAMES {
+            report(mut errors, lines[row].span, "limit_frames", "Use at most $MAX_ART_FRAMES frames.")
+            return .None
+        }
+        if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
+        let page = art_page(lines, mut row, mut left, mut errors) ?? return .None
+        spec.pages.push(page)
+    }
+    if spec.pages.len() == 0 {
+        report(mut errors, lines[std.num.min(row, lines.len() - 1)].span, "syntax_frame",
+            "Use an optional table and pick, then swatches and parts, then at least one frame.")
+        return .None
+    }
+    spec.runs = read_field_runs(lines, mut row, mut left, mut errors) ?? return .None
+    .Some(spec)
+}

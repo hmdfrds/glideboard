@@ -1,0 +1,55 @@
+/// The ordered output of one composition. A path is relative to its frame.
+/// Full source statements and individual tokens have separate byte ranges.
+namespace glide
+
+/// A literal swatch has an exact packed 0xRRGGBB value, including black.
+/// For a theme role rgb is absent. Origin is the outermost supplied name.
+pub struct ArtInk { name: str, span: Span, origin: Span, rgb: Option<u32> = .None }
+pub enum ArgumentValue { Count(u64), Paint(ArtInk) }
+pub struct Argument {
+    name: str, parameter: Span, argument: Span, origin: Span
+    value: ArgumentValue, cell: Option<CellRef> = .None
+}
+
+/// A direct anchor reference can be followed separately from the parent
+/// chain. The span covers the qualified name in the referring statement.
+pub struct ArtLink { path: str, span: Span }
+
+/// Transform values are relative to this call's parent. The origin is the
+/// final frame-space position after all ancestors have been applied.
+pub struct ArtInstance {
+    path: str, parent: str, part: str
+    span: Span, statement: Span, call: Span, definition: Span
+    arguments: Vec<Argument> = [], links: Vec<ArtLink> = []
+    index: Option<u64> = .None, count: u64 = 1
+    repeat_span: Option<Span> = .None, uses: Vec<CellRef> = []
+    stretch_x: f64, stretch_y: f64, turn: f64, origin: Position
+}
+pub struct ExposedPoint {
+    path: str, parent: str, span: Span, statement: Span, position: Position, links: Vec<ArtLink> = []
+}
+pub enum Artwork {
+    Line { a: Position, b: Position, width: f64 }
+    Quad { a: Position, control: Position, b: Position, width: f64 }
+    Disc { centre: Position, radius: f64 }
+    Label { text: str, at: Position, offset: Position, size: f64 }
+}
+pub struct ArtMark {
+    path: str, parent: str, span: Span, statement: Span, ink: ArtInk, shape: Artwork, links: Vec<ArtLink> = []
+}
+pub struct ArtFrame {
+    width: f64, height: f64, span: Span, ground: ArtInk
+    instances: Vec<ArtInstance> = [], anchors: Vec<ExposedPoint> = [], marks: Vec<ArtMark> = []
+}
+pub struct Composition {
+    table: Table = Table {}, pick: RowPick = RowPick {}, initial: str = ""
+    swatches: Vec<Swatch> = [], frames: Vec<ArtFrame> = [], words: Vec<Words> = []
+    errors: Vec<Diagnostic> = []
+}
+
+pub fn Composition.ok(c: Composition) -> bool { c.errors.len() == 0 && c.frames.len() > 0 }
+pub fn Composition.caption(c: Composition) -> str {
+    let text = ""
+    for word in c.words { text.push(word.text) }
+    text
+}

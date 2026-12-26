@@ -1,0 +1,54 @@
+glide trial 1
+# Four exhibits in a fictional collection. Each count is a recorded observation.
+rows wheels(vanes number, reach cm, site text) {
+  reed  5  34  "Reed bank"
+  kiln  8  49  "Old kiln"
+  dune  8  52  "South dune"
+  pier 12  61  "North pier"
+}
+pick exhibit from wheels at kiln
+
+part blade(tone paint) {
+  spar = line (0,0) (0,-125) stroke ink width 2
+  edge = quad (0,-125) (27,-109) (20,-78) stroke tone width 6
+  inner = quad (0,-115) (12,-104) (15,-72) stroke tone width 6
+  fold = line (0,-103) (13,-69) stroke tone width 7
+  heel = line (0,-48) (21,-81) stroke tone width 3
+  anchor tip = (0,-125)
+}
+
+part rotor(n count, tone paint) {
+  repeat step in n {
+    sail = blade(tone) turn (360*step/n)
+  }
+  rim = circle (0,0) radius 24 fill ink
+  washer = circle (0,0) radius 20 fill paper
+  cap = circle (0,0) radius 15 fill gold
+  axle = circle (0,0) radius 5 fill ink
+  anchor centre = (0,0)
+}
+
+part stand() {
+  foot = line (-57,0) (57,0) stroke ink width 6
+  left = line (-42,0) (0,-178) stroke ink width 5
+  right = line (42,0) (0,-178) stroke ink width 5
+  brace = line (-32,-40) (32,-40) stroke ink width 4
+  anchor hub = (0,-178)
+}
+
+frame 620 424 fill paper {
+  sun = circle (492,108) radius 44 fill gold
+  far = quad (300,346) (550,188) (640,362) stroke moss width 6
+  hill = quad (-22,355) (150,397) (346,335) stroke moss width 6
+  slope = quad (341,335) (463,319) (635,391) stroke moss width 6
+  breeze = quad (370,90) (467,135) (580,91) stroke teal width 4
+  tail = quad (407,120) (472,146) (554,123) stroke teal width 2
+  tower = stand() at (202,366)
+  wheel = rotor(exhibit.vanes,teal) at tower.hub
+  guide = line wheel.centre (390,188) stroke ink width 1.5
+  stop = circle (390,188) radius 3.5 fill ink
+  tag = text "Hub" at wheel.centre offset (226,6) size 26 fill ink
+  title = text "Wind wheels" at (466,249) size 32 fill ink
+  key = text "Vane count" at (466,294) size 26 fill teal
+}
+say "{exhibit.site}. This wheel has {exhibit.vanes} vanes. The recorded reach is {exhibit.reach}. Only the number of vanes changes in this drawing."

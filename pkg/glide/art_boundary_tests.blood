@@ -1,0 +1,184 @@
+namespace glide
+
+/// Check the first bad declaration or reference and reject partial output.
+priv fn art_boundary_problem(source: str, code: str, text: str) {
+    let c = compose(source, RowPick {})
+    assert !c.ok() && c.errors.len() == 1
+    assert c.errors[0].code == code
+    expect_span(source, c.errors[0].span, text)
+    assert c.frames.len() == 0 && c.words.len() == 0 && c.swatches.len() == 0
+    assert c.table.rows.len() == 0 && c.pick.name == "" && c.initial == ""
+}
+
+test "the last allowed swatch and part are usable even when earlier definitions are idle" {
+    let source = "glide trial 1\n"
+    for i in 1..(MAX_SWATCHES + 1) { source.push("swatch tone$i = rgb(255,0,255)\n") }
+    for i in 1..(MAX_PARTS + 1) {
+        source.push("part dot$i() {\n spot = circle (5,5) radius 1 fill tone$MAX_SWATCHES\n}\n")
+    }
+    source.push("frame 10 10 fill paper {\n last = dot$MAX_PARTS()\n}\nsay \"One dot.\"")
+    let c = compose(source, RowPick {})
+    assert c.ok() && c.swatches.len() == MAX_SWATCHES
+    let f = c.frames[0]
+    assert f.instances.len() == 1 && f.instances[0].part == "dot$MAX_PARTS"
+    assert f.marks.len() == 1 && f.marks[0].ink.name == "tone$MAX_SWATCHES"
+    assert f.marks[0].ink.rgb == .Some(0xff00ffu32)
+    let extra = "swatch extra = rgb(0,0,0)"
+    art_boundary_problem(source.replace("part dot1()", "$extra\npart dot1()"), "limit_swatches", extra)
+    let unused = "part spare() {\n anchor end = (1,2)\n}\n"
+    art_boundary_problem(source.replace("frame 10", unused.concat("frame 10")), "limit_parts", "part spare() {")
+}
+
+test "the parameter and argument limits reject their own ninth token" {
+    let s = "glide trial 1\npart badge(a count,b count,c count,d count,e count,f count,g count,h paint) {\n dot = circle (4,4) radius 1 fill h\n}\nframe 8 8 fill paper {\n one = badge(1,2,3,4,5,6,7,coral)\n}\nsay \"Badge.\""
+    let c = compose(s, RowPick {})
+    assert c.ok() && c.frames[0].instances[0].arguments.len() == MAX_PARAMS
+    let mark = c.frames[0].marks[0]
+    assert mark.ink.name == "coral" && mark.ink.rgb is .None
+    expect_span(s, mark.ink.span, "h")
+    expect_span(s, mark.ink.origin, "coral")
+    art_boundary_problem(s.replace("h paint)", "h paint,ninth count)"), "limit_params", "ninth")
+    art_boundary_problem(s.replace("7,coral)", "7,coral,8)"), "limit_params", "8")
+}
+
+test "the expanded item budget spans all eight frames and the ninth frame fails at its header" {
+    let s = "glide trial 1\npart bead() {\n dot = circle (5,5) radius 1 fill ink\n}\n"
+    // Each frame spends 64 calls and 64 marks.
+    for i in 1..(MAX_ART_FRAMES + 1) {
+        s.push("frame 10 10 fill paper {\n repeat j in 64 {\n  group$i = bead()\n }\n}\n")
+    }
+    s.push("say \"Beads.\"")
+    let c = compose(s, RowPick {})
+    assert c.ok() && c.frames.len() == MAX_ART_FRAMES
+    let last = c.frames[MAX_ART_FRAMES - 1]
+    assert last.instances.len() == 64 && last.marks.len() == 64
+    assert last.marks[63].path == "group8[63].dot"
+    let extra = " surplus = circle (5,5) radius 1 fill ink\n"
+    art_boundary_problem(s.replace("}\nsay", extra.concat("}\nsay")), "limit_items", "surplus")
+    let ninth = "frame 12 12 fill paper {\n last = bead()\n}\nsay"
+    art_boundary_problem(s.replace("say", ninth), "limit_frames", "frame 12 12 fill paper {")
+}
+
+priv fn art_boundary_pins() -> str {
+    let s = "glide trial 1\nrows plan(n number) {\n east 4\n west 2\n}\npick here from plan at east\n"
+    s.push("part pin() {\n anchor tip = (10,0)\n}\n")
+    s.push("part bracket() {\n arm = pin() turn (360/here.n) at (20,20)\n anchor pivot = arm.tip\n}\n")
+    s.push("frame 60 60 fill paper {\n base = bracket()\n other = pin() at base . pivot\n")
+    s.push(" wire = quad base.pivot other.tip base.pivot stroke ink width 1\n}\nsay \"A bracket.\"")
+    s
+}
+
+test "the placement link follows an exported anchor to the selected cell across two scopes" {
+    let s = art_boundary_pins()
+    for key in ["east", "west"] {
+        let c = compose(s, RowPick { name: "here", key: key.clone() })
+        assert c.ok()
+        let f = c.frames[0]
+        assert f.instances.len() == 3 && f.anchors.len() == 3 && f.marks.len() == 1
+        let other = f.instances[2]
+        assert other.uses.len() == 0 && other.links.len() == 1 && other.links[0].path == "base.pivot"
+        expect_span(s, other.links[0].span, "base . pivot")
+        let pivot = f.anchors[1]
+        assert pivot.path == other.links[0].path && pivot.links.len() == 1
+        assert pivot.links[0].path == f.anchors[0].path && f.anchors[0].parent == "base.arm"
+        let arm = f.instances[1]
+        assert arm.path == f.anchors[0].parent && arm.uses.len() == 1
+        assert arm.uses[0].key == key && arm.uses[0].column == "n"
+        if key == "east" { art_matrix_expect(other.origin, 20.0, 30.0) }
+        else { art_matrix_expect(other.origin, 10.0, 20.0) }
+        let links = f.marks[0].links
+        assert links.len() == 3 && links[0].path == "base.pivot" && links[1].path == "other.tip"
+        assert links[2].path == links[0].path && links[2].span.start > links[0].span.end
+    }
+}
+
+test "reject hidden, self, forward, repeated and cross-frame anchors at the referring name" {
+    let s = art_boundary_pins()
+    for bad in ["base.tip", "base.arm", "other.tip", "absent . tip"] {
+        art_boundary_problem(s.replace("base . pivot", bad), "unknown_anchor", bad)
+    }
+    art_boundary_problem(s.replace("base = bracket()", "base = bracket() at other.tip"), "unknown_anchor", "other.tip")
+    let repeated = "repeat i in 1 {\n  base = bracket()\n }"
+    art_boundary_problem(s.replace("base = bracket()", repeated), "ambiguous_anchor", "base . pivot")
+    let next = "frame 60 60 fill paper {\n dot = circle base.pivot radius 2 fill ink\n}\nsay"
+    art_boundary_problem(s.replace("say", next), "unknown_anchor", "base.pivot")
+    let hidden = "part spare() {\n anchor head = arm.tip\n}\nframe 60"
+    art_boundary_problem(s.replace("frame 60", hidden), "unknown_anchor", "arm.tip")
+}
+
+test "circle radius limits apply after scaling and a later empty frame discards earlier marks" {
+    let s = "glide trial 1\npart seed() {\n tiny = circle (0,0) radius 1 fill ink\n}\npart halo() {\n large = circle (0,0) radius 1000 fill coral\n}\nframe 20 20 fill paper {\n a = seed() stretch (0.001,0.001)\n b = halo() stretch (1000,1000)\n}\nsay \"Two circles.\""
+    let c = compose(s, RowPick {})
+    assert c.ok() && c.frames[0].marks.len() == 2
+    assert c.frames[0].marks[0].shape is .Disc { radius: low, .. } && low == 0.001
+    assert c.frames[0].marks[1].shape is .Disc { radius: high, .. } && high == 1000000.0
+    art_boundary_problem(s.replace("radius 1 fill", "radius 0.999 fill"), "radius_range", "tiny")
+    art_boundary_problem(s.replace("radius 1000 fill", "radius 1000.001 fill"), "radius_range", "large")
+    let empty = "frame 10 10 fill paper {\n anchor point = (1,1)\n}"
+    art_boundary_problem(s.replace("say", empty.concat("\nsay")), "empty_frame", empty)
+}
+
+test "label ordering crosses part boundaries but starts fresh in the next frame" {
+    let s = "glide trial 1\npart tag() {\n note = text \"A\" at (10,10) size 8 fill ink\n}\npart bead() {\n dot = circle (5,5) radius 1 fill gold\n}\nframe 20 20 fill paper {\n a = tag()\n}\nframe 20 20 fill paper {\n b = bead()\n}\nsay \"A bead.\""
+    let c = compose(s, RowPick {})
+    assert c.ok() && c.frames.len() == 2
+    assert c.frames[0].marks[0].path == "a.note" && c.frames[1].marks[0].path == "b.dot"
+    art_boundary_problem(s.replace("}\nframe 20 20 fill paper {\n b", " b"), "label_order", "dot")
+}
+
+test "a transformed endpoint and nested origin can touch either coordinate limit" {
+    let source = "glide trial 1\npart tip() {\n anchor end = (0,0)\n dot = line (0,-3) (0,3) stroke ink width 1\n}\n"
+    source.push("part edge() {\n bar = line (0,0) (900000,0) stroke ink width 1\n cap = tip() at (900000,0)\n}\n")
+    source.push("frame 1000000 40 fill paper {\n a = edge() stretch (1.1,1) at (10000,20)\n")
+    source.push(" b = edge() stretch (1.1,1) turn (180) at (-10000,20)\n}\nsay \"Two ends.\"")
+    let c = compose(source, RowPick {})
+    assert c.ok()
+    let f = c.frames[0]
+    assert f.marks.len() == 4 && f.instances.len() == 4 && f.anchors.len() == 2
+    for i in 0..2u64 {
+        let limit = if i == 0 { 1000000.0f64 } else { -1000000.0f64 }
+        let .Line { b, .. } = f.marks[i * 2].shape else { assert false; return }
+        assert b.x == limit && f.instances[i * 2 + 1].origin.x == limit && f.anchors[i].position.x == limit
+    }
+    refuse_composition(source.replace("900000,0", "900000.001,0"), "position_range")
+    refuse_composition(source.replace("(-10000,20)", "(-10000.001,20)"), "position_range")
+    assert frame_coordinate(1000000.000000001) > 1000000.0
+}
+
+test "a composition needs a nonblank reading for every selection" {
+    let body = "frame 12 12 fill paper {\n a = circle (6,6) radius 2 fill ink\n}\n"
+    refuse_composition("glide trial 1\n".concat(body).concat("say \"   \""), "empty_caption")
+    let source = "glide trial 1\nrows lights(note text) {\n day \"Light\"\n night \"   \"\n}\npick view from lights at day\n"
+    source.push(body)
+    source.push("say \"{view.note}\"")
+    refuse_composition(source, "empty_caption")
+    refuse_composition(source.replace(" at day", " at night"), "empty_caption")
+    let fixed = source.replace("{view.note}", "Reading {view.note}")
+    assert compose(fixed, RowPick {}).ok()
+}
+
+test "nested scale rounding preserves the exact maximum and minimum disc radii" {
+    let src = "glide trial 1\npart disc() {\n d = circle (0,0) radius 1000000 fill teal\n}\n"
+    src.push("part inner() {\n a = disc() stretch (25,25)\n}\n")
+    src.push("part outer() {\n b = inner() stretch (0.2,0.2)\n}\n")
+    src.push("frame 80 80 fill paper {\n c = outer() stretch (0.2,0.2) at (40,40)\n}\nsay \"One disc.\"")
+    let large = compose(src, RowPick {})
+    assert large.ok() && large.frames[0].marks[0].shape is .Disc { radius, .. } && radius == 1000000.0
+    refuse_composition(src.replace("(25,25)", "(25.001,25.001)"), "radius_range")
+    let small = src.replace("1000000", "0.001").replace("(25,25)", "(10,10)")
+    small = small.replace("inner() stretch (0.2,0.2)", "inner() stretch (1/7,1/7)")
+    small = small.replace("outer() stretch (0.2,0.2)", "outer() stretch (0.7,0.7)")
+    let tiny = compose(small, RowPick {})
+    assert tiny.ok() && tiny.frames[0].marks[0].shape is .Disc { radius: r, .. } && r == 0.001
+    refuse_composition(small.replace("(10,10)", "(9.999,9.999)"), "radius_range")
+    let top = 1000000.0f64
+    let bottom = 0.000001f64
+    for step in [1u64, 2, 3] {
+        let big = std.f64.from_bits(top.to_bits() + step)
+        let little = std.f64.from_bits(bottom.to_bits() - step)
+        assert (frame_coordinate(big) == top) == (step <= 2)
+        assert (frame_coordinate(-big) == -top) == (step <= 2)
+        assert (at_least(little, bottom) == bottom) == (step <= 2)
+        assert (matrix_scales(ArtMatrix { xx: big, yy: big }) is .Some(_)) == (step <= 2)
+    }
+}

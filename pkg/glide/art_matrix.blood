@@ -1,0 +1,92 @@
+namespace glide
+
+/// Columns are the two local unit vectors in page space. The translation
+/// is the page position of the local origin.
+@derive(Copy)
+priv struct ArtMatrix {
+    xx: f64 = 1.0, xy: f64 = 0.0, tx: f64 = 0.0
+    yx: f64 = 0.0, yy: f64 = 1.0, ty: f64 = 0.0
+}
+
+/// A decimal transform may land a step outside a closed bound, as in
+/// 1.1 * 900000 + 10000. For positive finite binary64 magnitudes, the
+/// bit patterns count representable values in increasing order. Accept
+/// at most two such steps on the outside of a computed endpoint.
+priv fn frame_coordinate(n: f64) -> f64 {
+    let limit = 1000000.0f64
+    if n.abs() > limit && n.abs().to_bits() <= limit.to_bits() + 2 {
+        return if n < 0.0 { -limit } else { limit }
+    }
+    n
+}
+
+priv fn at_least(n: f64, low: f64) -> f64 {
+    if n > 0.0 && n < low && low.to_bits() - n.to_bits() <= 2 { return low }
+    n
+}
+
+priv fn matrix_at(m: ArtMatrix, point: Position) -> Position {
+    let x = m.xx * point.x + m.xy * point.y + m.tx
+    let y = m.yx * point.x + m.yy * point.y + m.ty
+    if !x.is_finite() || !y.is_finite() {
+        return Position { x: std.f64.NAN, y: std.f64.NAN }
+    }
+    Position { x: frame_coordinate(x), y: frame_coordinate(y) }
+}
+
+/// For a positive determinant these two norms are the sum and difference
+/// of the singular values. Check the smaller value via the determinant
+/// to avoid subtracting two nearly equal norms for very narrow shapes.
+priv fn matrix_scales(m: ArtMatrix) -> Option<(f64, f64)> {
+    for v in [m.xx, m.xy, m.yx, m.yy, m.tx, m.ty] {
+        if !v.is_finite() || frame_coordinate(v).abs() > 1000000.0 { return .None }
+    }
+    let sum = std.f64.hypot(m.xx + m.yy, m.yx - m.xy)
+    let gap = std.f64.hypot(m.xx - m.yy, m.yx + m.xy)
+    let major = 0.5 * (sum + gap)
+    if at_least(major, 0.000001) < 0.000001 || frame_coordinate(major) > 1000000.0 { return .None }
+
+    // Keep the low bits of the second product when the columns nearly align.
+    let cross = m.xy * m.yx
+    let det = std.f64.fma(m.xx, m.yy, -cross) - std.f64.fma(m.xy, m.yx, -cross)
+    if at_least(det / major, 0.000001) < 0.000001 { return .None }
+    .Some((0.5 * sum, gap))
+}
+
+/// Keep the axes exact at quarter turns, including turns of many revolutions.
+priv fn art_matrix_turn(degrees: f64) -> (f64, f64) {
+    let angle = degrees - 360.0 * std.f64.round(degrees / 360.0)
+    if angle == 0.0 { return (0.0, 1.0) }
+    if angle == 90.0 { return (1.0, 0.0) }
+    if angle == -90.0 { return (-1.0, 0.0) }
+    if angle.abs() == 180.0 { return (0.0, -1.0) }
+    std.f64.sin_cos(angle * (std.f64.PI / 180.0))
+}
+
+/// Stretch first, then turn clockwise in y-down coordinates and move
+/// the origin in the parent's local space. Apply the parent last.
+priv fn matrix_nest(m: ArtMatrix, x: f64, y: f64, degrees: f64, offset: Position) -> Option<ArtMatrix> {
+    for factor in [x, y] {
+        if !factor.is_finite() || factor < 0.001 || factor > 1000.0 { return .None }
+    }
+    for value in [degrees, offset.x, offset.y] {
+        if !value.is_finite() || value.abs() > 1000000.0 { return .None }
+    }
+    if matrix_scales(m) is .None { return .None }
+    let (s, c) = art_matrix_turn(degrees)
+    let origin = matrix_at(m, offset)
+    let child = ArtMatrix {
+        xx: (m.xx * c + m.xy * s) * x, xy: (m.xy * c - m.xx * s) * y, tx: origin.x
+        yx: (m.yx * c + m.yy * s) * x, yy: (m.yy * c - m.yx * s) * y, ty: origin.y
+    }
+    if matrix_scales(child) is .None { return .None }
+    .Some(child)
+}
+
+/// Only a similarity can carry a disc through the full stack as a disc.
+priv fn matrix_uniform(m: ArtMatrix) -> Option<f64> {
+    let .Some(scales) = matrix_scales(m) else { return .None }
+    let (mean, gap) = scales
+    if gap > 0.000000000001 * mean { return .None }
+    .Some(mean)
+}

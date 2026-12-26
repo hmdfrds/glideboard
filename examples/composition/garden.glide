@@ -1,0 +1,108 @@
+glide trial 1
+
+# Moon House, a fictional print studio
+swatch aubergine = rgb(47,36,68)
+swatch ember = rgb(255,120,76)
+swatch candle = rgb(251,229,186)
+swatch honey = rgb(255,218,125)
+
+swatch peach = rgb(255,187,145)
+swatch rose = rgb(182,45,65)
+swatch plum = rgb(73,33,58)
+swatch butter = rgb(255,227,172)
+
+swatch evergreen = rgb(16,60,59)
+swatch fern = rgb(169,217,162)
+swatch ivory = rgb(250,236,183)
+swatch amber = rgb(243,184,80)
+
+# Overlapping strokes build the two sides. Cut back to the paper
+# before printing the narrow vein down the middle.
+part petal(tint paint, page paint) {
+  outerLeft = quad (0,-15) (-46,-39) (0,-116) stroke tint width 5.2
+  outerRight = quad (0,-15) (46,-39) (0,-116) stroke tint width 5.2
+  bodyLeft = quad (0,-17) (-31.5,-43) (0,-108) stroke tint width 9.9
+  bodyRight = quad (0,-17) (31.5,-43) (0,-108) stroke tint width 9.9
+  cutLeft = quad (0,-20) (-16.8,-45) (0,-99) stroke page width 6.9
+  cutRight = quad (0,-20) (16.8,-45) (0,-99) stroke page width 6.9
+  veinLeft = quad (0,-22) (-4.3,-50) (0,-87) stroke tint width 4.5
+  veinRight = quad (0,-22) (4.3,-50) (0,-87) stroke tint width 4.5
+  anchor tip = (0,-116)
+}
+
+part bloom(n count, tint paint, page paint, pollen paint) {
+  repeat i in n {
+    leaf = petal(tint,page) stretch (6/n,1) turn (360*i/n)
+  }
+  heart = circle (0,0) radius 30 fill page
+  halo = circle (0,0) radius 26 fill pollen
+  well = circle (0,0) radius 16 fill page
+  eye = circle (0,0) radius 11 fill pollen
+  pupil = circle (0,0) radius 5 fill page
+}
+
+part spark(foil paint) {
+  ne = quad (0,-9) (-1,1) (8,0) stroke foil width 2.2
+  se = quad (8,0) (-1,-1) (0,9) stroke foil width 2.2
+  sw = quad (0,9) (1,-1) (-8,0) stroke foil width 2.2
+  nw = quad (-8,0) (1,1) (0,-9) stroke foil width 2.2
+}
+
+part bead(foil paint) {
+  point = circle (0,-130) radius 1.4 fill foil
+}
+
+part sky(foil paint, page paint) {
+  repeat j in 32 {
+    orbit = bead(foil) turn (360*j/32)
+  }
+  moon = circle (-121,-111) radius 14 fill foil
+  shadow = circle (-126,-117) radius 12.5 fill page
+  dawn = spark(foil) at (117,-107)
+  dusk = spark(foil) at (-115,86)
+  north = spark(foil) at (-123,-80)
+  south = spark(foil) at (103,102)
+  first = circle (-81,-116) radius 2.5 fill foil
+  second = circle (121,72) radius 2 fill foil
+  third = circle (-124,112) radius 2 fill foil
+  fourth = circle (134,-58) radius 3 fill foil
+  west = line (-146,-36) (-146,36) stroke foil width 1.4
+  east = line (146,-36) (146,36) stroke foil width 1.4
+}
+
+part surround(foil paint, page paint) {
+  top = line (18.3,19) (335.7,19) stroke foil width 1.4
+  left = line (19,19) (19,436) stroke foil width 1.4
+  right = line (335,19) (335,436) stroke foil width 1.4
+  bottom = line (18.3,436) (335.7,436) stroke foil width 1.4
+  night = sky(foil,page) at (177,203)
+}
+
+frame 354 455 fill aubergine {
+  border = surround(candle,aubergine)
+  flower = bloom(6,ember,aubergine,honey) at (177,203)
+  studio = text "MOON HOUSE" at (91,50) size 15 fill candle
+  edition = text "PRINT I" at (284,50) size 15 fill candle
+  title = text "Night Garden" at (177,383) size 32 fill candle
+  event = text "AN EVENING OF PRINTMAKING" at (177,414) size 15 fill candle
+}
+
+frame 354 455 fill peach {
+  border = surround(plum,peach)
+  flower = bloom(10,rose,peach,butter) at (177,203)
+  studio = text "MOON HOUSE" at (91,50) size 15 fill plum
+  edition = text "PRINT II" at (282,50) size 15 fill plum
+  title = text "Night Garden" at (177,383) size 32 fill plum
+  event = text "AN EVENING OF PRINTMAKING" at (177,414) size 15 fill plum
+}
+
+frame 354 455 fill evergreen {
+  border = surround(ivory,evergreen)
+  flower = bloom(16,fern,evergreen,amber) at (177,203)
+  studio = text "MOON HOUSE" at (91,50) size 15 fill ivory
+  edition = text "PRINT III" at (280,50) size 15 fill ivory
+  title = text "Night Garden" at (177,383) size 32 fill ivory
+  event = text "AN EVENING OF PRINTMAKING" at (177,414) size 15 fill ivory
+}
+
+say "Night Garden at Moon House. The same petal narrows as it repeats around the centre. Ember has six petals, Blush has ten and Fern has sixteen."

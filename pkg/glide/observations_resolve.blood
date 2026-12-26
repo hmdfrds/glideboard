@@ -33,27 +33,38 @@ priv fn field_index(t: Table, scope: str, name: str, span: Span, mut errors: Vec
     .Some(ix)
 }
 
-priv fn resolve_reading(spec: RowSpec, selected: u64, mut result: Observations) {
+priv fn resolve_field_words(table: Table, pick: RowPick, runs: Vec<Run>, selected: u64,
+                            mut words: Vec<Words>, mut errors: Vec<Diagnostic>, require_text: bool = false) {
     // Every selectable row must fit, including an unselected row with longer words.
-    let remaining = [MAX_READING for _ in spec.table.rows]
-    for run in spec.runs {
+    let remaining = [MAX_READING for _ in table.rows]
+    let visible = [false for _ in table.rows]
+    for run in runs {
         let fixed = run.fact == ""
         let col = if fixed { 0u64 } else {
-            let .Some(index) = field_index(spec.table, spec.pick.name, run.fact, run.span, mut result.errors) else { return }
+            let .Some(index) = field_index(table, pick.name, run.fact, run.span, mut errors) else { return }
             index
         }
         let part = Words { span: run.span, text: "" }
-        for i in 0..spec.table.rows.len() {
-            let text = if fixed { run.text.clone() } else { cell_text(spec.table.columns[col], spec.table.rows[i].cells[col]) }
+        for i in 0..table.rows.len() {
+            let text = if fixed { run.text.clone() } else { cell_text(table.columns[col], table.rows[i].cells[col]) }
             if text.len > remaining[i] {
-                report(mut result.errors, run.span, "limit_reading", "Every row's reading must fit in $MAX_READING bytes.")
+                report(mut errors, run.span, "limit_reading", "Every row's reading must fit in $MAX_READING bytes.")
                 return
             }
             remaining[i] -= text.len
+            if require_text && !visible[i] && text.trim() != "" { visible[i] = true }
             if i == selected { part.text = text }
         }
-        if !fixed { part.cell = .Some(ref_at(spec.table, selected, col)) }
-        result.words.push(part)
+        if !fixed { part.cell = .Some(ref_at(table, selected, col)) }
+        words.push(part)
+    }
+    if require_text {
+        for i in 0..visible.len() {
+            if !visible[i] {
+                report(mut errors, table.rows[i].span, "empty_caption", "Provide a nonblank reading for this row.")
+                return
+            }
+        }
     }
 }
 
@@ -110,7 +121,7 @@ priv fn occurrence(t: Table, row: u64, f: RowFrame, m: Mark, scope: str, picture
 }
 
 priv fn resolve_observations(spec: RowSpec, selected: u64, mut result: Observations) {
-    resolve_reading(spec, selected, mut result)
+    resolve_field_words(spec.table, spec.pick, spec.runs, selected, mut result.words, mut result.errors)
     if result.errors.len() > 0 { return }
     let bounds = observed_bounds(spec.table, spec.pick.name)
     let picture = row_bindings(spec.table, selected, spec.pick.name)

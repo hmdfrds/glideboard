@@ -23,8 +23,11 @@ priv fn scan(source: str) -> Scan { scan_mode(source, false) }
 /// Explicitly selected by the rows reader. A field dot has its own byte span.
 priv fn scan_fields(source: str) -> Scan { scan_mode(source, true) }
 
+/// The opt-in composition reader admits products and ratios in transforms.
+priv fn scan_art(source: str) -> Scan { scan_mode(source, true, true) }
+
 /// A final line needs no newline. A final newline adds no empty line.
-priv fn scan_mode(source: str, fields: bool) -> Scan {
+priv fn scan_mode(source: str, fields: bool, art: bool = false) -> Scan {
     let out = Scan {}
     if source.len > MAX_BYTES {
         report(mut out.errors, Span {}, "limit_bytes", "The drawing exceeds the $MAX_BYTES byte limit.")
@@ -43,7 +46,7 @@ priv fn scan_mode(source: str, fields: bool) -> Scan {
         while next < source.len && b[next] != '\n' { next += 1 }
         row.end = if next < source.len && next > start && b[next - 1] == '\r' { next - 1 } else { next }
         let before = out.errors.len()
-        let line = scan_line(source, row, MAX_TOKENS - total, fields, mut out.errors)
+        let line = scan_line(source, row, MAX_TOKENS - total, fields, mut out.errors, art)
         total += line.tokens.len()
         out.lines.push(line)
         if next == source.len || (total == MAX_TOKENS && out.errors.len() > before) { break }
@@ -125,7 +128,7 @@ priv fn quote_end(b: [u8], row: Span, start: u64, mut errors: Vec<Diagnostic>) -
 }
 
 /// Stop at the first bad token on a line. Resume at the next physical line.
-priv fn scan_line(source: str, row: Span, room: u64, fields: bool, mut errors: Vec<Diagnostic>) -> SourceLine {
+priv fn scan_line(source: str, row: Span, room: u64, fields: bool, mut errors: Vec<Diagnostic>, art: bool = false) -> SourceLine {
     let line = SourceLine { span: row }
     let b: [u8] = source
     let at = if row.start == 0 && source.starts_with("\u{feff}") { 3u64 } else { row.start }
@@ -166,7 +169,8 @@ priv fn scan_line(source: str, row: Span, room: u64, fields: bool, mut errors: V
             kind = .Quoted
             let .Some(end) = quote_end(b, row, first, mut errors) else { break }
             at = end
-        } else if c == '{' || c == '}' || c == '=' || c == '(' || c == ')' || c == ',' || (fields && c == '.') {
+        } else if c == '{' || c == '}' || c == '=' || c == '(' || c == ')' || c == ',' ||
+                  (fields && c == '.') || (art && (c == '*' || c == '/')) {
             at += 1
         } else {
             // Include the entire offending UTF-8 character in the diagnostic.

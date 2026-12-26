@@ -1,0 +1,133 @@
+namespace glide
+
+priv fn count_series() -> str {
+    let s = "glide trial 1\nrows visits(day number, count number, note text) {\n a 3 4 \"Low\"\n b 5 6 \"High\"\n}\npick here from visits at a\n"
+    s.push("part vane(tint paint) {\n rib = line (0,5) (0,18) stroke tint width 2\n anchor end = (0,18)\n}\n")
+    s.push("part wheel(n count) {\n repeat j in n {\n  arm = vane(moss) turn (360*j/n)\n }\n}\n")
+    s.push("frame 50 50 fill paper {\n dial = wheel(here . count) at (25,25)\n}\nsay \"{here.count} vanes. {here.note}.\"")
+    s
+}
+
+test "count by key drives art and wording and retains the outer cell through nested arguments" {
+    let s = count_series()
+    let original = compose(s, RowPick {})
+    assert original.ok() && original.pick.key == "a" && original.frames[0].marks.len() == 4
+    let choice = RowPick { name: "here", key: "b" }
+    let c = compose(s, choice)
+    assert c.ok() && c.pick.key == "b" && c.initial == "a" && c.caption() == "6 vanes. High."
+    let frame = c.frames[0]
+    assert frame.marks.len() == 6 && frame.anchors.len() == 6 && frame.instances.len() == 7
+    let outer = frame.instances[0]
+    assert outer.uses.len() == 1 && outer.uses[0].key == "b" && outer.uses[0].column == "count"
+    assert outer.arguments[0].value is .Count(n) && n == 6
+    expect_span(s, outer.arguments[0].argument, "here . count")
+    expect_span(s, outer.arguments[0].origin, "6")
+    assert c.words[0].cell is .Some(origin) && origin.span == outer.uses[0].span
+    for i in 0..6u64 {
+        let arm = frame.instances[1 + i]
+        assert arm.index == .Some(i) && arm.turn == 60.0 * i.to_f64()
+        assert arm.uses.len() == 1 && arm.uses[0].span == outer.uses[0].span
+    }
+    let reordered = compose(s.replace("a 3 4 \"Low\"\n b 5 6 \"High\"", "b 5 6 \"High\"\n a 3 4 \"Low\""), choice)
+    assert reordered.ok() && reordered.caption() == c.caption() && reordered.frames[0].marks.len() == 6
+    let missing = compose(s.replace("b 5", "other 5"), choice)
+    assert !missing.ok() && missing.errors[0].code == "unknown_row" && missing.frames.len() == 0
+    let stale = compose(s.replace("a 3", "other 3"), choice)
+    assert !stale.ok() && stale.errors[0].code == "unknown_row"
+    let no = compose(s, RowPick { name: "them", key: "a" })
+    assert !no.ok() && no.errors[0].code == "unknown_pick"
+}
+
+test "validate count and arithmetic for all reachable rows, including one outside the current selection" {
+    let s = count_series()
+    for n in ["0", "-1", "0.5", "1.001", "65", "1000000"] {
+        let changed = s.replace("b 5 6", "b 5 $n")
+        let c = compose(changed, RowPick {})
+        assert !c.ok() && c.errors.len() == 1 && c.errors[0].code == "count_range"
+        expect_span(changed, c.errors[0].span, n)
+    }
+    let largest = compose(s.replace("b 5 6", "b 5 64"), RowPick { name: "here", key: "b" })
+    assert largest.ok() && largest.frames[0].marks.len() == 64
+    refuse_composition(s.replace("count number", "count min"), "argument_type")
+    refuse_composition(s.replace("here . count", "here.note"), "argument_type")
+    refuse_composition(s.replace("here . count", "here.bad"), "unknown_column")
+    refuse_composition(s.replace("here . count", "r.count"), "field_scope")
+    refuse_composition(s.replace("360*j/n", "250000*j"), "transform_range")
+    refuse_composition(s.replace("360*j/n", "360*i/n"), "repeat_index")
+    refuse_composition(s.replace("360*j/n", "360*j/0"), "count_range")
+    refuse_composition(s.replace("in n {", "in 0 {"), "count_range")
+    refuse_composition(s.replace("in n {", "in 3.5 {"), "count_range")
+    refuse_composition(s.replace("repeat j", "repeat n"), "duplicate_name")
+}
+
+test "refuse cycles, unresolved names, mistyped calls, bad placements and partial output" {
+    let s = three_petals()
+    refuse_composition(s.replace("part petal", "part circle"), "reserved_part")
+    refuse_composition(s.replace("part petal", "part bloom"), "duplicate_name")
+    refuse_composition(s.replace("tint paint", "tint power"), "param_type")
+    refuse_composition(s.replace("tint paint", "tint paint, tint count"), "duplicate_param")
+    refuse_composition(s.replace("leaf = petal(colour)", "leaf = bloom(n,colour)"), "part_order")
+    refuse_composition(s.replace("leaf = petal(colour)", "leaf = pestle(colour)"), "unknown_part")
+    refuse_composition(s.replace("leaf = petal(colour)", "leaf = petal()"), "argument_count")
+    refuse_composition(s.replace("leaf = petal(colour)", "leaf = petal(n)"), "argument_type")
+    refuse_composition(s.replace("(6,rose)", "(coal,rose)"), "argument_type")
+    refuse_composition(s.replace("(6,rose)", "(6,sea)"), "unknown_paint")
+    refuse_composition(s.replace("6/n", "0/n"), "stretch_range")
+    refuse_composition(s.replace("6/n", "1*i"), "stretch_range")
+    refuse_composition(s.replace("6/n", "0.001/n"), "transform_range")
+    refuse_composition(s.replace("6/n", "1001"), "transform_range")
+    refuse_composition(s.replace("core = circle (0,0)", "core = circle leaf.tip"), "ambiguous_anchor")
+    refuse_composition(s.replace("core =", "leaf ="), "duplicate_mark")
+    refuse_composition(s.replace("at (177,203)", "stretch (2,1) at (177,203)"), "distorted_circle")
+    refuse_composition(s.replace("at (177,203)", "at (1000000,1000000)"), "position_range")
+    refuse_composition(s.replace("swatch coal", "swatch paper"), "duplicate_name")
+    for channel in ["-1", "1.5", "256"] {
+        refuse_composition(s.replace("182,45", "$channel,45"), "colour_channel")
+    }
+    let before = "part unused() {\n x = petal(rose)\n}\npart petal"
+    refuse_composition(s.replace("part petal", before), "part_order")
+    let later = "part unused() {\n x = flower(missing)\n}\npart bloom"
+    refuse_composition(s.replace("part bloom", later), "unknown_part")
+    refuse_composition(s.replace("repeat i in n {", "repeat i in n {\n}"), "syntax_repeat")
+    refuse_composition(s.replace("leaf = petal(colour) stretch (6/n,1) turn (360*i/n)", "a = circle (0,0) radius 1 fill paper"), "syntax_repeat")
+    refuse_composition(s.replace("Three flowers.", "{trial.n}"), "field_scope")
+    refuse_composition(s.concat("\nframe 1 1 fill ink {\n}"), "syntax_trailing")
+}
+
+priv fn stacked_parts(count: u64) -> str {
+    let s = "glide trial 1\npart p1() {\n q = circle (5,5) radius 1 fill ink\n}\n"
+    for n in 2..(count + 1) {
+        let previous = n - 1
+        s.push("part p$n() {\n a = p$previous()\n}\n")
+    }
+    s.push("frame 10 10 fill paper {\n root = p$count()\n}\nsay \"Nested.\"")
+    s
+}
+
+test "bound call chains and expanded work, including intermediate anchors and every repeated call" {
+    assert compose(stacked_parts(MAX_ART_DEPTH), RowPick {}).ok()
+    refuse_composition(stacked_parts(MAX_ART_DEPTH + 1), "limit_depth")
+    let s = "glide trial 1\npart cog() {\n anchor tip = (0,1)\n"
+    for i in 0..14u64 { s.push(" d$i = circle (5,5) radius 1 fill ink\n") }
+    s.push("}\nframe 10 10 fill paper {\n repeat k in 64 {\n  run = cog()\n }\n}\nsay \"Order.\"")
+    // 64 calls, each with one exposed point and fourteen circles.
+    let exact = compose(s, RowPick {})
+    assert exact.ok() && exact.frames[0].marks.len() == 896 && exact.frames[0].anchors.len() == 64
+    assert exact.frames[0].marks[895].path == "run[63].d13"
+    refuse_composition(s.replace("}\nsay", " one = line (0,0) (1,1) stroke ink width 1\n}\nsay"), "limit_items")
+    let explosive = stacked_parts(MAX_ART_DEPTH).replace(" a = ", " repeat i in 64 {\n a = ").replace("()\n}\n", "()\n }\n}\n").replace("root = p12()\n }\n}", "root = p12()\n}")
+    refuse_composition(explosive, "limit_items")
+}
+
+test "an unused definition checks the field type independently of table order" {
+    let s = count_series().replace("a 3 4", "a 3 0")
+    let dormant = s.replace("dial = wheel(here . count)", "dial = wheel(2)").replace(
+        "frame 50", "part spare() {\n wheel2 = wheel(here.count)\n}\nframe 50")
+    let other = dormant.replace("a 3 0 \"Low\"\n b 5 6 \"High\"", "b 5 6 \"High\"\n a 3 0 \"Low\"")
+    for source in [dormant, other] {
+        let output = compose(source, RowPick {})
+        assert output.ok() && output.frames[0].marks.len() == 2 && output.caption() == "0 vanes. Low."
+        refuse_composition(source.replace("wheel(here.count)", "wheel(here.note)"), "argument_type")
+        refuse_composition(source.replace("dial = wheel(2)", "dial = spare()"), "count_range")
+    }
+}

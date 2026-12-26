@@ -1,0 +1,110 @@
+namespace glide
+
+priv fn art_matrix_expect(p: Position, x: f64, y: f64) {
+    assert (p.x - x).abs() < 0.000000001
+    assert (p.y - y).abs() < 0.000000001
+}
+
+test "art placement translates in parent space after stretching and turning" {
+    let root = ArtMatrix {}
+    let point = Position { x: 1.0, y: 2.0 }
+    art_matrix_expect(matrix_at(root, point), 1.0, 2.0)
+    let .Some(parent) = matrix_nest(root, 2.0, 3.0, 90.0, Position { x: 10.0, y: 20.0 }) else { assert false; return }
+    art_matrix_expect(matrix_at(parent, point), 4.0, 22.0)
+    let .Some(child) = matrix_nest(parent, 4.0, 5.0, -90.0, Position { x: 7.0, y: 8.0 }) else { assert false; return }
+    art_matrix_expect(matrix_at(child, Position { x: 0.0, y: 0.0 }), -14.0, 34.0)
+    // Child maps (1,2) to (17,4). Parent maps (x,y) to (10-3y,20+2x).
+    art_matrix_expect(matrix_at(child, point), -2.0, 54.0)
+}
+
+test "disc scale checks the composed basis even when its columns have equal lengths" {
+    let root = ArtMatrix {}
+    let zero = Position { x: 0.0, y: 0.0 }
+    let .Some(wide) = matrix_nest(root, 2.0, 1.0, 0.0, zero) else { assert false; return }
+    let .Some(skew) = matrix_nest(wide, 1.0, 1.0, 45.0, zero) else { assert false; return }
+    art_matrix_expect(matrix_at(skew, Position { x: 1.0, y: 0.0 }), 1.414213562373095, 0.707106781186548)
+    art_matrix_expect(matrix_at(skew, Position { x: 0.0, y: 1.0 }), -1.414213562373095, 0.707106781186548)
+    assert matrix_uniform(skew) is .None
+    // A quarter turn swaps the axes. The second stretch cancels the first.
+    let .Some(circle) = matrix_nest(wide, 1.0, 0.5, 450.0, zero) else { assert false; return }
+    let .Some(scale) = matrix_uniform(circle) else { assert false; return }
+    assert (scale - 1.0).abs() < 0.000000000001
+    let .Some(larger) = matrix_nest(circle, 2.5, 2.5, 22.5, zero) else { assert false; return }
+    let .Some(radius_scale) = matrix_uniform(larger) else { assert false; return }
+    assert (radius_scale - 2.5).abs() < 0.000000000001
+    let rounding = ArtMatrix { xx: 2.0, yy: 2.0000000000001 }
+    assert matrix_uniform(rounding) is .Some(_)
+    let .Some(small) = matrix_nest(root, 0.001, 0.001, 0.0, zero) else { assert false; return }
+    let .Some(oval) = matrix_nest(small, 0.002, 0.0020000001, 0.0, zero) else { assert false; return }
+    assert matrix_uniform(oval) is .None
+}
+
+test "art checks both singular values even when every entry fits" {
+    let root = ArtMatrix {}
+    let zero = Position { x: 0.0, y: 0.0 }
+    let .Some(first) = matrix_nest(root, 1000.0, 0.001, 0.0, zero) else { assert false; return }
+    let .Some(edge) = matrix_nest(first, 1000.0, 0.001, 0.0, zero) else { assert false; return }
+    assert matrix_nest(edge, 1.001, 1.0, 0.0, zero) is .None
+    assert matrix_nest(edge, 1.0, 0.999, 0.0, zero) is .None
+    // Rotation distributes the large scale across two columns. Both
+    // coefficients fit, but the major scale is 1.2 million.
+    assert matrix_nest(edge, 1.2, 1.2, 45.0, zero) is .None
+    // Both columns are long. The minor scale is only half a millionth.
+    assert matrix_nest(edge, 0.5, 0.5, 45.0, zero) is .None
+    let .Some(thin) = matrix_nest(first, 500.0, 0.002, 0.0, zero) else { assert false; return }
+    assert matrix_nest(thin, 1.0, 1.0, 45.0, zero) is .Some(_)
+    let flat = ArtMatrix { xy: 1.0, yx: 1.0 }
+    let mirror = ArtMatrix { xx: -1.0 }
+    assert matrix_nest(flat, 1.0, 1.0, 0.0, zero) is .None
+    assert matrix_uniform(mirror) is .None
+}
+
+test "art rejects nonfinite geometry and excessive local or composed placement" {
+    let root = ArtMatrix {}
+    let zero = Position { x: 0.0, y: 0.0 }
+    for bad in [std.f64.NAN, std.f64.INFINITY, std.f64.NEG_INFINITY] {
+        assert matrix_nest(root, bad, 1.0, 0.0, zero) is .None
+        assert matrix_nest(root, 1.0, bad, 0.0, zero) is .None
+        assert matrix_nest(root, 1.0, 1.0, bad, zero) is .None
+        assert matrix_nest(root, 1.0, 1.0, 0.0, Position { x: bad, y: 0.0 }) is .None
+        assert matrix_nest(root, 1.0, 1.0, 0.0, Position { x: 0.0, y: bad }) is .None
+        let invalid = matrix_at(root, Position { x: 0.0, y: bad })
+        assert !invalid.x.is_finite() && !invalid.y.is_finite()
+        let broken = ArtMatrix { tx: bad }
+        assert matrix_uniform(broken) is .None
+    }
+    for factor in [-1.0f64, 0.0, 0.000999, 1000.001] {
+        assert matrix_nest(root, factor, 1.0, 0.0, zero) is .None
+        assert matrix_nest(root, 1.0, factor, 0.0, zero) is .None
+    }
+    let limit = Position { x: 1000000.0, y: -1000000.0 }
+    assert matrix_nest(root, 1.0, 1.0, 1000000.0, limit) is .Some(_)
+    let .Some(big) = matrix_nest(root, 2.0, 2.0, 0.0, zero) else { assert false; return }
+    let .Some(small) = matrix_nest(root, 0.5, 0.5, 0.0, zero) else { assert false; return }
+    for sign in [-1.0f64, 1.0] {
+        assert matrix_nest(root, 1.0, 1.0, sign * 1000001.0, zero) is .None
+        assert matrix_nest(small, 1.0, 1.0, 0.0, Position { x: sign * 1000001.0, y: 0.0 }) is .None
+        assert matrix_nest(big, 1.0, 1.0, 0.0, Position { x: 0.0, y: sign * 500001.0 }) is .None
+    }
+}
+
+test "sixteen hand-computed petal tips use clockwise turns from the top" {
+    let root = ArtMatrix {}
+    let centre = Position { x: 177.0, y: 203.0 }
+    // Offsets for radius 116 from half-angle identities. The y offsets
+    // are the same sequence a quarter turn ahead with the sign reversed.
+    let offsets = [
+        0.0f64, 44.39127815435042, 82.02438661763952, 107.17002577130925,
+        116.0, 107.17002577130925, 82.02438661763952, 44.39127815435042,
+        0.0, -44.39127815435042, -82.02438661763952, -107.17002577130925,
+        -116.0, -107.17002577130925, -82.02438661763952, -44.39127815435042
+    ]
+    for i in 0..16u64 {
+        let .Some(petal) = matrix_nest(root, 0.375, 1.0, 22.5 * i.to_f64(), centre) else { assert false; return }
+        let tip = matrix_at(petal, Position { x: 0.0, y: -116.0 })
+        art_matrix_expect(tip, 177.0 + offsets[i], 203.0 - offsets[(i + 4) % 16])
+        if i == 4 {
+            art_matrix_expect(matrix_at(petal, Position { x: 8.0, y: -116.0 }), 293.0, 206.0)
+        }
+    }
+}

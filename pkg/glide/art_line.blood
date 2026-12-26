@@ -1,0 +1,172 @@
+/// A drawing statement is local to one source line. Names, anchors and
+/// transform operands stay unresolved until the enclosing scope is known.
+namespace glide
+
+priv fn art_arg(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<ArtArg> {
+    let span = cursor_span(tokens, at)
+    if at < tokens.len() && tokens[at].kind == .Number {
+        let _ = take_number(tokens, mut at, mut errors) ?? return .None
+        return .Some(ArtArg { text: tokens[at - 1].text.clone(), span })
+    }
+    if at >= tokens.len() || tokens[at].kind != .Name {
+        report(mut errors, span, "art_argument", "Expected a decimal, a name or a row field.")
+        return .None
+    }
+    let text = tokens[at].text.clone()
+    at += 1
+    if at < tokens.len() && tokens[at].text == "." {
+        at += 1
+        let field = take_name(tokens, mut at, mut errors) ?? return .None
+        text.push(".")
+        text.push(field.text)
+        span.end = field.span.end
+    }
+    .Some(ArtArg { text, span })
+}
+
+priv fn take_art_pair(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<ArtPoint> {
+    let span = cursor_span(tokens, at)
+    if !expect_token(tokens, mut at, "(", mut errors) { return .None }
+    let x = take_number(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, ",", mut errors) { return .None }
+    let y = take_number(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, ")", mut errors) { return .None }
+    span.end = tokens[at - 1].span.end
+    .Some(ArtPoint { x, y, span })
+}
+
+priv fn take_art_point(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<ArtPoint> {
+    if at >= tokens.len() || tokens[at].kind != .Name { return take_art_pair(tokens, mut at, mut errors) }
+    let object = take_name(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, ".", mut errors) { return .None }
+    let anchor = take_name(tokens, mut at, mut errors) ?? return .None
+    let span = object.span
+    span.end = anchor.span.end
+    .Some(ArtPoint { object: object.text, anchor: anchor.text, span })
+}
+
+priv fn take_art_ratio(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<ArtRatio> {
+    let span = cursor_span(tokens, at)
+    let value = take_number(tokens, mut at, mut errors) ?? return .None
+    let ratio = ArtRatio { value, span }
+    if at < tokens.len() && tokens[at].text == "*" {
+        at += 1
+        let index = take_name(tokens, mut at, mut errors) ?? return .None
+        ratio.span.end = index.span.end
+        ratio.index = index.text
+    }
+    if at < tokens.len() && tokens[at].text == "/" {
+        at += 1
+        let divisor = art_arg(tokens, mut at, mut errors) ?? return .None
+        ratio.span.end = divisor.span.end
+        ratio.divisor = .Some(divisor)
+    }
+    .Some(ratio)
+}
+
+priv fn take_art_call(part: Token, tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<ArtCall> {
+    let call = ArtCall { part: part.clone() }
+    if !expect_token(tokens, mut at, "(", mut errors) { return .None }
+    if at < tokens.len() && tokens[at].text != ")" {
+        loop {
+            let arg = art_arg(tokens, mut at, mut errors) ?? return .None
+            if call.args.len() >= MAX_PARAMS {
+                report(mut errors, arg.span, "limit_params", "Use at most $MAX_PARAMS arguments in a part call.")
+                return .None
+            }
+            call.args.push(arg)
+            if at >= tokens.len() || tokens[at].text != "," { break }
+            at += 1
+        }
+    }
+    if !expect_token(tokens, mut at, ")", mut errors) { return .None }
+    if at < tokens.len() && tokens[at].text == "stretch" {
+        at += 1
+        if !expect_token(tokens, mut at, "(", mut errors) { return .None }
+        call.x = take_art_ratio(tokens, mut at, mut errors) ?? return .None
+        if !expect_token(tokens, mut at, ",", mut errors) { return .None }
+        call.y = take_art_ratio(tokens, mut at, mut errors) ?? return .None
+        if !expect_token(tokens, mut at, ")", mut errors) { return .None }
+    }
+    if at < tokens.len() && tokens[at].text == "turn" {
+        at += 1
+        if !expect_token(tokens, mut at, "(", mut errors) { return .None }
+        call.turn = take_art_ratio(tokens, mut at, mut errors) ?? return .None
+        if !expect_token(tokens, mut at, ")", mut errors) { return .None }
+    }
+    if at < tokens.len() && tokens[at].text == "at" {
+        at += 1
+        call.at = take_art_point(tokens, mut at, mut errors) ?? return .None
+    }
+    .Some(call)
+}
+
+priv fn take_art_size(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<i64> {
+    let span = cursor_span(tokens, at)
+    let n = take_number(tokens, mut at, mut errors) ?? return .None
+    if n <= 0 {
+        report(mut errors, span, "art_size", "Use a positive width, radius or text size.")
+        return .None
+    }
+    .Some(n)
+}
+
+priv fn parse_art_line(tokens: Vec<Token>, mut errors: Vec<Diagnostic>) -> Option<ArtLine> {
+    let at = 0u64
+    let name = take_name(tokens, mut at, mut errors) ?? return .None
+    if name.text == "anchor" && (at >= tokens.len() || tokens[at].text != "=") {
+        let key = take_name(tokens, mut at, mut errors) ?? return .None
+        if !expect_token(tokens, mut at, "=", mut errors) { return .None }
+        let point = take_art_point(tokens, mut at, mut errors) ?? return .None
+        if !finished(tokens, at, mut errors) { return .None }
+        let statement = Span { end: tokens[at - 1].span.end, ..name.span }
+        return .Some(ArtLine { name: key, shape: .Anchor(point), statement })
+    }
+    if !expect_token(tokens, mut at, "=", mut errors) { return .None }
+    let kind = take_name(tokens, mut at, mut errors) ?? return .None
+    let shape: ArtShape = if kind.text == "line" || kind.text == "quad" {
+        let from = take_art_point(tokens, mut at, mut errors) ?? return .None
+        let control = if kind.text == "quad" {
+            take_art_point(tokens, mut at, mut errors) ?? return .None
+        } else { ArtPoint {} }
+        let to = take_art_point(tokens, mut at, mut errors) ?? return .None
+        if !expect_token(tokens, mut at, "stroke", mut errors) { return .None }
+        let ink = take_name(tokens, mut at, mut errors) ?? return .None
+        if !expect_token(tokens, mut at, "width", mut errors) { return .None }
+        let width = take_art_size(tokens, mut at, mut errors) ?? return .None
+        if kind.text == "quad" { ArtShape.Quad { from, control, to, ink, width } }
+        else { ArtShape.Line { from, to, ink, width } }
+    } else if kind.text == "circle" {
+        let centre = take_art_point(tokens, mut at, mut errors) ?? return .None
+        if !expect_token(tokens, mut at, "radius", mut errors) { return .None }
+        let radius = take_art_size(tokens, mut at, mut errors) ?? return .None
+        if !expect_token(tokens, mut at, "fill", mut errors) { return .None }
+        let ink = take_name(tokens, mut at, mut errors) ?? return .None
+        ArtShape.Disc { centre, radius, ink }
+    } else if kind.text == "text" {
+        if at >= tokens.len() {
+            report(mut errors, cursor_span(tokens, at), "cell_text", "Expected a quoted label.")
+            return .None
+        }
+        let text = cell_words(tokens[at], mut errors) ?? return .None
+        at += 1
+        if !expect_token(tokens, mut at, "at", mut errors) { return .None }
+        let point = take_art_point(tokens, mut at, mut errors) ?? return .None
+        let offset = ArtPoint {}
+        if at < tokens.len() && tokens[at].text == "offset" {
+            at += 1
+            offset = take_art_pair(tokens, mut at, mut errors) ?? return .None
+        }
+        if !expect_token(tokens, mut at, "size", mut errors) { return .None }
+        let size = take_art_size(tokens, mut at, mut errors) ?? return .None
+        if !expect_token(tokens, mut at, "fill", mut errors) { return .None }
+        let ink = take_name(tokens, mut at, mut errors) ?? return .None
+        ArtShape.Label { text, at: point, offset, size, ink }
+    } else {
+        let call = take_art_call(kind, tokens, mut at, mut errors) ?? return .None
+        ArtShape.Call(call)
+    }
+    if !finished(tokens, at, mut errors) { return .None }
+    let statement = Span { end: tokens[at - 1].span.end, ..name.span }
+    .Some(ArtLine { name, shape, statement })
+}

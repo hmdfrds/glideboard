@@ -1,0 +1,128 @@
+/// One block of authored lines. Repetition introduces a local index for
+/// exactly one call. Nesting uses other parts, never nested source blocks.
+namespace glide
+
+priv fn read_repeated_call(lines: Vec<SourceLine>, mut row: u64, mut left: u64,
+                           mut errors: Vec<Diagnostic>) -> Option<ArtLine> {
+    let start = lines[row].span
+    let tokens = lines[row].tokens
+    let at = 1u64
+    let index = take_name(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "in", mut errors) { return .None }
+    let count = art_arg(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "{", mut errors) || !finished(tokens, at, mut errors) { return .None }
+    row += 1
+    if !next_data(lines, mut row) || lines[row].tokens[0].text == "}" {
+        report(mut errors, start, "syntax_repeat", "Put one named part call inside the repeat block.")
+        return .None
+    }
+    if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
+    let line = parse_art_line(lines[row].tokens, mut errors) ?? return .None
+    if !(line.shape is .Call(_)) {
+        report(mut errors, line.name.span, "syntax_repeat", "Repeat a part call here.")
+        return .None
+    }
+    row += 1
+    if !next_data(lines, mut row) || lines[row].tokens[0].text != "}" {
+        let span = if row < lines.len() { lines[row].span } else { start }
+        report(mut errors, span, "syntax_repeat", "Close the repeat block after one call.")
+        return .None
+    }
+    if !finished(lines[row].tokens, 1, mut errors) { return .None }
+    row += 1
+    line.repeat = .Some(ArtRepeat { index, count })
+    .Some(line)
+}
+
+priv fn art_body(lines: Vec<SourceLine>, mut row: u64, mut left: u64,
+                 mut errors: Vec<Diagnostic>) -> Option<Vec<ArtLine>> {
+    let open = lines[row].span
+    row += 1
+    let body: Vec<ArtLine> = []
+    while next_data(lines, mut row) {
+        let tokens = lines[row].tokens
+        if tokens[0].text == "}" {
+            if !finished(tokens, 1, mut errors) { return .None }
+            if body.len() == 0 {
+                report(mut errors, open, "empty_part", "Give each part or frame a body.")
+                return .None
+            }
+            row += 1
+            return .Some(body)
+        }
+        if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
+        let item = if tokens[0].text == "repeat" && (tokens.len() == 1 || tokens[1].text != "=") {
+            read_repeated_call(lines, mut row, mut left, mut errors) ?? return .None
+        } else {
+            row += 1
+            parse_art_line(tokens, mut errors) ?? return .None
+        }
+        if body.find_index(|other| other.name.text == item.name.text) is .Some(_) {
+            report(mut errors, item.name.span, "duplicate_mark", "Marks, anchors and calls in a block need distinct names.")
+            return .None
+        }
+        body.push(item)
+    }
+    report(mut errors, open, "syntax_body", "Close this part or frame on a line of its own.")
+    .None
+}
+
+priv fn art_part(lines: Vec<SourceLine>, mut row: u64, mut left: u64,
+                 mut errors: Vec<Diagnostic>) -> Option<Part> {
+    let header = lines[row].tokens
+    let at = 1u64
+    let name = take_name(header, mut at, mut errors) ?? return .None
+    // These names always introduce primitives on the right of '='.
+    // Refuse an unreachable definition where it is written.
+    if name.text == "line" || name.text == "quad" || name.text == "circle" || name.text == "text" {
+        report(mut errors, name.span, "reserved_part", "Choose a part name distinct from the built-in marks.")
+        return .None
+    }
+    let part = Part { name }
+    if !expect_token(header, mut at, "(", mut errors) { return .None }
+    if at < header.len() && header[at].text != ")" {
+        loop {
+            let label = take_name(header, mut at, mut errors) ?? return .None
+            if part.params.len() >= MAX_PARAMS {
+                report(mut errors, label.span, "limit_params", "Use at most $MAX_PARAMS parameters in a part.")
+                return .None
+            }
+            if !charge(mut left, 1, label.span, mut errors) { return .None }
+            if part.params.find_index(|p| p.name.text == label.text) is .Some(_) {
+                report(mut errors, label.span, "duplicate_param", "Give every parameter a different name.")
+                return .None
+            }
+            let kind = take_name(header, mut at, mut errors) ?? return .None
+            if kind.text != "count" && kind.text != "paint" {
+                report(mut errors, kind.span, "param_type", "Use count or paint after the parameter name.")
+                return .None
+            }
+            part.params.push(ArtParam { name: label, kind })
+            if at >= header.len() || header[at].text != "," { break }
+            at += 1
+        }
+    }
+    if !expect_token(header, mut at, ")", mut errors) ||
+       !expect_token(header, mut at, "{", mut errors) || !finished(header, at, mut errors) { return .None }
+    part.body = art_body(lines, mut row, mut left, mut errors) ?? return .None
+    .Some(part)
+}
+
+priv fn art_page(lines: Vec<SourceLine>, mut row: u64, mut left: u64,
+                 mut errors: Vec<Diagnostic>) -> Option<ArtPage> {
+    let header = lines[row].tokens
+    let span = lines[row].span
+    let at = 1u64
+    let width = take_number(header, mut at, mut errors) ?? return .None
+    let height = take_number(header, mut at, mut errors) ?? return .None
+    if width <= 0 || height <= 0 {
+        report(mut errors, span, "frame_size", "Frame width and height must be positive.")
+        return .None
+    }
+    if !expect_token(header, mut at, "fill", mut errors) { return .None }
+    let ground = take_name(header, mut at, mut errors) ?? return .None
+    if !expect_token(header, mut at, "{", mut errors) || !finished(header, at, mut errors) { return .None }
+    let body = art_body(lines, mut row, mut left, mut errors) ?? return .None
+    span.end = lines[row - 1].span.end
+    .Some(ArtPage { width, height, ground, span, body })
+}
