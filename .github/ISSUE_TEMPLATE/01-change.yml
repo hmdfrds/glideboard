@@ -1,0 +1,38 @@
+name: Change or experiment
+description: Define one improvement or a question a small trial can answer.
+body:
+  - type: markdown
+    attributes:
+      value: Use a short title describing the outcome. Use invented examples only. Omit secrets, private files and local paths.
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: What should a reader or author be able to do? For a trial, name the question and the alternatives.
+      placeholder: A reader can compare two gauge settings without editing the board.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and links
+      description: Identify the affected reader, view or host. Say what stays unchanged. Link related issues, design sections or blockers when known.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Give each observable check a checkbox. Include a case that would expose a wrong result.
+      placeholder: |
+        - [ ] Both views use the same scale when east changes from 2 m to 4 m.
+        - [ ] West stays at 1 m and reset leaves every source byte untouched.
+    validations:
+      required: true
+  - type: textarea
+    id: picture
+    attributes:
+      label: Picture or diagram
+      description: Attach a fictional picture or draw a small diagram. Add a caption and mark any sketch as proposed.
+    validations:
+      required: true
