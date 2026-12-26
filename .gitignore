@@ -1,5 +1,8 @@
 .blood/
 /target/
+/*.exe
+/glide
+/glideview
 /.wt/
 *.log
 .env

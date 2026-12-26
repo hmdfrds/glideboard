@@ -1,0 +1,129 @@
+namespace glide
+
+priv fn gauge_preview(scene: str, name: str, value: i64) -> Selection {
+    Selection { scene: scene.clone(), preview: .Some(Setting { name: name.clone(), value }) }
+}
+
+test "explicit equal overrides and inherited inputs keep their own numeric spans" {
+    let source = "\u{feff}glide 1\r\n# 水\r\neast = input 2 m in 0..5 m step 0.5 m\r\nwest = 1 m\r\nscene same { east = 2.000 m }\r\nscene other { west = 3 m }"
+    let doc = read(source)
+    let base = evaluate(doc, Selection {})
+    let same = evaluate(doc, gauge_preview("same", "east", 4500))
+    let other = evaluate(doc, gauge_preview("other", "east", 0))
+    if !base.ok() || !same.ok() || !other.ok() { assert false; return }
+    if base.bindings.len() != 2 || same.bindings.len() != 2 || other.bindings.len() != 2 { assert false; return }
+    assert base.scene == "base" && base.bindings[0].owner == "base" && !base.bindings[0].temporary
+    assert base.bindings[0].value == 2000 && reading(base.bindings[0]) == "2 m"
+    let east = same.bindings[0]
+    assert same.scene == "same" && east.name == "east" && east.owner == "same"
+    assert east.original.value == 2000 && east.value == 4500 && east.temporary && reading(east) == "4.5 m"
+    assert east.grid is .Some(grid) && grid.step.value == 500
+    assert source[east.original.span.start..east.original.span.end] == "2.000"
+    assert east.original.span != base.bindings[0].original.span
+    assert same.bindings[1].owner == "base" && !same.bindings[1].temporary
+    assert other.bindings[0].owner == "base" && other.bindings[0].value == 0
+    assert other.bindings[0].original.span == base.bindings[0].original.span
+    assert other.bindings[1].owner == "other" && reading(other.bindings[1]) == "3 m"
+    assert doc.source == source && doc.facts.len() == 2 && doc.facts[0].initial.value == 2000
+}
+
+test "one preview drives every shape, the reachable track and the decoded caption" {
+    let source = "glide 1\neast = input 2 m in 0..5 m step 0.5 m\nwest = 1 m\nscene later { east = 5 m }\n"
+    source.push("warp -> loom -> cloth\nweft -> loom\nframe 160.5 124.25 {\n")
+    source.push("bar = rect (12.5,y(east)) (64,112) fill teal\n")
+    source.push("link = line (y(west),y(east)) (y(west),0) stroke ink width 1.25\n")
+    source.push("y = scale -1..9 m to 110..10\nbud = circle (64,y(east)) radius 3.5 fill gold\n")
+    source.push("pull = handle east along y at x=64.5\n}\n")
+    source.push("say \"水 {{east}} {east} \\\"{west}\\\" \\\\ {east}\"")
+    let doc = read(source)
+    let image = evaluate(doc, gauge_preview("later", "east", 4000))
+    if !image.ok() || image.panels.len() != 3 || doc.blocks.len() != 3 { assert false; return }
+    let .Chain(g) = image.panels[0].output else { assert false; return }
+    assert g.nodes.len() == 4 && g.edges.len() == 3 && g.edges[2] == (3u64, 1u64)
+    assert image.panels[1].span == doc.blocks[1].span
+    let .Drawing(c) = image.panels[1].output else { assert false; return }
+    if c.elements.len() != 4 { assert false; return }
+    assert c.width == 160.5 && c.height == 124.25
+    let bar = c.elements[0]
+    assert bar.name == "bar" && source[bar.span.start..bar.span.end] == "bar"
+    assert bar.uses.len() == 1 && bar.uses[0] == "east"
+    assert bar.geometry is .Rect { a, b, fill } && a.x == 12.5 && a.y == 60.0 && b.x == 64.0 && b.y == 112.0 && fill == "teal"
+    let link = c.elements[1]
+    assert link.uses.len() == 2 && link.uses[0] == "west" && link.uses[1] == "east"
+    assert link.geometry is .Line { a, b, ink, width } && a.x == 90.0 && a.y == 60.0 && b.x == 90.0 && b.y == 0.0 && ink == "ink" && width == 1.25
+    assert c.elements[2].geometry is .Circle { centre, radius, fill } && centre.x == 64.0 && centre.y == 60.0 && radius == 3.5 && fill == "gold"
+    let pull = c.elements[3]
+    assert pull.uses.len() == 1 && pull.uses[0] == "east"
+    let .Handle { fact, scale, point, low_y, high_y } = pull.geometry else { assert false; return }
+    assert fact == "east" && scale == "y" && point.x == 64.5 && point.y == 60.0
+    assert low_y == 100.0 && high_y == 50.0
+    let .Caption { text, uses } = image.panels[2].output else { assert false; return }
+    assert text == "水 {east} 4 m \"1 m\" \\ 4 m"
+    assert uses.len() == 2 && uses[0] == "east" && uses[1] == "west"
+    let reset = evaluate(doc, Selection { scene: "later" })
+    assert reset.ok() && reset.bindings.len() == 2 && reading(reset.bindings[0]) == "5 m"
+}
+
+test "invalid scenes and previews leave no partial picture" {
+    let doc = read("glide 1\nx = input 0 in -1..1 step 0.5\ny = 1\nsay \"{x}\"")
+    assert doc.ok()
+    for scene in ["", "unknown", "base!"] {
+        let image = evaluate(doc, Selection { scene: scene.clone() })
+        assert image.errors.len() == 1 && image.errors[0].code == "unknown_scene"
+        assert image.bindings.len() == 0 && image.panels.len() == 0
+    }
+    for value in [std.i64.MIN, -1500i64, 250i64, 1500i64, std.i64.MAX] {
+        let image = evaluate(doc, gauge_preview("base", "x", value))
+        assert image.errors.len() == 1 && image.errors[0].code == "off_grid"
+        assert image.bindings.len() == 0 && image.panels.len() == 0
+    }
+    let fixed = evaluate(doc, gauge_preview("base", "y", 1000))
+    assert fixed.errors.len() == 1 && fixed.errors[0].code == "expected_input"
+    let missing = evaluate(doc, gauge_preview("base", "z", 0))
+    assert missing.errors.len() == 1 && missing.errors[0].code == "unknown_fact"
+    let valid = evaluate(doc, gauge_preview("base", "x", -500))
+    assert valid.ok() && valid.bindings.len() == 2 && reading(valid.bindings[0]) == "-0.5"
+}
+
+test "the public evaluator trusts the source over altered caches and refuses failed reads" {
+    let doc = read("glide 1\nx = 7\nsay \"{x}\"")
+    doc.facts = []
+    doc.blocks = []
+    let image = evaluate(doc, Selection {})
+    assert image.ok() && image.panels.len() == 1 && image.panels[0].output is .Caption { text, uses } && text == "7" && uses.len() == 1
+    doc.source = "glide 1\nsay \"{missing}\""
+    let broken = evaluate(doc, Selection {})
+    assert broken.errors.len() == 1 && broken.errors[0].code == "unknown_fact"
+    assert broken.panels.len() == 0 && broken.bindings.len() == 0
+    let rejected = evaluate(read("glide 2"), Selection {})
+    assert !rejected.ok() && rejected.panels.len() == 0 && rejected.bindings.len() == 0
+}
+
+test "expanded caption limits count UTF-8 bytes and discard all partial output" {
+    let prefix = "glide 1\nx = 1000000 m\nsay \"first\"\nsay \""
+    // 455 readings of nine bytes leave one byte in the label.
+    for _i in 0..455u64 { prefix.push("{x}") }
+    let exact = evaluate(read(prefix.concat("!\"")), Selection {})
+    if !exact.ok() || exact.panels.len() != 2 { assert false; return }
+    assert exact.panels[1].output is .Caption { text, uses } && text.len == 4096 && uses.len() == 1
+    let over = evaluate(read(prefix.concat("é\"")), Selection {})
+    assert over.errors.len() == 1 && over.errors[0].code == "limit_reading"
+    assert over.bindings.len() == 0 && over.panels.len() == 0
+}
+
+test "captions also share a document-wide budget after expansion" {
+    let source = "glide 1\nx = 1000000 m\n"
+    let line = "say \""
+    for _i in 0..2048u64 { line.push("a") }
+    line.push("\"\n")
+    for _i in 0..127u64 { source.push(line) }
+    // Exactly 2048 bytes remain. The last caption expands to 2049 bytes.
+    source.push("say \"")
+    for _i in 0..227u64 { source.push("{x}") }
+    source.push("123456\"")
+    let doc = read(source)
+    assert doc.ok() && source.len <= MAX_BYTES
+    let over = evaluate_checked(doc, Selection {})
+    assert over.errors.len() == 1 && over.errors[0].code == "limit_reading"
+    assert over.bindings.len() == 0 && over.panels.len() == 0
+}

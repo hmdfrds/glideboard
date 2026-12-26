@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPILER = "0.0.21"
@@ -52,6 +53,11 @@ def main():
         raise SystemExit("No native tests ran.")
     if any(key != "executed" and int(n) for key, n in counts):
         raise SystemExit("Resolve or explain incomplete test coverage before release.")
+
+    with tempfile.TemporaryDirectory(prefix="glide-build-") as folder:
+        program = Path(folder) / ("glide.exe" if os.name == "nt" else "glide")
+        verify(["blood", "build", "glidecli.main", "-o", str(program)], env)
+        verify([sys.executable, "tools/smoke.py", str(program)], env)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,11 @@
+/// One step by keyboard or button. Host controls use the same legal grid as a grab.
+namespace glide
+
+pub fn step(binding: Binding, up: bool) -> Option<Setting> {
+    let .Some(grid) = binding.grid else { return .None }
+    if !valid_name(binding.name) || !on_grid(grid, binding.value) || binding.original.unit != grid.domain.unit { return .None }
+    let delta = if up { grid.step.value } else { -grid.step.value }
+    let value = binding.value + delta
+    if !on_grid(grid, value) { return .None }
+    .Some(Setting { name: binding.name.clone(), value })
+}

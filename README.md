@@ -1,8 +1,22 @@
 # Glideboard
 
-**[Try the Glide 1 reader](docs/glide.md)** · [Examples](examples/) · [Implementation progress](https://github.com/hmdfrds/glideboard/issues/11)
+**[Use the command line](docs/cli.md)** · [Glide 1 language](docs/glide.md) · [Examples](examples/) · [Implementation progress](https://github.com/hmdfrds/glideboard/issues/11)
 
 Give a measurement a name. Use it in marks and sentences. In the [shoot](examples/shoot.glide), changing one number moves the stem and the bud together and updates the caption. The experimental reader is a separate Blood package with no file or window access.
+
+## One edit, two ways to inspect it
+
+An agent can ask for exact byte positions and an edit proposal. A person can add `--text` for a reading. Both use the same source. Here is a working example with [two gauges](examples/gauges.glide). See the [build instructions](docs/cli.md) first.
+
+```sh
+glide check examples/gauges.glide
+glide inspect examples/gauges.glide --scene later --preview east 4 --text
+glide set examples/gauges.glide east 4 --expect 5 --scene later
+```
+
+In the preview, east reads 4 m, the grip sits at y = 32 and west still reads 1 m. The proposal changes one token on line four. The file stays untouched.
+
+## The wider design
 
 **[Explore the proposed visual language](docs/design/README.md)** · [Syntax](docs/design/language.md) · [Light and dark](docs/design/appearance.md) · [Blood architecture](docs/design/architecture.md) · [Council findings](docs/design/council.md)
 

@@ -1,0 +1,128 @@
+namespace glide
+
+priv fn gauge_track(width: f64) -> Track {
+    Track { scene: "later", block: 0, mark: "pull", left: 13.0, top: 29.0, width }
+}
+
+priv fn screen_y(t: Track, local: f64) -> f64 { t.top + local * (t.width / 160.0) }
+
+test "the release position alone requests one change to the equal override" {
+    let original = edit_gauge("1", "2", "")
+    for width in [320.0f64, 960.0] {
+        let t = gauge_track(width)
+        for path in ["direct", "many", "cancel"] {
+            let .Some(host) = EditBuffer.open(original) else { assert false; return }
+            let start = host.snapshot()
+            let .Some(g) = Grab.press(start, t, screen_y(t, 80.0)) else { assert false; return }
+            let moves: Vec<(f64, i64)> = if path == "direct" { [(40.0, 4000)] } else {
+                [(76.0, 2000), (72.0, 2500), (68.0, 2500), (64.0, 3000),
+                 (60.0, 3000), (56.0, 3000), (52.0, 3500), (48.0, 3500)]
+            }
+            for sample in moves {
+                let .Some(view) = g.preview(start, t, screen_y(t, sample.0)) else { assert false; return }
+                let picture = evaluate(start.doc, view)
+                assert picture.ok() && picture.scene == "later"
+                assert picture.bindings.any(|b| b.name == "east" && b.owner == "later" && b.temporary && b.value == sample.1)
+                assert picture.bindings.any(|b| b.name == "west" && b.value == 1000 && !b.temporary)
+            }
+            assert host.snapshot().doc.source == original
+            let end = screen_y(t, 40.0)
+            if path == "cancel" {
+                g.cancel()
+                assert g.release(start, t, end) is .None
+                assert host.snapshot().revision == start.revision && host.snapshot().doc.source == original
+                continue
+            }
+            let .Some(edit) = g.release(start, t, end) else { assert false; return }
+            assert edit.name == "east" && edit.scene == "later" && edit.expected == 2000 && edit.value == 4000
+            assert g.release(start, t, end) is .None
+            assert g.preview(start, t, end) is .None
+            let reply = host.apply(start.revision, edit)
+            assert host.current(reply) && reply.proposal.changed && reply.revision == start.revision + 1
+            assert host.snapshot().doc.source == edit_gauge("1", "4", "")
+        }
+    }
+}
+
+test "inward and outward grips reach both ends and clamp outside the frame" {
+    for width in [320.0f64, 960.0] {
+        let t = gauge_track(width)
+        for start in ["0", "5"] {
+            let now = EditSnapshot { revision: 1, doc: read(edit_gauge("1", start, "")) }
+            let first = if start == "0" { 112.0 } else { 12.0 }
+            let last = if start == "0" { 12.0 } else { 112.0 }
+            let expected = if start == "0" { 5000i64 } else { 0i64 }
+            for offset in [-8.0f64, 8.0] {
+                let press = screen_y(t, first + offset)
+                let .Some(g) = Grab.press(now, t, press) else { assert false; return }
+                let .Some(view) = g.preview(now, t, screen_y(t, last + offset)) else { assert false; return }
+                assert view.preview is .Some(setting) && setting.value == expected
+                let beyond = screen_y(t, last + offset + (last - first))
+                let .Some(edit) = g.release(now, t, beyond) else { assert false; return }
+                assert edit.value == expected
+            }
+        }
+    }
+}
+
+test "a stationary press, returning to the start and a half step keep the original offset" {
+    let now = EditSnapshot { revision: 1, doc: read(edit_gauge("1", "2", "")) }
+    for width in [320.0f64, 960.0] {
+        let t = gauge_track(width)
+        let press = screen_y(t, 80.0)
+        let .Some(still) = Grab.press(now, t, press) else { assert false; return }
+        assert still.release(now, t, press) is .None
+        let .Some(g) = Grab.press(now, t, press) else { assert false; return }
+        let .Some(tie) = g.preview(now, t, screen_y(t, 75.0)) else { assert false; return }
+        assert tie.preview is .Some(setting) && setting.value == 2500
+        assert g.release(now, t, press) is .None
+        assert g.release(now, t, screen_y(t, 40.0)) is .None
+    }
+}
+
+test "a changed view or revision ends the grab even if the original is restored" {
+    let source = edit_gauge("1", "2", "")
+    let now = EditSnapshot { revision: 1, doc: read(source) }
+    let t = gauge_track(320.0)
+    let press = screen_y(t, 80.0)
+    let end = screen_y(t, 40.0)
+    for other in [
+        Track { scene: "base", ..t.clone() }, Track { mark: "left", ..t.clone() },
+        Track { block: 1, ..t.clone() }, Track { left: 14.0, ..t.clone() },
+        Track { top: 30.0, ..t.clone() }, gauge_track(960.0)
+    ] {
+        let .Some(g) = Grab.press(now, t, press) else { assert false; return }
+        assert g.preview(now, other, end) is .None
+        assert g.release(now, t, end) is .None
+    }
+    for other in [
+        EditSnapshot { revision: 2, doc: read(source) },
+        EditSnapshot { revision: 1, doc: read(source.replace("112..12", "110..10")) }
+    ] {
+        let .Some(g) = Grab.press(now, t, press) else { assert false; return }
+        assert g.release(other, t, end) is .None
+        assert g.release(now, t, end) is .None
+    }
+}
+
+test "invalid transforms, inputs, inherited declarations and non-handles cannot request edits" {
+    let source = edit_gauge("1", "2", "")
+    let now = EditSnapshot { revision: 1, doc: read(source) }
+    let t = gauge_track(320.0)
+    let press = screen_y(t, 80.0)
+    for bad in [
+        Track { block: std.u64.MAX, ..t.clone() }, Track { mark: "y", ..t.clone() },
+        Track { scene: "absent", ..t.clone() }, Track { top: std.f64.NAN, ..t.clone() },
+        Track { top: 18014398509481984.0, ..t.clone() },
+        gauge_track(0.0), gauge_track(-1.0), gauge_track(std.f64.INFINITY)
+    ] {
+        assert Grab.press(now, bad, press) is .None
+    }
+    let inherited = read(source.concat("\r\nscene other { west = 3 m }"))
+    assert inherited.ok()
+    assert Grab.press(EditSnapshot { revision: 1, doc: inherited }, Track { scene: "other", ..t.clone() }, press) is .None
+    assert Grab.press(now, t, std.f64.NAN) is .None
+    let .Some(g) = Grab.press(now, t, press) else { assert false; return }
+    assert g.preview(now, t, std.f64.INFINITY) is .None
+    assert g.release(now, t, screen_y(t, 40.0)) is .None
+}

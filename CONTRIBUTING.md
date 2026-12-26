@@ -32,7 +32,7 @@ Use Python 3.9+ and Blood 0.0.21 with a compatible Clang and native linker. On t
 python tools/verify.py
 ```
 
-The script checks the installed version, type-checks the workspace, runs native tests and reports missing or skipped execution. A nonzero exit stops verification. Preserve the output with the revision you tested. Repeat the checks on a clean checkout when a change affects installation, packaging or build setup.
+The script checks the installed version, type-checks the workspace, runs native tests and reports missing or skipped execution. It then builds a temporary CLI and checks its output, exit statuses and source preservation against the examples. A nonzero exit stops verification. Preserve the output with the revision you tested. Repeat the checks on a clean checkout when a change affects installation, packaging or build setup.
 
 ## Organize the GitHub work
 

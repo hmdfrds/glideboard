@@ -1,0 +1,110 @@
+namespace glidecli
+
+priv fn output_example() -> glide.Document {
+    let source = "\u{feff}glide 1\r\n# 水\r\neast = input 2 m in 0..5 m step 0.5 m\r\nwest = 1 m\r\n"
+    source.push("scene later { east = 2.000 m }\r\nseed -> shoot -> tree\nframe 160 124 {\n")
+    source.push("y = scale 0..5 m to 112..12\nbar = rect (12,y(east)) (64,112) fill teal\n")
+    source.push("link = line (y(west),y(east)) (64,112) stroke ink width 1.25\n")
+    source.push("bud = circle (64,y(east)) radius 3.5 fill gold\npull = handle east along y at x=64\n}\n")
+    source.push("say \"水 {{east}} {east} \\\"{west}\\\" \\\\ {east}\"")
+    glide.read(source)
+}
+
+test "check counts source bytes and declarations while errors preserve UTF-8 and control characters" {
+    let doc = output_example()
+    let result = std.json.Value.parse(summary(doc))?
+    assert result.get("schema")?.as_str() == .Some("glide/1")
+    assert result.get("ok")?.as_bool() == .Some(true)
+    assert result.get("bytes")?.as_u64() == .Some(doc.source.len)
+    assert result.get("facts")?.as_u64() == .Some(2)
+    assert result.get("scenes")?.as_u64() == .Some(1)
+    assert result.get("panels")?.as_u64() == .Some(3)
+    let message = "水\n\"quoted\"\\"
+    let problem = glide.Diagnostic { code: "example", message: message.clone(), span: glide.Span { start: 4, end: 9, column: 5 } }
+    let raw = diagnostics([problem])
+    assert !raw.contains("\n") && !raw.contains("\r")
+    let failure = std.json.Value.parse(raw)?
+    assert failure.get("ok")?.as_bool() == .Some(false)
+    let item = failure.get("diagnostics")?.at(0)?
+    assert item.get("message")?.as_str() == .Some(message)
+    assert item.get("span")?.get("column")?.as_u64() == .Some(5)
+    assert std.json.Value.parse(summary(glide.read("glide 2")))?.get("ok")?.as_bool() == .Some(false)
+}
+
+test "inspection separates preview values, exact tokens and owners and describes each panel" {
+    let doc = output_example()
+    let preview = glide.Setting { name: "east", value: 4000 }
+    let pic = glide.evaluate(doc, glide.Selection { scene: "later", preview: .Some(preview) })
+    let .Some(raw) = inspection(doc, pic) else { assert false; return }
+    assert !raw.contains("\n") && !raw.contains("\r")
+    let result = std.json.Value.parse(raw)?
+    assert result.get("scene")?.as_str() == .Some("later")
+    assert result.get("scenes")?.at(0)?.as_str() == .Some("base")
+    assert result.get("scenes")?.at(1)?.as_str() == .Some("later")
+    let east = result.get("bindings")?.at(0)?
+    assert east.get("name")?.as_str() == .Some("east")
+    assert east.get("unit")?.as_str() == .Some("m")
+    assert east.get("owner")?.as_str() == .Some("later")
+    assert east.get("temporary")?.as_bool() == .Some(true)
+    assert east.get("value")?.as_str() == .Some("4")
+    assert east.get("original")?.as_str() == .Some("2")
+    assert east.get("spelling")?.as_str() == .Some("2.000")
+    let grid = east.get("grid")?
+    assert grid.get("low")?.as_str() == .Some("0")
+    assert grid.get("high")?.as_str() == .Some("5")
+    assert grid.get("step")?.as_str() == .Some("0.5")
+    let west = result.get("bindings")?.at(1)?
+    assert west.get("owner")?.as_str() == .Some("base")
+    assert west.get_view("grid") is .None
+    let panels = result.get("panels")?
+    let chain = panels.at(0)?
+    assert chain.get("nodes")?.at(0)?.get("name")?.as_str() == .Some("seed")
+    assert chain.get("edges")?.at(1)?.get("to")?.as_str() == .Some("tree")
+    let marks = panels.at(1)?.get("elements")?
+    assert marks.at(0)?.get("a")?.get("y")?.as_f64() == .Some(32.0)
+    assert marks.at(1)?.get("width")?.as_f64() == .Some(1.25)
+    assert marks.at(1)?.get("uses")?.at(0)?.as_str() == .Some("west")
+    assert marks.at(2)?.get("radius")?.as_f64() == .Some(3.5)
+    assert marks.at(3)?.get("name")?.as_str() == .Some("pull")
+    assert marks.at(3)?.get("low_y")?.as_f64() == .Some(112.0)
+    assert marks.at(3)?.get("high_y")?.as_f64() == .Some(12.0)
+    assert panels.at(2)?.get("text")?.as_str() == .Some("水 {east} 4 m \"1 m\" \\ 4 m")
+    assert panels.at(2)?.get("uses")?.len() == 2
+}
+
+test "proposal exposes only the owned byte slice and distinguishes a no-op from a stale value" {
+    let doc = output_example()
+    let edit = glide.Edit { scene: "later", name: "east", expected: 2000, value: 4500 }
+    let result = std.json.Value.parse(proposal(edit, glide.propose(doc, edit)))?
+    assert result.get_view("source") is .None
+    assert result.get("owner")?.as_str() == .Some("later")
+    assert result.get("expected")?.as_str() == .Some("2")
+    assert result.get("value")?.as_str() == .Some("4.5")
+    assert result.get("changed")?.as_bool() == .Some(true)
+    assert result.get("before")?.as_str() == .Some("2.000")
+    assert result.get("after")?.as_str() == .Some("4.5")
+    let span = result.get("span")?
+    assert span.get("line")?.as_u64() == .Some(5)
+    let .Some(start) = span.get("start")?.as_u64() else { assert false; return }
+    let .Some(end) = span.get("end")?.as_u64() else { assert false; return }
+    assert start < end && end <= doc.source.len && doc.source[start..end] == "2.000"
+    edit.value = 2000
+    let same = std.json.Value.parse(proposal(edit, glide.propose(doc, edit)))?
+    assert same.get("changed")?.as_bool() == .Some(false)
+    assert same.get("after")?.as_str() == .Some("2.000")
+    edit.expected = 0
+    let stale = std.json.Value.parse(proposal(edit, glide.propose(doc, edit)))?
+    assert stale.get("diagnostics")?.at(0)?.get("code")?.as_str() == .Some("edit_conflict")
+    assert stale.get_view("after") is .None
+}
+
+test "inspection discards partial output for an invalid byte range or a dangling edge" {
+    let doc = output_example()
+    let pic = glide.evaluate(doc, glide.Selection {})
+    if pic.bindings.len() == 0 { assert false; return }
+    pic.bindings[0].original.span = glide.Span { start: 1, end: 2 }
+    assert inspection(doc, pic) is .None
+    let graph = glide.Graph { edges: [(0u64, 1u64)] }
+    let panel = glide.Panel { span: glide.Span {}, output: .Chain(graph) }
+    assert inspection(doc, glide.Picture { scene: "base", panels: [panel] }) is .None
+}

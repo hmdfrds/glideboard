@@ -1,0 +1,34 @@
+namespace glide
+
+test "an exact relative midpoint never rewrites the higher input on a reversed scale" {
+    let src = "glide 1\nx = input 9 in 0..10 step 1\nframe 16 10 {\ny = scale 0..10 to 1..0\npull = handle x along y at x=5\n}"
+    let now = EditSnapshot { revision: 1, doc: read(src) }
+    let six = EditSnapshot { revision: 2, doc: read(src.replace("input 9", "input 6")) }
+    for m in [1.0f64, 3.0] {
+        let t = Track { block: 0, mark: "pull", width: 320.0 * m }
+        for offset in [0.0f64, 2.0] {
+            let .Some(g) = Grab.press(now, t, 2.0 * m + offset) else { assert false; return }
+            assert g.release(now, t, 3.0 * m + offset) is .None
+            let .Some(h) = Grab.press(six, t, 8.0 * m + offset) else { assert false; return }
+            let .Some(next) = h.release(six, t, 7.0 * m + offset) else { assert false; return }
+            assert next.expected == 6000 && next.value == 7000
+        }
+    }
+}
+
+test "a nonintegral zoom preserves the same exact midpoint in pixels at both widths" {
+    let doc = read("glide 1\nx = input 0 in 0..3 step 1\nframe 3 3 {\ny = scale 0..3 to 0.75..0.975\npull = handle x along y at x=1\n}")
+    let now = EditSnapshot { revision: 1, doc }
+    for m in [1.0f64, 3.0] {
+        let t = Track { block: 0, mark: "pull", width: 320.0 * m }
+        let .Some(g) = Grab.press(now, t, 80.0 * m) else { assert false; return }
+        let .Some(low) = g.preview(now, t, 92.0 * m - 0.001) else { assert false; return }
+        assert low.preview is .Some(setting) && setting.value == 1000
+        let .Some(next) = g.release(now, t, 92.0 * m) else { assert false; return }
+        assert next.expected == 0 && next.value == 2000
+    }
+    // The valid scale denominator can exceed 2^53 even for a tiny numerator.
+    assert ratio(0, 4000000000000000000) == 0.0
+    assert ratio(1, 4000000000000000000) == 0.00000000000000000025
+    assert ratio(-1, 4000000000000000000) == -0.00000000000000000025
+}

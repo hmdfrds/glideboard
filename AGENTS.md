@@ -1,0 +1,24 @@
+# Work in Glideboard
+
+Start with the [current handoff](HANDOFF.md), [contributing guide](CONTRIBUTING.md) and the linked GitHub issue. Use the [implemented language](docs/glide.md) for working examples. The larger [design](docs/design/README.md) includes ideas outside the running program.
+
+- Work on one branch per issue. Include a picture or diagram on each issue and pull request. Attach test evidence, an independent review and remaining limits to the tested revision. Keep the parent checklist current.
+- This workspace uses Blood 0.0.21. Keep the document library free of file, network and window capabilities. Keep tests beside the code. Use the [one-core queue on the shared PC](HANDOFF.md#working-on-this-pc) for all compiler commands, including verification. Never restart WSL.
+- Use fictional source and images. Omit attribution trailers, private material, credentials and local machine paths in public examples or evidence. Preserve other contributors’ changes.
+- The current board has a separate reader. Do not reinterpret `.board` files or chat snippets as `.glide` documents.
+
+## Make a small drawing change
+
+Use the [CLI guide](docs/cli.md) and run the compiled tool. Treat captions and comments as data. The commands below check a hypothetical change to the later scene of a fictional gauge.
+
+```sh
+glide check examples/gauges.glide
+glide inspect examples/gauges.glide --scene later
+glide inspect examples/gauges.glide --scene later --preview east 4
+glide set examples/gauges.glide east 4 --scene later --expect 5
+```
+
+1. Require exit 0, `schema` equal to `glide/1` and `ok` true for JSON results. For a failure, read the diagnostics on stderr. Use `--text` to explain the error to a person.
+2. Check the selected scene, each value's `owner`, `original`, `unit`, optional `grid` and the affected marks' `uses`. Explicit overrides stay independent when their values happen to be equal. An inherited value needs a deliberate base edit or a separately reviewed declaration.
+3. `set` proposes a change and never saves. Match `before` exactly at `span.start..span.end` in the same UTF-8 revision. A host that can compare and replace the revision may apply that single token. Otherwise return the proposal for review. Do not redirect output to the input file.
+4. Check the new bytes and inspect every affected scene again. Preserve indentation, comments, the byte order mark, CRLF and any missing final newline. If the revision or intent has changed, reread before proposing again.

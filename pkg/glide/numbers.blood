@@ -76,26 +76,30 @@ priv fn weighted_at_twice(scale: Scale, twice: i64) -> i64 {
 }
 
 priv fn at_twice(scale: Scale, twice: i64) -> f64 {
-    let numerator = weighted_at_twice(scale, twice)
-    let divisor = 2 * (scale.domain.high - scale.domain.low) * ONE
+    ratio(weighted_at_twice(scale, twice), 2 * (scale.domain.high - scale.domain.low) * ONE)
+}
+
+priv fn ratio(numerator: i64, divisor: i64) -> f64 {
     // One rounding only, even at a midpoint. Both operands are exact here.
     let magnitude = numerator.abs()
-    if magnitude <= 9007199254740992i64 { return numerator.to_f64() / divisor.to_f64() }
+    if magnitude <= 9007199254740992i64 && divisor <= 9007199254740992i64 { return numerator.to_f64() / divisor.to_f64() }
 
-    // The divisor is in [2000, 4e12]. For larger numerators the quotient
-    // starts between 2251 and 4e15. Collect its 53 significant bits, then
-    // round once to nearest, ties to even. Both final casts are exact.
+    // A displacement expressed as a fraction of frame width may have a
+    // denominator as large as 4e18. Doubling its remainder still fits i64.
+    // Accumulate 53 significant bits and round only once (nearest, even).
+    // The factor is an exact power of two, at most 2^115.
+    if magnitude == 0 { return 0.0 }
     let bits = magnitude / divisor
     let rest = magnitude % divisor
-    let factor = 1i64
+    let factor = 1.0f64
     while bits < 4503599627370496i64 {
         bits *= 2
         rest *= 2
-        factor *= 2
+        factor *= 2.0
         if rest >= divisor { rest -= divisor; bits += 1 }
     }
     if rest * 2 > divisor || (rest * 2 == divisor && bits % 2 != 0) { bits += 1 }
-    let result = bits.to_f64() / factor.to_f64()
+    let result = bits.to_f64() / factor
     if numerator < 0 { -result } else { result }
 }
 
@@ -126,12 +130,23 @@ priv fn precise_track(grid: Grid, scale: Scale) -> bool {
 /// Equality goes to the higher input on either orientation of the track.
 pub fn snap(grid: Grid, scale: Scale, coordinate: f64) -> Option<i64> {
     if !coordinate.is_finite() || !precise_track(grid, scale) { return .None }
+    nearest(grid, scale, coordinate, .None, ONE)
+}
+
+/// During a grab the exact source value is available. Compare the displacement
+/// and the exact projected difference as fractions of the same frame width.
+/// This avoids rounding either the origin or the zoom before comparing.
+priv fn nearest(grid: Grid, scale: Scale, coordinate: f64, origin: Option<i64>, width: i64) -> Option<i64> {
+    if !coordinate.is_finite() { return .None }
     let step = grid.step.value
     let low = 0i64
     let high = (grid.domain.high - grid.domain.low) / step
     while low < high {
         let mid = low + (high - low) / 2
-        let boundary = at_twice(scale, 2 * (grid.domain.low + mid * step) + step)
+        let twice = 2 * (grid.domain.low + mid * step) + step
+        let boundary = if origin is .Some(start) {
+            ratio((twice - 2 * start) * (scale.last - scale.first), 2 * (scale.domain.high - scale.domain.low) * width)
+        } else { at_twice(scale, twice) }
         let higher = if scale.first < scale.last { coordinate >= boundary } else { coordinate <= boundary }
         if higher { low = mid + 1 } else { high = mid }
     }

@@ -1,0 +1,107 @@
+/// Command boundary. Refusals never emit partial JSON, a replacement or a picture.
+namespace glidecli
+
+priv fn emit(value: str) -> u8 needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(value)?
+        0
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("Glide could not write the result.")
+            3
+        }
+    }
+}
+
+priv fn failure(errors: Vec<glide.Diagnostic>, text: bool, status: u8) -> u8 needs { std.sys.Stdio } {
+    if text {
+        for e in errors {
+            std.sys.Stdio.eprintln("${e.span.line}:${e.span.column}  [${e.code}] ${e.message}")
+        }
+    } else { std.sys.Stdio.eprintln(diagnostics(errors)) }
+    status
+}
+
+priv fn fault(code: str, message: str, text: bool, status: u8) -> u8 needs { std.sys.Stdio } {
+    failure([glide.Diagnostic { code: code.clone(), message: message.clone(), span: glide.Span {} }], text, status)
+}
+
+priv fn show_reading(pic: glide.Picture) -> str {
+    let out = "Scene  ${pic.scene}\n"
+    for binding in pic.bindings {
+        let s = binding.original.span
+        let state = if binding.temporary { "  (preview)" } else { "" }
+        out.push("${binding.name} = ${glide.reading(binding)}$state  •  ${binding.owner}  ${s.line}:${s.column}")
+        if binding.grid is .Some(grid) {
+            out.push("  [${glide.number_text(grid.domain.low)}..${glide.number_text(grid.domain.high)} step ${glide.number_text(grid.step.value)}]")
+        }
+        out.push("\n")
+    }
+    for i in 0..pic.panels.len() {
+        match pic.panels[i].output {
+            .Caption { text, .. } => out.push("$text\n")
+            .Chain(graph) => {
+                out.push("Graph · panel ${i + 1}\n")
+                for edge in graph.edges { out.push("${graph.nodes[edge.0].name} → ${graph.nodes[edge.1].name}\n") }
+            }
+            .Drawing(canvas) => {
+                out.push("Frame  ${canvas.width} × ${canvas.height}\n")
+                for element in canvas.elements {
+                    out.push("  ${element.name}")
+                    for name in element.uses { out.push("  ← $name") }
+                    out.push("\n")
+                }
+            }
+        }
+    }
+    out
+}
+
+priv fn run(cmd: Request, doc: glide.Document) -> u8 needs { std.sys.Stdio } {
+    if !doc.ok() { return failure(doc.errors, cmd.text, 1) }
+    if cmd.verb == "check" {
+        if !cmd.text { return emit(summary(doc).concat("\n")) }
+        return emit("Valid Glide 1  •  ${doc.facts.len()} values, ${doc.scenes.len()} named scenes, ${doc.blocks.len()} panels\n")
+    }
+    if cmd.edit is .Some(edit) {
+        let change = glide.propose(doc, edit)
+        if !change.ok() { return failure(change.errors, cmd.text, 1) }
+        if cmd.source { return emit(change.source) }
+        if cmd.text {
+            let status = if change.changed { "Proposed" } else { "Unchanged" }
+            return emit("$status  ${edit.scene} / ${edit.name}  ${change.before} → ${change.after}  at ${change.span.line}:${change.span.column}\n")
+        }
+        return emit(proposal(edit, change).concat("\n"))
+    }
+    let pic = glide.evaluate(doc, cmd.selection)
+    if !pic.ok() { return failure(pic.errors, cmd.text, 1) }
+    if cmd.text { return emit(show_reading(pic)) }
+    let .Some(report) = inspection(doc, pic) else {
+        return fault("invalid_output", "The result is inconsistent. Read the drawing again.", false, 1)
+    }
+    emit(report.concat("\n"))
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let args: Vec<str> = []
+    for raw in std.os.args_bytes() {
+        let word = try { std.text.from_utf8_slice(raw.view_of())? } catch {
+            std.Malformed { .. } => return fault("usage", "Use UTF-8 for command arguments.", false, 2)
+        }
+        args.push(word)
+    }
+    if args.len() == 0 || (args.len() == 1 && (args[0] == "help" || args[0] == "--help" || args[0] == "-h")) {
+        return emit(usage())
+    }
+    if args.len() == 1 && args[0] == "schema" { return emit(schema().concat("\n")) }
+    let .Some(cmd) = options(args) else {
+        return fault("usage", "Check the command, file type, numbers and flags. Run 'glide help' for usage.", args.any(|a| a == "--text"), 2)
+    }
+    let bytes = try {
+        if cmd.path == "-" { std.sys.Stdio.read_all_bytes(glide.MAX_BYTES)? }
+        else { std.sys.Fs.read_regular_bounded(cmd.path, glide.MAX_BYTES)? }
+    } catch {
+        std.sys.IoError { kind, .. } => return fault("input", "Expected a readable source up to ${glide.MAX_BYTES} bytes. ${kind.message()}", cmd.text, 3)
+    }
+    run(cmd, glide.read_bytes(bytes.view_of()))
+}
