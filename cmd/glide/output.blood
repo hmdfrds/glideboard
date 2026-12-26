@@ -54,7 +54,7 @@ priv fn summary(doc: glide.Document) -> str {
 }
 
 /// The exact numeric token belongs to the original owner, even during a preview.
-priv fn write_binding(mut w: std.json.Writer, source: str, b: glide.Binding) -> bool {
+priv fn write_binding(mut w: std.json.Writer, source: str, scene: str, b: glide.Binding) -> bool {
     let s = b.original.span
     if s.start >= s.end || s.end > source.len { return false }
     if !std.bytes.is_valid_utf8_range(std.bytes.of_str(source), s.start, s.end) { return false }
@@ -63,6 +63,8 @@ priv fn write_binding(mut w: std.json.Writer, source: str, b: glide.Binding) -> 
     w.begin_object()
     w.field_str("name", b.name)
     w.field_str("owner", b.owner)
+    w.field_bool("inherited", b.owner != scene)
+    w.field_bool("previewable", b.grid is .Some(_))
     w.field_str("unit", b.original.unit)
     w.field_str("value", glide.number_text(b.value))
     w.field_str("original", glide.number_text(b.original.value))
@@ -187,7 +189,7 @@ priv fn inspection(doc: glide.Document, pic: glide.Picture) -> Option<str> {
     w.key("bindings")
     w.begin_array()
     for b in pic.bindings {
-        if !write_binding(mut w, doc.source, b) { return .None }
+        if !write_binding(mut w, doc.source, pic.scene, b) { return .None }
     }
     w.end_array()
     w.key("panels")
@@ -200,13 +202,25 @@ priv fn inspection(doc: glide.Document, pic: glide.Picture) -> Option<str> {
     .Some(w.finish())
 }
 
+/// A verified override owns its literal even if it equals the base value.
+priv fn read_by(doc: glide.Document, edit: glide.Edit) -> Vec<str> {
+    let readers: Vec<str> = [edit.scene.clone()]
+    if edit.scene == "base" {
+        for scene in doc.scenes {
+            if scene.target != edit.name { readers.push(scene.name.clone()) }
+        }
+    }
+    readers
+}
+
 /// A verified replacement, never the rest of the source or a save acknowledgement.
-priv fn proposal(edit: glide.Edit, change: glide.Proposal) -> str {
+priv fn proposal(doc: glide.Document, edit: glide.Edit, change: glide.Proposal) -> str {
     if change.errors.len() != 0 { return diagnostics(change.errors) }
     if !change.ok() { return invalid_output(change.span) }
     let w = response(true)
     w.field_str("name", edit.name)
     w.field_str("owner", edit.scene)
+    w.field("read_by", read_by(doc, edit))
     w.field_str("expected", glide.number_text(edit.expected))
     w.field_str("value", glide.number_text(edit.value))
     w.field_bool("changed", change.changed)

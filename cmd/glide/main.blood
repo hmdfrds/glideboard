@@ -1,15 +1,12 @@
 /// Command boundary. Refusals never emit partial JSON, a replacement or a picture.
 namespace glidecli
 
-priv fn emit(value: str) -> u8 needs { std.sys.Stdio } {
+priv fn emit(value: str, text: bool) -> u8 needs { std.sys.Stdio } {
     try {
         std.sys.Stdio.write_out(value)?
         0
     } catch {
-        std.sys.IoError { .. } => {
-            std.sys.Stdio.eprintln("Glide could not write the result.")
-            3
-        }
+        std.sys.IoError { .. } => fault("output", "Glide could not write the result.", text, 3)
     }
 }
 
@@ -57,21 +54,30 @@ priv fn show_reading(pic: glide.Picture) -> str {
     out
 }
 
+priv fn show_proposal(doc: glide.Document, edit: glide.Edit, change: glide.Proposal) -> str {
+    let status = if change.changed { "Proposed" } else { "Unchanged" }
+    let out = "$status  ${edit.scene} / ${edit.name}  ${change.before} → ${change.after}  at ${change.span.line}:${change.span.column}\nRead by  "
+    let readers = read_by(doc, edit)
+    for i in 0..readers.len() {
+        if i > 0 { out.push(", ") }
+        out.push(readers[i])
+    }
+    out.push("\n")
+    out
+}
+
 priv fn run(cmd: Request, doc: glide.Document) -> u8 needs { std.sys.Env, std.sys.Stdio } {
     if !doc.ok() { return failure(doc.errors, cmd.text, 1) }
     if cmd.verb == "check" {
-        if !cmd.text { return emit(summary(doc).concat("\n")) }
-        return emit("Valid Glide 1  •  ${doc.facts.len()} values, ${doc.scenes.len()} named scenes, ${doc.blocks.len()} panels\n")
+        if !cmd.text { return emit(summary(doc).concat("\n"), false) }
+        return emit("Valid Glide 1  •  ${doc.facts.len()} values, ${doc.scenes.len()} named scenes, ${doc.blocks.len()} panels\n", true)
     }
     if cmd.edit is .Some(edit) {
         let change = glide.propose(doc, edit)
         if !change.ok() { return failure(change.errors, cmd.text, 1) }
-        if cmd.source { return emit(change.source) }
-        if cmd.text {
-            let status = if change.changed { "Proposed" } else { "Unchanged" }
-            return emit("$status  ${edit.scene} / ${edit.name}  ${change.before} → ${change.after}  at ${change.span.line}:${change.span.column}\n")
-        }
-        return emit(proposal(edit, change).concat("\n"))
+        if cmd.source { return emit(change.source, false) }
+        if cmd.text { return emit(show_proposal(doc, edit, change), true) }
+        return emit(proposal(doc, edit, change).concat("\n"), false)
     }
     let pic = glide.evaluate(doc, cmd.selection)
     if !pic.ok() { return failure(pic.errors, cmd.text, 1) }
@@ -81,13 +87,13 @@ priv fn run(cmd: Request, doc: glide.Document) -> u8 needs { std.sys.Env, std.sy
         let .Some(svg) = glide.svg(pic, dark, cmd.width) else {
             return fault("render_limit", "Cannot export this picture at the requested size. Check the frame, text and page limits.", false, 1)
         }
-        return emit(svg)
+        return emit(svg, false)
     }
-    if cmd.text { return emit(show_reading(pic)) }
+    if cmd.text { return emit(show_reading(pic), true) }
     let .Some(report) = inspection(doc, pic) else {
         return fault("invalid_output", "The result is inconsistent. Read the drawing again.", false, 1)
     }
-    emit(report.concat("\n"))
+    emit(report.concat("\n"), false)
 }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
@@ -99,11 +105,11 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         args.push(word)
     }
     if args.len() == 0 || (args.len() == 1 && (args[0] == "help" || args[0] == "--help" || args[0] == "-h")) {
-        return emit(usage())
+        return emit(usage(), false)
     }
-    if args.len() == 1 && args[0] == "schema" { return emit(schema().concat("\n")) }
+    if args.len() == 1 && args[0] == "schema" { return emit(schema().concat("\n"), false) }
     let .Some(cmd) = options(args) else {
-        return fault("usage", "Check the command, file type, numbers and flags. Run 'glide help' for usage.", args.any(|a| a == "--text"), 2)
+        return fault("usage", "Check the command, file type, numbers and flags. Run 'glide help' for usage.", text_errors(args), 2)
     }
     let bytes = try {
         if cmd.path == "-" { std.sys.Stdio.read_all_bytes(glide.MAX_BYTES)? }

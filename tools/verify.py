@@ -63,6 +63,7 @@ def main():
         program = Path(folder) / ("glide.exe" if os.name == "nt" else "glide")
         verify(["blood", "build", "glidecli.main", "-o", str(program)], env)
         verify([sys.executable, "tools/smoke.py", str(program)], env)
+        verify([sys.executable, "tools/check_agent.py", str(program)], env)
         verify([sys.executable, "tools/check_svg.py", str(program)], env)
         viewer = Path(folder) / ("glideview.exe" if os.name == "nt" else "glideview")
         verify(["blood", "build", "glideview.main", "-o", str(viewer)], env)
