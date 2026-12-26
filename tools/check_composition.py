@@ -90,7 +90,9 @@ def trace(report, data):
                 assert statement == lines[obj["span"]["line"] - 1].strip().decode()
                 assert statement.startswith(("anchor " if kind == "anchor" else "") + name + " = ")
                 for link in obj["links"]:
-                    assert spelling(data, link["span"]) == link["path"]
+                    local = "".join(spelling(data, link["span"]).split())
+                    assert link["path"] == (parent + "." if parent else "") + local
+                    assert any(anchor["path"] == link["path"] for anchor in frame["anchors"])
                     assert link["span"]["line"] == obj["span"]["line"]
                 if kind == "mark":
                     assert paint(obj["ink"]) in statement.split()
@@ -291,6 +293,35 @@ def wheels(run, data):
     assert [r["key"] for r in moved["table"]["rows"]] == ["dune", "reed", "kiln", "pier"]
 
 
+def nested_link(run):
+    data = b"""glide trial 1
+part arm() {
+  anchor tip = (3,4)
+  shaft = line (0,0) (3,4) stroke ink width 1
+}
+part joint() {
+  spoke = arm() at (10,2)
+  pin = circle spoke . tip radius 3 fill gold
+}
+frame 100 90 fill paper {
+  left = joint() at (10,10)
+  right = joint() at (50,10)
+}
+say "Each pin is at the end of its own arm."
+""".replace(b"\n", b"\r\n")
+    result = run("inspect", "-", data=data)
+    frame, = result["frames"]
+    first, second = [m for m in frame["marks"] if m["path"].endswith(".pin")]
+    assert first["links"][0]["span"] == second["links"][0]["span"]
+    for mark, call, x in [(first, "left", 23), (second, "right", 63)]:
+        link, = mark["links"]
+        assert spelling(data, link["span"]) == "spoke . tip"
+        assert link["path"] == call + ".spoke.tip"
+        assert mark["centre"] == {"x": x, "y": 16}
+        focus(run, data, result, 1, mark["path"])
+        focus(run, data, result, 1, link["path"])
+
+
 def guide(run):
     guide_path = EXAMPLES.parents[1] / "docs/composition.md"
     source = guide_path.read_text(encoding="utf-8").split("```text\n", 1)[1].split("```", 1)[0].encode()
@@ -337,6 +368,7 @@ def check(program, folder):
 
     catalog(run("schema"))
     guide(run)
+    nested_link(run)
     garden(run, source, path)
     wheels(run, (EXAMPLES / "wheels.glide").read_bytes())
     for args in [("set", path, "n", "7", "--expect", "6", "--source"),

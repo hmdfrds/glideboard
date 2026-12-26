@@ -2,6 +2,7 @@
 
 import json
 from math import isclose
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -78,7 +79,7 @@ def frame_checks(group, f, theme):
             assert 0 <= left < x < left + bw <= w and 0 <= top < y < top + bh <= h
             # Cover the first line's ascent through its descenders.
             assert y - top >= size * 1.1 and top + bh - y >= size * .30
-            if mark["path"] in ("edition", "event", "studio") and f["width"] == 354:
+            if mark["path"] in ("edition", "event", "studio", "title") and f["width"] == 354:
                 # Opaque text panels must leave both vertical rules unbroken.
                 assert (19 + .7) * scale + 1 <= left
                 assert left + bw <= (335 - .7) * scale - 1
@@ -129,10 +130,11 @@ def page(svg, report, width, theme):
 def check(program, folder):
     count = 0
 
-    def call(verb, data, *args, error=None):
+    def call(verb, data, *args, error=None, hint=""):
         nonlocal count
         count += 1
-        p = subprocess.run([program, verb, "-", *args], cwd=folder, input=data, capture_output=True, timeout=15)
+        p = subprocess.run([program, verb, "-", *args], cwd=folder, input=data, capture_output=True,
+                           env=dict(os.environ, GLIDE_THEME=hint), timeout=15)
         assert not list(folder.iterdir()), args
         assert p.returncode == int(bool(error)), (args, p.stderr[:320], error)
         if error:
@@ -150,7 +152,9 @@ def check(program, folder):
         for width in [320, 960]:
             frames = {}
             for theme in ["light", "dark"]:
-                svg = call("render", source, "--theme", theme, "--width", str(width), *pick)
+                opposite = "light" if theme == "dark" else "dark"
+                svg = call("render", source, "--theme", theme, "--width", str(width), *pick, hint=opposite)
+                assert call("render", source, "--theme", "auto", "--width", str(width), *pick, hint=theme) == svg
                 frames[theme] = page(svg, report, width, theme)
                 if name == "garden" or (theme == "dark" and width == 960):
                     fixture = PICTURES / f"{name}-{theme}-{width}.svg"
