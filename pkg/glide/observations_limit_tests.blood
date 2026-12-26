@@ -130,3 +130,20 @@ test "the scale declarations and their references survive even an entirely omitt
     assert axes.x.scale.domain.unit == "min" && axes.y.scale.domain.unit == "m"
     assert axes.x.scale.first < axes.x.scale.last && axes.y.scale.first > axes.y.scale.last
 }
+
+test "projected rounding remains distinct from a tie in the two measured values" {
+    let base = short_plot().replace("100 100", "1000000 1000000")
+    let narrow = base.replace("0..5 m to 10..90", "-1000000..1000000 m to 900000..900000.001")
+    let source = narrow.replace("a 1", "a -1000000\n b -999999.999")
+    let pair = observe(source, RowPick { name: "now", key: "b" })
+    assert pair.ok() && pair.frames[0].marks.len() == 2 && pair.caption() == "-999999.999 m"
+    assert pair.notices.len() == 1 && pair.notices[0].code == "rounded_overlap"
+    assert pair.notices[0].keys.len() == 2 && pair.notices[0].uses.len() == 2
+    let both = observe(source.replace("b -999999.999", "b -999999.999\n c -1000000.000"), RowPick {})
+    assert both.ok() && both.notices.len() == 2
+    assert both.notices[0].code == "coincident" && both.notices[0].keys.len() == 2
+    assert both.notices[0].keys[0] == "a" && both.notices[0].keys[1] == "c"
+    assert both.notices[1].code == "rounded_overlap" && both.notices[1].keys.len() == 3
+    let apart = observe(source.replace("900000..900000.001", "10..999990"), RowPick {})
+    assert apart.ok() && apart.notices.len() == 0
+}

@@ -69,7 +69,7 @@ Pass an empty `glide.RowPick {}` for the authored choice. Use `glide.observe(sou
 | `frames` | Coordinates in drawing units. Within one frame, identify an occurrence by `name` and `row`. The row field is empty for marks drawn just once. |
 | `uses` | Read the row key, column name and byte span of each cell the mark or notice uses. |
 | `words` | Each piece of the caption has a source span. Substitutions also identify the original table cell. |
-| `notices` | Keep the listed keys available. `coincident` names rows sharing a position. `outside_domain` and `outside_frame` explain omitted points. |
+| `notices` | Keep the listed keys available. `coincident` groups rows with equal numeric values on both axes. `rounded_overlap` flags distinct values that project to the same double-precision position. A display can also put nearby points in the same pixel. `outside_domain` and `outside_frame` explain omitted points. |
 
 A span covers UTF-8 bytes from `start` up to, but excluding, `end`. Lines and byte columns start at one. A text cell's span includes the opening and closing quotes. Never reuse an offset against a different revision.
 
