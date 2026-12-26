@@ -2,9 +2,9 @@
 
 **Glideboard would let someone describe a subject once, draw it in their own style and let the reader change it to see what follows.** The same facts can supply the words, a chart, a printed page and an accessible reading.
 
-[Proposed syntax](language.md) · [Blood design](architecture.md) · [Trials](evidence.md) · [Delivery plan](plan.md)
+[Proposed syntax](language.md) · [Light and dark](appearance.md) · [Blood design](architecture.md) · [Trials](evidence.md) · [Delivery plan](plan.md)
 
-This is a design for [#3](https://github.com/hmdfrds/glideboard/issues/3). Firda chose Blood and invited the council to invent examples across fields. The subjects here are fictional. The first four illustrations show the intended result. The woven samples come from a native Blood drawing experiment. The notation is a proposal. The [existing board](../../README.md#the-existing-board) still lives in Workspace.
+This is a design for [#3](https://github.com/hmdfrds/glideboard/issues/3). Firda chose Blood and invited the council to invent examples across fields. The subjects here are fictional. The first four illustrations and the light and dark comparison show the intended result. The sheet of sixteen woven samples comes from a native Blood drawing experiment. The notation is a proposal. The [existing board](../../README.md#the-existing-board) still lives in Workspace.
 
 ## A few words should be enough
 
@@ -62,6 +62,12 @@ Follow the top blue strip in the third sample of the second row. It passes under
 
 This page of sixteen patterns came from a small [Blood experiment](evidence.md#a-woven-page-drawn-by-blood) using ordinary strokes. We compared every pair that differs at just one crossing. All 64 directed comparisons changed only the intended area. The authoring and interaction proposals still need trials.
 
+### Which colours should follow the reader?
+
+![The same fixed fabric beside an explanation that changes ink on light and dark pages. The gaps make the crossing order visible without colour.](pictures/appearance.svg)
+
+Choose **Auto**, **Light** or **Dark**. Auto follows the host. Leave the colours out of a simple diagram entirely. Use names like `ink` and `teal` where the picture should adapt. Keep the precise yarn colours on a fixed sheet because they are part of the subject. The illustration above shows the idea. The [palette study](appearance.md) shows how changing one line would flip a single crossing in both views.
+
 ## 6 · What if the story is disputed?
 
 Two people arrive back at the same quay. They disagree about taking the ferry out. Only one describes returning. Keep the selected question when switching speakers and show each account with its source. A denial is different from silence. The [journey sketch](language.md#two-accounts-of-the-same-journey) uses the same selection method as the lock.
@@ -79,4 +85,4 @@ Two people arrive back at the same quay. They disagree about taking the ferry ou
 
 A lock, flower, family tree or source-code map should be an author's composition. Adding a subject should not require another built-in chart type. A finished product still needs evidence of usability, accuracy, accessibility, safe saves and speed.
 
-[Why these choices](council.md) · [Independent checks](checks.md) · [Existing systems and constraints](starting-point.md) · [Experiments in Blood](experiments.md) · [Transfer rules](../../HANDOFF.md)
+[Why these choices](council.md) · [Review and recovery record](review.md) · [Independent checks](checks.md) · [Existing systems and constraints](starting-point.md) · [Experiments in Blood](experiments.md) · [Transfer rules](../../HANDOFF.md)

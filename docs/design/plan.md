@@ -129,6 +129,12 @@ Use stages 0 and 1 to protect the host and test the language separately. Stage 2
 
 Start access, error, performance and compatibility checks at stage 0. Each stage reruns the cases from its prerequisites. Experimental syntax may change. Keep an explicit reader version and test fixtures before accepting long-lived documents. Publish the accepted syntax, examples, diagnostics, migration path and an unsupported-version test before calling it stable.
 
+### Theme trials
+
+Keep the two [proposed schemes](appearance.md) available without requiring colour syntax. In stage 1 check the default gauge on each stock paper and on one complete caller palette. Cross light and dark with motion on and off. Check one local override, invalid contrast, visible focus and added or removed values. The user preference must never write to the drawing.
+
+In stage 3 draw two fixed versions of the [paired weave](appearance.md#a-drawing-anyone-could-change) and the [poster](language.md#design-your-own-parts) in a real Blood view. The two weaves differ at one crossing. Switch the host to Dark and back, then compare a saved still. In stage 4 use the conditional marks in the sketch and check that changing the one record reproduces the second weave. Match exact source swatches, verify actual neighbouring colours, and confirm a readable thread order without hue. Test differently coloured regions behind one label. Compare a preset, local literal paint and an optional light/dark pair, counting author decisions, total declarations, edits and wrong readings. Defer the extra notation if ordinary roles and fixed paper suffice.
+
 ## Acceptance tests that can say no
 
 **Understanding and authorship.** Give a reader the lock without a walkthrough. Ask at which observation the upper gate is open, what evidence is missing between readings and what changing `wait` changes. Ask a printmaker to restyle one poster and then change all petals. Have another author illustrate a new subject from a blank document. Use a simple table, ordinary diagram, direct slider or still sequence as the appropriate control. Counterbalance the order, withhold answers, log wrong conclusions, unaided completions, workarounds and edit time separately. Include keyboard-only, screen-reader and reduced-motion use. Keep qualitative pilots separate from any comparative performance claim. Define the sample, meaningful difference and analysis before a larger trial.

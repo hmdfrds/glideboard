@@ -1,6 +1,6 @@
 # Glideboard
 
-**[Explore the proposed visual language](docs/design/README.md)** · [Syntax](docs/design/language.md) · [Blood architecture](docs/design/architecture.md) · [Council findings](docs/design/council.md)
+**[Explore the proposed visual language](docs/design/README.md)** · [Syntax](docs/design/language.md) · [Light and dark](docs/design/appearance.md) · [Blood architecture](docs/design/architecture.md) · [Council findings](docs/design/council.md)
 
 The design starts with one question. Can you change one fact and see the drawing, words and data agree?
 The examples include a canal lock, a moving piston and a series of illustrated posters.

@@ -111,6 +111,18 @@ A single coordinator can serialize participating writers. An outside writer can 
 - **Comparison.** Compare scene, declaration and occurrence identity in two independently checked sources. Show old and new values, changed bindings, locations, added and removed items, and presentation-only changes. Give changes text and signs. Reserve red for gone and green for new. Suppress authored palette interference. Freeze both sides at equivalent inputs and scales or label them incomparable. Treat a rename as remove and add unless there is explicit identity evidence.
 - **Reuse.** Start with full recomputation as the oracle. If measurements require caching, include source and evaluator versions, scene, key, driver, preview, width, DPI, assets, theme, font metrics, locale, motion setting and output mode when relevant. Bound caches and scope them to one access context. Discard stale generations and compare warm results to a clean run. Do not make a background scheduler a prerequisite for the first picture.
 
+### Which colours follow the viewer
+
+Use [the two palette studies](appearance.md) as a test of the boundary. The host resolves Auto, Light or Dark to one base scheme, with an optional local palette and the user's accessibility preferences. Keep a plain value for the renderer. Preserve the [legacy palette obligations](../../HANDOFF.md#what-ties-it-to-workspace) independently.
+
+| At this point | Representation to try | Responsibility |
+|---|---|---|
+| Document | A reference to a named ink or, in a later trial, a literal opaque sRGB swatch. Test a named two-colour choice separately. | No host theme names, file paths or callbacks in the drawing. Paint cannot change data or actions. |
+| Host | Resolved base, revision of supplied roles, concrete palette, output mode, legibility policy, type metrics and motion preference | An author cannot restyle edit controls, a trust decision, comparison meanings or focus. |
+| Prepared view | Resolve the authored paint against this host and actual background. Keep its origin, resolved colour and any declared meaning. Record substitutions in an accessible presentation. | No paint-only change rewrites source, changes a quantity or moves a measured feature. A fallback that changes layout needs new measurement and interaction regions. |
+
+Redraw together with the same scene and key. Invalidate the old targets. Cancel an active drag if presentation cannot be verified across the switch. A plain display preference must not create an edit or history entry. For a saved still resolve and record the palette explicitly. Retain authored swatch values in the reading even if the accessible output looks different.
+
 ### What the native view can actually tell us
 
 The [overlap trial](evidence.md#drawing-order-on-windows) rules out relying on call order within one mixed canvas. Try splitting into ordered nodes only at an overlapping order reversal, then compare with a uniform triangle mesh for the supported filled geometry. Mark interior shared edges consistently and keep outside antialiasing. Require exact interior pixels and test outer edges separately. Put a zero-height gauge's handle on the track independently of the bar. Keep its keyboard control visible and its current value explicit.

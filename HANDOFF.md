@@ -28,6 +28,7 @@ The private package trial in #2 precedes extraction in #4. Design work in #3 can
 Firda asked for a new visual language beyond software and diagrams, approved invented examples and confirmed Blood.
 Start with the [illustrated proposal](docs/design/README.md), the [council record](docs/design/council.md) and
 [the proof and limits](docs/design/evidence.md). These cover the design part of #3. The earlier examples request is settled.
+The [light and dark study](docs/design/appearance.md) covers the new theme request. The [review record](docs/design/review.md) lists completed work and checks that still need a run.
 The [delivery plan](docs/design/plan.md) separates this work from the package move. Show the design before building.
 No syntax change is required for the v0.1.0 extraction.
 
