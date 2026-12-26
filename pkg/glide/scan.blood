@@ -1,0 +1,177 @@
+/// Read the original bytes. A blank line ends a graph, a comment alone does not.
+namespace glide
+
+pub const MAX_LINES: u64 = 4096
+pub const MAX_LINE_TOKENS: u64 = 256
+pub const MAX_TOKENS: u64 = 32768
+
+priv fn scan_letter(c: u8) -> bool { (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') }
+priv fn scan_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+priv fn name_tail(c: u8) -> bool { scan_letter(c) || scan_digit(c) || c == '_' }
+
+priv fn valid_name(text: str) -> bool {
+    if text.len == 0 || text.len > MAX_NAME { return false }
+    let b: [u8] = text
+    if !scan_letter(b[0]) { return false }
+    for i in 1..text.len { if !name_tail(b[i]) { return false } }
+    true
+}
+
+/// A final line needs no newline. A final newline adds no empty line.
+priv fn scan(source: str) -> Scan {
+    let out = Scan {}
+    if source.len > MAX_BYTES {
+        report(mut out.errors, Span {}, "limit_bytes", "The drawing exceeds the $MAX_BYTES byte limit.")
+        return out
+    }
+    let b: [u8] = source
+    let start = 0u64
+    let total = 0u64
+    while start < source.len && out.errors.len() < MAX_ERRORS {
+        let row = Span { start, end: start, line: out.lines.len() + 1 }
+        if out.lines.len() >= MAX_LINES {
+            report(mut out.errors, row, "limit_lines", "The drawing has more than $MAX_LINES lines.")
+            break
+        }
+        let next = start
+        while next < source.len && b[next] != '\n' { next += 1 }
+        row.end = if next < source.len && next > start && b[next - 1] == '\r' { next - 1 } else { next }
+        let before = out.errors.len()
+        let line = scan_line(source, row, MAX_TOKENS - total, mut out.errors)
+        total += line.tokens.len()
+        out.lines.push(line)
+        if next == source.len || (total == MAX_TOKENS && out.errors.len() > before) { break }
+        start = next + 1
+    }
+    out
+}
+
+priv fn scan_span(row: Span, start: u64, end: u64) -> Span {
+    Span { start, end, line: row.line, column: start - row.start + 1 }
+}
+
+/// Check the entire line before skipping comments. A separator or directional
+/// control could make part of a comment look like active source.
+priv fn clean_line(source: str, row: Span, start: u64, mut errors: Vec<Diagnostic>) -> bool {
+    let b: [u8] = source
+    let i = start
+    while i < row.end {
+        let c = b[i]
+        // Tabs are whitespace outside quotes. quote_end checks them inside.
+        if c == '\t' || (c >= 32 && c < 127) { i += 1; continue }
+        let ch = std.text.decode_char(source, i)
+        if ch.c == 0xfeff {
+            report(mut errors, scan_span(row, i, i + ch.len), "bom", "A byte order mark belongs only at the start of the file.")
+            return false
+        }
+        if caption_control(ch.c) {
+            let why = if c == '\r' || ch.c == 0x2028 || ch.c == 0x2029 {
+                "Use LF or CRLF to end a line."
+            } else if ch.c > 0x9f {
+                "Remove the text direction control."
+            } else { "Remove the control character." }
+            report(mut errors, scan_span(row, i, i + ch.len), "control", why)
+            return false
+        }
+        i += ch.len
+    }
+    true
+}
+
+/// The sign belongs to the number. Leave both dots of a range for the next token.
+priv fn number_end(b: [u8], start: u64, end: u64) -> Option<u64> {
+    let at = start
+    if at < end && (b[at] == '+' || b[at] == '-') { at += 1 }
+    if at >= end || !scan_digit(b[at]) { return .None }
+    while at < end && scan_digit(b[at]) { at += 1 }
+    if at < end && b[at] == '.' && (at + 1 == end || b[at + 1] != '.') {
+        at += 1
+        if at == end || !scan_digit(b[at]) { return .None }
+        while at < end && scan_digit(b[at]) { at += 1 }
+    }
+    .Some(at)
+}
+
+/// Quoting ends on this line. Caption parsing owns the meaning of escapes.
+priv fn quote_end(b: [u8], row: Span, start: u64, mut errors: Vec<Diagnostic>) -> Option<u64> {
+    let escaped = false
+    for i in (start + 1)..row.end {
+        if b[i] == '\t' {
+            report(mut errors, scan_span(row, i, i + 1), "caption_control", "Use a space instead of a tab in a caption.")
+            return .None
+        }
+        if escaped { escaped = false }
+        else if b[i] == '\\' { escaped = true }
+        else if b[i] == '"' {
+            if i - start - 1 > MAX_CAPTION {
+                report(mut errors, scan_span(row, start, i + 1), "limit_caption", "A caption can have at most $MAX_CAPTION bytes.")
+                return .None
+            }
+            return .Some(i + 1)
+        }
+    }
+    report(mut errors, scan_span(row, start, row.end), "caption_unclosed", "Close the quoted text on the same line.")
+    .None
+}
+
+/// Stop at the first bad token on a line. Resume at the next physical line.
+priv fn scan_line(source: str, row: Span, room: u64, mut errors: Vec<Diagnostic>) -> SourceLine {
+    let line = SourceLine { span: row }
+    let b: [u8] = source
+    let at = if row.start == 0 && source.starts_with("\u{feff}") { 3u64 } else { row.start }
+    if !clean_line(source, row, at, mut errors) { return line }
+    let joined = false
+    while at < row.end {
+        let c = b[at]
+        if c == ' ' || c == '\t' { at += 1; joined = false; continue }
+        if c == '#' { line.comment_only = line.tokens.len() == 0; break }
+        if line.tokens.len() >= room {
+            report(mut errors, scan_span(row, at, at), "limit_tokens", "The drawing has more than $MAX_TOKENS tokens.")
+            break
+        }
+        if line.tokens.len() >= MAX_LINE_TOKENS {
+            report(mut errors, scan_span(row, at, at), "limit_line_tokens", "A line can have at most $MAX_LINE_TOKENS tokens.")
+            break
+        }
+        let first = at
+        let kind = Kind.Punct
+        if scan_letter(c) {
+            kind = .Name
+            at += 1
+            while at < row.end && name_tail(b[at]) { at += 1 }
+            if at - first > MAX_NAME {
+                report(mut errors, scan_span(row, first, at), "limit_name", "A name can have at most $MAX_NAME bytes.")
+                break
+            }
+        } else if at + 1 < row.end && ((c == '.' && b[at + 1] == '.') || (c == '-' && b[at + 1] == '>')) {
+            at += 2
+        } else if scan_digit(c) || c == '+' || c == '-' {
+            kind = .Number
+            let .Some(end) = number_end(b, first, row.end) else {
+                report(mut errors, scan_span(row, first, first + 1), "number", "A sign or decimal point must be followed by a digit.")
+                break
+            }
+            at = end
+        } else if c == '"' {
+            kind = .Quoted
+            let .Some(end) = quote_end(b, row, first, mut errors) else { break }
+            at = end
+        } else if c == '{' || c == '}' || c == '=' || c == '(' || c == ')' || c == ',' {
+            at += 1
+        } else {
+            // Include the entire offending UTF-8 character in the diagnostic.
+            at += 1
+            while at < row.end && b[at] >= 0x80u8 && b[at] < 0xc0u8 { at += 1 }
+            report(mut errors, scan_span(row, first, at), "character", "Unexpected character outside a caption or comment.")
+            break
+        }
+        let span = scan_span(row, first, at)
+        if joined && kind != Kind.Punct {
+            report(mut errors, span, "separator", "Put a space between adjacent names, numbers or quoted text.")
+            break
+        }
+        joined = kind != Kind.Punct
+        line.tokens.push(Token { kind, text: source[first..at].clone(), span })
+    }
+    line
+}

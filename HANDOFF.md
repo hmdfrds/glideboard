@@ -1,5 +1,11 @@
 # Handoff: the board moves here
 
+## Current work · 26 December 2026
+
+Firda approved implementation in Blood. Make the tools usable by agents and people from one source. The [implementation tracker](https://github.com/hmdfrds/glideboard/issues/11) separates the experimental [Glide 1 reader](docs/glide.md) from the existing board. The design record in [#10](https://github.com/hmdfrds/glideboard/pull/10) remains a proposal for features outside this subset.
+
+The [private dependency trial](https://github.com/hmdfrds/glideboard/issues/2) passed with empty and populated caches. The trial refs were removed. [#4](https://github.com/hmdfrds/glideboard/issues/4) can use the pinned transfer commit below. Keep changes in the other application's checkout with its owner.
+
 2026-12-26, from the session that built the wiki of Workspace. Firda, today: "the stuff about the glideboard is ready right to do in its own repo. i will ask another session for this." So the word that #4 waited for is given. This file is where you begin; when a part is done or not true any more, change it here.
 
 ## Your job, in one sentence
@@ -21,7 +27,7 @@ On 26 December 2026 [the comment in #4](https://github.com/hmdfrds/glideboard/is
 [`dd6e84b` of Workspace](https://github.com/hmdfrds/workspace/commit/dd6e84bf7733117fc01f2c9ec1a654031a5613b6), the merge of `94-answer`.
 Use that exact commit for `pkg/board` and `pkg/boardview`. Further board fixes belong in Glideboard.
 
-The private package trial in #2 precedes extraction in #4. Design work in #3 can proceed independently. No package has moved in this design branch.
+The private package trial in #2 and design in #3 are complete. No legacy package has moved yet.
 
 ### Design update · 26 December 2026
 
@@ -71,7 +77,7 @@ Rules that cost something to find out:
 
 ## What is not known
 
-- Whether Blood fetches from a private repository, and whether `boardview` then finds `board` beside it (#2).
+- Compatibility of the extracted packages with all existing callers and both original themes (#4).
 - Whether an AI really changes a board with one line (#8). Workspace's #94 had the same trial as "part D". It is yours now, so that it is not done twice. What the AI is told today stands in `app/assistant.blood` of Workspace (`ABOUT_FILES`, the part about `login.board`). It costs many small AI runs: tell Firda the number first.
 - A real mouse, and a large board in a real window (#7).
 - Screenshots in an inner board are only seen from inside it. Nothing glides from a box into its room. Closed group names now shrink to 8 points before clipping. [#9](https://github.com/hmdfrds/glideboard/issues/9) tracks wrapping a long name to two lines.

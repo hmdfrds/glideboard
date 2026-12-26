@@ -1,0 +1,37 @@
+namespace glide
+
+test "the loader keeps every original byte and addresses the specific override" {
+    let source = "\u{feff}glide 1\r\n# 測 2\r\neast = input 2 m in 0..5 m step 0.5 m\r\nscene later { east = 2.0 m }\r\nsay \"East {east}.\""
+    let doc = read_bytes(std.bytes.of_str(source))
+    assert doc.ok()
+    assert doc.source == source
+    assert doc.blocks.len() == 1 && doc.facts.len() == 1 && doc.scenes.len() == 1
+    let here = doc.scenes[0].amount.span
+    assert here.line == 4 && here.column == 22
+    assert doc.source[here.start..here.end] == "2.0"
+    assert doc.facts[0].initial.span != here
+    assert doc.scenes[0].amount.value == doc.facts[0].initial.value
+}
+
+test "non UTF-8, old formats and unsupported syntax fail before binding" {
+    let invalid: [u8; 2] = [0xc2u8, 0x20u8]
+    let bad = read_bytes(invalid)
+    assert !bad.ok() && bad.errors[0].code == "invalid_utf8"
+    let corrupt: [u8; 4] = ['#', '\n', ' ', 0xffu8]
+    let problem = read_bytes(corrupt)
+    assert problem.errors[0].span == Span { start: 3, end: 4, line: 2, column: 2 }
+    for s in ["", "box -> tree", "glide 2\nseed -> tree", "glide 1\nx = 1\nx = 2", "glide 1\nx = 1\nsay \"{missing}\""] {
+        let doc = read(s)
+        assert !doc.ok()
+        assert doc.source == s
+        assert doc.facts.len() == 0 && doc.scenes.len() == 0 && doc.blocks.len() == 0
+    }
+}
+
+test "a repeated label in a chain is one named node" {
+    let doc = read("glide 1\nwarp -> loom -> cloth\n# Same loom\nweft -> loom")
+    assert doc.ok() && doc.blocks.len() == 1
+    let .Chain(graph) = doc.blocks[0].content else { assert false; return }
+    assert graph.nodes.len() == 4 && graph.edges.len() == 3
+    assert graph.nodes[1].name == "loom" && graph.edges[2] == (3u64, 1u64)
+}

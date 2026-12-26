@@ -1,0 +1,97 @@
+namespace glide
+
+/// Keep grammar tests independent of reference, unit and geometry checks.
+priv fn syntax_fixture(source: str) -> Document {
+    let input = scan(source)
+    let doc = Document { source: source.clone(), errors: input.errors.clone() }
+    if doc.ok() { parse_syntax(input.lines, mut doc) }
+    doc
+}
+
+test "input and scene literals retain their spelling and byte positions" {
+    let source = "\u{feff}glide 1 # 水\r\nframe = input -1.250 m in -2..2 m step 0.25 m\r\nscene say { frame = +0.750 m }\r\nsay \"{frame}\""
+    let doc = syntax_fixture(source)
+    if !doc.ok() || doc.facts.len() != 1 || doc.scenes.len() != 1 { assert false; return }
+    let f = doc.facts[0]
+    assert f.name == "frame" && f.span.line == 2 && f.span.column == 1
+    assert f.initial.value == -1250 && f.initial.unit == "m"
+    assert source[f.initial.span.start..f.initial.span.end] == "-1.250"
+    let .Some(grid) = f.grid else { assert false; return }
+    assert grid.domain.low == -2000 && grid.domain.high == 2000 && grid.domain.unit == "m"
+    assert source[grid.domain.span.start..grid.domain.span.end] == "-2..2 m"
+    assert grid.step.value == 250 && grid.step.unit == "m"
+    let s = doc.scenes[0]
+    assert s.name == "say" && s.target == "frame" && s.amount.unit == "m"
+    assert source[s.amount.span.start..s.amount.span.end] == "+0.750"
+    assert doc.blocks.len() == 1 && doc.blocks[0].content is .Caption(runs) && runs.len() == 1 && runs[0].fact == "frame"
+}
+
+test "comments join chains while blanks and other statements end them" {
+    let doc = syntax_fixture("glide 1\nwarp -> loom -> cloth\n# same graph\nweft->loom\n  \nloom -> frame\nsay = input 1 in 0..2 step 1\nscene -> say")
+    if !doc.ok() || doc.blocks.len() != 3 || doc.facts.len() != 1 { assert false; return }
+    let .Chain(g) = doc.blocks[0].content else { assert false; return }
+    if g.nodes.len() != 4 || g.edges.len() != 3 { assert false; return }
+    assert g.nodes[0].name == "warp" && g.nodes[1].name == "loom"
+    assert g.nodes[2].name == "cloth" && g.nodes[3].name == "weft"
+    assert g.edges[0].0 == 0 && g.edges[0].1 == 1
+    assert g.edges[1].0 == 1 && g.edges[1].1 == 2
+    assert g.edges[2].0 == 3 && g.edges[2].1 == 1
+    assert doc.blocks[1].content is .Chain(b) && b.nodes.len() == 2 && b.nodes[0].name == "loom"
+    assert doc.blocks[2].content is .Chain(c) && c.nodes.len() == 2 && c.nodes[0].name == "scene"
+    assert doc.facts[0].grid is .Some(grid) && grid.step.unit == "" && grid.domain.unit == ""
+}
+
+test "a frame consumes only the lines through its closing brace" {
+    let doc = syntax_fixture("glide 1\nsay \"before\"\nframe 10 20 {\n\n# marks\ny = scale 0..2 to 9..1\n}\nsay \"after\"")
+    if !doc.ok() || doc.blocks.len() != 3 { assert false; return }
+    assert doc.blocks[0].content is .Caption(_) && doc.blocks[2].content is .Caption(_)
+    let .Drawing(frame) = doc.blocks[1].content else { assert false; return }
+    assert frame.width == 10000 && frame.height == 20000
+    assert frame.marks.len() == 1 && frame.marks[0].name == "y"
+    let span = doc.blocks[1].span
+    assert span.line == 3 && doc.source[span.start..span.end] == "frame 10 20 {\n\n# marks\ny = scale 0..2 to 9..1\n}"
+}
+
+test "the first physical line must carry the exact version" {
+    for source in ["", "\nglide 1", "# first\nglide 1", "glide 01", "glide 1.0", "glide 2", "glide 1 extra"] {
+        let doc = syntax_fixture(source)
+        assert doc.errors.len() == 1 && doc.errors[0].code == "syntax_header"
+    }
+}
+
+test "incomplete statements and unexpected suffixes are errors" {
+    for line in [
+        "x =", "x = input 1 0..2 step 1", "x = input 1 in 0 2 step 1",
+        "x = input 1 in 0..2 step", "x = 1 m extra", "x = 1000001",
+        "scene now { x = 2", "scene now { x = 1 } extra", "say", "say x",
+        "say \"ok\" 2", "a ->", "a -> b stray", "frame 10 10 {\n",
+        "frame 10 10 { }", "frame 10 10 {\n} tail", "}", "x"
+    ] {
+        assert !syntax_fixture("glide 1\n".concat(line)).ok()
+    }
+}
+
+test "a missing token points before the comment and leaves the next line intact" {
+    let doc = syntax_fixture("glide 1\nx =   # 水\ny = 2")
+    if doc.errors.len() != 1 { assert false; return }
+    assert doc.errors[0].code == "syntax_number"
+    assert doc.errors[0].span == Span { start: 11, end: 11, line: 2, column: 4 }
+    assert doc.facts.len() == 1 && doc.facts[0].name == "y"
+}
+
+test "recovery stops at the shared diagnostic limit" {
+    let source = "glide 1\n"
+    for _i in 0..(MAX_ERRORS + 1) { source.push("x =\n") }
+    assert syntax_fixture(source).errors.len() == MAX_ERRORS
+}
+
+test "one item budget counts declarations, blocks, marks, runs, nodes and edges" {
+    // One fact, one scene, one frame, one mark, one caption, one run,
+    // one graph and one shared node leave room for MAX_ITEMS - 8 edges.
+    let source = "glide 1\nx = 1\nscene now { x = 2 }\nframe 10 10 {\ny = scale 0..2 to 9..1\n}\nsay \"{x}\"\n"
+    for _i in 0..(MAX_ITEMS - 8) { source.push("a -> a\n") }
+    assert syntax_fixture(source).ok()
+    source.push("a -> a")
+    let over = syntax_fixture(source)
+    assert over.errors.len() == 1 && over.errors[0].code == "limit_items"
+}

@@ -1,0 +1,88 @@
+/// A mark occupies one whole line inside a frame. Keep references unresolved
+/// until the frame's local names and the document's facts are available.
+namespace glide
+
+priv fn parse_mark(tokens: Vec<Token>, mut errors: Vec<Diagnostic>) -> Option<Mark> {
+    let at = 0u64
+    let name = take_name(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "=", mut errors) { return .None }
+    let kind = take_name(tokens, mut at, mut errors) ?? return .None
+    let shape: Shape = match kind.text {
+        "scale" => {
+            let domain = parse_interval(tokens, mut at, mut errors) ?? return .None
+            if !expect_token(tokens, mut at, "to", mut errors) { return .None }
+            // Drawing endpoints are unitless and may run in reverse.
+            let first = take_number(tokens, mut at, mut errors) ?? return .None
+            if !expect_token(tokens, mut at, "..", mut errors) { return .None }
+            let last = take_number(tokens, mut at, mut errors) ?? return .None
+            Shape.Scale(Scale { domain, first, last })
+        }
+        "rect" => {
+            let a = parse_point(tokens, mut at, mut errors) ?? return .None
+            let b = parse_point(tokens, mut at, mut errors) ?? return .None
+            if !expect_token(tokens, mut at, "fill", mut errors) { return .None }
+            let fill = take_name(tokens, mut at, mut errors) ?? return .None
+            Shape.Rect { a, b, fill: fill.text }
+        }
+        "line" => {
+            let a = parse_point(tokens, mut at, mut errors) ?? return .None
+            let b = parse_point(tokens, mut at, mut errors) ?? return .None
+            if !expect_token(tokens, mut at, "stroke", mut errors) { return .None }
+            let ink = take_name(tokens, mut at, mut errors) ?? return .None
+            if !expect_token(tokens, mut at, "width", mut errors) { return .None }
+            let width = take_number(tokens, mut at, mut errors) ?? return .None
+            Shape.Line { a, b, ink: ink.text, width }
+        }
+        "circle" => {
+            let centre = parse_point(tokens, mut at, mut errors) ?? return .None
+            if !expect_token(tokens, mut at, "radius", mut errors) { return .None }
+            let radius = take_number(tokens, mut at, mut errors) ?? return .None
+            if !expect_token(tokens, mut at, "fill", mut errors) { return .None }
+            let fill = take_name(tokens, mut at, mut errors) ?? return .None
+            Shape.Circle { centre, radius, fill: fill.text }
+        }
+        "handle" => {
+            let fact = take_name(tokens, mut at, mut errors) ?? return .None
+            if !expect_token(tokens, mut at, "along", mut errors) { return .None }
+            let scale = take_name(tokens, mut at, mut errors) ?? return .None
+            if !expect_token(tokens, mut at, "at", mut errors) { return .None }
+            if !expect_token(tokens, mut at, "x", mut errors) { return .None }
+            if !expect_token(tokens, mut at, "=", mut errors) { return .None }
+            let x = take_number(tokens, mut at, mut errors) ?? return .None
+            Shape.Handle { fact: fact.text, scale: scale.text, x }
+        }
+        _ => {
+            report(mut errors, kind.span, "syntax_mark", "Expected scale, rect, line, circle or handle.")
+            return .None
+        }
+    }
+    if !finished(tokens, at, mut errors) { return .None }
+    .Some(Mark { span: name.span, name: name.text, shape })
+}
+
+priv fn parse_point(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<Point> {
+    if !expect_token(tokens, mut at, "(", mut errors) { return .None }
+    let x = parse_coord(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, ",", mut errors) { return .None }
+    let y = parse_coord(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, ")", mut errors) { return .None }
+    .Some(Point { x, y })
+}
+
+priv fn parse_coord(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<Coord> {
+    let span = cursor_span(tokens, at)
+    if at < tokens.len() && tokens[at].kind == Kind.Number {
+        let value = take_number(tokens, mut at, mut errors) ?? return .None
+        return .Some(Coord { span, value })
+    }
+    if at >= tokens.len() || tokens[at].kind != Kind.Name {
+        report(mut errors, span, "syntax_coordinate", "Expected a number or a scale applied to a fact, such as y(east).")
+        return .None
+    }
+    let scale = take_name(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "(", mut errors) { return .None }
+    let fact = take_name(tokens, mut at, mut errors) ?? return .None
+    let end = cursor_span(tokens, at).end
+    if !expect_token(tokens, mut at, ")", mut errors) { return .None }
+    .Some(Coord { span: Span { end, ..span }, scale: scale.text, fact: fact.text })
+}

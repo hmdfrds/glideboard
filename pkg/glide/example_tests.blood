@@ -1,0 +1,27 @@
+namespace glide
+
+test "the shoot uses one value for both marks and the caption" {
+    let doc = read("glide 1\nheight = input 4 cm in 0..10 cm step 1 cm\nframe 120 120 {\n  y = scale 0..10 cm to 110..10\n  stem = line (60,110) (60,y(height)) stroke moss width 4\n  bud = circle (60,y(height)) radius 8 fill gold\n}\nsay \"The shoot is {height} tall.\"\n")
+    assert doc.ok() && doc.facts.len() == 1 && doc.blocks.len() == 2
+    let .Drawing(frame) = doc.blocks[0].content else { assert false; return }
+    let .Scale(axis) = frame.marks[0].shape else { assert false; return }
+    let .Line { b, .. } = frame.marks[1].shape else { assert false; return }
+    let .Circle { centre, .. } = frame.marks[2].shape else { assert false; return }
+    let .Caption(runs) = doc.blocks[1].content else { assert false; return }
+    assert b.y.fact == "height" && centre.y.fact == b.y.fact && runs[1].fact == b.y.fact
+    assert centre.y.scale == "y" && b.y.scale == centre.y.scale
+    assert project(axis, doc.facts[0].initial.value) == 70.0 && project(axis, 7000) == 40.0
+}
+
+test "two gauges share a scale and only east has an override and a handle" {
+    let doc = read("glide 1\neast = input 2 m in 0..5 m step 0.5 m\nwest = 1 m\nscene later { east = 5 m }\n\nframe 160 124 {\n  y = scale 0..5 m to 112..12\n  left = rect (12,y(east)) (64,112) fill teal\n  right = rect (96,y(west)) (148,112) fill ink\n  pull = handle east along y at x=64\n}\nsay \"East {east}. West {west}.\"\n")
+    assert doc.ok() && doc.facts.len() == 2 && doc.scenes.len() == 1
+    let .Drawing(frame) = doc.blocks[0].content else { assert false; return }
+    let .Scale(axis) = frame.marks[0].shape else { assert false; return }
+    let .Handle { fact, scale, x } = frame.marks[3].shape else { assert false; return }
+    assert fact == "east" && scale == "y" && x == 64000
+    assert doc.scenes[0].target == fact && doc.scenes[0].name == "later"
+    assert project(axis, doc.scenes[0].amount.value) == 12.0
+    assert project(axis, doc.facts[0].initial.value) == 72.0
+    assert project(axis, doc.facts[1].initial.value) == 92.0
+}
