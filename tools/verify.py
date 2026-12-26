@@ -70,6 +70,7 @@ def main():
         viewer = Path(folder) / ("glideview.exe" if os.name == "nt" else "glideview")
         verify(["blood", "build", "glideview.main", "-o", str(viewer)], env)
         verify([sys.executable, "tools/check_view.py", str(viewer)], env)
+        verify([sys.executable, "tools/check_rows_view.py", str(viewer), str(program)], env)
 
         store = Path(folder) / ("glidestore.exe" if os.name == "nt" else "glidestore")
         verify(["blood", "build", "glidestore.main", "-o", str(store)], env)

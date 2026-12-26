@@ -6,6 +6,8 @@ The [canal lock](../examples/observations/lock.glide) records two visits at 4 m.
 
 [Enter at 1 m, Dark](design/pictures/lock-enter.svg) · [A young basil plant, Dark](design/pictures/basil-week.svg) · [Day 14 at 320 pixels](design/pictures/basil-last.svg)
 
+For keyboard navigation and a labelled list, [open the native viewer](viewer.md#choose-a-reading) with the same `--pick PICK KEY`.
+
 These are SVG exports of [named observations](observations.md). A selected point has an extra ring drawn behind the dots. The reading names the selected row. Each row stays in the table even if its dot is omitted from the plot.
 
 ## Choose by name

@@ -1,0 +1,175 @@
+namespace glideview
+
+priv fn pond_source() -> str {
+    let source = "glide rows 1\nrows pond(time min, level m, gate text) {\n"
+    source.push("low 0 1 \"Open\"\nwait 4 4 \"Closed\"\ngo 4 4 \"Open\"\nlate 6 3 \"Over\"\n}\npick now from pond at wait\n")
+    source.push("frame 100 100 {\nx = scale 0..5 min to 10..90\ny = scale 0..5 m to 90..10\n")
+    source.push("each r in pond {\ndot = circle (x(r.time),y(r.level)) radius 3 fill paper select now\n}\n}\n")
+    source.push("say \"{now.level}. {now.gate}.\"")
+    source
+}
+
+priv fn pond(scheme: str) -> RowView {
+    let source = pond_source()
+    let o = glide.observe(source, glide.RowPick {})
+    RowView { source, o, theme: scheme.clone(), hint: .None }
+}
+
+priv fn row_event(mut s: RowView, mut scene: ui.Scene<Msg>, mut shell: ui.FakeShell, event: ui.Input) {
+    scene.input(mut s, event)
+    Desktop.after_input(mut s, mut scene, false)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+}
+
+test "the rows viewer accepts one pick without an edit or comparison" {
+    let .Some(a) = arguments(["x.glide", "--pick", "now", "go", "--theme", "dark"]) else { assert false; return }
+    assert a.pick.name == "now" && a.pick.key == "go" && a.theme == "dark"
+    let invalid: Vec<Vec<str>> = [
+        ["x.glide", "--pick", "now"], ["x.glide", "--pick", "_", "go"],
+        ["x.glide", "--pick", "now", "go", "--scene", "base"],
+        ["x.glide", "--compare", "--pick", "now", "go"],
+        ["x.glide", "--pick", "now", "go", "--preview", "x", "1"],
+        ["x.glide", "--pick", "now", "go", "--pick", "now", "wait"]
+    ]
+    for line in invalid { assert arguments(line) is .None }
+}
+
+test "persistent keys select both tied readings and the omitted one, with visible focus" {
+    for width in [320.0f32, 960.0] {
+        for scheme in ["dark", "light"] {
+            let s = pond(scheme)
+            assert s.o.ok() && current_words(s.o).contains("observations share a point")
+            let scene = ui.Scene.new<Msg>(width, if width == 320.0 { 320.0 } else { 720.0 })
+            scene.prefer(.Instant)
+            let shell = ui.FakeShell {}
+            let _ = scene.step(s, mut shell, ui.OutlineText {})
+            let nav = ui.key("root").child("navigation")
+            let next = nav.child("next")
+            let prev = nav.child("previous")
+            let .Some(r) = scene.rect_of(next) else { assert false; return }
+            assert r.x >= 0.0 && r.x + r.w <= width && r.y >= 0.0 && r.y + r.h <= 144.0
+            assert scene.a11y.speak(next).contains("wait") && scene.a11y.speak(next).contains("4 m")
+            assert scene.a11y.speak(next).contains("left to right") && scene.a11y.speak(next).contains("bottom to top")
+            for _ in 0..8 {
+                if scene.focused() == next { break }
+                row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+            }
+            assert scene.focused() == next && scene.focus_visible()
+            row_event(mut s, mut scene, mut shell, .Key { key: .Tab, mods: ui.Mods { shift: true } })
+            assert scene.focused() == prev && scene.focus_visible()
+            row_event(mut s, mut scene, mut shell, .Key { key: .Right })
+            assert s.o.pick.key == "go" && s.o.caption() == "4 m. Open."
+            assert scene.focused() == prev && scene.focus_visible()
+            row_event(mut s, mut scene, mut shell, .Key { key: .Left })
+            assert s.o.pick.key == "wait" && s.o.caption() == "4 m. Closed."
+            row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+            row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+            assert s.o.pick.key == "go" && s.o.caption() == "4 m. Open."
+            row_event(mut s, mut scene, mut shell, .Key { key: .Space })
+            assert s.o.pick.key == "late" && s.o.caption() == "3 m. Over."
+            assert s.notice.contains("6 min") && s.notice.contains("beyond")
+            assert scene.a11y.speak(next).contains("late") && scene.a11y.speak(next).contains("beyond")
+            assert s.o.frames[0].marks.len() == 3
+            row_event(mut s, mut scene, mut shell, .Key { key: .Down })
+            assert s.o.pick.key == "low"
+            row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+            assert s.o.pick.key == "wait" && s.source == pond_source()
+            assert !visit(mut s, "deleted") && s.o.pick.key == "wait"
+        }
+    }
+}
+
+test "an in-range measurement whose dot would be cut off is still a named reading" {
+    let source = pond_source().replace("min to 10..90", "min to 1..90")
+    let o = glide.observe(source, glide.RowPick {})
+    let s = RowView { source, o, theme: "light", hint: .None }
+    assert visit(mut s, "low") && s.notice.contains("0 min") && s.notice.contains("entire point must fit")
+    assert s.o.notices.find_index(|n| n.code == "outside_frame" && n.keys.contains("low")) is .Some(_)
+    assert s.o.frames[0].marks.len() == 2
+    for m in s.o.frames[0].marks { assert m.row != "low" }
+    let scene = ui.Scene.new<Msg>(960.0, 1200.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let button = ui.key("root").child("scroll").child("samples").child("choice low").child("select")
+    assert scene.control(button) is .Some(_) && scene.a11y.speak(button).contains("entire point must fit")
+}
+
+test "the canvas is passive and a named list choice returns to the drawing" {
+    for width in [320.0f32, 960.0] {
+        let s = pond("dark")
+        let scene = ui.Scene.new<Msg>(width, 720.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let scroll = ui.key("root").child("scroll")
+        let id = scroll.child("figure").child("frame 0")
+        let .Some(rect) = scene.rect_of(id) else { assert false; return }
+        let canvas = sample_canvas(s.o.frames[0])
+        let .Some(area) = fit(canvas, rect.w, 380.0) else { assert false; return }
+        let x = rect.x + area.x + 10.0 * area.zoom
+        let y = rect.y + area.y + 74.0 * area.zoom
+        row_event(mut s, mut scene, mut shell, .Down { x, y })
+        row_event(mut s, mut scene, mut shell, .Up { x, y })
+        assert s.o.pick.key == "wait"
+        let button = scroll.child("samples").child("choice late").child("select")
+        row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+        let .Some(r) = scene.rect_of(button) else { assert false; return }
+        assert scene.control(button) is .Some(_) && r.y > 100.0 && r.y + r.h <= 720.0
+        assert scene.a11y.speak(button).contains("late") && scene.a11y.speak(button).contains("6 min")
+        let (bx, by) = (r.x + 8.0, r.y + 10.0)
+        row_event(mut s, mut scene, mut shell, .Down { x: bx, y: by })
+        row_event(mut s, mut scene, mut shell, .Up { x: bx, y: by })
+        assert s.o.pick.key == "late" && s.source == pond_source()
+        assert scene.scroll_of(scroll) == 0.0
+        assert scene.focused() == ui.key("root").child("navigation").child("next")
+        let reset = ui.key("root").child("navigation").child("reset")
+        let .Some(rt) = scene.rect_of(reset) else { assert false; return }
+        row_event(mut s, mut scene, mut shell, .Down { x: rt.x + 12.0, y: rt.y + 10.0 })
+        row_event(mut s, mut scene, mut shell, .Up { x: rt.x + 12.0, y: rt.y + 10.0 })
+        assert s.o.pick.key == "wait" && s.o.initial == "wait"
+    }
+}
+
+test "page up from a visible list button moves focus to the persistent navigator" {
+    let s = pond("light")
+    let scene = ui.Scene.new<Msg>(320.0, 320.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let scroll = ui.key("root").child("scroll")
+    let item = scroll.child("samples").child("choice late").child("select")
+    let next = ui.key("root").child("navigation").child("next")
+    for _ in 0..14 {
+        if scene.rect_of(item) is .Some(b) && b.y > 125.0 && b.y + b.h <= 320.0 { break }
+        row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+    }
+    let .Some(b) = scene.rect_of(item) else { assert false; return }
+    assert b.y >= 125.0 && b.y + b.h <= 320.0
+    for _ in 0..12 {
+        if scene.focused() == item { break }
+        row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+    }
+    assert scene.focused() == item && scene.focus_visible()
+    row_event(mut s, mut scene, mut shell, .Key { key: .PageUp })
+    assert scene.focused() == next && scene.focus_visible()
+    row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+    assert s.o.pick.key == "go" && scene.scroll_of(scroll) == 0.0
+    assert scene.focused() == next && s.source == pond_source()
+}
+
+test "different measurements rounding to one centre keep separate readings and a visible notice" {
+    let source = "glide rows 1\nrows levels(depth m) {\n  exact -1000000\n  close -999999.999\n  same -1000000.000\n}\npick here from levels at close\nframe 1000000 1000000 {\n  u = scale -1000000..1000000 m to 900000..900000.001\n  each r in levels {\n    dot = circle (u(r.depth),u(r.depth)) radius 20000 fill ink select here\n  }\n}\nsay \"{here.depth}\""
+    let o = glide.observe(source, glide.RowPick {})
+    assert o.ok() && o.frames[0].marks.len() == 3 && o.notices.len() == 2
+    let s = RowView { source, o, theme: "dark", hint: .None }
+    let scene = ui.Scene.new<Msg>(960.0, 1000.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let rows = ui.key("root").child("scroll").child("samples")
+    let a = scene.a11y.speak(rows.child("choice close").child("select"))
+    assert a.contains("-999999.999 m") && a.contains("round to one position") && !a.contains("omitted")
+    let b = scene.a11y.speak(rows.child("choice exact").child("select"))
+    assert b.contains("2 observations share") && b.contains("round to one position")
+    assert visit(mut s, "same") && s.o.caption() == "-1000000 m"
+}

@@ -4,6 +4,7 @@ namespace glideview
 priv struct Launch {
     path: str
     selection: glide.Selection = glide.Selection {}
+    scene_given: bool = false, pick: glide.RowPick = glide.RowPick {}
     theme: str = "auto"
     w: f32 = 960.0, h: f32 = 720.0
     compare: bool = false
@@ -32,7 +33,13 @@ priv fn arguments(words: Vec<str>) -> Option<Launch> {
             }
             "--scene" => {
                 if !glide.valid_name(arg) { return .None }
+                out.scene_given = true
                 out.selection.scene = arg.clone()
+            }
+            "--pick" => {
+                if !glide.valid_name(arg) || i == words.len() || !glide.valid_name(words[i]) { return .None }
+                out.pick = glide.RowPick { name: arg.clone(), key: words[i].clone() }
+                i += 1
             }
             "--preview" => {
                 if !glide.valid_name(arg) || i == words.len() { return .None }
@@ -58,12 +65,20 @@ priv fn arguments(words: Vec<str>) -> Option<Launch> {
         }
     }
     if seen.contains("--frames") && out.capture == "" { return .None }
+    if out.pick.name != "" && (out.scene_given || out.compare || out.selection.preview is .Some(_)) { return .None }
     .Some(out)
 }
 
-priv fn chrome(s: State) -> ui.tokens.Theme { if dark(s) { .Dark } else { .Light } }
+/// Share only window operations. A table never constructs an editable snapshot.
+priv trait Desktop {
+    fn night(s: Self) -> bool
+    fn announcement(s: Self) -> str
+    fn after_input(mut s: Self, mut scene: ui.Scene<Msg>, interrupted: bool)
+}
 
-priv fn display(mut s: State, launch: Launch) -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs } {
+priv fn chrome<A: Desktop>(s: A) -> ui.tokens.Theme { if Desktop.night(s) { .Dark } else { .Light } }
+
+priv fn display<A: ui.App<Msg> + Desktop>(mut s: A, launch: Launch) -> u8 needs { ui.WindowHost, std.sys.Stdio, std.sys.Fs } {
     let mode = if launch.capture == "" {
         ui.SurfaceMode.Standard { min_w_pt: 320.0, min_h_pt: 320.0 }
     } else { ui.SurfaceMode.Headless { scale: .Scale1x } }
@@ -79,7 +94,7 @@ priv fn display(mut s: State, launch: Launch) -> u8 needs { ui.WindowHost, std.s
         // A still never polls the platform's synthetic key and pointer script.
         for _ in 0..launch.frames {
             scene.invalidate()
-            let kind = scene.step_host_with(s, mut window, draw)
+            let kind = scene.step_host(s, mut window)
             let _ = window.present(mut scene, kind, false)
         }
         if !capture(window, launch) {
@@ -93,26 +108,25 @@ priv fn display(mut s: State, launch: Launch) -> u8 needs { ui.WindowHost, std.s
     // Handle interruption and paging before accepting another input. A resize
     // followed by release must never complete a gesture in the old coordinates.
     events.push(ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
-    let night = dark(s)
+    let night = Desktop.night(s)
     let last = ""
     loop {
-        if night != dark(s) {
-            night = dark(s)
+        if night != Desktop.night(s) {
+            night = Desktop.night(s)
             let _ = window.set_theme(chrome(s))
             scene.invalidate()
         }
-        let kind = scene.step_host_with(s, mut window, draw)
+        let kind = scene.step_host(s, mut window)
         let _ = window.present(mut scene, kind, scene.wants_frame())
-        if s.notice != last && s.drag is .None {
-            let _ = window.a11y_announce(s.notice, true)
-            last = s.notice.clone()
+        let notice = Desktop.announcement(s)
+        if notice != last && notice != "" {
+            let _ = window.a11y_announce(notice, true)
+            last = notice
         }
         events[0].kind = 0
-        if !window.poll_inputs_with(16, mut events, mut scene, mut s, ui.OutlineText {}, draw, on) { break }
-        if events[0].kind == ui.engine.EV_BLUR || events[0].kind == ui.engine.EV_RESIZE {
-            interrupt(mut s, mut scene)
-        }
-        apply_scroll(mut s, mut scene)
+        if !window.poll_inputs(16, mut events, mut scene, mut s, ui.OutlineText {}) { break }
+        let interrupted = events[0].kind == ui.engine.EV_BLUR || events[0].kind == ui.engine.EV_RESIZE
+        Desktop.after_input(mut s, mut scene, interrupted)
     }
     0
 }
@@ -128,9 +142,10 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         }
         args.push(word)
     }
-    let usage = "glideview FILE.glide [--scene NAME] [--preview NAME VALUE] [--compare] [--theme auto|light|dark] [--width 320..1600] [--height 320..1600] [--headless-render NEW.png [--frames 1..10]]"
+    let usage = "glideview FILE.glide [--scene NAME] [--preview NAME VALUE] [--compare] [--pick PICK KEY] [--theme auto|light|dark] [--width 320..1600] [--height 320..1600] [--headless-render NEW.png [--frames 1..10]]"
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help") {
         let help = "$usage\n"
+        help.push("Use --pick only for glide rows 1. Choose a reading by name or use the previous and next buttons.\n")
         help.push("Tab to a button. Enter or Space activates it. Left and Right change the focused value.\n")
         help.push("Page Up and Page Down scroll. Escape cancels a drag or clears a trial. The source stays unchanged.\n")
         return try {
@@ -150,12 +165,30 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
             return 3
         }
     }
+    let hint = glide.dark_theme(std.sys.Env.var("GLIDE_THEME") ?? "light", .None)
+    if glide.rows_header(bytes.view_of()) {
+        if launch.scene_given || launch.selection.preview is .Some(_) || launch.compare {
+            std.sys.Stdio.eprintln("Use --pick PICK KEY to explore named observations.")
+            return 1
+        }
+        let o = glide.observe_bytes(bytes.view_of(), launch.pick)
+        if !o.ok() {
+            for e in o.errors { std.sys.Stdio.eprintln("${e.span.line}:${e.span.column}  [${e.code}] ${e.message}") }
+            return 1
+        }
+        let source = try { std.text.from_utf8_slice(bytes.view_of())? } catch { _ => return 1 }
+        let s = RowView { source, o, theme: launch.theme.clone(), hint }
+        provide { ui.WindowHost } { return display(mut s, launch) }
+    }
+    if launch.pick.name != "" {
+        std.sys.Stdio.eprintln("Use --pick only for a glide rows 1 document.")
+        return 1
+    }
     let doc = glide.read_bytes(bytes.view_of())
     if !doc.ok() {
         for e in doc.errors { std.sys.Stdio.eprintln("${e.span.line}:${e.span.column}  [${e.code}] ${e.message}") }
         return 1
     }
-    let hint = glide.dark_theme(std.sys.Env.var("GLIDE_THEME") ?? "light", .None)
     let .Some(s) = open_view(doc, launch.selection, launch.theme, hint) else {
         std.sys.Stdio.eprintln("Check the scene, preview and desktop limits with 'glide inspect'.")
         return 1

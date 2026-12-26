@@ -9,7 +9,7 @@ Start with the [current handoff](HANDOFF.md), [contributing guide](CONTRIBUTING.
 
 ## Follow a named observation
 
-For a `glide rows 1` document, use the [observation commands](docs/read-observations.md). Read `rows.commands` from `glide schema` and require `glide-rows/1` for successful JSON. Pick a declared key with `--pick PICK KEY` on `inspect` or `render`. Use the cell spans, each mark's `uses` and the caption's `words` to trace a reading. Check notices for omitted, coincident or rounded positions. Do not guess by index or send a row document to `set` or the session store.
+For a `glide rows 1` document, use the [observation commands](docs/read-observations.md). Read `rows.commands` from `glide schema` and require `glide-rows/1` for successful JSON. Pick a declared key with `--pick PICK KEY` on `inspect` or `render`. Use the cell spans, each mark's `uses` and the caption's `words` to trace a reading. Check notices for omitted, coincident or rounded positions. Do not guess by index or send a row document to `set` or the session store. For a person, [open the viewer](docs/viewer.md#choose-a-reading) with the same `--pick PICK KEY`.
 
 ## Make a small drawing change
 

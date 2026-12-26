@@ -39,9 +39,10 @@ In the preview, east reads 4 m, the grip sits at y = 32 and west still reads 1 m
 
 ## Link a picture to named readings
 
-The [observation experiment](docs/observations.md) follows the same row through a drawing, a plot and a sentence. Compare a [canal lock](examples/observations/lock.glide) and a [basil plant](examples/observations/basil.glide). Use [the command guide](docs/read-observations.md) to inspect the source of each mark or export a labelled still. The `glide rows 1` experiment is read-only.
+The [observation experiment](docs/observations.md) follows the same row through a drawing, a plot and a sentence. Compare a [canal lock](examples/observations/lock.glide) and a [basil plant](examples/observations/basil.glide). Use [the command guide](docs/read-observations.md) to inspect the source of each mark or export a labelled still. [Choose a reading in the viewer](docs/viewer.md#choose-a-reading) with the keyboard or the labelled list. The `glide rows 1` experiment is read-only.
 
 ```sh
+./glideview.exe examples/observations/lock.glide --pick now go
 ./glide.exe inspect examples/observations/lock.glide --pick now go --text
 ./glide.exe render examples/observations/basil.glide --pick visit week --theme dark
 ```
