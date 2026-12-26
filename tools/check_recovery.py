@@ -1,9 +1,11 @@
 """Interrupt disposable copies of the store at named boundaries and reopen with the real build."""
 
+import json
 import os
 import re
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -125,6 +127,32 @@ def exercise(binary, folder, phase):
         snapshot(folder, doc, 3, original())
 
 
+def closed_output(folder):
+    # A writer can commit, yet fail to report success when its client has gone.
+    # The pipe's read end is closed before launch. Keep stderr to inspect
+    # the structured acknowledgement, then reconcile using a separate call.
+    doc = create(folder)
+    args = ["set", doc, "1", "unheard", "later", "east", "5", "2"]
+    read, write = os.pipe()
+    os.close(read)
+    try:
+        reply = subprocess.run([sys.argv[1], *args], cwd=folder, stdin=subprocess.DEVNULL,
+                               stdout=write, stderr=subprocess.PIPE, timeout=15)
+    finally:
+        os.close(write)
+    if os.name == "posix" and reply.returncode == -signal.SIGPIPE:
+        # The platform may terminate the writer before stderr can be sent.
+        assert not reply.stderr
+    else:
+        assert reply.returncode == 3, reply
+        assert json.loads(reply.stderr) == {
+            "ok": False, "schema": "glide-store/1", "status": "unknown", "code": "unknown",
+        }
+    receipt(folder, doc, 2, "unheard", 2)
+    expect(folder, "duplicate", *args, revision=2, applied=2)
+    snapshot(folder, doc, 2, original("2"), undo=True)
+
+
 def pending(folder):
     doc = create(folder)
     with subprocess.Popen([sys.argv[1], "replace", doc, "1", "delayed"], cwd=folder, stdin=subprocess.PIPE,
@@ -206,6 +234,8 @@ def run_all():
         binary = instrument(Path(temp))
         with TemporaryDirectory() as scratch:
             ceiling(binary, Path(scratch))
+        with TemporaryDirectory() as scratch:
+            closed_output(scratch)
         for fence in (False, True):
             with TemporaryDirectory() as scratch:
                 late_acceptance(scratch, fence=fence)
@@ -237,7 +267,7 @@ def run_all():
             save(folder, "pause", doc, 2, "stop")
             expect(folder, "revision", "compare", doc, 2)
             expect(folder, "paused", "compare", doc, 3)
-    print("PASS  Real process interruption before and after writes, output exclusion, delayed writes with and without a fence, final pause.")
+    print("PASS  Real process interruption before and after writes, closed output, output exclusion, delayed writes with and without a fence, final pause.")
 
 
 if __name__ == "__main__":
