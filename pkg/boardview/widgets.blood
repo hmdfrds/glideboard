@@ -1,0 +1,42 @@
+/// Text, icons and buttons for the board. Tests in boardview_tests.blood.
+namespace boardview
+
+priv fn say<M>(mut v: ui.View<M>, key: str, text: str, size: f32, face: u8, color: ui.Color) {
+    v.text(key, text, v.style(ui.Style { font: ui.Font.sized(size, face), color: .Some(color) }))
+}
+
+/// Wrap at spaces, leaving any excess for the last row to shorten.
+priv fn in_rows<M>(mut v: ui.View<M>, text: str, room: f32, most: u64, font: ui.Font) -> Vec<str> {
+    let rows: Vec<str> = []
+    let row = ""
+    for word in text.split(" ") {
+        let longer = if row == "" { word.clone() } else { "${row} ${word}" }
+        if row == "" || rows.len() + 1 >= most || v.measure_text(longer, font) <= room { row = longer } else { rows.push(row.clone()); row = word.clone() }
+    }
+    rows.push(row)
+    [cut_short(mut v, x, room, font) for x in rows]
+}
+
+priv fn cut_short<M>(mut v: ui.View<M>, text: str, room: f32, font: ui.Font) -> str {
+    let w = v.measure_text(text, font)
+    if w <= room { return text.clone() }
+    let keep = (text.len.to_f32() * (room - font.size_pt) / w).to_u64()
+    if room < font.size_pt * 2.5 || keep < 2 { return "" }
+    "${text[0..ui.doc.boundary(text, keep, .Before)].trim()}…"
+}
+
+priv fn icon<M>(mut v: ui.View<M>, key: str, name: str, size: f32, color: ui.Color) {
+    v.icon(key, name, ui.Size { w: size, h: size }, ui.IconSpec { tint: .Color { color } })
+}
+
+priv fn button<M>(mut v: ui.View<M>, key: str, label: str, strong: bool, move msg: M, style: Style) {
+    let t = style.ink
+    let button_style = v.style(ui.Style {
+        radius: 4.0, pad: ui.Insets.xy(12.0, 6.0)
+        bg: .Some(ui.Color.from_rgb(if strong { t.accent } else { t.active }, 1.0))
+        hover_bg: .Some(ui.Color.from_rgb(if strong { t.accent } else { t.line }, 1.0))
+        color: .Some(ui.Color.from_rgb(if strong { t.page } else { t.ink }, 1.0))
+        font: ui.Font.sized(style.small, ui.FACE_MEDIUM)
+    })
+    v.button_styled(key, label, button_style, move msg)
+}

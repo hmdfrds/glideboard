@@ -1,0 +1,113 @@
+/// Appearance for measuring and drawing a board. The caller supplies it in Held.
+/// The defaults and contrast calculation are preserved from Workspace at dd6e84b.
+/// Tests in boardview_tests.blood.
+namespace boardview
+
+/// RGB colours in the form 0xrrggbb. The first five are the surfaces behind the words.
+@derive(Copy, Eq)
+pub struct Tones {
+    page: u32
+    raised: u32
+    side: u32
+    active: u32
+    line: u32
+    quiet: u32
+    soft: u32
+    ink: u32
+    accent: u32
+    red: u32
+    green: u32
+    cyan: u32
+    pink: u32
+    yellow: u32
+    orange: u32
+    blue: u32
+}
+
+/// Obsidian's published dark and light colours, before contrast adjustment.
+pub const DARK: Tones = Tones {
+    page: 0x1c1c1c, raised: 0x232323, side: 0x282828, active: 0x333333, line: 0x3f3f3f
+    quiet: 0x999999, soft: 0xb3b3b3, ink: 0xdadada
+    accent: 0xa882ff, red: 0xfb464c, green: 0x44cf6e, cyan: 0x53dfdd, pink: 0xfa99cd, yellow: 0xe0de71, orange: 0xe9973f, blue: 0x027aff
+}
+
+pub const LIGHT: Tones = Tones {
+    page: 0xffffff, raised: 0xfafafa, side: 0xf6f6f6, active: 0xe4e4e4, line: 0xdadada
+    quiet: 0x707070, soft: 0x5c5c5c, ink: 0x222222
+    accent: 0x7852ee, red: 0xe93147, green: 0x08b94e, cyan: 0x00bfbc, pink: 0xd53984, yellow: 0xe0ac00, orange: 0xec7500, blue: 0x086ddd
+}
+
+/// DARK.style().ink, calculated in advance so that building Held for each frame is cheap.
+priv const DARK_INK: Tones = Tones {
+    page: 0x1c1c1c, raised: 0x232323, side: 0x282828, active: 0x333333, line: 0x3f3f3f
+    quiet: 0x9e9e9e, soft: 0xb3b3b3, ink: 0xdadada
+    accent: 0xb99bff, red: 0xfc7479, green: 0x44cf6e, cyan: 0x53dfdd, pink: 0xfa99cd, yellow: 0xe0de71, orange: 0xe9973f, blue: 0x4ea2ff
+}
+
+/// Supply the host's resolved colours in ink, or call DARK.style() or LIGHT.style().
+/// Sizes are in points. For less movement set calm and use ui.MotionPref.Reduced on the scene.
+@derive(Copy)
+pub struct Style {
+    ink: Tones = DARK_INK
+    code: f32 = 14.0
+    small: f32 = 13.0
+    calm: bool = false
+}
+
+/// Relative luminance in linear sRGB (WCAG 2.2).
+priv fn light_of(rgb: u32) -> f64 {
+    let part = 0.0f64
+    for (shift, weight) in [(16u32, 0.2126f64), (8, 0.7152), (0, 0.0722)] {
+        let c = ((rgb >> shift) & 0xff).to_f64() / 255.0
+        part += weight * (if c <= 0.04045 { c / 12.92 } else { std.f64.pow((c + 0.055) / 1.055, 2.4) })
+    }
+    part
+}
+
+priv fn contrast(a: u32, b: u32) -> f64 {
+    let (x, y) = (light_of(a), light_of(b))
+    (std.num.max(x, y) + 0.05) / (std.num.min(x, y) + 0.05)
+}
+
+/// Whether black has more contrast against the page than white.
+pub fn Tones.light(t: Tones) -> bool { light_of(t.page) > 0.179 }
+
+/// The original host's strongest washes under tags, changed lines and changed parts.
+priv const TAG: f32 = 0.12
+priv const LINE_CHANGED: f32 = 0.15
+priv const PART_CHANGED: f32 = 0.30
+
+/// Adjust raw colours once when choosing a theme. Use surfaces that are all dark or all light
+/// so that the same ink can reach 4.5 to 1 contrast on each of them.
+pub fn Tones.style(t: Tones) -> Style {
+    let below = [t.page, t.raised, t.side, t.active]
+    let any = [t.page, t.raised, t.side, t.active, t.line]
+    let ink = Tones {
+        quiet: told_apart(t, t.quiet, below), soft: told_apart(t, t.soft, any), ink: told_apart(t, t.ink, any)
+        accent: told_apart(t, t.accent, [t.page, t.raised, t.side, t.active, mixed(t.side, t.accent, TAG.to_f64()), mixed(t.active, t.accent, TAG.to_f64())])
+        red: told_apart(t, t.red, [t.page, t.raised, t.side, t.active, mixed(t.side, t.red, LINE_CHANGED.to_f64())])
+        green: told_apart(t, t.green, [t.page, t.raised, t.side, t.active, mixed(t.side, t.green, LINE_CHANGED.to_f64())])
+        yellow: told_apart(t, t.yellow, [t.page, t.raised, t.side, t.active, mixed(t.side, t.yellow, PART_CHANGED.to_f64())])
+        cyan: told_apart(t, t.cyan, below), pink: told_apart(t, t.pink, below), orange: told_apart(t, t.orange, below), blue: told_apart(t, t.blue, below), ..t
+    }
+    Style { ink }
+}
+
+priv fn told_apart(t: Tones, c: u32, grounds: [u32]) -> u32 {
+    let goal: u32 = if t.light() { 0x000000 } else { 0xffffff }
+    for step in 0..20u32 {
+        let next = mixed(c, goal, step.to_f64() / 20.0)
+        if grounds.all(|g| contrast(next, g) >= 4.5) { return next }
+    }
+    goal
+}
+
+/// Palette adjustment uses f64 for rounding near a half step. Card washes use f32 in colors.blood.
+priv fn mixed(a: u32, b: u32, part: f64) -> u32 {
+    let all = 0u32
+    for shift in [16u32, 8, 0] {
+        let (x, y) = (((a >> shift) & 0xff).to_f64(), ((b >> shift) & 0xff).to_f64())
+        all = all | ((x + (y - x) * part + 0.5).to_u32() << shift)
+    }
+    all
+}

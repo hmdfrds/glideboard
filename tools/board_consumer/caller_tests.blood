@@ -1,0 +1,12 @@
+namespace boardproof
+
+test "the external caller changes a colour and a scene through the view package" {
+    let s = boardview.State.of(SAMPLE)
+    assert s.board.bad.len() == 0 && s.board.scenes.len() == 2
+    assert s.light("seed")
+    let .Some(.Write(changes)) = s.on(.Paint { color: "pink" }) else { assert false; return }
+    assert changes.len() == 1 && s.text.contains("pink")
+    assert s.on(.Scene(1)) is .None && s.scene == 1
+    assert boardview.DARK.style().ink != boardview.LIGHT.style().ink
+    assert boardview.code_words("hello", boardview.LIGHT.style().ink).len() > 0
+}

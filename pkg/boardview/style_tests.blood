@@ -1,0 +1,28 @@
+/// Contrast checks for the two palettes from the original host.
+namespace boardview
+
+test "both themes keep the lettering readable on the page, buttons and washes" {
+    assert !DARK.light() && LIGHT.light()
+    for base in [DARK, LIGHT] {
+        let t = base.style().ink
+        for ground in [t.page, t.raised, t.side, t.active] {
+            for c in [t.quiet, t.soft, t.ink, t.accent, t.red, t.green, t.cyan, t.pink, t.yellow, t.orange, t.blue] {
+                assert contrast(c, ground) >= 4.5
+            }
+        }
+        for c in [t.soft, t.ink] { assert contrast(c, t.line) >= 4.5 }
+        assert contrast(t.accent, mixed(t.active, base.accent, TAG.to_f64())) >= 4.5
+        assert contrast(t.page, t.accent) >= 4.5
+        for (c, whole, part) in [(t.accent, base.accent, TAG), (t.green, base.green, LINE_CHANGED), (t.red, base.red, LINE_CHANGED), (t.yellow, base.yellow, PART_CHANGED)] {
+            let ground = mixed(t.side, whole, part.to_f64())
+            assert contrast(c, ground) >= 4.5 && contrast(t.ink, ground) >= 4.5
+        }
+        assert t.page == base.page && t.ink == base.ink
+    }
+}
+
+test "the contrast ratio agrees with the WCAG examples" {
+    assert (contrast(0x000000, 0xffffff) - 21.0).abs() < 0.001
+    assert (contrast(0xffffff, 0xffffff) - 1.0).abs() < 0.001
+    assert (contrast(0x767676, 0xffffff) - 4.54).abs() < 0.01
+}

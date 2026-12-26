@@ -1,0 +1,10 @@
+/// Draw a board inline or in an interactive view. The caller owns the file.
+Package {
+    name: "boardview"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "board" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}
