@@ -9,7 +9,8 @@ priv fn scan_letter(c: u8) -> bool { (c >= 'A' && c <= 'Z') || (c >= 'a' && c <=
 priv fn scan_digit(c: u8) -> bool { c >= '0' && c <= '9' }
 priv fn name_tail(c: u8) -> bool { scan_letter(c) || scan_digit(c) || c == '_' }
 
-priv fn valid_name(text: str) -> bool {
+/// Use the source grammar for command arguments before reading a document.
+pub fn valid_name(text: str) -> bool {
     if text.len == 0 || text.len > MAX_NAME { return false }
     let b: [u8] = text
     if !scan_letter(b[0]) { return false }

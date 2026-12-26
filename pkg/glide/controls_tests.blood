@@ -1,0 +1,39 @@
+namespace glide
+
+test "an explore grab can continue a step preview without ever asking for an edit" {
+    let snap = EditSnapshot { revision: 1, doc: read(edit_gauge("1", "2", "")) }
+    let track = gauge_track(320.0)
+    let source = evaluate(snap.doc, Selection { scene: track.scene.clone() })
+    assert source.ok()
+    let .Some(step_up) = step(source.bindings[0], true) else { assert false; return }
+    assert step_up.value == 2500 && step(source.bindings[1], true) is .None
+    let trial = Selection { scene: track.scene.clone(), preview: .Some(step_up) }
+    let .Some(g) = Grab.explore(snap, track, screen_y(track, 62.0), trial) else { assert false; return }
+    let .Some(next) = g.preview(snap, track, screen_y(track, 52.0)) else { assert false; return }
+    let image = evaluate(snap.doc, next)
+    assert image.ok() && image.bindings[0].value == 3000 && image.bindings[0].temporary
+    let .Some(down) = step(image.bindings[0], false) else { assert false; return }
+    assert down.value == 2500
+    assert g.release(snap, track, screen_y(track, 52.0)) is .None
+    assert g.preview(snap, track, 0.0) is .None
+    let b = image.bindings[0].clone()
+    b.value = 0
+    assert step(b, false) is .None
+    b.value = 5000
+    assert step(b, true) is .None
+    b.value = std.i64.MAX
+    assert step(b, true) is .None
+}
+
+test "an inherited control can be explored without authorizing an override" {
+    let doc = read("glide 1\na = input 5 in 0..10 step 1\nb = 1\nscene evening { b = 3 }\nframe 10 10 {\ny = scale 0..10 to 10..0\nhandle = handle a along y at x=5\n}")
+    let now = EditSnapshot { revision: 3, doc }
+    let track = Track { scene: "evening", block: 0, mark: "handle", width: 100.0 }
+    assert Grab.press(now, track, 50.0) is .None
+    assert Grab.explore(now, track, 50.0, Selection {}) is .None
+    let .Some(g) = Grab.explore(now, track, 50.0, Selection { scene: "evening" }) else { assert false; return }
+    let .Some(selection) = g.preview(now, track, 30.0) else { assert false; return }
+    let pic = evaluate(now.doc, selection)
+    assert pic.ok() && pic.bindings[0].owner == "base" && pic.bindings[0].value == 7000
+    assert g.release(now, track, 30.0) is .None
+}

@@ -1,0 +1,98 @@
+/// A vertical edit gesture on a single displayed frame. The caller owns
+/// hit testing, capture and buttons, and cancels on loss of capture or focus.
+namespace glide
+
+/// Zero-based block in the document and frame-local handle name. The frame
+/// has a uniform scale. Its top-left corner, width and pointer use screen units.
+@derive(Eq)
+pub struct Track {
+    scene: str = "base", block: u64, mark: str
+    left: f64 = 0.0, top: f64 = 0.0, width: f64
+}
+
+pub struct Grab {
+    priv active: bool = true, priv editable: bool, priv revision: u64, priv source: str, priv track: Track
+    priv name: str, priv expected: i64, priv grid: Grid, priv axis: Scale
+    priv press_y: f64, priv frame_width: i64
+}
+
+/// Use only the source of the snapshot. A caller can change the public model
+/// and a named scene can inherit a value it has no declaration to edit.
+pub fn Grab.press(snapshot: EditSnapshot, track: Track, y: f64) -> Option<Grab> {
+    start_grab(snapshot, track, y, Selection { scene: track.scene.clone() }, true)
+}
+
+/// Start a trial from the current preview, including an inherited setting.
+/// This path can produce selections only. It never issues an edit on release.
+pub fn Grab.explore(snapshot: EditSnapshot, track: Track, y: f64, selection: Selection) -> Option<Grab> {
+    start_grab(snapshot, track, y, selection, false)
+}
+
+priv fn start_grab(snapshot: EditSnapshot, track: Track, y: f64, selection: Selection, editable: bool) -> Option<Grab> {
+    if selection.scene != track.scene { return .None }
+    if snapshot.revision == 0 || snapshot.revision == std.u64.MAX || !snapshot.doc.ok() { return .None }
+    if !valid_name(track.scene) || !valid_name(track.mark) || !y.is_finite() { return .None }
+    if !track.left.is_finite() || !track.top.is_finite() || !track.width.is_finite() || track.width <= 0.0 { return .None }
+    let doc = read(snapshot.doc.source)
+    if !doc.ok() || track.block >= doc.blocks.len() { return .None }
+    let .Drawing(frame) = doc.blocks[track.block].content else { return .None }
+    let i = frame.find(track.mark) ?? return .None
+    let .Handle { fact, scale, .. } = frame.marks[i].shape else { return .None }
+    let axis = local_scale(frame, scale) ?? return .None
+    let image = evaluate_checked(doc, selection)
+    if !image.ok() { return .None }
+    let j = image.find(fact) ?? return .None
+    let binding = image.bindings[j]
+    if editable && binding.owner != track.scene { return .None }
+    let .Some(grid) = binding.grid else { return .None }
+
+    let zoom = track.width / local_units(frame.width)
+    if !zoom.is_finite() || zoom <= 0.0 { return .None }
+    let right = track.left + track.width
+    let bottom = track.top + local_units(frame.height) * zoom
+    if !right.is_finite() || right <= track.left || !bottom.is_finite() || bottom <= track.top { return .None }
+    let low = track.top + project(axis, grid.domain.low) * zoom
+    let high = track.top + project(axis, grid.domain.high) * zoom
+    if !low.is_finite() || !high.is_finite() || low == high { return .None }
+    // A large translation can merge neighbouring screen coordinates even
+    // when both endpoints differ. Keep four binary64 spacings per half-step.
+    let steps = (grid.domain.high - grid.domain.low) / grid.step.value
+    let gap = (high - low).abs() / (2.0 * steps.to_f64())
+    let extent = std.num.max(y.abs(), std.num.max(low.abs(), high.abs()))
+    if !gap.is_finite() || gap <= extent / 1125899906842624.0 { return .None }
+    .Some(Grab {
+        editable, revision: snapshot.revision, source: doc.source.clone(), track: track.clone()
+        name: fact.clone(), expected: binding.value, grid: grid.clone(), axis
+        press_y: y, frame_width: frame.width
+    })
+}
+
+pub fn Grab.cancel(mut g: Grab) { g.active = false }
+
+/// A stale sample ends the gesture even if the caller later restores the view.
+/// Preserve the initial grab offset by measuring displacement from the press.
+priv fn sample_grab(mut g: Grab, now: EditSnapshot, track: Track, y: f64) -> Option<i64> {
+    if !g.active { return .None }
+    if now.revision != g.revision || !now.doc.ok() || now.doc.source != g.source || track != g.track || !y.is_finite() {
+        g.cancel()
+        return .None
+    }
+    let value = nearest(g.grid, g.axis, (y - g.press_y) / g.track.width, .Some(g.expected), g.frame_width)
+    if value is .None { g.cancel() }
+    value
+}
+
+/// Feed this temporary selection to evaluate(). No source bytes are changed.
+pub fn Grab.preview(mut g: Grab, now: EditSnapshot, track: Track, y: f64) -> Option<Selection> {
+    let value = sample_grab(mut g, now, track, y) ?? return .None
+    .Some(Selection { scene: g.track.scene.clone(), preview: .Some(Setting { name: g.name.clone(), value }) })
+}
+
+/// Use the release position even when there have been no moves. Submit the
+/// returned request at now.revision only. A second release produces nothing.
+pub fn Grab.release(mut g: Grab, now: EditSnapshot, track: Track, y: f64) -> Option<Edit> {
+    let value = sample_grab(mut g, now, track, y) ?? return .None
+    g.cancel()
+    if !g.editable || value == g.expected { return .None }
+    .Some(Edit { scene: g.track.scene.clone(), name: g.name.clone(), expected: g.expected, value })
+}

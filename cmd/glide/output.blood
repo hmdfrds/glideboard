@@ -1,0 +1,218 @@
+/// Each command returns one compact UTF-8 object. The command loop owns stdout.
+namespace glidecli
+
+priv fn response(ok: bool) -> std.json.Writer {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("schema", "glide/1")
+    w.field_bool("ok", ok)
+    w
+}
+
+/// Source byte offsets are zero-based and half-open. Line and byte column start at one.
+priv fn write_span(mut w: std.json.Writer, s: glide.Span) {
+    w.key("span")
+    w.begin_object()
+    w.field_u64("start", s.start)
+    w.field_u64("end", s.end)
+    w.field_u64("line", s.line)
+    w.field_u64("column", s.column)
+    w.end_object()
+}
+
+priv fn diagnostics(errors: Vec<glide.Diagnostic>) -> str {
+    let w = response(false)
+    w.key("diagnostics")
+    w.begin_array()
+    for e in errors {
+        w.begin_object()
+        w.field_str("code", e.code)
+        w.field_str("message", e.message)
+        write_span(mut w, e.span)
+        w.end_object()
+    }
+    w.end_array()
+    w.end_object()
+    w.finish()
+}
+
+priv fn invalid_output(span: glide.Span) -> str {
+    diagnostics([glide.Diagnostic {
+        code: "invalid_output", message: "The result is inconsistent. Read the document again.", span
+    }])
+}
+
+priv fn summary(doc: glide.Document) -> str {
+    if !doc.ok() { return diagnostics(doc.errors) }
+    let w = response(true)
+    w.field_u64("bytes", doc.source.len)
+    w.field_u64("facts", doc.facts.len())
+    w.field_u64("scenes", doc.scenes.len())
+    w.field_u64("panels", doc.blocks.len())
+    w.end_object()
+    w.finish()
+}
+
+/// The exact numeric token belongs to the original owner, even during a preview.
+priv fn write_binding(mut w: std.json.Writer, source: str, b: glide.Binding) -> bool {
+    let s = b.original.span
+    if s.start >= s.end || s.end > source.len { return false }
+    if !std.bytes.is_valid_utf8_range(std.bytes.of_str(source), s.start, s.end) { return false }
+    let spelling = source[s.start..s.end]
+    if glide.decimal(spelling) != .Some(b.original.value) { return false }
+    w.begin_object()
+    w.field_str("name", b.name)
+    w.field_str("owner", b.owner)
+    w.field_str("unit", b.original.unit)
+    w.field_str("value", glide.number_text(b.value))
+    w.field_str("original", glide.number_text(b.original.value))
+    w.field_str("spelling", spelling)
+    w.field_bool("temporary", b.temporary)
+    write_span(mut w, s)
+    if b.grid is .Some(grid) {
+        w.key("grid")
+        w.begin_object()
+        w.field_str("low", glide.number_text(grid.domain.low))
+        w.field_str("high", glide.number_text(grid.domain.high))
+        w.field_str("step", glide.number_text(grid.step.value))
+        w.end_object()
+    }
+    w.end_object()
+    true
+}
+
+priv fn write_point(mut w: std.json.Writer, key: str, p: glide.Position) -> bool {
+    if !p.x.is_finite() || !p.y.is_finite() { return false }
+    w.key(key)
+    w.begin_object()
+    w.field_f64("x", p.x)
+    w.field_f64("y", p.y)
+    w.end_object()
+    true
+}
+
+priv fn write_element(mut w: std.json.Writer, e: glide.Element) -> bool {
+    w.begin_object()
+    w.field_str("name", e.name)
+    write_span(mut w, e.span)
+    w.field("uses", e.uses)
+    match e.geometry {
+        .Rect { a, b, fill } => {
+            w.field_str("kind", "rect")
+            if !write_point(mut w, "a", a) || !write_point(mut w, "b", b) { return false }
+            w.field_str("fill", fill)
+        }
+        .Line { a, b, ink, width } => {
+            w.field_str("kind", "line")
+            if !write_point(mut w, "a", a) || !write_point(mut w, "b", b) || !width.is_finite() { return false }
+            w.field_str("ink", ink)
+            w.field_f64("width", width)
+        }
+        .Circle { centre, radius, fill } => {
+            w.field_str("kind", "circle")
+            if !write_point(mut w, "centre", centre) || !radius.is_finite() { return false }
+            w.field_f64("radius", radius)
+            w.field_str("fill", fill)
+        }
+        .Handle { fact, scale, point, low_y, high_y } => {
+            w.field_str("kind", "handle")
+            if !write_point(mut w, "point", point) || !low_y.is_finite() || !high_y.is_finite() { return false }
+            w.field_str("fact", fact)
+            w.field_str("scale", scale)
+            w.field_f64("low_y", low_y)
+            w.field_f64("high_y", high_y)
+        }
+    }
+    w.end_object()
+    true
+}
+
+priv fn write_panel(mut w: std.json.Writer, panel: glide.Panel) -> bool {
+    w.begin_object()
+    write_span(mut w, panel.span)
+    match panel.output {
+        .Caption { text, uses } => {
+            w.field_str("kind", "caption")
+            w.field_str("text", text)
+            w.field("uses", uses)
+        }
+        .Drawing(canvas) => {
+            if !canvas.width.is_finite() || !canvas.height.is_finite() { return false }
+            w.field_str("kind", "drawing")
+            w.field_f64("width", canvas.width)
+            w.field_f64("height", canvas.height)
+            w.key("elements")
+            w.begin_array()
+            for e in canvas.elements {
+                if !write_element(mut w, e) { return false }
+            }
+            w.end_array()
+        }
+        .Chain(graph) => {
+            w.field_str("kind", "chain")
+            w.key("nodes")
+            w.begin_array()
+            for node in graph.nodes {
+                w.begin_object()
+                w.field_str("name", node.name)
+                write_span(mut w, node.span)
+                w.end_object()
+            }
+            w.end_array()
+            w.key("edges")
+            w.begin_array()
+            for edge in graph.edges {
+                if edge.0 >= graph.nodes.len() || edge.1 >= graph.nodes.len() { return false }
+                w.begin_object()
+                w.field_str("from", graph.nodes[edge.0].name)
+                w.field_str("to", graph.nodes[edge.1].name)
+                w.end_object()
+            }
+            w.end_array()
+        }
+    }
+    w.end_object()
+    true
+}
+
+priv fn inspection(doc: glide.Document, pic: glide.Picture) -> Option<str> {
+    if !doc.ok() || !pic.ok() { return .None }
+    let w = response(true)
+    w.field_str("scene", pic.scene)
+    w.key("scenes")
+    w.begin_array()
+    w.str("base")
+    for scene in doc.scenes { w.str(scene.name) }
+    w.end_array()
+    w.key("bindings")
+    w.begin_array()
+    for b in pic.bindings {
+        if !write_binding(mut w, doc.source, b) { return .None }
+    }
+    w.end_array()
+    w.key("panels")
+    w.begin_array()
+    for panel in pic.panels {
+        if !write_panel(mut w, panel) { return .None }
+    }
+    w.end_array()
+    w.end_object()
+    .Some(w.finish())
+}
+
+/// A verified replacement, never the rest of the source or a save acknowledgement.
+priv fn proposal(edit: glide.Edit, change: glide.Proposal) -> str {
+    if change.errors.len() != 0 { return diagnostics(change.errors) }
+    if !change.ok() { return invalid_output(change.span) }
+    let w = response(true)
+    w.field_str("name", edit.name)
+    w.field_str("owner", edit.scene)
+    w.field_str("expected", glide.number_text(edit.expected))
+    w.field_str("value", glide.number_text(edit.value))
+    w.field_bool("changed", change.changed)
+    write_span(mut w, change.span)
+    w.field_str("before", change.before)
+    w.field_str("after", change.after)
+    w.end_object()
+    w.finish()
+}

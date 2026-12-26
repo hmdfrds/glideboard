@@ -1,0 +1,195 @@
+/// One explicit literal, in thousandths. The owner is the declaration to
+/// change, even when an override happens to equal its base.
+namespace glide
+
+pub struct Edit { scene: str = "base", name: str, expected: i64, value: i64 }
+
+/// On success span refers to the original bytes. A refusal carries only
+/// diagnostics. No change preserves even a noncanonical numeric spelling.
+pub struct Proposal {
+    source: str = "", span: Span = Span {}, before: str = "", after: str = ""
+    changed: bool = false, errors: Vec<Diagnostic> = []
+}
+
+pub fn Proposal.ok(p: Proposal) -> bool { p.errors.len() == 0 && p.source != "" }
+
+priv fn reject_edit(span: Span, code: str, message: str) -> Proposal {
+    Proposal { errors: [Diagnostic { span, code: code.clone(), message: message.clone() }] }
+}
+
+/// Only called on fresh successful reads, which have unique declarations.
+priv fn owned_literal(doc: Document, edit: Edit) -> Option<Quantity> {
+    let fact = doc.find(edit.name) ?? return .None
+    if edit.scene == "base" { return .Some(doc.facts[fact].initial.clone()) }
+    let scene = doc.scene(edit.scene) ?? return .None
+    if doc.scenes[scene].target != edit.name { return .None }
+    .Some(doc.scenes[scene].amount.clone())
+}
+
+/// Resolve again after the splice. Matching the two unmodified byte ranges
+/// also checks every line ending, comment and occurrence outside the token.
+priv fn verified_edit(source: str, old: Quantity, candidate: Document, edit: Edit, after: str) -> bool {
+    let .Some(now) = owned_literal(candidate, edit) else { return false }
+    let s = now.span
+    let next = candidate.source
+    if s.start != old.span.start || s.end != s.start + after.len || s.end > next.len ||
+        s.line != old.span.line || s.column != old.span.column { return false }
+    now.value == edit.value && now.unit == old.unit && next[s.start..s.end] == after &&
+        next[0..s.start] == source[0..old.span.start] && next[s.end..next.len] == source[old.span.end..source.len]
+}
+
+priv struct CaptionGrowth {
+    base: u64, extra: u64 = 0, panel: u64 = 0, here: u64 = 0, total: u64 = 0
+}
+
+/// Each scene overrides one fact and keeps its unit. For each such fact the
+/// longest override covers every shorter one. Deltas for different facts
+/// belong to different scenes and must never be added together.
+priv fn inherited_captions_fit(doc: Document, base: Picture, edited: str) -> bool {
+    if doc.scenes.len() == 0 { return true }
+    let growth: Vec<CaptionGrowth> = []
+    for f in doc.facts {
+        growth.push(CaptionGrowth { base: number_text(f.initial.value).len })
+    }
+    for scene in doc.scenes {
+        if scene.target == edited { continue }
+        let .Some(i) = doc.find(scene.target) else { return false }
+        let size = number_text(scene.amount.value).len
+        let initial = growth[i].base
+        if size > initial + growth[i].extra { growth[i].extra = size - initial }
+    }
+    if !growth.any(|g| g.extra > 0) { return true }
+    if base.panels.len() != doc.blocks.len() { return false }
+    let remaining = MAX_BYTES
+    for p in 0..doc.blocks.len() {
+        let .Caption(runs) = doc.blocks[p].content else { continue }
+        let .Caption { text, .. } = base.panels[p].output else { return false }
+        if text.len > remaining || text.len > MAX_READING { return false }
+        remaining -= text.len
+        for run in runs {
+            if run.fact == "" { continue }
+            let .Some(i) = doc.find(run.fact) else { return false }
+            let extra = growth[i].extra
+            if extra == 0 { continue }
+            if growth[i].panel != p {
+                growth[i].panel = p
+                growth[i].here = 0
+            }
+            growth[i].here += extra
+            growth[i].total += extra
+            if growth[i].here > MAX_READING - text.len { return false }
+        }
+    }
+    !growth.any(|g| g.total > remaining)
+}
+
+/// The public Document can be constructed or changed by its caller. Never
+/// take an offset or a binding from it. Only the original source is authority.
+pub fn propose(doc: Document, edit: Edit) -> Proposal {
+    if !doc.ok() { return reject_edit(Span {}, "edit_document", "Fix the document before editing.") }
+    propose_text(doc.source, edit)
+}
+
+priv fn propose_text(source: str, edit: Edit) -> Proposal {
+    if !valid_name(edit.name) || !valid_name(edit.scene) {
+        return reject_edit(Span {}, "edit_name", "Use a valid value name and scene name.")
+    }
+    let doc = read(source)
+    if !doc.ok() { return reject_edit(Span {}, "edit_document", "Fix the document before editing.") }
+    let .Some(old) = owned_literal(doc, edit) else {
+        return reject_edit(Span {}, "edit_owner", "Choose the exact declaration. Inherited values require an explicit base edit.")
+    }
+    let s = old.span
+    if s.start >= s.end || s.end > source.len || decimal(source[s.start..s.end]) != .Some(old.value) {
+        return reject_edit(s, "edit_literal", "The source must contain a single number here.")
+    }
+    if old.value != edit.expected {
+        return reject_edit(s, "edit_conflict", "The value changed. Review the current reading before retrying.")
+    }
+    let before = source[s.start..s.end].clone()
+    if edit.value == old.value {
+        return Proposal { source: source.clone(), span: s, after: before.clone(), before }
+    }
+    if edit.value < -LIMIT || edit.value > LIMIT {
+        return reject_edit(s, "edit_range", "Use a number between -1000000 and 1000000.")
+    }
+    let after = number_text(edit.value)
+    if after.len > MAX_BYTES - (source.len - before.len) {
+        return reject_edit(s, "limit_bytes", "The edited document would exceed the byte limit.")
+    }
+    let next = source[0..s.start].concat(after).concat(source[s.end..source.len])
+    let checked = read(next)
+    if !checked.ok() {
+        return reject_edit(s, "edit_invalid", "Choose a value allowed by the input steps and all scales.")
+    }
+    if !verified_edit(source, old, checked, edit, after) {
+        return reject_edit(s, "edit_verify", "The replacement could not be verified. No change was made.")
+    }
+    // A longer number repeated in a caption can exceed the reading budget
+    // even if both source documents parse and all the values are in range.
+    let image = evaluate_checked(checked, Selection { scene: edit.scene.clone() })
+    if !image.ok() || (edit.scene == "base" && !inherited_captions_fit(checked, image, edit.name)) {
+        return reject_edit(s, "edit_reading", "An affected scene cannot be shown. Check the expanded caption length.")
+    }
+    if !image.bindings.any(|f| f.name == edit.name && f.owner == edit.scene && f.value == edit.value) {
+        return reject_edit(s, "edit_verify", "The reading does not match the requested edit.")
+    }
+    Proposal { source: next, span: s, before, after, changed: true }
+}
+
+/// Synchronous, single-document trial. A revision belongs to one live buffer.
+/// Only this host publishes bytes. There is no pending work after apply returns.
+pub struct EditBuffer { priv source: str, priv revision: u64 = 1, priv writable: bool = true }
+pub struct EditSnapshot { revision: u64, doc: Document }
+pub struct EditReply { revision: u64, proposal: Proposal }
+
+pub fn EditBuffer.open(source: str) -> Option<EditBuffer> {
+    if source.len > MAX_BYTES { return .None }
+    .Some(EditBuffer { source: source.clone() })
+}
+
+pub fn EditBuffer.snapshot(b: EditBuffer) -> EditSnapshot {
+    EditSnapshot { revision: b.revision, doc: read(b.source) }
+}
+
+/// The host can publish a new read, including malformed work in progress.
+/// Replacement with identical bytes also breaks the old revision's identity.
+pub fn EditBuffer.replace(mut b: EditBuffer, revision: u64, source: str) -> bool {
+    if !b.writable || revision != b.revision || b.revision == std.u64.MAX || source.len > MAX_BYTES { return false }
+    b.source = source.clone()
+    b.revision += 1
+    true
+}
+
+/// Even a temporary loss of write access invalidates an old intent.
+pub fn EditBuffer.allow_edits(mut b: EditBuffer, allow: bool) {
+    if b.writable == allow { return }
+    b.writable = allow
+    if b.revision < std.u64.MAX { b.revision += 1 }
+}
+
+/// Strict revision guard. Retry requires another snapshot and an explicit
+/// request. A caller's preview bytes are never accepted as a patch.
+pub fn EditBuffer.apply(mut b: EditBuffer, revision: u64, edit: Edit) -> EditReply {
+    let p = if !b.writable {
+        reject_edit(Span {}, "edit_access", "Editing is disabled for this document.")
+    } else if revision != b.revision {
+        reject_edit(Span {}, "edit_revision", "The document changed. Read it again before retrying.")
+    } else {
+        propose_text(b.source, edit)
+    }
+    if p.changed {
+        if b.revision == std.u64.MAX {
+            p = reject_edit(Span {}, "edit_revision", "No further revisions are available.")
+        } else {
+            b.source = p.source.clone()
+            b.revision += 1
+        }
+    }
+    EditReply { revision: b.revision, proposal: p }
+}
+
+/// A delayed reply can describe an older revision, even after a byte-for-byte undo.
+pub fn EditBuffer.current(b: EditBuffer, reply: EditReply) -> bool {
+    reply.revision == b.revision && reply.proposal.ok() && reply.proposal.source == b.source
+}

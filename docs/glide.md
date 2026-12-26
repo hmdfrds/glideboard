@@ -1,8 +1,10 @@
-# Glide 1 · reader preview
+# Glide 1 · language preview
 
 Glide is a text format for diagrams, illustrations and the words that explain them. Use the same named value for every appearance of a measurement. An agent and a reader can then locate the same fact without matching digits in an image.
 
 This is the experimental subset implemented in [Blood](../pkg/glide/). Keep old `.board` documents on the existing reader. A host must choose the Glide reader explicitly. The reader requires `glide 1` on the first physical line. The [larger design](design/language.md) includes future experiments.
+
+Use the [command line](cli.md) to inspect a scene, try a value or request a one-token edit. [Editor operations](../pkg/glide/edit.blood) accept the caller’s revision and return a proposal or a conflict.
 
 ## A complete example
 
@@ -48,7 +50,9 @@ A span uses zero-based byte offsets `[start, end)` and one-based line and byte c
 | Tokens | 256 per line and 32,768 total |
 | Name | 64 bytes |
 | Quoted caption before expansion | 2,048 bytes between quotes |
-| Statements, marks, runs, nodes and links combined | 1,024 |
+| Facts, scenes, blocks, marks, runs, nodes and links combined | 1,024 |
 | Diagnostics returned | 32 |
+
+Each group of linked chains counts as one graph block plus its distinct nodes and every directed link. Blank lines separate groups. The text reading numbers graph panels so that a repeated name across independent graphs stays distinct.
 
 The [reader tests](../pkg/glide/glide_tests.blood) exercise failed reads and byte positions. The [example tests](../pkg/glide/example_tests.blood) check the two drawings above. The full package test command is `blood test` with Blood 0.0.21. Follow the [local run instructions](../HANDOFF.md#working-on-this-pc) on the shared machine.

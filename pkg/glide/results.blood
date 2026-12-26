@@ -1,0 +1,31 @@
+/// Evaluated picture and provenance. Stored values remain exact integer thousandths.
+/// Coordinates in the drawing are expressed in unscaled local units.
+namespace glide
+
+pub struct Setting { name: str, value: i64 }
+pub struct Selection { scene: str = "base", preview: Option<Setting> = .None }
+pub struct Binding {
+    name: str, owner: str, original: Quantity, value: i64, temporary: bool = false
+    grid: Option<Grid> = .None
+}
+pub struct Position { x: f64, y: f64 }
+pub enum Geometry {
+    Rect { a: Position, b: Position, fill: str }
+    Line { a: Position, b: Position, ink: str, width: f64 }
+    Circle { centre: Position, radius: f64, fill: str }
+    Handle { fact: str, scale: str, point: Position, low_y: f64, high_y: f64 }
+}
+pub struct Element { name: str, span: Span, geometry: Geometry, uses: Vec<str> = [] }
+pub struct Canvas { width: f64, height: f64, elements: Vec<Element> = [] }
+pub enum Output {
+    Drawing(Canvas)
+    Caption { text: str, uses: Vec<str> }
+    Chain(Graph)
+}
+pub struct Panel { span: Span, output: Output }
+pub struct Picture {
+    scene: str, bindings: Vec<Binding> = [], panels: Vec<Panel> = []
+    errors: Vec<Diagnostic> = []
+}
+pub fn Picture.ok(image: Picture) -> bool { image.errors.len() == 0 }
+pub fn Picture.find(image: Picture, name: str) -> Option<u64> { image.bindings.find_index(|f| f.name == name) }

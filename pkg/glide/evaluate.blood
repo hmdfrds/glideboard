@@ -1,0 +1,199 @@
+/// One resolved set of values drives the controls, geometry and captions.
+namespace glide
+
+priv const MAX_READING: u64 = 4096
+
+pub fn reading(binding: Binding) -> str {
+    let text = number_text(binding.value)
+    if binding.original.unit != "" {
+        text.push(" ")
+        text.push(binding.original.unit)
+    }
+    text
+}
+
+/// A caller can change the public model independently of the source. Rebuild
+/// from the bytes before trusting any cached value, reference or edit span.
+pub fn evaluate(doc: Document, selection: Selection) -> Picture {
+    if !doc.ok() {
+        let rejected = Picture { scene: "" }
+        report(mut rejected.errors, Span {}, "invalid_document", "Resolve the source errors before showing this picture.")
+        return rejected
+    }
+    evaluate_checked(read(doc.source), selection)
+}
+
+/// Package callers may pass the untouched result of read() directly.
+priv fn evaluate_checked(doc: Document, selection: Selection) -> Picture {
+    let image = Picture { scene: "" }
+    if !doc.ok() {
+        image.errors = doc.errors.clone()
+        return image
+    }
+    if !valid_name(selection.scene) {
+        report(mut image.errors, Span {}, "unknown_scene", "Select base or a named scene.")
+        return image
+    }
+    image.scene = selection.scene.clone()
+    resolve_values(doc, selection, mut image)
+    if !image.ok() {
+        image.bindings = []
+        return image
+    }
+    let remaining = MAX_BYTES
+    let errors: Vec<Diagnostic> = []
+    for block in doc.blocks {
+        let .Some(output) = evaluate_block(block, image, mut remaining, mut errors) else {
+            // A partial picture would disagree with the controls and reading.
+            return Picture { scene: image.scene, errors }
+        }
+        image.panels.push(Panel { span: block.span, output })
+    }
+    image
+}
+
+priv fn resolve_values(doc: Document, selection: Selection, mut image: Picture) {
+    for f in doc.facts {
+        image.bindings.push(Binding {
+            name: f.name.clone(), owner: "base", original: f.initial.clone(),
+            value: f.initial.value, grid: f.grid.clone()
+        })
+    }
+    if selection.scene != "base" {
+        let .Some(i) = doc.scene(selection.scene) else {
+            report(mut image.errors, Span {}, "unknown_scene", "The selected scene does not exist.")
+            return
+        }
+        let scene = doc.scenes[i]
+        let .Some(target) = image.find(scene.target) else {
+            report(mut image.errors, scene.span, "unknown_fact", "The scene override has no matching value.")
+            return
+        }
+        // Even an override equal to the base has its own owner and span.
+        image.bindings[target].owner = scene.name.clone()
+        image.bindings[target].original = scene.amount.clone()
+        image.bindings[target].value = scene.amount.value
+    }
+    if selection.preview is .Some(setting) {
+        let .Some(i) = image.find(setting.name) else {
+            report(mut image.errors, Span {}, "unknown_fact", "The requested preview value does not exist.")
+            return
+        }
+        let span = image.bindings[i].original.span
+        let .Some(grid) = image.bindings[i].grid else {
+            report(mut image.errors, span, "expected_input", "Only an input can be previewed.")
+            return
+        }
+        if !on_grid(grid, setting.value) {
+            report(mut image.errors, span, "off_grid", "Choose a permitted step within the input range.")
+            return
+        }
+        image.bindings[i].value = setting.value
+        image.bindings[i].temporary = true
+    }
+}
+
+/// Record each dependency once, in order of first use.
+priv fn dependency(image: Picture, name: str, mut uses: Vec<str>) -> Option<u64> {
+    let i = image.find(name) ?? return .None
+    if uses.find_index(|u| u == name) is .None { uses.push(name.clone()) }
+    .Some(i)
+}
+
+priv fn evaluate_block(block: Block, image: Picture, mut remaining: u64, mut errors: Vec<Diagnostic>) -> Option<Output> {
+    match block.content {
+        .Chain(graph) => .Some(Output.Chain(graph.clone()))
+        .Caption(runs) => {
+            let text = ""
+            let uses: Vec<str> = []
+            for run in runs {
+                let part = if run.fact == "" {
+                    run.text.clone()
+                } else {
+                    let .Some(i) = dependency(image, run.fact, mut uses) else {
+                        report(mut errors, run.span, "unknown_fact", "The caption refers to a missing value.")
+                        return .None
+                    }
+                    reading(image.bindings[i])
+                }
+                if part.len > remaining || part.len > MAX_READING - text.len {
+                    report(mut errors, run.span, "limit_reading", "Expanded captions allow 4096 bytes each and 256 KiB in total.")
+                    return .None
+                }
+                remaining -= part.len
+                text.push(part)
+            }
+            .Some(Output.Caption { text, uses })
+        }
+        .Drawing(frame) => {
+            let canvas = Canvas { width: local_units(frame.width), height: local_units(frame.height) }
+            for mark in frame.marks {
+                if mark.shape is .Scale(_) { continue }
+                let .Some(element) = evaluate_mark(mark, frame, image) else {
+                    report(mut errors, mark.span, "projection", "Check this mark's scale and input references.")
+                    return .None
+                }
+                canvas.elements.push(element)
+            }
+            .Some(Output.Drawing(canvas))
+        }
+    }
+}
+
+priv fn local_units(value: i64) -> f64 { value.to_f64() / ONE.to_f64() }
+
+priv fn local_scale(frame: Frame, name: str) -> Option<Scale> {
+    let i = frame.find(name) ?? return .None
+    let .Scale(axis) = frame.marks[i].shape else { return .None }
+    .Some(axis.clone())
+}
+
+priv fn coordinate(c: Coord, frame: Frame, image: Picture, mut uses: Vec<str>) -> Option<f64> {
+    if c.scale == "" { return .Some(local_units(c.value)) }
+    let axis = local_scale(frame, c.scale) ?? return .None
+    let i = dependency(image, c.fact, mut uses) ?? return .None
+    let projected = project(axis, image.bindings[i].value)
+    if !projected.is_finite() { return .None }
+    .Some(projected)
+}
+
+priv fn position(p: Point, frame: Frame, image: Picture, mut uses: Vec<str>) -> Option<Position> {
+    let x = coordinate(p.x, frame, image, mut uses) ?? return .None
+    let y = coordinate(p.y, frame, image, mut uses) ?? return .None
+    .Some(Position { x, y })
+}
+
+priv fn evaluate_mark(mark: Mark, frame: Frame, image: Picture) -> Option<Element> {
+    let uses: Vec<str> = []
+    let geometry: Geometry = match mark.shape {
+        .Scale(_) => return .None
+        .Rect { a, b, fill } => {
+            let start = position(a, frame, image, mut uses) ?? return .None
+            let end = position(b, frame, image, mut uses) ?? return .None
+            Geometry.Rect { a: start, b: end, fill: fill.clone() }
+        }
+        .Line { a, b, ink, width } => {
+            let start = position(a, frame, image, mut uses) ?? return .None
+            let end = position(b, frame, image, mut uses) ?? return .None
+            Geometry.Line { a: start, b: end, ink: ink.clone(), width: local_units(width) }
+        }
+        .Circle { centre, radius, fill } => {
+            let point = position(centre, frame, image, mut uses) ?? return .None
+            Geometry.Circle { centre: point, radius: local_units(radius), fill: fill.clone() }
+        }
+        .Handle { fact, scale, x } => {
+            let i = dependency(image, fact, mut uses) ?? return .None
+            let binding = image.bindings[i]
+            let .Some(grid) = binding.grid else { return .None }
+            let axis = local_scale(frame, scale) ?? return .None
+            // The track follows the input range even when the scale is wider.
+            let low_y = project(axis, grid.domain.low)
+            let high_y = project(axis, grid.domain.high)
+            let y = project(axis, binding.value)
+            if !low_y.is_finite() || !high_y.is_finite() || !y.is_finite() { return .None }
+            let point = Position { x: local_units(x), y }
+            Geometry.Handle { fact: fact.clone(), scale: scale.clone(), point, low_y, high_y }
+        }
+    }
+    .Some(Element { name: mark.name.clone(), span: mark.span, geometry, uses })
+}

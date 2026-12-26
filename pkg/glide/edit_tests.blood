@@ -1,0 +1,227 @@
+namespace glide
+
+/// The independent expectation specifies each number on its own line.
+/// A decoy in a comment, a caption, tabs and the missing last newline matter.
+priv fn edit_gauge(west: str, later: str, extra: str) -> str {
+    let text = "\u{feff}glide 1\r\n# 水 2\r\n"
+    text.push(extra)
+    text.push("east = input 2 m in 0..5 m step 0.5 m\r\nwest = $west m\r\n")
+    text.push("scene later { east = $later\tm } # east = 2 m\r\n")
+    text.push("frame 160 124 {\r\ny = scale 0..5 m to 112..12\r\n")
+    text.push("left = rect (12,y(east)) (64,112) fill teal\r\n")
+    text.push("right = rect (96,y(west)) (148,112) fill ink\r\n")
+    text.push("pull = handle east along y at x=64\r\n}\r\n")
+    text.push("say \"2 gauges. East {east}. West {west}.\"")
+    text
+}
+
+priv fn denied_edit(p: Proposal, code: str) {
+    assert !p.ok() && !p.changed
+    assert p.errors.len() == 1 && p.errors[0].code == code && p.errors[0].message != ""
+    assert p.source == "" && p.before == "" && p.after == "" && p.span == Span {}
+}
+
+test "only the requested numeric token changes, including its sign" {
+    let original = "\u{feff}glide 1\r\n# café 水 -1.200\nx\t= -1.200  cm  # -1.200\r\nsay \"{x}\""
+    let doc = read(original)
+    let p = propose(doc, Edit { name: "x", expected: -1200, value: 25 })
+    assert p.ok() && p.changed && p.before == "-1.200" && p.after == "0.025"
+    assert p.span.line == 3 && p.span.column == 5
+    assert p.source == "\u{feff}glide 1\r\n# café 水 -1.200\nx\t= 0.025  cm  # -1.200\r\nsay \"{x}\""
+    assert doc.source == original
+    // An inverse splices the recorded bytes, including the trailing zeros.
+    if p.span.start > p.source.len || p.after.len > p.source.len - p.span.start { assert false; return }
+    assert p.source[0..p.span.start].concat(p.before).concat(p.source[p.span.start + p.after.len..p.source.len]) == original
+}
+
+test "equal scenes keep distinct owners and no-op edits preserve source spelling" {
+    let source = "glide 1\nx=+002.000\ny=2\nscene later { x=2.0 }\nscene early { x=2 }"
+    let doc = read(source)
+    let same = propose(doc, Edit { name: "x", expected: 2000, value: 2000 })
+    assert same.ok() && !same.changed && same.source == source
+    assert same.before == "+002.000" && same.after == same.before
+    let local = propose(doc, Edit { scene: "later", name: "x", expected: 2000, value: 3500 })
+    assert local.before == "2.0" && local.after == "3.5" && local.changed
+    assert local.source == "glide 1\nx=+002.000\ny=2\nscene later { x=3.5 }\nscene early { x=2 }"
+    let base = propose(doc, Edit { name: "x", expected: 2000, value: -1000 })
+    assert base.source == "glide 1\nx=-1\ny=2\nscene later { x=2.0 }\nscene early { x=2 }"
+    denied_edit(propose(doc, Edit { scene: "later", name: "y", expected: 2000, value: 4000 }), "edit_owner")
+    denied_edit(propose(doc, Edit { scene: "Later", name: "x", expected: 2000, value: 4000 }), "edit_owner")
+    denied_edit(propose(doc, Edit { name: "absent", expected: 0, value: 0 }), "edit_owner")
+    denied_edit(propose(doc, Edit { name: "later.x", expected: 2000, value: 4000 }), "edit_name")
+    denied_edit(propose(doc, Edit { name: "x", expected: 2001, value: 2000 }), "edit_conflict")
+}
+
+test "never trust supplied offsets, values, or claims that the text is valid" {
+    let doc = read("glide 1\nx = 2\ny = 2")
+    if doc.facts.len() != 2 { assert false; return }
+    doc.facts[0].initial.span = Span { start: std.u64.MAX, end: 0 }
+    doc.facts[0].initial.value = 5000
+    let edit = Edit { name: "x", expected: 2000, value: 4000 }
+    assert propose(doc, edit).source == "glide 1\nx = 4\ny = 2"
+    denied_edit(propose(doc, Edit { name: "x", expected: 5000, value: 4000 }), "edit_conflict")
+    for text in [
+        "glide 1\nx = 2\nx = 2", "glide 1\nx = 2\nscene later { x = 2",
+        "glide 1\nx = 2\nscene later { scene deeper { x = 2 } }",
+        "glide 1\nx = 2\nscene now { x = 2 }\nscene now { x = 2 }"
+    ] {
+        denied_edit(propose(read(text), edit), "edit_document")
+        denied_edit(propose(Document { source: text.clone() }, edit), "edit_document")
+    }
+}
+
+test "revalidate grid, scale and byte limits before publishing a proposal" {
+    let doc = read(edit_gauge("1", "2", ""))
+    for value in [2250i64, -500i64, 5500i64] {
+        denied_edit(propose(doc, Edit { scene: "later", name: "east", expected: 2000, value }), "edit_invalid")
+        denied_edit(propose(doc, Edit { name: "east", expected: 2000, value }), "edit_invalid")
+    }
+    denied_edit(propose(doc, Edit { name: "west", expected: 1000, value: 6000 }), "edit_invalid")
+    for value in [std.i64.MIN, std.i64.MAX] {
+        denied_edit(propose(doc, Edit { name: "west", expected: 1000, value }), "edit_range")
+    }
+    let page = "glide 1\nx=1 #"
+    let chunk = ""
+    for _i in 0..1024u64 { chunk.push("a") }
+    while page.len + chunk.len <= MAX_BYTES { page.push(chunk) }
+    while page.len < MAX_BYTES { page.push("a") }
+    let full = read(page)
+    assert full.ok() && full.source.len == MAX_BYTES
+    assert propose(full, Edit { name: "x", expected: 1000, value: 2000 }).ok()
+    denied_edit(propose(full, Edit { name: "x", expected: 1000, value: 10000 }), "limit_bytes")
+    assert EditBuffer.open(page.concat("a")) is .None
+}
+
+test "a legal longer number may still make the selected caption too large" {
+    let source = "glide 1\nx=1\nsay \""
+    for _i in 0..400u64 { source.push("{x}") }
+    source.push("\"")
+    let doc = read(source)
+    assert evaluate(doc, Selection {}).ok()
+    assert read(source.replace("x=1", "x=-999999.999")).ok()
+    denied_edit(propose(doc, Edit { name: "x", expected: 1000, value: -999999999 }), "edit_reading")
+    // An existing overrun in a scene with its own x is independent of base x.
+    let independent = read(source.concat("\nscene own { x=-999999.999 }"))
+    assert independent.ok() && !evaluate(independent, Selection { scene: "own" }).ok()
+    assert propose(independent, Edit { name: "x", expected: ONE, value: 2000 }).ok()
+}
+
+test "a base edit cannot overflow a caption in an inheriting scene" {
+    let source = "glide 1\nx=1\ny=1\nscene later { y=1000000 }\nscene own { x=1 }\nsay \""
+    for _i in 0..300u64 { source.push("{x}{y}") }
+    source.push("\"")
+    let .Some(host) = EditBuffer.open(source) else { assert false; return }
+    let start = host.snapshot()
+    let later = Selection { scene: "later" }
+    assert evaluate(start.doc, Selection {}).ok() && evaluate(start.doc, later).ok()
+    // The base would fit at 2400 bytes, but later needs 4200.
+    let candidate = read(source.replace("\nx=1\n", "\nx=1000000\n"))
+    assert evaluate(candidate, Selection {}).ok() && !evaluate(candidate, later).ok()
+    let reply = host.apply(start.revision, Edit { name: "x", expected: ONE, value: LIMIT })
+    denied_edit(reply.proposal, "edit_reading")
+    assert reply.revision == start.revision && host.snapshot().doc.source == source
+    // The equal override has its own owner. Editing it cannot affect later.
+    let local = propose(start.doc, Edit { scene: "own", name: "x", expected: ONE, value: LIMIT })
+    assert local.ok() && local.changed && evaluate(read(local.source), later).ok()
+}
+
+test "independent overrides each fit exactly at the reading limit" {
+    let source = "glide 1\nx=1 cm\ny=1 m\nz=1 m\nscene first { y=1000000 m }\n"
+    source.push("scene second { z=1000000 m }\nscene shorter { y=10 m }\nsay \"{y}{z}\"\nsay \"🌱")
+    // Each affected scene needs 186 * (10 + 9 + 3) + 4 bytes at most.
+    for _i in 0..186u64 { source.push("{x}{y}{z}") }
+    source.push("\"")
+    let edit = Edit { name: "x", expected: ONE, value: LIMIT }
+    let p = propose(read(source), edit)
+    assert p.ok() && p.changed
+    for scene in ["first", "second"] {
+        let image = evaluate(read(p.source), Selection { scene: scene.clone() })
+        assert image.ok() && image.panels.len() == 2
+        assert image.panels[1].output is .Caption { text, .. } && text.len == MAX_READING
+    }
+    denied_edit(propose(read(source.replace("🌱", "🌱.")), edit), "edit_reading")
+}
+
+test "the harbour edit refuses an unrelated revision once and retries on fresh text" {
+    let initial = edit_gauge("1", "5", "")
+    let .Some(host) = EditBuffer.open(initial) else { assert false; return }
+    let first = host.snapshot()
+    let equal = Edit { scene: "later", name: "east", expected: 5000, value: 2000 }
+    assert propose(first.doc, equal).source == edit_gauge("1", "2", "")
+    assert host.snapshot().doc.source == initial
+    let reply = host.apply(first.revision, equal)
+    assert host.current(reply) && reply.proposal.changed
+    let press = host.snapshot()
+    assert press.revision == first.revision + 1 && press.doc.source == edit_gauge("1", "2", "")
+    let pull = Edit { scene: "later", name: "east", expected: 2000, value: 4000 }
+    let preview = propose(press.doc, pull)
+    let comment = "# deuxième 2\r\n"
+    let latest = edit_gauge("3", "2", comment)
+    assert host.replace(press.revision, latest)
+    let refused = host.apply(press.revision, pull)
+    denied_edit(refused.proposal, "edit_revision")
+    assert !host.current(reply) && !host.current(refused)
+    let retry = host.snapshot()
+    assert retry.doc.source == latest && retry.revision == press.revision + 1
+    let accepted = host.apply(retry.revision, pull)
+    assert host.current(accepted) && accepted.proposal.changed
+    let final = host.snapshot()
+    let want = edit_gauge("3", "4", comment)
+    assert final.revision == retry.revision + 1 && final.doc.ok() && final.doc.source == want
+    assert accepted.proposal.span.line == 6 && accepted.proposal.before == "2" && accepted.proposal.after == "4"
+    assert preview.source != want && latest.replace("2", "4") != want
+    assert propose(retry.doc, Edit { name: "east", expected: 2000, value: 4000 }).source != want
+    let image = evaluate(final.doc, Selection { scene: "later" })
+    assert image.ok()
+    let .Some(index) = image.find("east") else { assert false; return }
+    assert image.bindings[index].owner == "later" && image.bindings[index].value == 4000
+    if image.panels.len() != 2 { assert false; return }
+    let .Drawing(canvas) = image.panels[0].output else { assert false; return }
+    assert canvas.elements.any(|e| e.geometry is .Handle { point, .. } && point.y == 32.0)
+    assert image.panels[1].output is .Caption { text, .. } && text == "2 gauges. East 4 m. West 3 m."
+    let base = evaluate(final.doc, Selection {})
+    assert base.ok() && base.panels.len() == 2 && base.panels[1].output is .Caption { text, .. } && text == "2 gauges. East 2 m. West 3 m."
+}
+
+test "revision guard rejects changed meaning, a restored source and a revoked writer" {
+    let source = edit_gauge("1", "2", "")
+    let edit = Edit { scene: "later", name: "east", expected: 2000, value: 4000 }
+    for newer in [
+        edit_gauge("1", "3", ""), source.replace("later", "away"),
+        source.replace("step 0.5", "step 1"), source.replace("112..12", "110..10"),
+        source.replace("east = 2\tm", "east = 2\tcm"), source.concat("\nwest = 2 m")
+    ] {
+        let .Some(host) = EditBuffer.open(source) else { assert false; return }
+        let start = host.snapshot()
+        assert host.replace(start.revision, newer)
+        denied_edit(host.apply(start.revision, edit).proposal, "edit_revision")
+        let now = host.snapshot()
+        assert now.doc.source == newer && now.revision == start.revision + 1
+        assert host.replace(now.revision, source)
+        denied_edit(host.apply(start.revision, edit).proposal, "edit_revision")
+        assert host.snapshot().doc.source == source
+    }
+    let .Some(host) = EditBuffer.open(source) else { assert false; return }
+    let press = host.snapshot()
+    host.allow_edits(false)
+    denied_edit(host.apply(press.revision, edit).proposal, "edit_access")
+    let revoked = host.snapshot()
+    assert !host.replace(revoked.revision, "glide 1")
+    host.allow_edits(true)
+    denied_edit(host.apply(press.revision, edit).proposal, "edit_revision")
+    assert host.snapshot().doc.source == source
+}
+
+test "a lost reply cannot cause a second write and a no-op consumes no revision" {
+    let .Some(host) = EditBuffer.open("glide 1\nx=+1.000") else { assert false; return }
+    let first = host.snapshot()
+    let same = host.apply(first.revision, Edit { name: "x", expected: 1000, value: 1000 })
+    assert host.current(same) && !same.proposal.changed && same.revision == first.revision
+    let edit = Edit { name: "x", expected: 1000, value: 2500 }
+    let _lost = host.apply(first.revision, edit)
+    denied_edit(host.apply(first.revision, edit).proposal, "edit_revision")
+    let current = host.snapshot()
+    assert current.revision == first.revision + 1 && current.doc.source == "glide 1\nx=2.5"
+    denied_edit(host.apply(current.revision, edit).proposal, "edit_conflict")
+    assert host.snapshot().revision == current.revision
+}

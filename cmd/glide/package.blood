@@ -1,0 +1,7 @@
+/// Read one explicitly selected document. Edits only go to standard output.
+Package {
+    name: "glidecli"
+    entry: "glidecli.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [Dep { name: "glide" }]
+}

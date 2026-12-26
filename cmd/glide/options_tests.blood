@@ -1,0 +1,43 @@
+namespace glidecli
+
+test "file selection is explicit and old boards never enter this reader" {
+    let bad: Vec<Vec<str>> = [
+        ["inspect", "-", "--scene", "--text"], ["set", "-", "--source", "2", "--expect", "1"],
+        ["inspect", "-", "--preview", "invalid.name", "2"], ["check"], ["check", "notes.board"], ["inspect", "--help"], ["check", "x.glide", "y.glide"],
+        ["check", "x.glide", "--scene", "base"], ["inspect", "demo.glide", "--preview", "x"],
+        ["check", "-", "--write"], ["check", "-", "--text", "--text"],
+        ["inspect", "-", "--scene", "a", "--scene", "b"],
+        ["inspect", "-", "--preview", "a", "1", "--preview", "b", "2"],
+        ["set", "-", "a", "5"], ["set", "-", "a", "5", "--expect", "1", "--expect", "2"],
+        ["set", "-", "a", "NaN", "--expect", "1"], ["set", "-", "a", "2", "--expect", "1.0001"],
+        ["set", "-", "a", "5", "--expect", "1", "--source", "--text"],
+        ["set", "-", "a", "5", "--expect", "1", "--preview", "a", "2"],
+        ["inspect", "a.glide", "--source"], ["save", "a.glide"]
+    ]
+    for args in bad {
+        assert options(args) is .None
+    }
+}
+
+test "a request separates the scene, trial value and expected source value" {
+    let .Some(c) = options(["check", "two words.glide", "--text"]) else { assert false; return }
+    assert c.path == "two words.glide" && c.selection.scene == "base" && c.text
+    let .Some(inspect) = options(["inspect", "-", "--preview", "east", "-0.05", "--scene", "today"]) else { assert false; return }
+    let .Some(trial) = inspect.selection.preview else { assert false; return }
+    assert trial.name == "east" && trial.value == -50 && inspect.selection.scene == "today"
+    let .Some(set) = options(["set", "-", "east", "+1.500", "--expect", "-2", "--scene", "today", "--source"]) else { assert false; return }
+    let .Some(edit) = set.edit else { assert false; return }
+    assert edit.name == "east" && edit.scene == "today" && edit.value == 1500 && edit.expected == -2000
+    assert set.source && !set.text
+}
+
+test "plain reading names both the source and the temporary choice" {
+    let doc = glide.read("glide 1\neast = input 2 m in 0..5 m step 0.5 m\nwest = 1 m\nscene later { east = 5 m }\nsay \"Now {east}.\"\nseed -> leaf")
+    let s = glide.Selection { scene: "later", preview: .Some(glide.Setting { name: "east", value: 4000 }) }
+    let pic = glide.evaluate(doc, s)
+    assert pic.ok()
+    let reading = show_reading(pic)
+    assert reading.contains("east = 4 m  (preview)") && reading.contains("[0..5 step 0.5]")
+    assert reading.contains("later  4:") && reading.contains("west = 1 m") && reading.contains("base  3:")
+    assert reading.contains("Now 4 m.") && reading.contains("seed → leaf")
+}
