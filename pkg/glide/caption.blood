@@ -22,10 +22,19 @@ priv fn caption_take(mut left: u64, span: Span, mut errors: Vec<Diagnostic>) -> 
     true
 }
 
+priv fn parse_caption(token: Token, mut left: u64, mut errors: Vec<Diagnostic>) -> Vec<Run> {
+    parse_caption_mode(token, false, mut left, mut errors)
+}
+
+/// Row references keep both names in Run.fact and both braces in Run.span.
+priv fn field_caption(token: Token, mut left: u64, mut errors: Vec<Diagnostic>) -> Vec<Run> {
+    parse_caption_mode(token, true, mut left, mut errors)
+}
+
 /// A malformed caption contributes no partial reading. Parsing can resume on
 /// the next physical line. With no room left, scan the first excess run for
 /// its diagnostic span without buffering its text.
-priv fn parse_caption(token: Token, mut left: u64, mut errors: Vec<Diagnostic>) -> Vec<Run> {
+priv fn parse_caption_mode(token: Token, fields: bool, mut left: u64, mut errors: Vec<Diagnostic>) -> Vec<Run> {
     let raw: view str = token.text
     if token.kind != Kind.Quoted || raw.len < 2 || !raw.starts_with("\"") || !raw.ends_with("\"") {
         report(mut errors, token.span, "caption_unclosed", "Enclose the caption in double quotes.")
@@ -68,11 +77,21 @@ priv fn parse_caption(token: Token, mut left: u64, mut errors: Vec<Diagnostic>) 
             let span = caption_span(token.span, at, close + 1)
             if !caption_take(mut left, span, mut errors) { return [] }
             let name: view str = raw[at + 1..close]
-            if name.len > MAX_NAME {
+            if fields {
+                let dot = 0u64
+                while dot < name.len && name.byte(dot) != '.' { dot += 1 }
+                if dot > MAX_NAME || (dot < name.len && name.len - dot - 1 > MAX_NAME) {
+                    report(mut errors, span, "limit_name", "Each name in a field reference can have at most ${MAX_NAME} bytes.")
+                    return []
+                }
+                if dot == name.len || !valid_name(name[0..dot]) || !valid_name(name[dot + 1..name.len]) {
+                    report(mut errors, span, "caption_reference", "Put two names and a dot between the braces, as in {now.time}.")
+                    return []
+                }
+            } else if name.len > MAX_NAME {
                 report(mut errors, span, "limit_name", "A caption reference can have at most ${MAX_NAME} bytes in its name.")
                 return []
-            }
-            if !valid_name(name) {
+            } else if !valid_name(name) {
                 report(mut errors, span, "caption_reference", "Put one name between the braces, as in {height}.")
                 return []
             }

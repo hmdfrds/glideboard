@@ -1,0 +1,104 @@
+namespace glide
+
+priv const PLOT_DOT: str = "dot = circle (x(r.time),y(r.level)) radius 6 fill ink select now"
+
+priv fn frame_rows() -> Table {
+    Table { name: "lock", rows: [
+        Row { key: "wait", span: Span {} }, Row { key: "go", span: Span {} }
+    ] }
+}
+
+priv fn frame_pick() -> RowPick { RowPick { name: "now", key: "wait" } }
+
+test "an observation frame preserves field spans and advances past exactly its closing line" {
+    let source = "# 水\r\nframe 720 356 {\r\n  surface = scale 0..5 m to 316..146\r\n"
+    source.push("  water = rect (170,surface(now.level)) (561,326) fill teal\r\n")
+    source.push("  boat = line (263,surface(now.level)) (469,180) stroke ink width 8\r\n")
+    source.push("  each = circle (3.5,2) radius 1 fill moss\r\n}")
+    let end = source.len
+    source.push("\r\nsay \"{now.level}\"")
+    let input = scan_fields(source)
+    assert input.errors.len() == 0
+    let row = 1u64
+    let left = 5u64
+    let errors: Vec<Diagnostic> = []
+    let .Some(parsed) = parse_row_frame(input.lines, mut row, frame_rows(), frame_pick(), mut left, mut errors) else {
+        assert false
+        return
+    }
+    assert errors.len() == 0 && left == 0 && row == 7 && input.lines[row].tokens[0].text == "say"
+    assert parsed.binder == "" && parsed.span.line == 2 && parsed.span.end == end
+    assert parsed.frame.width == 720000 && parsed.frame.height == 356000 && parsed.frame.marks.len() == 4
+    let .Rect { a, .. } = parsed.frame.marks[1].shape else { assert false; return }
+    assert a.y.scale == "surface" && a.y.fact == "now.level"
+    assert source[a.y.span.start..a.y.span.end] == "surface(now.level)"
+    assert scan("water = rect (170,surface(now.level)) (561,326) fill teal").errors.len() > 0
+}
+
+test "a plot retains one template and charges one occurrence for each row" {
+    let source = "frame 310 220 {\n x = scale 0..5 min to 20..290\n y = scale 0..5 m to 190..10\n"
+    source.push(" each r in lock { # dots\n\n # blank\n  ")
+    source.push(PLOT_DOT)
+    source.push(" # selected\n\n }\n # done\n}")
+    let input = scan_fields(source)
+    assert input.errors.len() == 0
+    let row = 0u64
+    let left = 5u64
+    let errors: Vec<Diagnostic> = []
+    let .Some(parsed) = parse_row_frame(input.lines, mut row, frame_rows(), frame_pick(), mut left, mut errors) else {
+        assert false
+        return
+    }
+    assert errors.len() == 0 && row == input.lines.len() && left == 0
+    assert parsed.binder == "r" && parsed.frame.marks.len() == 3
+    let dot = parsed.frame.marks[2]
+    assert dot.name == "dot" && dot.span.line == 7 && dot.span.column == 3
+    let .Circle { centre, .. } = dot.shape else { assert false; return }
+    assert centre.x.fact == "r.time" && centre.y.fact == "r.level"
+    row = 0
+    left = 4
+    assert parse_row_frame(input.lines, mut row, frame_rows(), frame_pick(), mut left, mut errors) is .None
+    assert left == 1 && errors.len() == 1 && errors[0].code == "limit_items" && errors[0].span.line == 7
+}
+
+priv fn reject_row_frame(body: str) {
+    let input = scan_fields("frame 310 220 {\n".concat(body))
+    assert input.errors.len() == 0
+    let row = 0u64
+    let left = MAX_ITEMS
+    let errors: Vec<Diagnostic> = []
+    assert parse_row_frame(input.lines, mut row, frame_rows(), frame_pick(), mut left, mut errors) is .None
+    assert errors.len() > 0
+}
+
+test "an observation loop requires one selected circle on the bound row and closes the frame" {
+    for declaration in [
+        "each lock in lock {", "each now in lock {", "each r in other {",
+        "each r in lock { extra", "each r lock {", "each r in lock"
+    ] {
+        reject_row_frame(declaration.concat("\n").concat(PLOT_DOT).concat("\n}\n}"))
+    }
+    for mark in [
+        "", "# no circle", "each r in lock {", "dot = rect (1,2) (3,4) fill ink select now",
+        "dot = circle (x(r.time),y(r.level)) radius 6 fill ink",
+        "dot = circle (x(r.time),y(r.level)) radius 6 fill ink select other",
+        "dot = circle (x(r.time),y(r.level)) radius 6 fill ink select now extra",
+        "dot = circle (x(r.time),y(now.level)) radius 6 fill ink select now",
+        "dot = circle (x(rr.time),y(r.level)) radius 6 fill ink select now",
+        "dot = circle (x(r.time),10) radius 6 fill ink select now",
+        "dot = circle (x(r.),y(r.level)) radius 6 fill ink select now",
+        "dot = circle (x(r.time.wrong),y(r.level)) radius 6 fill ink select now"
+    ] {
+        reject_row_frame("each r in lock {\n".concat(mark).concat("\n}\n}"))
+    }
+    for tail in [
+        "", "\n# no end", "\n}", "\n} extra\n}", "\n}\n} extra",
+        "\n}\np = circle (1,2) radius 1 fill ink\n}",
+        "\nother = circle (x(r.time),y(r.level)) radius 1 fill ink select now\n}\n}",
+        "\n}\neach r in lock {\n".concat(PLOT_DOT).concat("\n}\n}")
+    ] {
+        reject_row_frame("each r in lock {\n".concat(PLOT_DOT).concat(tail))
+    }
+    reject_row_frame("grip = handle x along y at x=12\n}")
+    reject_row_frame(PLOT_DOT.concat("\n}"))
+}

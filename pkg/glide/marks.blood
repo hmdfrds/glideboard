@@ -82,6 +82,13 @@ priv fn parse_coord(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>
     let scale = take_name(tokens, mut at, mut errors) ?? return .None
     if !expect_token(tokens, mut at, "(", mut errors) { return .None }
     let fact = take_name(tokens, mut at, mut errors) ?? return .None
+    // Only the observations scanner emits a single field dot.
+    if at < tokens.len() && tokens[at].text == "." {
+        at += 1
+        let column = take_name(tokens, mut at, mut errors) ?? return .None
+        fact.text.push(".")
+        fact.text.push(column.text)
+    }
     let end = cursor_span(tokens, at).end
     if !expect_token(tokens, mut at, ")", mut errors) { return .None }
     .Some(Coord { span: Span { end, ..span }, scale: scale.text, fact: fact.text })
