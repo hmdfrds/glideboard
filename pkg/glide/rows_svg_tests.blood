@@ -68,6 +68,26 @@ test "the printable view refuses inconsistent dimensions, identifiers and broken
     assert svg.contains("&lt;g&gt; &amp; {now.key}") && !svg.contains("<g> & {now.key}")
 }
 
+test "a changed snapshot cannot repeat a row or put a selected ring outside the plot" {
+    let o = observe(lock_data(), follow("wait"))
+    let changed = o.clone()
+    for point in [Position { x: 236.0, y: 290.0 }, Position { x: 5.99, y: 6.0 },
+                  Position { x: 304.001, y: 46.0 }, Position { x: 6.0, y: 5.999 }] {
+        changed.frames[1].marks[2].geometry = Geometry.Circle { centre: point.clone(), radius: 6.0, fill: "ink" }
+        assert rows_svg(changed, false, 960) is .None
+    }
+    changed = o.clone()
+    changed.frames[1].marks[0].name = "second"
+    changed.frames[1].marks[0].row = "wait"
+    assert rows_svg(changed, false, 960) is .None
+    changed = o.clone()
+    changed.frames[1].plot = .None
+    assert rows_svg(changed, false, 960) is .None
+    let edge = short_plot().replace("100 100", "0.3 0.3").replace("0..5 m to 10..90", "0..1 m to 0.1..0.2")
+    let tangent = observe(edge.replace("radius 2", "radius 0.1"), RowPick {})
+    assert rows_svg(tangent, true, 320) is .Some(_)
+}
+
 test "a field separator inside a text cell cannot introduce a second measurement" {
     let source = lock_data().replace("Upper open", "Open  ·  level = 99 m")
     let o = observe(source, follow("go"))

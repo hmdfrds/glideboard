@@ -53,6 +53,13 @@ priv fn svg_table_row(mut page: SvgPage, label: str, fields: Vec<str>, selected:
     svg_reading_block(mut page, block, reading)
 }
 
+/// The reader checks containment in exact thousandths. A caller may pass a
+/// changed snapshot. Allow rounding at a tangent, never a detached ring.
+priv fn sample_fits(at: f64, radius: f64, edge: f64) -> bool {
+    let slack = edge * 0.000000000000001
+    at + slack >= radius && at + radius <= edge + slack
+}
+
 priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left: f64) -> bool {
     let frame = o.frames[index]
     let .Some(box) = svg_open(mut page, frame.width, frame.height, index, left) else { return false }
@@ -61,6 +68,7 @@ priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left:
     let overlay = ""
     let points = SvgPage { dark: page.dark, inner: page.inner }
     let names: Vec<str> = []
+    let seen: Vec<str> = []
     for mark in frame.marks {
         if !valid_name(mark.name) { return false }
         let suffix = mark.name.clone()
@@ -68,7 +76,11 @@ priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left:
         if mark.row != "" {
             if !valid_name(mark.row) || o.table.row(mark.row) is .None { return false }
             let .Circle { centre, radius, .. } = mark.geometry else { return false }
-            if !svg_position(centre) || !svg_size(radius) { return false }
+            if frame.plot is .None || seen.contains(mark.row) ||
+               !svg_position(centre) || !svg_size(radius) ||
+               !sample_fits(centre.x, radius, frame.width) ||
+               !sample_fits(centre.y, radius, frame.height) { return false }
+            seen.push(mark.row.clone())
             suffix.push("-${mark.row}")
             attributes = " stroke=\"$ink\" stroke-width=\"1.5\" vector-effect=\"non-scaling-stroke\""
             if mark.row == o.pick.key {
