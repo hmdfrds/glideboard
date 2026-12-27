@@ -54,7 +54,10 @@ priv fn art_count(spec: ArtSpec, scope: ArtScope, arg: ArtArg, mut errors: Vec<D
         // row. Check the field type here. Expansion checks actual values.
         if scope.checking { return .Some(ArtCount { value: 1, origin: arg.span }) }
         let cell = t.rows[scope.selected].cells[col]
-        let .Number(n) = cell.value else { return .None }
+        let .Number(n) = cell.value else {
+            report(mut errors, cell.span, "missing_count", "Supply the number of copies. A missing count cannot set a repeat.")
+            return .None
+        }
         origin = cell.span
         source = .Some(ref_at(t, scope.selected, col))
         n

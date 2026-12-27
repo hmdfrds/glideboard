@@ -46,6 +46,8 @@ glide render examples/composition/wheels.glide --pick exhibit dune --theme dark 
 
 The two exhibits `kiln` and `dune` each have eight vanes. Their names, sites, lengths and cell ranges differ. The wheel reads the count and uses the stand's exposed anchor for its position. The final reading also includes the recorded reach. You can trace this measurement even when it changes no pixels inside the drawing.
 
+[Follow a missing value](missing.md#read-the-result) from a caption to its exact token. Optional cells and closed text choices apply only to the trial header.
+
 ## Pick a model input
 
 A composition can have a [drive](inspect-models.md) as well as a named row. Use `--sample NAME VALUE` on `inspect` and `render` to evaluate the exact setting. Omit the option to read the default.

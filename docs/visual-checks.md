@@ -48,6 +48,10 @@ The PNG compares the base with a temporary change. The SVG uses a separately aut
 
 [The slider and the lantern](inspect-models.md) use the same model reader. The test checks the two lengths, the branch and all 361 poses. It also checks the lantern on both sides of its maximum. [Compare native captures](viewer.md#step-through-a-model) with the same selected inputs.
 
+## Optional readings
+
+[The tide pool guide](missing.md) shows three counts, with gaps in different columns. The number of painted arms comes from the selected record.
+
 ## Theme contrast
 
 [The SVG checks](../tools/check_svg.py) measure relative luminance against each palette’s paper. Values are contrast ratios to 1, rounded to two decimals.

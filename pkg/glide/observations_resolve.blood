@@ -9,6 +9,7 @@ priv fn column_unit(c: Column) -> str {
 pub fn cell_text(column: Column, cell: Cell) -> str {
     match cell.value {
         .Words(text) => text.clone()
+        .Missing => "not recorded"
         .Number(n) => {
             let unit = column_unit(column)
             if unit == "" { number_text(n) } else { "${number_text(n)} $unit" }

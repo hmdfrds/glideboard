@@ -174,8 +174,15 @@ priv fn scan_line(source: str, row: Span, room: u64, fields: bool, mut errors: V
             kind = .Quoted
             let .Some(end) = quote_end(b, row, first, mut errors) else { break }
             at = end
+        } else if art && c == '_' {
+            // An explicit missing cell needs a separator on both sides.
+            if joined || (at + 1 < row.end && name_tail(b[at + 1])) {
+                report(mut errors, scan_span(row, at, at + 1), "separator", "Write a missing value as a separate underscore.")
+                break
+            }
+            at += 1
         } else if c == '{' || c == '}' || c == '=' || c == '(' || c == ')' || c == ',' ||
-                  (fields && c == '.') || (art && (c == '*' || c == '/')) {
+                  (fields && c == '.') || (art && (c == '*' || c == '/' || c == '?')) {
             at += 1
         } else {
             // Include the entire offending UTF-8 character in the diagnostic.
@@ -189,7 +196,7 @@ priv fn scan_line(source: str, row: Span, room: u64, fields: bool, mut errors: V
             report(mut errors, span, "separator", "Put a space between adjacent names, numbers or quoted text.")
             break
         }
-        joined = kind != Kind.Punct
+        joined = kind != Kind.Punct || c == '_'
         line.tokens.push(Token { kind, text: source[first..at].clone(), span })
     }
     line

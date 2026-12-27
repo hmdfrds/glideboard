@@ -1,0 +1,29 @@
+namespace glideview
+
+test "row choices name missing evidence, zero and a quoted underscore before selection" {
+    let src = "glide trial 1\nrows pool(size cm?, face oneof(\"Rock\",\"Sand\")?, note text?) {\n"
+    src.push(" dawn 0 \"Rock\" \"_\"\n noon _ \"Sand\" \"\"\n dusk 4 _ _\n}\npick seen from pool at noon\n")
+    src.push("frame 110 100 fill paper {\n sample = circle (50,50) radius 8 fill teal\n}\n")
+    src.push("say \"Diameter {seen.size}. Face {seen.face}. Note {seen.note}.\"")
+    for width in [320.0f32, 960.0] {
+        let s = print_state(src, glide.RowPick {})
+        let scene = ui.Scene.new<Msg>(width, 1100.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let next = ui.key("root").child("navigation").child("next")
+        let samples = ui.key("root").child("scroll").child("samples")
+        let dawn = scene.a11y.speak(samples.child("choice dawn").child("select"))
+        let noon = scene.a11y.speak(samples.child("choice noon").child("select"))
+        let dusk = scene.a11y.speak(samples.child("choice dusk").child("select"))
+        assert dawn.contains("size = 0 cm") && dawn.contains("note = \"_\"") && !dawn.contains("not recorded")
+        assert noon.contains("size = not recorded") && noon.contains("note = \"\"")
+        assert dusk.contains("face = not recorded") && dusk.contains("note = not recorded")
+        assert scene.a11y.speak(next).contains("Diameter not recorded.")
+        assert visit(mut s, "dawn") && s.notice.contains("Diameter 0 cm.") && s.notice.contains("Note _.")
+        assert visit(mut s, "dusk") && s.notice.contains("Face not recorded.") && s.notice.contains("Note not recorded.")
+        row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+        assert s.o.pick.key == "noon" && s.source == src
+        assert scene.a11y.speak(next).contains("Diameter not recorded.") && Desktop.can_capture(s, scene)
+    }
+}

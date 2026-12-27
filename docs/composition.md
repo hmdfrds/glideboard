@@ -54,6 +54,8 @@ The reading here is author text. If you change `8` to `10`, update the sentence 
 5. Give one or more `frame WIDTH HEIGHT fill PAINT` blocks. Each frame is independent. Write one statement per line and close a block with `}` on its own line. Names for marks, calls and anchors are unique within their block. The last statement is one `say` reading. It must contain more than white space for every selection.
 6. The expanded marks in a frame paint in source order. A call paints its body in place. A repeat block contains exactly one named call. It expands from index zero through count minus one. Nest repetitions by calling another part.
 
+A composition can include [optional observations and closed choices](missing.md). Declare which columns permit gaps.
+
 The scanner accepts the [same names and decimal literals](glide.md) as the original language. `#` starts a comment outside quotes. A leading byte order mark, CRLF and missing final newline are all allowed. Literal label text uses the table's quoted text rules. Markup and commands inside a string are data.
 
 ## Place a part

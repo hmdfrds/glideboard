@@ -1,0 +1,60 @@
+glide trial 1
+
+# A fictional tide pool field guide. Diameter is recorded, never inferred.
+rows pool(arms number, diameter cm?, ground oneof("Rock","Sand","Kelp")?, note text?) {
+  dawn  5  17.5  "Rock"  "Under a ledge"
+  noon  6  _     "Kelp"  _
+  dusk  7  23    _       "Near the channel"
+}
+pick star from pool at noon
+
+swatch shallows = rgb(16,61,76)
+swatch ripple = rgb(59,126,133)
+swatch reef = rgb(236,101,68)
+swatch sunrise = rgb(255,179,100)
+swatch cream = rgb(255,230,192)
+swatch shell = rgb(240,213,175)
+swatch rust = rgb(134,58,55)
+
+part ray() {
+  base = line (0,-9) (0,-41) stroke reef width 35
+  left = line (-12,-30) (-2,-80) stroke reef width 11
+  right = line (12,-30) (2,-80) stroke reef width 11
+  ridge = line (0,-28) (0,-57) stroke reef width 15
+  point = circle (0,-80) radius 7 fill reef
+  stripe = line (0,-21) (0,-74) stroke sunrise width 6
+  one = circle (0,-66) radius 3 fill cream
+  two = circle (0,-51) radius 4 fill cream
+  three = circle (0,-35) radius 4.5 fill cream
+}
+
+part rosette(counted count) {
+  repeat i in counted {
+    arm = ray() turn (360*i/counted)
+  }
+  centre = circle (0,0) radius 29 fill reef
+  ring = circle (0,0) radius 22 fill sunrise
+  heart = circle (0,0) radius 15 fill rust
+  bead = circle (0,0) radius 7 fill cream
+}
+
+part wave() {
+  crest = quad (-45,0) (-21,-9) (0,0) stroke ripple width 2
+  trough = quad (0,0) (21,9) (45,0) stroke ripple width 2
+}
+
+frame 400 240 fill shallows {
+  shelf = line (27,28) (373,28) stroke ripple width 1
+  bed = line (27,212) (373,212) stroke ripple width 1
+  first = wave() at (295,54)
+  last = wave() at (295,184)
+  grain = circle (70,58) radius 7 fill shell
+  spot = circle (54,72) radius 3.5 fill ripple
+  large = circle (192,167) radius 9 fill ripple
+  small = circle (178,182) radius 4 fill shell
+  animal = rosette(star.arms) at (123,120)
+  place = text "TIDE POOL" at (295,92) size 18 fill sunrise
+  name = text "Sea star" at (295,134) size 28 fill cream
+  size = text "Not to scale" at (295,168) size 17 fill cream
+}
+say "Sea star with {star.arms} arms. Diameter — {star.diameter}. Ground — {star.ground}. Note — {star.note}."

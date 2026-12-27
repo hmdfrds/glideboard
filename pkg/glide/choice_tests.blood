@@ -1,0 +1,76 @@
+namespace glide
+
+priv fn ledger() -> str {
+    let s = "glide trial 1\n# matinée\nrows ledger(n number, length cm?, where oneof(\"warp\",\"weft\")?, note text?) {\n"
+    s.push(" a 2 0 \"warp\" \"\"\n b 3 _ \"weft\" \"_\"\n c 2 8 _ _\n}\npick here from ledger at b\n")
+    s.push("part seam() {\n lineA = line (1,0) (1,-18) stroke ink width 1\n}\n")
+    s.push("frame 40 40 fill paper {\n repeat i in here.n {\n strand = seam() turn (360*i/here.n) at (20,20)\n }\n}\n")
+    s.push("say \"Length {here.length}. Face {here.where}. Note {here.note}.\"")
+    s
+}
+
+test "missing, zero, quoted underscore and an empty string stay distinct" {
+    let src = "\u{feff}".concat(ledger().replace("\n", "\r\n"))
+    let c = compose(src, RowPick {})
+    assert c.ok() && c.caption() == "Length not recorded. Face weft. Note _."
+    let table = c.table
+    assert !table.columns[0].optional && table.columns[1].optional && table.columns[2].optional
+    expect_span(src, table.columns[1].kind_span, "cm?")
+    expect_span(src, table.columns[2].kind_span, "oneof(\"warp\",\"weft\")?")
+    assert table.columns[2].kind == "text" && table.columns[2].choices.len() == 2
+    expect_span(src, table.columns[2].choices[1].span, "\"weft\"")
+    assert table.rows[0].cells[1].value is .Number(0)
+    assert table.rows[0].cells[3].value is .Words(empty) && empty == ""
+    assert table.rows[1].cells[1].value is .Missing
+    assert table.rows[1].cells[3].value is .Words(literal) && literal == "_"
+    assert table.rows[2].cells[2].value is .Missing && table.rows[2].cells[3].value is .Missing
+    let .Some(link) = c.words[1].cell else { assert false; return }
+    assert link.key == "b" && link.column == "length"
+    expect_span(src, link.span, "_")
+    let .Some(fields) = row_fields(table, 1) else { assert false; return }
+    assert fields == ["n = 3", "length = not recorded", "where = \"weft\"", "note = \"_\""]
+    let zero = compose(src, RowPick { name: "here", key: "a" })
+    assert zero.ok() && zero.caption() == "Length 0 cm. Face warp. Note ."
+    let missing = compose(src, RowPick { name: "here", key: "c" })
+    assert missing.ok() && missing.caption() == "Length 8 cm. Face not recorded. Note not recorded."
+    assert c.frames[0].instances.len() == 3 && missing.frames[0].instances.len() == 2
+}
+
+test "a closed text vocabulary checks unselected keys and never guesses another choice" {
+    let s = ledger()
+    refuse_composition(s.replace("0 \"warp\"", "0 \"wrpa\""), "unknown_choice")
+    refuse_composition(s.replace("0 \"warp\"", "0 \"Warp\""), "unknown_choice")
+    refuse_composition(s.replace("0 \"warp\"", "0 \"_\""), "unknown_choice")
+    refuse_composition(s.replace("\"warp\",\"weft\"", "\"warp\",\"warp\""), "choice_value")
+    refuse_composition(s.replace("\"warp\",\"weft\"", "\" \",\"weft\""), "choice_value")
+    refuse_composition(s.replace("\"warp\",\"weft\"", "\"warp\""), "choice_count")
+    refuse_composition(s.replace("\"warp\",\"weft\"", "\"warp\","), "choice_text")
+    let eight = "\"warp\",\"weft\",\"a\",\"b\",\"c\",\"d\",\"e\",\"f\""
+    let many = s.replace("\"warp\",\"weft\"", eight)
+    assert compose(many, RowPick {}).ok()
+    refuse_composition(many.replace("\"f\")", "\"f\",\"g\")"), "limit_choices")
+}
+
+test "explicit absence never supplies a count, required value or absent token" {
+    let s = ledger()
+    refuse_composition(s.replace("cm?", "cm"), "required_cell")
+    refuse_composition(s.replace("8 _ _", "8 _"), "missing_cell")
+    refuse_composition(s.replace("8 _ _", "8 __"), "separator")
+    refuse_composition(s.replace("8 _ _", "8 _\"_\""), "separator")
+    refuse_composition(s.replace("8 _ _", "8_ _"), "separator")
+    refuse_composition(s.replace("n number", "n number?").replace("a 2 0", "a _ 0"), "missing_count")
+    let changed = compose(s, RowPick {})
+    changed.table.columns[1].optional = false
+    assert row_details(changed.table, 1) is .None
+    changed.table.rows[0].cells[2].value = .Words("wrpa")
+    assert row_details(changed.table, 0) is .None
+}
+
+test "only a composition opts into choices and missing literals" {
+    for body in ["rows t(x number?) {\n a _\n}", "rows t(x oneof(\"a\",\"b\")) {\n a \"a\"\n}"] {
+        let s = "glide rows 1\n$body\npick k from t at a\n"
+        let o = observe(s, RowPick {})
+        assert !o.ok() && o.errors.len() > 0
+        assert o.errors[0].code == "character" || o.errors[0].code == "column_type"
+    }
+}

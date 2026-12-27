@@ -229,7 +229,7 @@ priv fn write_art_table(mut w: std.json.Writer, source: str, c: glide.Compositio
     w.field_str("name", t.name)
     write_span(mut w, t.span)
     w.field_u64("row_count", t.rows.len())
-    if full && !write_rows(mut w, source, t) { return false }
+    if full && !write_rows(mut w, source, t, true) { return false }
     w.end_object()
     true
 }
