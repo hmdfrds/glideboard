@@ -1,0 +1,106 @@
+/// References on a mark or word name a calculated value. References on
+/// a calculation must point backwards to an earlier value. Preserve every
+/// occurrence, even in an expression such as length * length.
+namespace glidecli
+
+priv fn within_span(inner: glide.Span, outer: glide.Span) -> bool {
+    inner.start >= outer.start && inner.end <= outer.end
+}
+
+priv fn write_model_ref(mut w: std.json.Writer, source: str, model: glide.Sample,
+                        r: glide.SampleRef, owner: glide.Span, before: u64) -> bool {
+    let n = model.find(r.name) ?? return false
+    if n >= before || !within_span(r.span, owner) || !trace_name(source, r.span, r.name) { return false }
+    w.begin_object()
+    w.field_str("name", r.name)
+    write_span(mut w, r.span)
+    write_span(mut w, model.terms[n].span, "declaration")
+    w.end_object()
+    true
+}
+
+priv fn write_model_links(mut w: std.json.Writer, source: str, c: glide.Composition,
+                          links: Vec<glide.SampleRef>, statement: glide.Span) -> bool {
+    if links.len() == 0 { return true }
+    let s = c.sample ?? return false
+    // Up to three coordinate pairs on one quadratic curve.
+    if links.len() > 6 { return false }
+    w.key("terms")
+    w.begin_array()
+    for link in links {
+        if !write_model_ref(mut w, source, s, link, statement, s.terms.len()) { return false }
+    }
+    w.end_array()
+    true
+}
+
+priv fn write_model_terms(mut w: std.json.Writer, source: str, s: glide.Sample) -> bool {
+    let remaining = s.work
+    let after = 0u64
+    w.key("terms")
+    w.begin_array()
+    for i in 0..s.terms.len() {
+        let t = s.terms[i]
+        let display = glide.term_text(t)
+        if display == "" || !trace_name(source, t.span, t.name) || !trace_span(source, t.statement) ||
+           t.statement.start < after || !within_span(t.span, t.statement) || s.find(t.name) != .Some(i) ||
+           t.uses.len() > remaining { return false }
+        after = t.statement.end
+        remaining -= t.uses.len()
+        w.begin_object()
+        w.field_str("name", t.name)
+        w.field_f64("value", t.value)
+        w.field_str("unit", t.unit)
+        w.field_str("display", display)
+        write_span(mut w, t.span)
+        write_span(mut w, t.statement, "statement")
+        w.key("uses")
+        w.begin_array()
+        let end = t.span.end
+        for r in t.uses {
+            if r.span.start < end || !write_model_ref(mut w, source, s, r, t.statement, i) { return false }
+            end = r.span.end
+        }
+        w.end_array()
+        w.end_object()
+    }
+    w.end_array()
+    true
+}
+
+priv fn write_model(mut w: std.json.Writer, source: str, s: glide.Sample, full: bool) -> bool {
+    let summary = glide.sample_reading(s) ?? return false
+    let d = s.driver
+    let g = d.grid ?? return false
+    let statement = s.terms[0].statement
+    if !trace_name(source, d.span, d.name) || !trace_span(source, statement) ||
+       !within_span(d.span, statement) || !trace_span(source, g.domain.span) ||
+       !within_span(g.domain.span, statement) { return false }
+    for quantity in [d.initial.clone(), g.step.clone()] {
+        let span = quantity.span
+        if !trace_span(source, span) || !within_span(span, statement) ||
+           glide.decimal(source[span.start..span.end]) != .Some(quantity.value) { return false }
+    }
+    let precision = glide.ONE.to_f64()
+    w.key("sample")
+    w.begin_object()
+    w.field_str("name", d.name)
+    write_span(mut w, d.span)
+    w.field_str("unit", d.initial.unit)
+    w.field_f64("initial", d.initial.value.to_f64() / precision)
+    w.field_f64("current", s.current.to_f64() / precision)
+    w.field_str("input", glide.number_text(s.current))
+    w.field_f64("low", g.domain.low.to_f64() / precision)
+    w.field_f64("high", g.domain.high.to_f64() / precision)
+    w.field_f64("step", g.step.value.to_f64() / precision)
+    w.field_u64("steps", s.steps)
+    w.field_bool("temporary", s.temporary)
+    w.field_str("reading", summary)
+    w.field_u64("work", s.work)
+    write_span(mut w, d.initial.span, "initial_span")
+    write_span(mut w, g.domain.span, "domain_span")
+    write_span(mut w, g.step.span, "step_span")
+    if full && !write_model_terms(mut w, source, s) { return false }
+    w.end_object()
+    true
+}

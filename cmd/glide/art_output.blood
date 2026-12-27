@@ -103,6 +103,7 @@ priv fn write_art_instance(mut w: std.json.Writer, source: str, c: glide.Composi
     }
     w.begin_object()
     if !write_art_path(mut w, source, f, item.path, item.parent, item.span, item.statement, item.links, item.index) { return false }
+    if !write_model_links(mut w, source, c, item.terms, item.statement) { return false }
     w.field_str("part", item.part)
     write_span(mut w, item.call, "call")
     write_span(mut w, item.definition, "definition")
@@ -184,7 +185,8 @@ priv fn write_art_items(mut w: std.json.Writer, source: str, c: glide.Compositio
         matches += 1
         w.begin_object()
         if !write_art_path(mut w, source, f, a.path, a.parent, a.span, a.statement, a.links) ||
-           !art_position(mut w, "position", a.position) { return false }
+           !art_position(mut w, "position", a.position) ||
+           !write_model_links(mut w, source, c, a.terms, a.statement) { return false }
         w.end_object()
     }
     w.end_array()
@@ -196,6 +198,7 @@ priv fn write_art_items(mut w: std.json.Writer, source: str, c: glide.Compositio
         matches += 1
         w.begin_object()
         if !write_art_path(mut w, source, f, m.path, m.parent, m.span, m.statement, m.links) ||
+           !write_model_links(mut w, source, c, m.terms, m.statement) ||
            !write_art_ink(mut w, source, c, "ink", m.ink) || !write_art_shape(mut w, f, m.shape) { return false }
         w.end_object()
     }
@@ -254,6 +257,14 @@ priv fn write_art_details(mut w: std.json.Writer, source: str, c: glide.Composit
         w.begin_object()
         w.field_str("text", part.text)
         write_span(mut w, part.span)
+        if part.term is .Some(link) {
+            if part.cell is .Some(_) { return false }
+            let model = c.sample ?? return false
+            let i = model.find(link.name) ?? return false
+            if part.text != glide.term_text(model.terms[i]) { return false }
+            w.key("term")
+            if !write_model_ref(mut w, source, model, link, part.span, model.terms.len()) { return false }
+        }
         if part.cell is .Some(cell) {
             w.key("cell")
             if cell.key != c.pick.key || !write_cell_ref(mut w, c.table, cell) { return false }
@@ -276,6 +287,7 @@ priv fn art_inspection(source: str, c: glide.Composition, full: bool, frame: u64
     w.field_u64("bytes", source.len)
     w.field_u64("frame_count", c.frames.len())
     w.field_u64("swatch_count", c.swatches.len())
+    if c.sample is .Some(s) && !write_model(mut w, source, s, full) { return .None }
     if !write_art_table(mut w, source, c, full) || (full && !write_art_details(mut w, source, c)) { return .None }
     let left = glide.MAX_ITEMS
     w.key("frames")

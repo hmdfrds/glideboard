@@ -110,6 +110,11 @@ pub fn art_svg(c: Composition, dark: bool, width: u64) -> Option<str> {
         if !svg_pair(mut page, title, c.table.name, binding, 20, 600, ink, 24) ||
            !svg_words(mut page, detail, 15, 400, ink) { return .None }
     } else if c.table.rows.len() != 0 || c.pick.key != "" || c.initial != "" { return .None }
+    if c.sample is .Some(s) {
+        let reading = sample_reading(s) ?? return .None
+        if !svg_words(mut page, reading, 15, 600, ink) { return .None }
+        title.push(" · $reading")
+    }
     let words = ""
     for part in c.words {
         if part.text.len > MAX_READING - words.len { return .None }

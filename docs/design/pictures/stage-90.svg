@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="691" viewBox="0 0 960 691" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">Illustration · Model · cue = 90 deg · 4 of 7</title>
+<desc id="desc">Illustration · Dark Model · cue = 90 deg · 4 of 7 At 90 deg the lantern reaches 5 m to the right of the pivot. A chalk line can lie anywhere between the teal guides. Frame 1. STAGE. 3 to 4.5 m. </desc>
+<rect width="960" height="691" fill="#102630"/>
+<text x="24" y="30" font-size="14" font-weight="600" fill="#72DED3" xml:space="preserve">Illustration · Dark</text>
+<text x="24" y="53" font-size="15" font-weight="600" fill="#F6F2E7" xml:space="preserve">Model · cue = 90 deg · 4 of 7</text>
+<text x="24" y="79" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">At 90 deg the lantern reaches 5 m to the right of the pivot. A chalk line can lie </text>
+<text x="24" y="105" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">anywhere between the teal guides.</text>
+<g id="frame-1" transform="translate(127.82608695652169 127)">
+<defs><clipPath id="clip-1"><rect width="704.3478260869566" height="540"/></clipPath></defs>
+<rect width="704.3478260869566" height="540" fill="#102630"/>
+<g clip-path="url(#clip-1)">
+<g transform="scale(2.347826086956522)" stroke-linecap="butt" fill="none">
+<path id="mark-1-0" data-path="low" d="M131 15 L131 215" stroke="#72DED3" stroke-width="2"/>
+<path id="mark-1-1" data-path="high" d="M156.5 15 L156.5 215" stroke="#72DED3" stroke-width="2"/>
+<path id="mark-1-2" data-path="axis" d="M80 30 L80 200" stroke="#AFD777" stroke-width="2"/>
+<path id="mark-1-3" data-path="rod" d="M80 115 L165 115" stroke="#F6F2E7" stroke-width="6"/>
+<circle id="mark-1-4" data-path="pivot" cx="80" cy="115" r="9" fill="#FFAC91"/>
+<circle id="mark-1-5" data-path="axle" cx="80" cy="115" r="4" fill="#102630"/>
+<circle id="mark-1-6" data-path="source.rim" cx="165" cy="115" r="13" fill="#F6F2E7"/>
+<circle id="mark-1-7" data-path="source.bulb" cx="165" cy="115" r="10" fill="#EFC668"/>
+<circle id="mark-1-8" data-path="source.shine" cx="163" cy="113" r="4" fill="#102630"/>
+</g>
+<rect x="469.9130434782609" y="32.33913043478262" width="158.95652173913044" height="52.3608695652174" fill="#102630"/>
+<text id="mark-1-9" data-path="tag" x="549.3913043478261" y="72.78260869565219" font-size="35.21739130434783" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">STAGE</text>
+<rect x="420.2330434782609" y="431.18782608695653" width="230.1426086956522" height="55.71826086956523" fill="#102630"/>
+<text id="mark-1-10" data-path="note" x="535.304347826087" y="474.26086956521743" font-size="37.56521739130435" text-anchor="middle" xml:space="preserve" fill="#72DED3">3 to 4.5 m</text>
+</g></g>
+</svg>
