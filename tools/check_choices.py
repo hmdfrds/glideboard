@@ -220,6 +220,8 @@ def refusals(run, source):
     reject(CLOTH, pair, 'oneof("warp")', "choice_count", "oneof")
     reject(CLOTH, pair, 'oneof("warp","warp")', "choice_value", '"warp"')
     reject(CLOTH, pair, 'oneof("warp"," ")', "choice_value", '" "')
+    for gap in ("\u00a0", " \u3000", "\u2009\u202f"):
+        reject(CLOTH, pair, f'oneof("warp","{gap}")', "choice_value", f'"{gap}"')
     reject(CLOTH, pair, 'oneof("warp",)', "choice_text", ")")
     limit = "é" * 128
     eight = 'oneof("warp","weft","_","b","c","d","e","' + limit + '")'
@@ -284,6 +286,9 @@ def check(program, folder):
     trial = schema["trial"]
     assert trial["schema"] == TRIAL and trial["read_only"] and not trial["writes_files"]
     assert trial["max_choices"] == 8 and "?" in trial["table"] and "oneof" in trial["table"]
+    assert trial["choice_example"] == 'face oneof("warp","weft")?'
+    assert trial["min_choices"] == 2 and "case" in trial["table"]
+    assert "rows" in trial["table"] and "max_cell_text_bytes" in trial["table"]
     assert "_" in trial["missing"] and "null" in trial["missing"]
     assert schema["rows"]["column_types"] == ["number", "m", "cm", "min", "text"]
     assert not {"missing", "max_choices"}.intersection(schema["rows"])

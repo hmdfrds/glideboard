@@ -2,6 +2,14 @@
 /// The scanner has already checked UTF-8, control characters and quoting.
 namespace glide
 
+/// Keep the spelling intact. A declared alternative needs at least one
+/// character outside Unicode White_Space, even when the column is optional.
+pub fn valid_choice(text: str) -> bool {
+    if text.len > MAX_CELL_TEXT { return false }
+    for c in text.chars() { if !std.text.is_whitespace(c) { return true } }
+    false
+}
+
 priv fn column_type(tokens: Vec<Token>, mut at: u64, name: Token, trial: bool, mut left: u64,
                     mut errors: Vec<Diagnostic>) -> Option<Column> {
     let kind = take_name(tokens, mut at, mut errors) ?? return .None
@@ -20,7 +28,7 @@ priv fn column_type(tokens: Vec<Token>, mut at: u64, name: Token, trial: bool, m
                 return .None
             }
             let text = cell_words(tokens[at], mut errors) ?? return .None
-            if text.trim() == "" || c.choices.find_index(|a| a.text == text) is .Some(_) {
+            if !valid_choice(text) || c.choices.find_index(|a| a.text == text) is .Some(_) {
                 report(mut errors, span, "choice_value", "Use a distinct nonblank alternative.")
                 return .None
             }

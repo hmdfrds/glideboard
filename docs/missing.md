@@ -31,6 +31,8 @@ This is the table portion of the example. The `glide trial 1` header opts into t
 
 Use `oneof` for a closed set of two to eight distinct, nonblank quoted choices. The comparison uses the decoded string exactly, including case. `"kelp"` fails here. Put `?` after the closing parenthesis to allow a missing entry. Use `text` or `text?` for an unrestricted note.
 
+A closed choice must contain at least one character outside Unicode whitespace. The reader preserves a space around a real word and matches it exactly.
+
 The reader checks each row, including those outside the current selection. A repetition needs an actual count in every applicable row. A gap cannot create zero occurrences. Missing text is shown as “not recorded”. A quoted cell can also literally contain those words. Check the quoted fields or the machine reading to tell them apart.
 
 ## Read the result
@@ -45,4 +47,4 @@ glideview examples/composition/field-guide.glide --pick star noon --theme dark
 
 Follow the [command contract](inspect-composition.md#read-the-contract). The catalog entries under `trial` include `missing` and `max_choices`. An inspection keeps a column's `optional` flag, `type_span` and `choices` with the original byte ranges. A row preserves its key and cell order. A cell keeps its exact `spelling` and `span`, even for a gap. A measurement retains the column unit. A named reference on a word still points to the relevant row, column and source token.
 
-The [library](../pkg/glide/choice_tests.blood) represents an absent observation with `CellValue.Missing`. Callers matching that enum need to handle the added case. The [command checks](../tools/check_choices.py) also use a cloth register, spelling errors in unselected rows and temporary model inputs. The [native checks](../tools/check_choices_view.py) locate each arm and the water between neighbours. [Simulated controls](../cmd/view/choice_tests.blood) verify the spoken fields before selection. A real speech-device check remains open.
+The [library](../pkg/glide/choice_tests.blood) represents an absent observation with `CellValue.Missing`. Callers matching that enum need to handle the added case. The [command checks](../tools/check_choices.py) also use a cloth register, spelling errors in unselected rows and temporary model inputs. The [native checks](../tools/check_choices_view.py) locate each arm and the water between neighbours. [Simulated controls](../cmd/view/choice_tests.blood) check the visible and spoken fields before selection. A narrow summary keeps the missing field beside the known bound. A long text note can be omitted in the list. If the named measurements and gaps alone exceed 112 bytes, the summary flags missing fields and invites the reader to open the full reading. A real speech-device check remains open.

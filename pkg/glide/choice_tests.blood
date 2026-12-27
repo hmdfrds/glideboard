@@ -43,6 +43,9 @@ test "a closed text vocabulary checks unselected keys and never guesses another 
     refuse_composition(s.replace("0 \"warp\"", "0 \"_\""), "unknown_choice")
     refuse_composition(s.replace("\"warp\",\"weft\"", "\"warp\",\"warp\""), "choice_value")
     refuse_composition(s.replace("\"warp\",\"weft\"", "\" \",\"weft\""), "choice_value")
+    // Nonbreaking and ideographic spaces are also whitespace.
+    refuse_composition(s.replace("\"warp\",\"weft\"", "\" 　\",\"weft\""), "choice_value")
+    assert valid_choice(" warp　") && !valid_choice(" 　")
     refuse_composition(s.replace("\"warp\",\"weft\"", "\"warp\""), "choice_count")
     refuse_composition(s.replace("\"warp\",\"weft\"", "\"warp\","), "choice_text")
     let eight = "\"warp\",\"weft\",\"a\",\"b\",\"c\",\"d\",\"e\",\"f\""
