@@ -79,6 +79,29 @@ The CLI builds a fresh composition from the supplied bytes, pick and setting. To
 
 A detached decision can check operand kinds, operators and results. Even the full private writer cannot establish the identity of a source revision. For example, changing the declaration to select a different existing key can leave both keys and all measured cells intact. Recompose after changing the source. A matching substring can also occur inside escaped braces. The [CLI check](../../tools/check_conditions.py) verifies the actual span in a freshly parsed example with both spellings. See [the inspection steps](../conditions.md#inspect-and-compare).
 
+## When two answers look identical
+
+The [earlier integration](https://github.com/hmdfrds/glideboard/commit/874886ce7a0213d29f4f6e0656a9baee3cd97374) includes another way to redirect evidence in a private test. Two conditions give the same answer for opposite reasons.
+
+```text
+drive x = 1 in 0..1 step 1
+test a = x == 1
+test b = x == 0
+```
+
+After a frame and the main reading, add these two lines.
+
+```text
+say if a then "Same" else "Other"
+say if b then "Other" else "Same"
+```
+
+The [writer test](../../cmd/glide/decision_tests.blood) changes just the first answer's condition link to the second. Both decisions are valid and both answers say “Same”. Both full and focused inspection accepted the swap in a control built from the earlier integration. Only the test expectations differed from the new regression. The regression requires refusal in both views.
+
+The CLI rebuilds the result on every command. We found no way to submit the changed object. A [separate command comparison](../../tools/check_conditions.py) varies the observation, then makes it unavailable. Check both equal answers, two notices, the separators and every choice in the full and focused reports.
+
+A word taken from a quotation must lie inside its chosen arm. The reader also generates text. A separator and a notice use the name of the test. Requiring them to lie inside the quotation would reject the lock. For a test used only in drawings, the notice points to its first use even when the caller asks about a later frame. A private check of individual links cannot detect removal of an entire word and its binding. Always start from the current source.
+
 ## Limits and follow-up
 
 Checking a character property cannot guarantee a visible glyph, correct prose or audible speech. A zero-width space falls outside the tested whitespace set. Combining marks, joiners and the original normalization form survive. The trial viewer's field descriptions have [a separate comparison in #76](https://github.com/hmdfrds/glideboard/issues/76). Listening on a device remains in [#25](https://github.com/hmdfrds/glideboard/issues/25).

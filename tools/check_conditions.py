@@ -290,6 +290,44 @@ def hidden_readings(run):
         run("inspect", "-", data=large, error="limit_reading" if size == 256 else None)
 
 
+def same_answers(run):
+    """Equal displays can be supported by opposite arms of different tests."""
+    data = b"""glide trial 1
+rows visits(n number?) {
+ one 1
+ zero 0
+ unknown _
+}
+pick p from visits at one
+test high = p.n == 1
+test low = p.n == 0
+frame 80 80 fill paper {
+ dot = circle (40,40) radius 4 fill ink
+}
+say "Result"
+say if high then "Same" else "Other"
+say if low then "Other" else "Same"
+"""
+    for key, high, low in [("one", "yes", "no"), ("zero", "no", "yes"), ("unknown", "missing", "missing")]:
+        expected = [dict(text="Result", span=span(data, "Result"))]
+        for name, yes, no, result in [
+            ("high", '"Same"', '"Other"', high),
+            ("low", '"Other"', '"Same"', low),
+        ]:
+            binding = use(data, span(data, name), name, result, "say", yes, no)
+            if result == "missing":
+                text, body = f"Missing evidence for '{name}'.", binding["span"]
+            else:
+                text = (yes if result == "yes" else no)[1:-1]
+                body = span(data, text, binding["chosen"]["start"])
+            expected.append(dict(text=" ", span=binding["span"], decision=binding))
+            expected.append(dict(text=text, span=body, decision=binding))
+        for extra in ((), ("--at", "1", "dot")):
+            report = run("inspect", "-", "--pick", "p", key, *extra, data=data)
+            assert report["caption"] == "".join(w["text"] for w in expected)
+            assert report["words"] == expected, report["words"]
+
+
 def hidden_syntax(run):
     prefix = b"""glide trial 1
 drive x = 1 in 0..1 step 1
@@ -328,6 +366,11 @@ def repeated_notice(run):
     report = run("inspect", "-", data=edge + b'"')
     assert report["caption"] == "x" * (15 * 256) + "z" * size + notice
     assert len(report["frames"]) == 2 and len(report["caption"]) == 4096
+    data = edge + b'"'
+    link = use(data, span(data, "q"), "q", "missing", "badge =", "pin() at (20,15)", "omit")
+    expected = [dict(text=notice, span=link["span"], decision=link)]
+    for result in (report, run("inspect", "-", "--at", "2", "badge", data=data)):
+        assert [w for w in result["words"] if "decision" in w] == expected
     run("inspect", "-", data=edge + b'z"', error="limit_reading")
 
 
@@ -451,6 +494,7 @@ def check(program, folder):
     omissions(run)
     hidden_readings(run)
     repeated_notice(run)
+    same_answers(run)
     hidden_syntax(run)
     required_text(run, source)
     print("PASS  Conditions, omissions, hidden readings, cell identity, restored inputs and accessible SVG.")

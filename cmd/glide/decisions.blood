@@ -100,6 +100,16 @@ priv fn write_decisions(mut w: std.json.Writer, source: str, c: glide.Compositio
     true
 }
 
+/// Authored words belong inside the chosen quotes. The separator and
+/// missing-evidence notices come from the rule name itself.
+priv fn word_in_decision(part: glide.Words, binding: glide.DecisionUse) -> bool {
+    if part.span == binding.span {
+        return part.cell is .None && part.term is .None && (part.text == " " || binding.chosen is .None)
+    }
+    let quote = binding.chosen ?? return false
+    quote.start < part.span.start && part.span.end < quote.end
+}
+
 priv fn write_decision_use(mut w: std.json.Writer, source: str, c: glide.Composition,
                            item: glide.DecisionUse) -> bool {
     let i = c.decisions.find_index(|d| d.name == item.name) ?? return false

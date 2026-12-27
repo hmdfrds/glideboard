@@ -135,6 +135,19 @@ def verify_crossings(run):
         for i, centre in enumerate(CENTRES):
             assert close(cells[centre], before[centre]) == (thread(mask, i) == thread(6, i))
         assert close(cells[106, 45], before[106, 45])
+        if mask in (6, 4):
+            # Flip only NE on a wider, light page. Check the gaps and
+            # unchanged rail independently of the apparent caption.
+            light = native_reading(run, data, ("--pick", "cell", "NE"), 960, "light", reading,
+                                   upper=thread(mask, KEYS.index("NE")))
+            wide, _ = proof(light, 960, mask)
+            if mask == 6:
+                reference = wide
+            else:
+                for key, (x, y) in zip(KEYS, CENTRES):
+                    for spot in ((x, y), (x + 9, y), (x, y - 9)):
+                        assert close(wide[spot], reference[spot]) == (key != "NE"), (key, spot)
+                assert close(wide[106, 45], reference[106, 45])
     assert CROSSINGS.read_bytes() == baseline
 
 

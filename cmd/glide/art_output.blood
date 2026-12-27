@@ -257,7 +257,9 @@ priv fn write_art_details(mut w: std.json.Writer, source: str, c: glide.Composit
         w.begin_object()
         w.field_str("text", part.text)
         write_span(mut w, part.span)
-        if part.decision is .Some(binding) && !write_decision_use(mut w, source, c, binding) { return false }
+        if part.decision is .Some(binding) {
+            if !word_in_decision(part, binding) || !write_decision_use(mut w, source, c, binding) { return false }
+        }
         if part.term is .Some(link) {
             if part.cell is .Some(_) { return false }
             let model = c.sample ?? return false

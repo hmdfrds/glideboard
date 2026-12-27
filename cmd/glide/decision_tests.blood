@@ -18,3 +18,22 @@ test "inspection refuses stale decision operands and inconsistent answers" {
     stale.decisions[0].comparisons[0].result = .No
     assert art_inspection(src, stale, true) is .None
 }
+
+test "two identical answers still belong to different decisions" {
+    let s = "glide trial 1\ndrive x = 1 in 0..1 step 1\ntest a = x == 1\ntest b = x == 0\n"
+    s.push("frame 80 80 fill paper {\n dot = circle (40,40) radius 4 fill ink\n}\nsay \"Result\"\n")
+    s.push("say if a then \"Same\" else \"Other\"\nsay if b then \"Other\" else \"Same\"")
+    let c = glide.compose(s, glide.RowPick {})
+    if !c.ok() || c.words.len() != 5 { assert false; return }
+    assert c.words[2].text == "Same" && c.words[4].text == "Same"
+    let .Some(first) = c.words[2].decision else { assert false; return }
+    let .Some(second) = c.words[4].decision else { assert false; return }
+    assert first.name == "a" && first.chosen == .Some(first.yes)
+    assert second.name == "b" && second.chosen == .Some(second.no)
+    assert art_inspection(s, c, true) is .Some(_)
+    assert art_inspection(s, c, true, 1, "dot") is .Some(_)
+    let wrong = c.clone()
+    wrong.words[2].decision = c.words[4].decision.clone()
+    assert art_inspection(s, wrong, true) is .None
+    assert art_inspection(s, wrong, true, 1, "dot") is .None
+}
