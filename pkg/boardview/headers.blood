@@ -1,0 +1,63 @@
+/// Resolve each table title against the caller's colours. See headers_tests.blood.
+namespace boardview
+
+priv struct TableHeader { ground: ui.Color, strength: f32, stripe: bool }
+
+priv fn header_over(ground: ui.Color, cover: ui.Color) -> ui.Color {
+    let left = 1.0 - cover.a
+    ui.Color {
+        r: ground.r * left + cover.r * cover.a
+        g: ground.g * left + cover.g * cover.a
+        b: ground.b * left + cover.b * cover.a
+        a: 1.0
+    }
+}
+
+priv fn header_pixel(c: ui.Color) -> ui.Color {
+    ui.Color.srgb(ui.linear_to_srgb_u8(c.r), ui.linear_to_srgb_u8(c.g), ui.linear_to_srgb_u8(c.b), 1.0)
+}
+
+priv fn header_light(c: ui.Color) -> f64 {
+    0.2126 * c.r.to_f64() + 0.7152 * c.g.to_f64() + 0.0722 * c.b.to_f64()
+}
+
+priv fn header_contrast(a: f64, b: f64) -> bool {
+    std.num.max(a, b) + 0.05 >= 4.5 * (std.num.min(a, b) + 0.05)
+}
+
+priv fn header_fits(ground: ui.Color, words: [u32], strength: f32) -> bool {
+    let base = header_light(ground)
+    // A native surface may store an eight-bit background before blending the letters.
+    let stored = header_pixel(ground)
+    let pixel = header_light(stored)
+    // Blood encodes the title's alpha as a byte before submitting the glyphs.
+    let packed = (strength * 255.0 + 0.5).to_u32().to_f32() / 255.0
+    for rgb in words {
+        let ink = ui.Color.from_rgb(rgb, strength)
+        let text = header_over(ground, ink)
+        let encoded = header_over(stored, ink.with_alpha(packed))
+        if !header_contrast(header_light(text), base) ||
+           !header_contrast(header_light(header_pixel(text)), pixel) ||
+           !header_contrast(header_light(header_pixel(encoded)), pixel) { return false }
+    }
+    true
+}
+
+priv fn table_header(raised: u32, wash: ui.Color, words: [u32], on: f32) -> TableHeader {
+    let strength = std.num.clamp(on, 0.0, 1.0)
+    if strength == 0.0 { return TableHeader { ground: ui.Color.clear(), strength, stripe: false } }
+    let base = ui.Color.from_rgb(raised, 1.0)
+    let stripe = !header_fits(wash, words, 1.0)
+    let ground = if stripe { base } else { header_over(base, wash.with_alpha(strength)) }
+    if strength < 1.0 {
+        for alpha in [strength, 0.5, 0.75] {
+            if alpha >= strength && header_fits(ground, words, alpha) {
+                return TableHeader { ground, strength: alpha, stripe }
+            }
+        }
+        if !stripe && !header_fits(ground, words, 1.0) {
+            return TableHeader { ground: base, strength: 1.0, stripe: true }
+        }
+    }
+    TableHeader { ground, strength: 1.0, stripe }
+}

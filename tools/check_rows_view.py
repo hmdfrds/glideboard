@@ -28,6 +28,11 @@ def rgb_rows(raw):
     data = zlib.decompress(packed)
     stride = width * 3
     assert len(data) == height * (stride + 1)
+    yield from unfilter(data, stride, 3)
+
+
+def unfilter(data, stride, pixel_bytes):
+    """Restore RGB or RGBA rows after the caller verifies the native PNG envelope."""
     above = bytearray(stride)
     for start in range(0, len(data), stride + 1):
         mode = data[start]
@@ -37,14 +42,14 @@ def rgb_rows(raw):
             row = bytearray((a + b) & 255 for a, b in zip(above, row)) if any(row) else above
         elif mode:
             for i, value in enumerate(row):
-                left = row[i - 3] if i >= 3 else 0
+                left = row[i - pixel_bytes] if i >= pixel_bytes else 0
                 up = above[i]
                 if mode == 1:
                     predictor = left
                 elif mode == 3:
                     predictor = (left + up) // 2
                 else:  # Paeth, with ties resolved left, up, diagonal.
-                    corner = above[i - 3] if i >= 3 else 0
+                    corner = above[i - pixel_bytes] if i >= pixel_bytes else 0
                     dl, du, dc = abs(up - corner), abs(left - corner), abs(left + up - 2 * corner)
                     predictor = left if dl <= du and dl <= dc else up if du <= dc else corner
                 row[i] = (value + predictor) & 255
