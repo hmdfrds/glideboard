@@ -1,13 +1,24 @@
 /// A narrow view reads down the page. A wide view keeps controls beside the art.
 namespace glideview
 
-priv fn top(mut v: ui.View<Msg>, night: bool, theme: str, wide: bool, pad: f32) {
+/// Use the existing fixed header so feedback stays visible even at the
+/// bottom of a long page. The smallest header leaves 164 points here.
+priv fn ring_status(mut v: ui.View<Msg>, night: bool, panel: u64, reading: str) {
+    v.col("drag", ui.Box { w: .Fixed(160.0), h: .Hug }) { mut v =>
+        label(mut v, "live", "Live panel $panel", 13.0, true, tone(night, "teal"))
+        label(mut v, "number", reading, 15.0, true, tone(night, "ink"))
+        label(mut v, "rest", "Rest of page at press", 13.0, false, muted(night))
+    }
+}
+
+priv fn top(mut v: ui.View<Msg>, night: bool, theme: str, wide: bool, pad: f32, panel: u64 = 0, reading: str = "") {
     let label = if theme == "light" { "Light" } else if theme == "dark" { "Dark" } else { "Auto" }
     let bar = v.style(ui.Style { bg: .Some(raised(night)) })
     v.row("header", ui.Box { w: .Fill, h: .Fixed(66.0), align: .Center, gap: 9.0, pad: ui.Insets.xy(pad, 0.0), style: bar }) { mut v =>
-        brand(mut v, night)
+        if reading == "" { brand(mut v, night) }
+        else { ring_status(mut v, night, panel, reading) }
         v.space()
-        if wide { theme_help(mut v, night) }
+        if wide && reading == "" { theme_help(mut v, night) }
         action(mut v, "appearance", "Theme · $label", 114.0, false, true, night, .Theme)
         v.describe(0u8, "Cycle Auto, Light and Dark. Current choice $label.")
     }
@@ -18,7 +29,7 @@ priv fn theme_help(mut v: ui.View<Msg>, night: bool) {
     v.spacer("gap", .Fixed(12.0), .Hug)
 }
 
-priv fn offer_step(mut v: ui.View<Msg>, b: glide.Binding, sequence: u64, up: bool, night: bool, width: f32) {
+priv fn offer_step(mut v: ui.View<Msg>, b: glide.Binding, sequence: u64, up: bool, night: bool, width: f32, at_press: bool) {
     let enabled = glide.step(b, up) is .Some(_)
     let key = if up { "more" } else { "less" }
     let word = if up { "Increase" } else { "Decrease" }
@@ -26,12 +37,13 @@ priv fn offer_step(mut v: ui.View<Msg>, b: glide.Binding, sequence: u64, up: boo
     let name = "$sign  ${b.name}"
     let label = if v.measure_text(name, font_of(14.0, true)) < width - 12.0 { name } else { "$sign  Input $sequence" }
     action(mut v, key, label, width, up, enabled, night, .Step { name: b.name.clone(), up })
-    v.describe(if enabled { 0u8 } else { ui.DISABLED }, "$word ${b.name}. Currently ${glide.reading(b)}.")
+    let timing = if at_press { "At press" } else { "Currently" }
+    v.describe(if enabled { 0u8 } else { ui.DISABLED }, "$word ${b.name}. $timing ${glide.reading(b)}.")
     v.on_key(.Left, ui.Mods {}, .Step { name: b.name.clone(), up: false })
     v.on_key(.Right, ui.Mods {}, .Step { name: b.name.clone(), up: true })
 }
 
-priv fn control(mut v: ui.View<Msg>, b: glide.Binding, sequence: u64, night: bool, width: f32, compare: bool) {
+priv fn control(mut v: ui.View<Msg>, b: glide.Binding, sequence: u64, night: bool, width: f32, compare: bool, at_press: bool) {
     let ink = tone(night, "ink")
     let muted_ink = muted(night)
     let status = if b.temporary { "Trial" } else if compare { "Unchanged" } else { "Source" }
@@ -43,20 +55,21 @@ priv fn control(mut v: ui.View<Msg>, b: glide.Binding, sequence: u64, night: boo
     if v.measure_text(reading, font) <= width - 94.0 {
         v.row("value", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
             label(mut v, "number", reading, 28.0, true, colour)
+            if at_press { v.describe(ui.READ_ONLY, "At press.") }
             v.space()
             label(mut v, "status", status, 13.0, false, muted_ink)
         }
     } else {
         label(mut v, "status", status, 13.0, false, muted_ink)
-        lines(mut v, "number", reading, width, 23.0, true, colour)
+        lines(mut v, "number", reading, width, 23.0, true, colour, at_press)
     }
     if b.grid is .Some(grid) {
         let unit = if b.original.unit == "" { "" } else { " ${b.original.unit}" }
         let range = "${glide.number_text(grid.domain.low)} to ${glide.number_text(grid.domain.high)}$unit   ·   Step ${glide.number_text(grid.step.value)}$unit"
         lines(mut v, "range", range, width, 14.0, false, muted_ink)
         v.row("step", ui.Box { w: .Fixed(width), h: .Hug, gap: 8.0 }) { mut v =>
-            offer_step(mut v, b, sequence, false, night, (width - 8.0) * 0.5)
-            offer_step(mut v, b, sequence, true, night, (width - 8.0) * 0.5)
+            offer_step(mut v, b, sequence, false, night, (width - 8.0) * 0.5, at_press)
+            offer_step(mut v, b, sequence, true, night, (width - 8.0) * 0.5, at_press)
         }
     }
     if b.temporary {
@@ -64,24 +77,26 @@ priv fn control(mut v: ui.View<Msg>, b: glide.Binding, sequence: u64, night: boo
         let sign = if change > 0 { "+" } else { "" }
         let unit = if b.original.unit == "" { "" } else { " ${b.original.unit}" }
         let text = "From ${glide.number_text(b.original.value)}$unit   ·   $sign${glide.number_text(change)}$unit"
-        lines(mut v, "change", text, width, 14.0, true, colour)
+        lines(mut v, "change", text, width, 14.0, true, colour, at_press)
     }
 }
 
-priv fn values(mut v: ui.View<Msg>, s: State, width: f32) {
+priv fn values(mut v: ui.View<Msg>, s: State, pic: glide.Picture, width: f32) {
     let night = dark(s)
+    let compare = s.pinned || pic.bindings.any(|b| b.temporary)
+    let at_press = s.drag is .Some(_)
     let box = v.style(ui.Style { bg: .Some(raised(night)), border: .Some(rule(night)), border_w: 1.0, radius: 16.0 })
     v.col("values", ui.Box { w: .Fixed(width), h: .Hug, gap: 13.0, pad: ui.Insets.xy(18.0, 16.0), style: box }) { mut v =>
-        label(mut v, "title", "Values", 20.0, true, tone(night, "ink"))
-        for i in 0..s.image.bindings.len() {
+        label(mut v, "title", if at_press { "Values at press" } else { "Values" }, 20.0, true, tone(night, "ink"))
+        for i in 0..pic.bindings.len() {
             divider(mut v, "rule $i", night)
             v.col_at("binding", i, ui.Box { w: .Fill, h: .Hug, gap: 7.0 }) { mut v =>
-                control(mut v, s.image.bindings[i], i + 1, night, width - 36.0, s.pinned || s.selection.preview is .Some(_))
+                control(mut v, pic.bindings[i], i + 1, night, width - 36.0, compare, at_press)
             }
         }
-        if s.image.bindings.any(|b| b.grid is .Some(_)) {
+        if pic.bindings.any(|b| b.grid is .Some(_)) {
             divider(mut v, "under", night)
-            let hint = if s.image.bindings.len() > 1 { "Try one value at a time. Reset restores the source." } else { "Use the buttons or arrow keys. Reset restores the source." }
+            let hint = if pic.bindings.len() > 1 { "Try one value at a time. Reset restores the source." } else { "Use the buttons or arrow keys. Reset restores the source." }
             lines(mut v, "footer", hint, width - 36.0, 14.0, false, muted(night))
         }
     }
@@ -107,19 +122,19 @@ priv fn toolbar(mut v: ui.View<Msg>, s: State, width: f32) {
     }
 }
 
-priv fn page(mut v: ui.View<Msg>, s: State, width: f32, height: f32, wide: bool) {
+priv fn page(mut v: ui.View<Msg>, s: State, pic: glide.Picture, notice: str, width: f32, height: f32, wide: bool) {
     toolbar(mut v, s, width)
-    if s.notice.starts_with("Cannot") {
-        lines(mut v, "message", s.notice, width, 15.0, true, tone(dark(s), "coral"))
+    if notice.starts_with("Cannot") {
+        lines(mut v, "message", notice, width, 15.0, true, tone(dark(s), "coral"))
     }
-    if wide && s.image.bindings.len() > 0 {
+    if wide && pic.bindings.len() > 0 {
         v.row("columns", ui.Box { w: .Fixed(width), h: .Hug, gap: 18.0 }) { mut v =>
-            plates(mut v, s, width - 300.0, height)
-            values(mut v, s, 282.0)
+            plates(mut v, s, pic, width - 300.0, height)
+            values(mut v, s, pic, 282.0)
         }
     } else {
-        plates(mut v, s, width, height)
-        if s.image.bindings.len() > 0 { values(mut v, s, width) }
+        plates(mut v, s, pic, width, height)
+        if pic.bindings.len() > 0 { values(mut v, s, pic, width) }
     }
 }
 
@@ -140,10 +155,15 @@ priv fn draw_picture(s: State, mut v: ui.View<Msg>) {
         v.key(.Escape, ui.Mods {}, .Cancel)
         v.key(.PageDown, ui.Mods {}, .Page { down: true })
         v.key(.PageUp, ui.Mods {}, .Page { down: false })
-        top(mut v, night, s.theme, wide, pad)
+        if s.drag is .Some(d) {
+            top(mut v, night, s.theme, wide, pad, d.block + 1, glide.reading(s.image.bindings[d.input]))
+        } else { top(mut v, night, s.theme, wide, pad) }
         divider(mut v, "edge", night)
         v.scroll("scroll", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 16.0, pad: ui.Insets.xy(pad, 16.0) }) { mut v =>
-            page(mut v, s, width, height, wide)
+            // Keep the entire scroll extent stable, including comparison
+            // values below the art, until release or cancellation.
+            if s.drag is .Some(d) { page(mut v, s, d.layout, d.notice, width, height, wide) }
+            else { page(mut v, s, s.image, s.notice, width, height, wide) }
         }
     }
 }

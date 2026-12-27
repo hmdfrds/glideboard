@@ -1,0 +1,236 @@
+namespace glideview
+
+priv fn wrapping_dial(units: bool) -> str {
+    let value = if units { "0 m in 0..2 m step 0.125 m" } else { "0 in 0..1000000 step 1000000" }
+    let scale = if units { "0..2 m" } else { "0..1000000" }
+    "glide 1\na = input $value\nsay \"{a} {a} {a} {a} {a} {a} {a} {a} {a} {a}\"\nframe 160 124 {\ny = scale $scale to 112..12\nbar = rect (12,y(a)) (64,112) fill teal\npull = handle a along y at x=64\n}"
+}
+
+priv fn shown_text(scene: ui.Scene<Msg>, path: ui.Id) -> str {
+    let d = scene.slab.v.decl
+    let .Some(id) = d.find(path) else { assert false; return "" }
+    let i = id.to_u64()
+    let start = d.text_at[i].to_u64()
+    std.text.from_utf8_lossy(d.bytes.view_of()[start..start + d.text_len[i].to_u64()])
+}
+
+// The last stroke in these examples is the live grip's centre disc.
+priv fn ring_y(scene: ui.Scene<Msg>) -> f32 {
+    let n = scene.slab.v.decl.strokes.len()
+    if n < 3 { assert false; return 0.0 }
+    let p = std.simd.f32x4.to_array(scene.slab.v.decl.strokes[n - 1].ctrl)
+    p[1]
+}
+
+test "a wrapping caption waits for release while the visible ring and fixed header follow the pointer" {
+    let source = wrapping_dial(false)
+    for w in [320.0f32, 960.0] {
+        let .Some(s) = open_view(glide.read(source), glide.Selection {}, "light", .None) else { assert false; return }
+        if w == 960.0 { update(mut s, .Compare) }
+        let scene = ui.Scene.new<Msg>(w, 960.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        show(s, mut scene, mut shell)
+        let live = body_id(w).child(if s.pinned { "compare" } else { "pages" }).child("live")
+        let caption = live.child("panel").index(0).child("reading").child("line 0")
+        let art = live.child("panel").index(1).child("art")
+        let header = ui.key("root").child("header").child("drag")
+        let first = shown_text(scene, caption)
+        let .Some(r) = scene.rect_of(art) else { assert false; return }
+        let .Drawing(frame) = s.image.panels[1].output else { assert false; return }
+        let .Some(a) = fit(frame, r.w, 540.0) else { assert false; return }
+        let x = r.x + a.x + 64.0 * a.zoom
+        let y = r.y + a.y + 112.0 * a.zoom + 4.0
+        let end = y - 100.0 * a.zoom
+        send(mut s, mut scene, mut shell, .Down { x, y })
+        let low = ring_y(scene)
+        send(mut s, mut scene, mut shell, .Move { x, y: end })
+        scene.invalidate()
+        show(s, mut scene, mut shell)
+        assert scene.a11y.speak(caption).contains("At press.")
+        assert scene.a11y.speak(art).contains("Live panel 2. a 1000000.")
+        assert s.drag is .Some(_) && s.image.bindings[0].value == 1000000000
+        assert scene.rect_of(art) is .Some(held) && held == r && shown_text(scene, caption) == first
+        assert (low - ring_y(scene) - 100.0 * a.zoom).abs() < 0.01
+        assert shown_text(scene, header.child("number")) == "1000000"
+        assert shown_text(scene, header.child("live")) == "Live panel 2"
+        assert shown_text(scene, header.child("rest")).contains("at press")
+        let values = body_id(w).child("values")
+        assert shown_text(scene, values.child("title")) == "Values at press"
+        let more = values.child("binding").index(0).child("step").child("more")
+        assert scene.a11y.speak(more).contains("At press 0")
+        send(mut s, mut scene, mut shell, .Up { x, y: end })
+        assert s.drag is .None && s.image.bindings[0].temporary && s.image.bindings[0].value == 1000000000
+        assert scene.rect_of(header) is .None && shown_text(scene, caption).starts_with("1000000")
+        assert !scene.a11y.speak(caption).contains("At press.")
+        let .Some(moved) = scene.rect_of(art) else { assert false; return }
+        assert moved.y > r.y + 20.0 && s.fixed.bindings[0].value == 0
+
+        // Release reflows the page. Only the newly drawn ring can start another drag.
+        send(mut s, mut scene, mut shell, .Down { x, y: end })
+        assert s.drag is .None
+        send(mut s, mut scene, mut shell, .Up { x, y: end })
+        send(mut s, mut scene, mut shell, .Down { x, y: moved.y + a.y + 12.0 * a.zoom })
+        assert s.drag is .Some(_)
+        send(mut s, mut scene, mut shell, .Cancel)
+        assert s.source.doc.source == source && s.source.revision == 1
+    }
+}
+
+test "an interior reading wider than either endpoint releases or restores the trial held at press" {
+    let source = wrapping_dial(true)
+    let trial = glide.Selection { preview: .Some(glide.Setting { name: "a", value: 1000 }) }
+    for action in ["release", "cancel", "theme", "interrupt", "scroll", "escape"] {
+        let .Some(s) = open_view(glide.read(source), trial, "dark", .None) else { assert false; return }
+        if action == "cancel" { s.notice = "Cannot show the previous scene." }
+        let scene = ui.Scene.new<Msg>(320.0, 560.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        show(s, mut scene, mut shell)
+        let scroll = body_id(320.0)
+        let art = scroll.child("pages").child("live").child("panel").index(1).child("art")
+        let .Some(r) = scene.rect_of(art) else { assert false; return }
+        let .Drawing(frame) = s.image.panels[1].output else { assert false; return }
+        let .Some(a) = fit(frame, r.w, 270.0) else { assert false; return }
+        let x = r.x + a.x + 64.0 * a.zoom
+        let y = r.y + a.y + 62.0 * a.zoom
+        let end = y - 43.75 * a.zoom
+        send(mut s, mut scene, mut shell, .Down { x, y })
+        send(mut s, mut scene, mut shell, .Move { x, y: end })
+        assert s.drag is .Some(_) && scene.rect_of(art) is .Some(held) && held == r
+        let number = ui.key("root").child("header").child("drag").child("number")
+        assert shown_text(scene, number) == "1.875 m"
+        if action == "cancel" { send(mut s, mut scene, mut shell, .Cancel) }
+        if action == "escape" { send(mut s, mut scene, mut shell, .Key { key: .Escape }) }
+        if action == "theme" { update(mut s, .Theme) }
+        if action == "interrupt" { interrupt(mut s, mut scene) }
+        if action == "scroll" {
+            // Change only the viewport, independently of the PageDown command.
+            let .Some(area) = scene.scroll_range(160.0, 280.0) else { assert false; return }
+            let now = scene.now_ns
+            let _ = scene.eph.scroll_by(scroll, 12.0, area.most, now)
+            scene.invalidate()
+            show(s, mut scene, mut shell)
+            assert scene.rect_of(art) is .Some(moved) && moved.y < r.y
+        }
+        send(mut s, mut scene, mut shell, .Up { x, y: end })
+        assert s.drag is .None && s.image.bindings[0].temporary
+        if action == "release" {
+            assert s.image.bindings[0].value == 1875
+            assert scene.rect_of(art) is .Some(moved) && moved.y > r.y
+        } else {
+            assert s.image.bindings[0].value == 1000
+            if action == "cancel" { assert s.notice.starts_with("Cannot") }
+        }
+        assert s.source.doc.source == source && s.source.revision == 1
+    }
+}
+
+test "a shorter trial reflows after release and a second grip remains described throughout" {
+    let source = wrapping_dial(true).concat("\nframe 160 124 {\nz = scale 0..2 m to 112..12\nother = handle a along z at x=80\n}")
+    let trial = glide.Selection { preview: .Some(glide.Setting { name: "a", value: 1875 }) }
+    for cancel in [false, true] {
+        let .Some(s) = open_view(glide.read(source), trial, "light", .None) else { assert false; return }
+        let scene = ui.Scene.new<Msg>(320.0, 960.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        show(s, mut scene, mut shell)
+        let panels = body_id(320.0).child("pages").child("live").child("panel")
+        let art = panels.index(1).child("art")
+        let other = panels.index(2).child("art")
+        let caption = panels.index(0).child("reading").child("line 0")
+        let prior = scene.a11y.speak(other)
+        assert prior.contains("other") && !prior.contains("At press.")
+        let .Some(r) = scene.rect_of(art) else { assert false; return }
+        let .Drawing(frame) = s.image.panels[1].output else { assert false; return }
+        let .Some(a) = fit(frame, r.w, 540.0) else { assert false; return }
+        let x = r.x + a.x + 64.0 * a.zoom
+        let y = r.y + a.y + 18.25 * a.zoom
+        let end = y + 93.75 * a.zoom
+        send(mut s, mut scene, mut shell, .Down { x, y })
+        send(mut s, mut scene, mut shell, .Move { x, y: end })
+        scene.invalidate()
+        show(s, mut scene, mut shell)
+        assert s.drag is .Some(_) && s.image.bindings[0].value == 0
+        assert scene.rect_of(art) == .Some(r) && shown_text(scene, caption).starts_with("1.875 m")
+        assert scene.a11y.speak(other).contains("other") && scene.a11y.speak(other).contains("At press.")
+        if cancel { send(mut s, mut scene, mut shell, .Cancel) }
+        send(mut s, mut scene, mut shell, .Up { x, y: end })
+        assert s.drag is .None && scene.a11y.speak(other) == prior
+        let .Some(after) = scene.rect_of(art) else { assert false; return }
+        if cancel {
+            assert s.image.bindings[0].value == 1875 && after == r
+        } else {
+            assert s.image.bindings[0].value == 0 && after.y < r.y
+        }
+        assert s.image.bindings[0].temporary && s.source.doc.source == source && s.source.revision == 1
+    }
+}
+
+test "a live drawing can restore an earlier grip while its caption is held at press" {
+    let source = DIAL.replace("west = 1 m", "west = input 1 m in 0..5 m step 0.5 m").replace("at x=64", "at x=64\nother = handle west along y at x=148")
+    let trial = glide.Selection { scene: "later", preview: .Some(glide.Setting { name: "east", value: 4000 }) }
+    let .Some(s) = open_view(glide.read(source), trial, "light", .None) else { assert false; return }
+    let scene = ui.Scene.new<Msg>(320.0, 960.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    show(s, mut scene, mut shell)
+    let panels = body_id(320.0).child("pages").child("live").child("panel")
+    let art = panels.index(0).child("art")
+    let caption = panels.index(1).child("reading").child("line 0")
+    let first = shown_text(scene, caption)
+    assert first.starts_with("East 4 m.")
+    let .Some(r) = scene.rect_of(art) else { assert false; return }
+    let .Drawing(frame) = s.image.panels[0].output else { assert false; return }
+    let .Some(a) = fit(frame, r.w, 540.0) else { assert false; return }
+    let x = r.x + a.x + 148.0 * a.zoom
+    let y = r.y + a.y + 92.0 * a.zoom
+    let end = y - 20.0 * a.zoom
+    send(mut s, mut scene, mut shell, .Down { x, y })
+    send(mut s, mut scene, mut shell, .Move { x, y: end })
+    assert s.drag is .Some(_) && s.image.bindings[1].value == 2000 && s.image.bindings[0].value == 5000
+    assert !s.image.bindings[0].temporary && s.image.bindings[1].temporary
+    let words = scene.a11y.speak(art)
+    assert words.contains("west 2 m.") && words.contains("east 5 m.") && words.contains("Outside this panel")
+    assert shown_text(scene, caption) == first && scene.a11y.speak(caption).contains("At press.")
+    send(mut s, mut scene, mut shell, .Key { key: .Escape })
+    send(mut s, mut scene, mut shell, .Up { x, y: end })
+    assert s.drag is .None && s.image.bindings[0].temporary && s.image.bindings[0].value == 4000
+    assert s.image.bindings[1].value == 1000 && s.source.doc.source == source && s.source.revision == 1
+}
+
+test "a resize or scene switch cancels before a late release at unchanged track coordinates" {
+    for action in ["release", "resize", "scene"] {
+        let .Some(s) = open_view(glide.read(DIAL), glide.Selection {}, "dark", .None) else { assert false; return }
+        let scene = ui.Scene.new<Msg>(320.0, 960.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        show(s, mut scene, mut shell)
+        let art = body_id(320.0).child("pages").child("live").child("panel").index(0).child("art")
+        let .Some(r) = scene.rect_of(art) else { assert false; return }
+        let .Drawing(frame) = s.image.panels[0].output else { assert false; return }
+        let .Some(a) = fit(frame, r.w, 540.0) else { assert false; return }
+        let x = r.x + a.x + 64.0 * a.zoom
+        let y = r.y + a.y + 72.0 * a.zoom
+        let end = y - 40.0 * a.zoom
+        send(mut s, mut scene, mut shell, .Down { x, y })
+        send(mut s, mut scene, mut shell, .Move { x, y: end })
+        assert s.drag is .Some(_)
+        assert_east(s, 4000, true)
+        if action == "resize" {
+            scene.input(mut s, .Resize { width: 320.0, height: 959.0 })
+            Desktop.after_input(mut s, mut scene, true)
+            show(s, mut scene, mut shell)
+            assert s.drag is .None && scene.rect_of(art) == .Some(r)
+        }
+        if action == "scene" {
+            ui.dispatch(mut scene, mut s, .NextScene)
+            show(s, mut scene, mut shell)
+            assert s.drag is .None && s.selection.scene == "later"
+        }
+        send(mut s, mut scene, mut shell, .Up { x, y: end })
+        assert s.drag is .None
+        let value = if action == "release" { 4000i64 } else if action == "resize" { 2000 } else { 5000 }
+        assert_east(s, value, action == "release")
+    }
+}

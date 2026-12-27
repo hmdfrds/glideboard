@@ -31,6 +31,8 @@ Use `glideview --help` for the flags. The default window is 960 × 720. The init
 | Reset | Clear the trial and unpin. The selected scene stays open. |
 | Theme | Cycle through Auto, Light and Dark. The document bytes stay unchanged. |
 
+While you [drag a gauge](gauge-drag.md), the header shows the current number. The entire active drawing updates. A different grip can replace a previous trial in that drawing. Captions, controls and other panels keep their values from the start of the drag. Release to update them and let the text wrap.
+
 Tab and Shift+Tab move among visible controls. Enter or Space activates a button. On a step control, use the Left and Right arrows. Page Up and Page Down scroll to controls outside the viewport. Escape during a drag restores the value from before the press. Otherwise Escape clears the trial. A cancelled pointer, lost focus or resize interrupts an active drag.
 
 ![A pinned source beside a trial. Only east changes from 5 m to 4 m.](design/pictures/gauges-compare.png)
