@@ -129,6 +129,23 @@ def check(rows, scale):
             dx, dy = _offset(disk, ink)
             assert abs(dx) <= 0.5 and abs(dy) <= 0.5, (label, "off centre", dx, dy)
             _shape(ink, diameter, label)
+            # The new bars are solid rectangles. Their position alone
+            # cannot tell a mid-grey sign from the page colour.
+            page = rows[0][:4]
+            for x, y in ink:
+                start = 4 * (ix * 36 * scale + x)
+                assert rows[row * 36 * scale + y][start:start + 4] == page, (label, "sign colour")
+
+
+def greyed(rows, scale, ix, row):
+    """Keep the same contour but substitute the wrong ink in a copy."""
+    _, ink, _ = _cell(rows, scale, ix, row)
+    colour = 145 if rows[0][0] == 28 else 237
+    copy = [bytearray(line) for line in rows]
+    for x, y in ink:
+        start = 4 * (ix * 36 * scale + x)
+        copy[row * 36 * scale + y][start:start + 4] = bytes((colour, colour, colour, 255))
+    return copy
 
 
 def shifted(rows, scale, ix=10, row=0, dx=2, dy=0):

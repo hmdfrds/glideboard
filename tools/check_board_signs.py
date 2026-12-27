@@ -8,7 +8,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from board_fixture import ROOT, build, prepare, rgba_rows, run
-from sign_pixels import check, measure, shifted
+from sign_pixels import check, greyed, measure, shifted
 
 SHEETS = {f"{theme}-{scale}.png": scale for theme in ("light", "dark") for scale in (1, 2)}
 
@@ -51,6 +51,16 @@ def prove(rows, scale):
                 raise
         else:
             raise AssertionError("Accepted a sign two pixels too low.")
+    # A grey plus has the same measured extent as the actual plus.
+    wrong = greyed(rows, scale, 10, 0)
+    assert measure(wrong, scale, 10, 0) == offsets[10]
+    try:
+        check(wrong, scale)
+    except AssertionError as error:
+        if error.args[0] != ((scale, 10, 0), "sign colour"):
+            raise
+    else:
+        raise AssertionError("Accepted the wrong sign colour.")
     return max(abs(v) for offset in offsets for v in offset)
 
 
@@ -74,11 +84,10 @@ def main():
             for column in (0, 1, 10):
                 dx, dy = measure(old, scale, column, 0)
                 print(f"{name}  previous {12+column} pt plus offset ({dx}, {dy}) px")
-                if scale == 2:
-                    assert dy > 0.5, (name, column, "old plus should be low", dy)
+                assert dy > 0.5, (name, column, "old plus should be low", dy)
         worst = prove(sheet(args.output / name, scale), scale)
         print(f"{name}  33 signs, largest absolute offset on either axis {worst} px")
-    print("PASS  132 signs on Light and Dark at 1x and 2x, 12 displaced signs rejected.")
+    print("PASS  132 signs on Light and Dark at 1x and 2x, 12 displaced and 4 recoloured signs rejected.")
 
 
 if __name__ == "__main__":

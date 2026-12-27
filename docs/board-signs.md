@@ -1,6 +1,6 @@
 # Read a comparison sign
 
-A green **+** marks a card added since the earlier board. A red **−** marks one that disappeared. A yellow **±** means a closed group contains a change. Open the group to see what changed. The shape carries the distinction even without colour.
+In Light and Dark, a green **+** marks a card added since the earlier board. A red **−** marks one that disappeared. A yellow **±** means a closed group contains a change. Zoom in until the group expands to see what changed. The shape carries the distinction even without colour.
 
 On the comparison surface the centre of each sign follows the centre of the disk. The [painter](../pkg/boardview/draw.blood) uses the page colour for the bars. Each disk keeps its original position, fill and rim. Signed text in an arrow label, a table or a code row is still text.
 
@@ -21,7 +21,7 @@ The new painter centres the full sign, including the lower bar of ±.
 | Light | [Before](design/pictures/signs-before-light-1.png) · [After](design/pictures/signs-light-1.png) | [Before](design/pictures/signs-before-light-2.png) · [After](design/pictures/signs-light-2.png) |
 | Dark | [Before](design/pictures/signs-before-dark-1.png) · [After](design/pictures/signs-dark-1.png) | [Before](design/pictures/signs-before-dark-2.png) · [After](design/pictures/signs-dark-2.png) |
 
-In the earlier 2× captures the plus was 2.5 pixels below centre at 12 points, 3.5 at 13 and 6 at 22. The same three offsets at 1× were 1.5, 1.5 and 2.5 pixels. The results matched across Light and Dark. With the bars, the largest horizontal or vertical offset was **0.5 physical pixel** across all 132 signs. The checker rejected all 12 displaced copies.
+In the earlier 2× captures the plus was 2.5 pixels below centre at 12 points, 3.5 at 13 and 6 at 22. The same three offsets at 1× were 1.5, 1.5 and 2.5 pixels. The results matched across Light and Dark. With the bars, the largest horizontal or vertical offset was **0.5 physical pixel** across all 132 signs. The checker tests all 12 displaced copies and four copies of the plus with the wrong ink.
 
 ## Reproduce the comparison
 
@@ -34,4 +34,4 @@ python tools/check_board_signs.py .wt/signs --before PATH_TO_OLD_CHECKOUT
 
 The [comparison tests](../pkg/boardview/signs_tests.blood) use fractional positions, quarter-point size increments and both scales. They exercise adding and removing cards and opening a group with a renamed child. The [native check](../tools/check_board_signs.py) builds each version offline in a disposable directory. It adds a [grid](../tools/board_signs/grid.blood.in) inside that copy so the test can call the original private painter. No public drawing function or type changes.
 
-The [pixel check](../tools/sign_pixels.py) estimates the half-coverage boundary in linear light. On each scanline it uses the visible edges of the disk to isolate the sign. It compares the midpoints of their outer bounds on each axis, checks the stroke pattern and moves each large sign two physical pixels down on a copy. A displaced sign must fail the centre check. The grid fixes the disk centres to isolate the signs. It cannot establish how an application scales the finished picture or how text is spoken on a device.
+The [pixel check](../tools/sign_pixels.py) estimates the half-coverage boundary in linear light. On each scanline it uses the visible edges of the disk to isolate the sign. It compares the midpoints of their outer bounds on each axis, checks the stroke pattern and moves each large sign two physical pixels down on a copy. A displaced sign must fail the centre check. The solid bars must match the page. A grey plus with identical bounds must fail the colour check. The grid fixes the disk centres to isolate the signs. It cannot establish how an application scales the finished picture or how text is spoken on a device.
