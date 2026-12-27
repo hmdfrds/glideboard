@@ -1,0 +1,125 @@
+namespace glide
+
+priv fn model_source() -> str {
+    let s = "glide trial 1\n# café\n"
+    s.push("drive angle = 90 deg in 0..360 deg step 1 deg\n")
+    s.push("let arm = 3\nlet height = arm * sin(angle)\nlet side = arm * cos(angle)\n")
+    s.push("let reach = side + sqrt(25-height*height)\nlet x = 30 + 8*side\n")
+    s.push("let y = 45 - 8*height\nlet endX = 30 + 8*reach\n")
+    s.push("frame 100 90 fill paper {\n arm = line (30,45) (x,y) stroke ink width 2\n")
+    s.push(" bar = line (x,y) (endX,45) stroke teal width 2\n}\n")
+    s.push("say \"At {angle} the slider is {reach} units out.\"")
+    s
+}
+
+priv fn model_refusal(source: str, choice: Option<Setting>, code: str, bad: str) {
+    let c = sample(source, RowPick {}, choice)
+    assert !c.ok() && c.errors.len() > 0 && c.errors[0].code == code
+    assert c.frames.len() == 0 && c.words.len() == 0 && c.sample is .None
+    assert c.table.rows.len() == 0 && c.pick.key == ""
+    expect_span(source, c.errors[0].span, bad)
+}
+
+test "a sampled drawing traces its coordinates, individual operands and words to the same UTF-8 revision" {
+    let source = "\u{feff}".concat(model_source().replace("\n", "\r\n"))
+    let bytes: [u8] = source
+    let c = compose_bytes(bytes, RowPick {})
+    assert c.ok() && c.caption() == "At 90 deg the slider is 4 units out."
+    let .Some(s) = c.sample else { assert false; return }
+    assert s.steps == 361 && !s.temporary && s.current == 90000 && s.terms.len() == 8
+    assert sample_reading(s) == .Some("Model · angle = 90 deg · 91 of 361")
+    expect_span(source, s.driver.span, "angle")
+    expect_span(source, s.terms[0].statement, "drive angle = 90 deg in 0..360 deg step 1 deg")
+    let reach = s.terms[4]
+    assert reach.name == "reach" && reach.value == 4.0 && reach.uses.len() == 3
+    assert reach.uses[1].name == "height" && reach.uses[1].span.end < reach.uses[2].span.start
+    for r in reach.uses { expect_span(source, r.span, r.name) }
+    let m = c.frames[0].marks[1]
+    assert [r.name.clone() for r in m.terms] == ["x", "y", "endX"]
+    for r in m.terms { expect_span(source, r.span, r.name) }
+    let .Line { a, b, .. } = m.shape else { assert false; return }
+    assert a.x == 30.0 && a.y == 21.0 && b.x == 62.0 && b.y == 45.0
+    let .Some(link) = c.words[3].term else { assert false; return }
+    assert link.name == "reach" && c.words[3].cell is .None
+    expect_span(source, link.span, "reach")
+    expect_span(source, c.words[3].span, "{reach}")
+    let next = sample_bytes(bytes, RowPick {}, .Some(Setting { name: "angle", value: 180000 }))
+    assert next.ok() && next.caption() == "At 180 deg the slider is 2 units out."
+    assert next.sample is .Some(t) && t.temporary && t.current == 180000 && t.driver.initial.value == 90000
+    assert compose(source, RowPick {}).caption() == c.caption()
+}
+
+test "a drive requires a matching name, exact grid, units and bounded inclusive sample count" {
+    let src = model_source()
+    let grid = "0..360 deg"
+    model_refusal(src, .Some(Setting { name: "other", value: 0 }), "unknown_drive", "angle")
+    for bad in [-1i64, 1, 89999, 360001] {
+        model_refusal(src, .Some(Setting { name: "angle", value: bad }), "off_grid", grid)
+    }
+    model_refusal(src.replace("step 1", "step 0"), .None, "drive_grid", "0")
+    model_refusal(src.replace("step 1", "step 7"), .None, "drive_grid", "7")
+    model_refusal(src.replace("step 1 deg", "step 1 m"), .None, "drive_unit", "m")
+    model_refusal(src.replace("step 1 deg", "step 1"), .None, "drive_unit", "1")
+    model_refusal(src.replace(grid, "0..360 cm"), .None, "drive_unit", "cm")
+    model_refusal(src.replace("90 deg in", "90 min in"), .None, "drive_unit", "min")
+    model_refusal(src.replace(grid, "360..0 deg"), .None, "drive_grid", "360..0 deg")
+    model_refusal(src.replace("step 1", "step 4"), .None, "drive_grid", "90")
+    model_refusal(src.replace(grid, "0..512 deg"), .None, "limit_samples", "1")
+    let exact = sample(src.replace(grid, "0..511 deg"), RowPick {}, .Some(Setting { name: "angle", value: 511000 }))
+    assert exact.ok() && exact.sample is .Some(s) && s.steps == MAX_SAMPLES && s.current == 511000
+}
+
+test "only the requested pose is evaluated and an impossible pose produces no partial drawing" {
+    let short = model_source().replace("25-height", "4-height")
+    model_refusal(short, .None, "sqrt_domain", "sqrt")
+    let zero = sample(short, RowPick {}, .Some(Setting { name: "angle", value: 0 }))
+    assert zero.ok() && zero.caption() == "At 0 deg the slider is 5 units out."
+    model_refusal(short, .Some(Setting { name: "angle", value: 270000 }), "sqrt_domain", "sqrt")
+    assert zero.frames.len() == 1 && zero.words[3].text == "5"
+    let source = model_source()
+    model_refusal(source.replace("let arm = 3", "let arm = height"), .None, "unknown_term", "height")
+    model_refusal(source.replace("let arm = 3", "let arm = arm"), .None, "unknown_term", "arm")
+    model_refusal(source.replace("(x,y)", "(x,angle)"), .None, "formula_unit", "angle")
+    model_refusal(source.replace("{reach}", "{missing}"), .None, "unknown_term", "{missing}")
+    model_refusal(source.replace("let arm = 3", "let ink = 3").replace("arm *", "ink *"),
+                  .None, "duplicate_name", "ink")
+}
+
+test "a turn, stretch, point and label offset keep separate sources" {
+    let src = "glide trial 1\ndrive spin = 90 deg in -90..90 deg step 45 deg\n"
+    src.push("let dx = 5\nlet scale = 2\npart pointer() {\n")
+    src.push("anchor tip = (dx,0)\nstem = line (0,0) (dx,0) stroke teal width 2\n}\n")
+    src.push("frame 100 100 fill paper {\narrow = pointer() stretch (scale,1) turn (spin) at (50,40)\n")
+    src.push("tag = text \"Tip\" at arrow.tip offset (dx,0) size 13 fill ink\n}\nsay \"{spin}\"")
+    let c = compose(src, RowPick {})
+    assert c.ok() && c.caption() == "90 deg"
+    let frame = c.frames[0]
+    assert [r.name.clone() for r in frame.instances[0].terms] == ["scale", "spin"]
+    let anchor = frame.anchors[0]
+    assert anchor.position.x == 50.0 && anchor.position.y == 50.0
+    assert anchor.terms.len() == 1 && anchor.terms[0].name == "dx"
+    let tag = frame.marks[1]
+    assert tag.links[0].path == "arrow.tip" && tag.terms[0].name == "dx"
+    let .Label { at, offset, .. } = tag.shape else { assert false; return }
+    assert at.x == 50.0 && at.y == 50.0 && offset.x == 5.0
+    let cc = sample(src, RowPick {}, .Some(Setting { name: "spin", value: -90000 }))
+    assert cc.ok() && cc.frames[0].anchors[0].position.y == 30.0
+}
+
+test "model samples never interpolate measurements sharing a drawing" {
+    let src = "glide trial 1\nrows visits(observed m) {\n let -2\n late 5\n}\npick seen from visits at let\n"
+    src.push("drive d = 0.25 m in 0..1 m step 0.25 m\nlet length = d/3\nlet x = 2 + d/1 m\n")
+    src.push("frame 20 20 fill paper {\n dot = circle (x,10) radius 1 fill ink\n}\n")
+    src.push("say \"Observed {seen.observed}, model {length}.\"")
+    let first = compose(src, RowPick {})
+    assert first.ok() && first.caption() == "Observed -2 m, model ≈0.083 m."
+    assert first.words[1].cell is .Some(_) && first.words[1].term is .None
+    assert first.words[3].term is .Some(_) && first.words[3].cell is .None
+    let p = RowPick { name: "seen", key: "late" }
+    let later = sample(src, p, .Some(Setting { name: "d", value: 750 }))
+    assert later.ok() && later.caption() == "Observed 5 m, model 0.25 m."
+    let same = sample(src, RowPick {}, .Some(Setting { name: "d", value: 750 }))
+    assert same.ok() && same.caption() == "Observed -2 m, model 0.25 m."
+    assert first.caption() == "Observed -2 m, model ≈0.083 m."
+    model_refusal(src.replace("d/1 m", "d/1 cm"), .None, "formula_unit", "/")
+}

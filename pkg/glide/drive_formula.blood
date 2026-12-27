@@ -1,0 +1,110 @@
+/// One pass over one let line. Only the driver and earlier results are visible.
+namespace glide
+
+priv struct FormulaCursor { at: u64, work: u64, uses: Vec<SampleRef> = [] }
+
+/// One node for each literal, reference, sign, function or binary operator.
+priv fn formula_charge(mut cursor: FormulaCursor, span: Span, mut errors: Vec<Diagnostic>) -> bool {
+    if cursor.work >= MAX_OPERATIONS {
+        report(mut errors, span, "limit_operations", "Use at most $MAX_OPERATIONS expression nodes across the sample.")
+        return false
+    }
+    cursor.work += 1
+    true
+}
+
+priv fn formula_atom(tokens: Vec<Token>, terms: Vec<SampleTerm>, mut cursor: FormulaCursor,
+                     depth: u64, mut errors: Vec<Diagnostic>) -> Option<FormulaNumber> {
+    let i = cursor.at
+    if i >= tokens.len() {
+        report(mut errors, cursor_span(tokens, i), "formula_operand", "Supply an operand here.")
+        return .None
+    }
+    let t = tokens[i]
+    let group = t.text == "("
+    let sign = t.text == "+" || t.text == "-"
+    let call = t.kind == .Name && i + 1 < tokens.len() && tokens[i + 1].text == "("
+    if (group || sign || call) && depth >= MAX_EXPRESSION_DEPTH {
+        report(mut errors, t.span, "limit_expression_depth", "Nest groups, calls and signs at most $MAX_EXPRESSION_DEPTH levels.")
+        return .None
+    }
+    if !group && !formula_charge(mut cursor, t.span, mut errors) { return .None }
+    if t.kind == .Number {
+        let n = take_number(tokens, mut cursor.at, mut errors) ?? return .None
+        if cursor.at < tokens.len() && tokens[cursor.at].kind == .Name {
+            let unit = tokens[cursor.at]
+            cursor.at += 1
+            return formula_number(local_units(n), unit.text, unit.span, mut errors)
+        }
+        return .Some(FormulaNumber { value: local_units(n) })
+    }
+    cursor.at += 1
+    if sign {
+        let arg = formula_atom(tokens, terms, mut cursor, depth + 1, mut errors) ?? return .None
+        if t.text == "-" { arg.value = -arg.value }
+        return .Some(arg)
+    }
+    if group || call {
+        if call { cursor.at += 1 }
+        let arg = formula_expression(tokens, terms, mut cursor, 1, depth + 1, mut errors) ?? return .None
+        if !expect_token(tokens, mut cursor.at, ")", mut errors) { return .None }
+        if call { return formula_call(t, arg, mut errors) }
+        return .Some(arg)
+    }
+    if t.kind != .Name {
+        report(mut errors, t.span, "formula_operand", "Use a number, earlier value or grouped expression.")
+        return .None
+    }
+    let .Some(index) = terms.find_index(|term| term.name == t.text) else {
+        report(mut errors, t.span, "unknown_term", "Use the driver or an earlier calculation.")
+        return .None
+    }
+    cursor.uses.push(SampleRef { name: t.text.clone(), span: t.span })
+    formula_number(terms[index].value, terms[index].unit, t.span, mut errors)
+}
+
+/// The right operand can consume only tighter operators. Equal precedence
+/// stays in this loop so long flat chains associate left without deep recursion.
+priv fn formula_expression(tokens: Vec<Token>, terms: Vec<SampleTerm>, mut cursor: FormulaCursor,
+                           minimum: u64, depth: u64, mut errors: Vec<Diagnostic>) -> Option<FormulaNumber> {
+    let left = formula_atom(tokens, terms, mut cursor, depth, mut errors) ?? return .None
+    while cursor.at < tokens.len() {
+        let op = tokens[cursor.at]
+        let rank = match op.text {
+            "+" | "-" => 1u64
+            "*" | "/" => 2u64
+            _ => 0u64
+        }
+        if rank < minimum { break }
+        if !formula_charge(mut cursor, op.span, mut errors) { return .None }
+        cursor.at += 1
+        let right = formula_expression(tokens, terms, mut cursor, rank + 1, depth, mut errors) ?? return .None
+        left = formula_binary(op, left, right, mut errors) ?? return .None
+    }
+    .Some(left)
+}
+
+priv fn evaluate_formula(tokens: Vec<Token>, mut s: Sample, mut errors: Vec<Diagnostic>) -> bool {
+    let at = 0u64
+    if !expect_token(tokens, mut at, "let", mut errors) { return false }
+    let name = take_name(tokens, mut at, mut errors) ?? return false
+    if !expect_token(tokens, mut at, "=", mut errors) { return false }
+    // The driver occupies the first slot without spending a calculation.
+    if s.terms.len() > MAX_CALCS {
+        report(mut errors, name.span, "limit_calcs", "Declare at most $MAX_CALCS calculations after the driver.")
+        return false
+    }
+    if s.terms.find_index(|t| t.name == name.text) is .Some(_) {
+        report(mut errors, name.span, "duplicate_name", "Give each driver and calculation a distinct name.")
+        return false
+    }
+    let cursor = FormulaCursor { at, work: s.work }
+    let result = formula_expression(tokens, s.terms, mut cursor, 1, 0, mut errors) ?? return false
+    if !finished(tokens, cursor.at, mut errors) { return false }
+    let statement = tokens[0].span
+    statement.end = tokens[cursor.at - 1].span.end
+    s.terms.push(SampleTerm { name: name.text, span: name.span, statement,
+        value: result.value, unit: result.unit, uses: cursor.uses })
+    s.work = cursor.work
+    true
+}

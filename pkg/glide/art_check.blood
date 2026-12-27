@@ -5,7 +5,7 @@ namespace glide
 
 priv fn check_art_point(spec: ArtSpec, body: Vec<ArtLine>, at: u64,
                         point: ArtPoint, mut errors: Vec<Diagnostic>) -> bool {
-    if point.object == "" { return true }
+    if point.object == "" { return model_point(spec, point, mut errors) is .Some(_) }
     if body.find_index(|item| item.name.text == point.object) is .Some(i) && i < at {
         if body[i].shape is .Call(call) {
             if body[i].repeat is .Some(_) {
@@ -36,7 +36,8 @@ priv fn check_art_shape(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, i: u
             check_art_point(spec, body, i, to, mut errors) && art_ink(spec, scope, ink, mut errors) is .Some(_)
         .Disc { centre, ink, .. } =>
             check_art_point(spec, body, i, centre, mut errors) && art_ink(spec, scope, ink, mut errors) is .Some(_)
-        .Label { text, at, ink, .. } => {
+        .Label { text, at, offset, ink, .. } => {
+            if model_point(spec, offset, mut errors) is .None { return false }
             if text.trim() == "" {
                 report(mut errors, item.name.span, "empty_label", "Provide visible words for this label.")
                 return false
@@ -64,7 +65,7 @@ priv fn check_art_shape(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, i: u
                 report(mut errors, span, "stretch_range", "Both stretch factors must be positive, including at index zero.")
                 return false
             }
-            if measure_ratio(spec, scope, call.turn, binder, 0, mut uses, mut errors) is .None { return false }
+            if measure_ratio(spec, scope, call.turn, binder, 0, mut uses, mut errors, true) is .None { return false }
             check_art_point(spec, body, i, call.at, mut errors)
         }
     }

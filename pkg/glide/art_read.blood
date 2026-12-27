@@ -32,12 +32,13 @@ priv fn art_swatch(tokens: Vec<Token>, mut errors: Vec<Diagnostic>) -> Option<Sw
 }
 
 priv fn art_global(spec: ArtSpec, name: str) -> bool {
+    if spec.sample is .Some(s) && s.find(name) is .Some(_) { return true }
     art_role(name) || name == spec.table.name || name == spec.pick.name ||
         spec.paints.find_index(|s| s.name == name) is .Some(_) ||
         spec.parts.find_index(|p| p.name.text == name) is .Some(_)
 }
 
-priv fn read_art_spec(lines: Vec<SourceLine>, mut errors: Vec<Diagnostic>) -> Option<ArtSpec> {
+priv fn read_art_spec(lines: Vec<SourceLine>, request: Option<Setting>, mut errors: Vec<Diagnostic>) -> Option<ArtSpec> {
     if !experiment_start(lines, "trial") {
         let span = if lines.len() == 0 { Span {} } else { lines[0].span }
         report(mut errors, span, "syntax_header", "Start a composition with 'glide trial 1'.")
@@ -50,6 +51,19 @@ priv fn read_art_spec(lines: Vec<SourceLine>, mut errors: Vec<Diagnostic>) -> Op
         let (table, pick) = read_selected_table(lines, mut row, mut left, mut errors) ?? return .None
         spec.table = table
         spec.pick = pick
+    }
+    if next_data(lines, mut row) && lines[row].tokens[0].text == "drive" {
+        let s = read_drive(lines, mut row, mut left, request, mut errors) ?? return .None
+        for term in s.terms {
+            if art_global(spec, term.name) {
+                report(mut errors, term.span, "duplicate_name", "Keep calculations distinct from the table, pick and paint roles.")
+                return .None
+            }
+        }
+        spec.sample = .Some(s)
+    } else if request is .Some(_) {
+        report(mut errors, Span {}, "unknown_drive", "This drawing has no drive.")
+        return .None
     }
     while next_data(lines, mut row) && lines[row].tokens[0].text == "swatch" {
         if spec.paints.len() >= MAX_SWATCHES {
@@ -92,6 +106,6 @@ priv fn read_art_spec(lines: Vec<SourceLine>, mut errors: Vec<Diagnostic>) -> Op
             "Use an optional table and pick, then swatches and parts, then at least one frame.")
         return .None
     }
-    spec.runs = read_field_runs(lines, mut row, mut left, mut errors) ?? return .None
+    spec.runs = read_field_runs(lines, mut row, mut left, mut errors, spec.sample is .Some(_)) ?? return .None
     .Some(spec)
 }

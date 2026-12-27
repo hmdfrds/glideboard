@@ -158,6 +158,11 @@ priv fn scan_line(source: str, row: Span, room: u64, fields: bool, mut errors: V
             }
         } else if at + 1 < row.end && ((c == '.' && b[at + 1] == '.') || (c == '-' && b[at + 1] == '>')) {
             at += 2
+        } else if art && (c == '+' || c == '-') && line.tokens.len() >= 3 &&
+                  line.tokens[0].text == "let" && line.tokens[1].kind == .Name && line.tokens[2].text == "=" {
+            // Formula signs are operators. Keep signed literals intact on
+            // every other line, including rows whose key happens to be let.
+            at += 1
         } else if scan_digit(c) || c == '+' || c == '-' {
             kind = .Number
             let .Some(end) = number_end(b, first, row.end) else {

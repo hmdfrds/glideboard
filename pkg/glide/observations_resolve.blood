@@ -34,11 +34,24 @@ priv fn field_index(t: Table, scope: str, name: str, span: Span, mut errors: Vec
 }
 
 priv fn resolve_field_words(table: Table, pick: RowPick, runs: Vec<Run>, selected: u64,
-                            mut words: Vec<Words>, mut errors: Vec<Diagnostic>, require_text: bool = false) {
+                            mut words: Vec<Words>, mut errors: Vec<Diagnostic>, require_text: bool = false, sample: Option<Sample> = .None) {
     // Every selectable row must fit, including an unselected row with longer words.
     let remaining = [MAX_READING for _ in table.rows]
     let visible = [false for _ in table.rows]
     for run in runs {
+        if sample is .Some(s) && run.fact != "" && !run.fact.contains(".") {
+            let word = sample_word(s, run, mut errors) ?? return
+            for i in 0..remaining.len() {
+                if word.text.len > remaining[i] {
+                    report(mut errors, run.span, "limit_reading", "Every row's reading must fit in $MAX_READING bytes.")
+                    return
+                }
+                remaining[i] -= word.text.len
+                if require_text && word.text.trim() != "" { visible[i] = true }
+            }
+            words.push(word)
+            continue
+        }
         let fixed = run.fact == ""
         let col = if fixed { 0u64 } else {
             let .Some(index) = field_index(table, pick.name, run.fact, run.span, mut errors) else { return }

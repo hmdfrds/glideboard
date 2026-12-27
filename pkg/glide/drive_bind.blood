@@ -1,0 +1,51 @@
+/// Keep the spelling of every use. In particular the two ends of a line
+/// can refer to the same value without having the same byte range.
+namespace glide
+
+priv fn sample_word(s: Sample, run: Run, mut errors: Vec<Diagnostic>) -> Option<Words> {
+    let .Some(i) = s.find(run.fact) else {
+        report(mut errors, run.span, "unknown_term", "This model has no value named '${run.fact}'.")
+        return .None
+    }
+    let name = Span { start: run.span.start + 1, end: run.span.end - 1, column: run.span.column + 1, ..run.span }
+    let link = SampleRef { name: run.fact.clone(), span: name }
+    .Some(Words { text: term_text(s.terms[i]), span: run.span, term: .Some(link) })
+}
+
+priv fn sample_value(spec: ArtSpec, r: SampleRef, degrees: bool, mut errors: Vec<Diagnostic>) -> Option<f64> {
+    if spec.sample is .Some(s) && s.find(r.name) is .Some(i) {
+        let term = s.terms[i]
+        if term.unit == "" || (degrees && term.unit == "deg") { return .Some(term.value) }
+        report(mut errors, r.span, "formula_unit", if degrees { "Use degrees or a plain number for a turn." }
+            else { "Use a plain number here. Divide by a quantity in the same unit to convert it to drawing units." })
+        return .None
+    }
+    report(mut errors, r.span, "unknown_term", "Choose a declared model value or a literal number.")
+    .None
+}
+
+priv fn model_point(spec: ArtSpec, p: ArtPoint, mut errors: Vec<Diagnostic>) -> Option<Position> {
+    let x = local_units(p.x)
+    let y = local_units(p.y)
+    if p.horizontal is .Some(link) { x = sample_value(spec, link, false, mut errors) ?? return .None }
+    if p.vertical is .Some(link) { y = sample_value(spec, link, false, mut errors) ?? return .None }
+    .Some(Position { x, y })
+}
+
+priv fn point_terms(points: Vec<ArtPoint>) -> Vec<SampleRef> {
+    let terms: Vec<SampleRef> = []
+    for p in points {
+        if p.horizontal is .Some(x) { terms.push(x.clone()) }
+        if p.vertical is .Some(y) { terms.push(y.clone()) }
+    }
+    terms
+}
+
+priv fn call_terms(call: ArtCall) -> Vec<SampleRef> {
+    let terms: Vec<SampleRef> = []
+    if call.x.parameter is .Some(x) { terms.push(x.clone()) }
+    if call.y.parameter is .Some(y) { terms.push(y.clone()) }
+    if call.turn.parameter is .Some(t) { terms.push(t.clone()) }
+    for term in point_terms([call.at.clone()]) { terms.push(term.clone()) }
+    terms
+}

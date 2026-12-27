@@ -17,24 +17,21 @@ priv fn anchor_links(scope: ArtScope, points: Vec<ArtPoint>) -> Vec<ArtLink> {
     links
 }
 
-priv fn mark_links(scope: ArtScope, item: ArtLine) -> Vec<ArtLink> {
+priv fn mark_points(item: ArtLine) -> Vec<ArtPoint> {
     match item.shape {
-        .Line { from, to, .. } => anchor_links(scope, [from.clone(), to.clone()])
-        .Quad { from, control, to, .. } => anchor_links(scope, [from.clone(), control.clone(), to.clone()])
-        .Disc { centre, .. } => anchor_links(scope, [centre.clone()])
-        .Label { at, .. } => anchor_links(scope, [at.clone()])
+        .Line { from, to, .. } => [from.clone(), to.clone()]
+        .Quad { from, control, to, .. } => [from.clone(), control.clone(), to.clone()]
+        .Disc { centre, .. } => [centre.clone()]
+        .Label { at, offset, .. } => [at.clone(), offset.clone()]
         _ => []
     }
 }
 
-priv fn local_point(point: ArtPoint) -> Position {
-    Position { x: local_units(point.x), y: local_units(point.y) }
-}
-
-priv fn resolve_art_point(scope: ArtScope, p: ArtPoint, frame: ArtFrame,
+priv fn resolve_art_point(spec: ArtSpec, scope: ArtScope, p: ArtPoint, frame: ArtFrame,
                           mut errors: Vec<Diagnostic>) -> Option<Position> {
     if p.object == "" {
-        let point = matrix_at(scope.matrix, local_point(p))
+        let local = model_point(spec, p, mut errors) ?? return .None
+        let point = matrix_at(scope.matrix, local)
         if !drawing_position(point) {
             report(mut errors, p.span, "position_range", "Transformed points must stay within one million units of the origin on both axes.")
             return .None
@@ -67,18 +64,18 @@ priv fn art_geometry(spec: ArtSpec, scope: ArtScope, item: ArtLine, frame: ArtFr
     let path = named_path(scope, item.name.text)
     let (shape, colour) = match item.shape {
         .Line { from, to, ink, width } => {
-            let a = resolve_art_point(scope, from, frame, mut errors) ?? return .None
-            let b = resolve_art_point(scope, to, frame, mut errors) ?? return .None
+            let a = resolve_art_point(spec, scope, from, frame, mut errors) ?? return .None
+            let b = resolve_art_point(spec, scope, to, frame, mut errors) ?? return .None
             (Artwork.Line { a, b, width: local_units(width) }, ink.clone())
         }
         .Quad { from, control, to, ink, width } => {
-            let a = resolve_art_point(scope, from, frame, mut errors) ?? return .None
-            let turn = resolve_art_point(scope, control, frame, mut errors) ?? return .None
-            let b = resolve_art_point(scope, to, frame, mut errors) ?? return .None
+            let a = resolve_art_point(spec, scope, from, frame, mut errors) ?? return .None
+            let turn = resolve_art_point(spec, scope, control, frame, mut errors) ?? return .None
+            let b = resolve_art_point(spec, scope, to, frame, mut errors) ?? return .None
             (Artwork.Quad { a, control: turn, b, width: local_units(width) }, ink.clone())
         }
         .Disc { centre, radius, ink } => {
-            let position = resolve_art_point(scope, centre, frame, mut errors) ?? return .None
+            let position = resolve_art_point(spec, scope, centre, frame, mut errors) ?? return .None
             let .Some(scale) = matrix_uniform(scope.matrix) else {
                 report(mut errors, item.name.span, "distorted_circle", "Use an equal stretch on both axes to keep this circle round.")
                 return .None
@@ -91,8 +88,8 @@ priv fn art_geometry(spec: ArtSpec, scope: ArtScope, item: ArtLine, frame: ArtFr
             (Artwork.Disc { centre: position, radius: size }, ink.clone())
         }
         .Label { text, at, offset, size, ink } => {
-            let anchor = resolve_art_point(scope, at, frame, mut errors) ?? return .None
-            let delta = local_point(offset)
+            let anchor = resolve_art_point(spec, scope, at, frame, mut errors) ?? return .None
+            let delta = model_point(spec, offset, mut errors) ?? return .None
             if art_baseline(anchor, delta, frame.width, frame.height) is .None {
                 report(mut errors, at.span, "label_position", "Keep the offset label baseline inside the frame.")
                 return .None
@@ -102,19 +99,20 @@ priv fn art_geometry(spec: ArtSpec, scope: ArtScope, item: ArtLine, frame: ArtFr
         _ => return .None
     }
     let ink = art_ink(spec, scope, colour, mut errors) ?? return .None
+    let points = mark_points(item)
     .Some(ArtMark { path, parent: scope.path.clone(), span: item.name.span,
-        statement: item.statement, ink, shape, links: mark_links(scope, item) })
+        statement: item.statement, ink, shape, terms: point_terms(points), links: anchor_links(scope, points) })
 }
 
-priv fn call_matrix(scope: ArtScope, call: ArtCall, frame: ArtFrame,
+priv fn call_matrix(spec: ArtSpec, scope: ArtScope, call: ArtCall, frame: ArtFrame,
                     x: f64, y: f64, turn: f64, mut errors: Vec<Diagnostic>) -> Option<ArtMatrix> {
-    let offset = local_point(call.at)
+    let offset = model_point(spec, call.at, mut errors) ?? return .None
     let .Some(matrix) = matrix_nest(scope.matrix, x, y, turn, offset) else {
         report(mut errors, call.part.span, "transform_range", "Reduce the turn, stretch or placement of this part.")
         return .None
     }
     if call.at.object != "" {
-        let anchor = resolve_art_point(scope, call.at, frame, mut errors) ?? return .None
+        let anchor = resolve_art_point(spec, scope, call.at, frame, mut errors) ?? return .None
         matrix.tx = anchor.x
         matrix.ty = anchor.y
     }

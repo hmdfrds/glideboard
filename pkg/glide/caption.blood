@@ -34,7 +34,8 @@ priv fn field_caption(token: Token, mut left: u64, mut errors: Vec<Diagnostic>) 
 /// A malformed caption contributes no partial reading. Parsing can resume on
 /// the next physical line. With no room left, scan the first excess run for
 /// its diagnostic span without buffering its text.
-priv fn parse_caption_mode(token: Token, fields: bool, mut left: u64, mut errors: Vec<Diagnostic>) -> Vec<Run> {
+priv fn parse_caption_mode(token: Token, fields: bool, mut left: u64, mut errors: Vec<Diagnostic>,
+                            terms: bool = false) -> Vec<Run> {
     let raw: view str = token.text
     if token.kind != Kind.Quoted || raw.len < 2 || !raw.starts_with("\"") || !raw.ends_with("\"") {
         report(mut errors, token.span, "caption_unclosed", "Enclose the caption in double quotes.")
@@ -77,7 +78,7 @@ priv fn parse_caption_mode(token: Token, fields: bool, mut left: u64, mut errors
             let span = caption_span(token.span, at, close + 1)
             if !caption_take(mut left, span, mut errors) { return [] }
             let name: view str = raw[at + 1..close]
-            if fields {
+            if fields && !(terms && valid_name(name)) {
                 let dot = 0u64
                 while dot < name.len && name.byte(dot) != '.' { dot += 1 }
                 if dot > MAX_NAME || (dot < name.len && name.len - dot - 1 > MAX_NAME) {

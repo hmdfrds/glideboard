@@ -111,7 +111,8 @@ priv fn call_arguments(spec: ArtSpec, scope: ArtScope, target: u64, call: ArtCal
 }
 
 priv fn measure_ratio(spec: ArtSpec, scope: ArtScope, expression: ArtRatio, binder: str, step: u64,
-                      mut uses: Vec<CellRef>, mut errors: Vec<Diagnostic>) -> Option<f64> {
+                      mut uses: Vec<CellRef>, mut errors: Vec<Diagnostic>, degrees: bool = false) -> Option<f64> {
+    if expression.parameter is .Some(r) { return sample_value(spec, r, degrees, mut errors) }
     let value = local_units(expression.value)
     if expression.index != "" {
         if expression.index != binder {

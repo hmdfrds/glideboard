@@ -60,6 +60,8 @@ The [observation experiment](docs/observations.md) follows the same row through 
 
 ![Three Night Garden prints, each using a different count and a fixed set of inks.](docs/design/pictures/garden-light-960.svg)
 
+[Try a sampled model](docs/models.md) in the Blood library. A drive selects one exact position on a grid. A calculation can move both ends of a rod and report the reach in words.
+
 ## Save in a private session
 
 The [session experiment](docs/store.md) lets a person and an agent import one fictional Glide 1 drawing, review the same revision, save one edit and undo it. Run `glidestore schema` to discover the commands and recovery rules. A competing edit requires a fresh review. The session stores its own copy under `glide.session`. The original file stays untouched.

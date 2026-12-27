@@ -14,11 +14,13 @@ pub const MAX_ART_FRAMES: u64 = 8
 priv struct ArtArg { text: str, span: Span }
 priv struct ArtParam { name: Token, kind: Token }
 priv struct ArtPoint {
+    horizontal: Option<SampleRef> = .None, vertical: Option<SampleRef> = .None
     x: i64 = 0, y: i64 = 0, object: str = "", anchor: str = "", span: Span = Span {}
 }
 /// One decimal coefficient, optionally multiplied by a loop index, then
 /// optionally divided by a count. Products and ratios stay unevaluated.
 priv struct ArtRatio {
+    parameter: Option<SampleRef> = .None
     value: i64 = ONE, index: str = "", divisor: Option<ArtArg> = .None, span: Span = Span {}
 }
 priv struct ArtRepeat { index: Token, count: ArtArg }
@@ -44,6 +46,7 @@ priv struct ArtPage { width: i64, height: i64, ground: Token, span: Span, body: 
 
 pub struct Swatch { name: str, rgb: u32, span: Span, value: Span }
 priv struct ArtSpec {
+    sample: Option<Sample> = .None
     table: Table = Table {}, pick: RowPick = RowPick {}
     paints: Vec<Swatch> = [], parts: Vec<Part> = [], pages: Vec<ArtPage> = [], runs: Vec<Run> = []
 }
