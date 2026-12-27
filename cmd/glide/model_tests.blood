@@ -63,6 +63,7 @@ test "the reported input must match the drive and the term behind each placehold
 test "the catalog exposes a drive only to the two read-only trial commands" {
     let doc = std.json.Value.parse(schema())?
     let trial = doc.get("trial")?
+    assert trial.get("drive_units")?.encode() == "[\"\",\"m\",\"cm\",\"min\",\"deg\"]"
     assert trial.get("max_samples")?.as_u64() == .Some(glide.MAX_SAMPLES)
     let commands = trial.get("commands")?
     for verb in ["render", "inspect"] {

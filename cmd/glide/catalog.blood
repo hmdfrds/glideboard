@@ -148,6 +148,7 @@ priv fn catalog(mut w: std.json.Writer) {
     w.field_str("schema", TRIAL_SCHEMA)
     w.field_bool("writes_files", false)
     w.field_bool("read_only", true)
+    string_list(mut w, "drive_units", ["", "m", "cm", "min", "deg"])
     w.field_u64("max_samples", glide.MAX_SAMPLES)
     w.field_u64("max_calculations", glide.MAX_CALCS)
     w.field_u64("max_expression_depth", glide.MAX_EXPRESSION_DEPTH)

@@ -85,6 +85,7 @@ def verify(cli, folder):
 
     schema = json.loads(subprocess.check_output([cli, "schema"], cwd=folder, timeout=20))
     trial = schema["trial"]
+    assert trial["drive_units"] == ["", "m", "cm", "min", "deg"]
     assert (trial["max_samples"], trial["max_calculations"]) == (512, 64)
     assert (trial["max_expression_depth"], trial["max_expression_nodes"]) == (16, 256)
     for verb in ("inspect", "render"):
