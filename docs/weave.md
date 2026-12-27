@@ -57,6 +57,6 @@ python tools/check_weave_view.py PATH_TO_VIEWER
 ```
 
 - The [source and SVG check](../tools/check_weave.py) starts with four unbroken bands and cuts each underpass independently. It compares every interior region between stroke boundaries with the emitted segments. All 16 patterns have four single-crossing changes. Each of the 64 directed changes touches a 13 × 13 centre and four 5 × 13 arms, a total of 429 square units. The other three crossings stay fixed.
-- The [native check](../tools/check_weave_view.py) samples the actual pixels. It compares the interior, excluding a two-pixel rim where the host can influence antialiasing. It changes the theme, removes the stripes, changes the first channel of the weft, tries an unreadable label and returns to the original in Light. The original capture must repeat byte for byte.
+- The [native check](../tools/check_weave_view.py) samples the actual pixels. It compares the interior, excluding a two-pixel rim where the host can influence antialiasing. It runs the viewer separately for each capture. Compare Light, Dark and Light again for both the original and the red-channel edit. Each return to Light must repeat the corresponding bytes. The run includes 36 PNGs and two refusals of an unreadable label.
 
 These checks cover one fictional sample, selected widths and a software renderer. Paper, other fonts and a reader's ability to trace the crossings need separate trials.

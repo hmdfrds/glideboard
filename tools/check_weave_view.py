@@ -76,20 +76,23 @@ def check(run):
         # to the same displayed colour. The visible hex value must also change.
         red = variant(edited=True)
         painted = capture(red)
-        actual, _ = proof(painted, width, 6, edited=True)
-        assert painted != light
+        painted_dark = capture(red, "dark")
+        actual, picture = proof(painted, width, 6, edited=True)
+        assert proof(painted_dark, width, 6, edited=True) == (actual, picture)
+        assert capture(red) == painted and painted_dark != painted
         # A solid chip alone can differ by one channel. Require a visible
-        # change in the legend below the print as well.
-        initial = below_print(light, width)
-        updated = below_print(painted, width)
-        assert len(initial) == len(updated) and initial
-        assert sum(abs(a-b) > 30 for x, y in zip(initial, updated) for a, b in zip(x, y)) > 16
+        # change in the legend below the print in both host themes.
+        for a, b in ((light, painted), (dark, painted_dark)):
+            initial, updated = below_print(a, width), below_print(b, width)
+            assert len(initial) == len(updated) and initial
+            assert sum(abs(c-d) > 30 for x, y in zip(initial, updated) for c, d in zip(x, y)) > 16
         print(f"{width} px at (106,45)  {normal[106, 45]} to {actual[106, 45]}")
         run.capture(original.replace(b"size 8 fill weft", b"size 8 fill linen"),
                     width=width, height=980, refused=1)
         assert capture(original) == light
     assert EXAMPLE.read_bytes() == original
-    print(f"PASS  {run.calls} native stills, every crossing and flip, real gaps, fixed inks and replay.")
+    assert run.calls == 38
+    print("PASS  36 native stills and 2 expected refusals, every crossing and flip, real gaps, fixed inks and replay.")
 
 
 if __name__ == "__main__":
