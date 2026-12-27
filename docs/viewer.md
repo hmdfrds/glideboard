@@ -54,6 +54,28 @@ The ring identifies the chosen point. A shared position can mean exactly equal m
 
 The [observation format](observations.md) accepts `--pick`, theme and display options. A scene, comparison or value preview is invalid. Use [the CLI](read-observations.md) for a complete text reading or the underlying source spans.
 
+## Compare prints
+
+The [Night Garden source](../examples/composition/garden.glide) draws one petal in three arrangements. It has no table. At a wide size, compare the three prints across a row. At 320 pixels, use Page Down and Page Up to follow the stack. The colour list below the series names each ink and gives its exact RGB value, even when two printed colours look alike.
+
+```sh
+glideview examples/composition/garden.glide --width 960 --height 820
+glideview examples/composition/garden.glide --theme dark --width 320 --height 800
+glideview examples/composition/wheels.glide --pick exhibit dune --theme dark
+```
+
+![Three prints in the native viewer. The same petal becomes narrower as the number of petals increases.](design/pictures/garden-native.png)
+
+[Wide in Dark](design/pictures/garden-dark-native.png) · [Stacked at 320 pixels](design/pictures/garden-narrow-native.png) · [Trace one of the tips in the CLI](inspect-composition.md#find-the-second-tip)
+
+The [wind wheels](../examples/composition/wheels.glide) use the same commands with a table. Select `kiln` and `dune` in turn. Both have eight vanes. The location and reach change. Choose `reed` for five vanes and `pier` for twelve. The [observation controls](#choose-a-reading) keep the named choice as the theme changes. Reset restores the authored `kiln` entry. The page and controls follow the theme. Colours specified as RGB keep their written values.
+
+![The South dune wheel on its stand. The selected exhibit has eight vanes and a recorded reach of 52 cm.](design/pictures/wheels-dune-native.png)
+
+[Reed bank](design/pictures/wheels-reed-native.png) · [North pier on a narrow screen](design/pictures/wheels-pier-native.png)
+
+A composition is read-only. Each frame has its own clipped canvas. Its surrounding element carries the frame's actual ground colour. This lets the text renderer smooth the edge of a letter against that ground, even when the window theme changes. A stroke or disc uses one slot, and a label uses one slot for its opaque backing. The ground needs one too. Up to 255 marks fit in a single frame. The viewer checks the shared [label placement and contrast](inspect-composition.md#compare-the-printed-result) and measures text with the native font. If one frame fails, the viewer explains the problem and offers the reading. A requested PNG then fails without writing a partial series. A successful PNG records the viewport. It can omit content farther down a scrollable page.
+
 ## Themes and stills
 
 `--theme auto` follows the caller’s `GLIDE_THEME=light` or `GLIDE_THEME=dark` hint. Without a recognized hint it chooses Light. The tested Windows backend does not supply an operating system preference. Both renderers share six [colour roles](../pkg/glide/theme.blood). The source and trial have words, numbers and explicit differences as well as colour. The viewer uses immediate transitions.

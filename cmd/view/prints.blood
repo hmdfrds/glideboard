@@ -1,0 +1,137 @@
+/// A tile is already positioned by its parent. Shape coordinates are still
+/// in frame units, while the backing boxes and baselines are in points.
+namespace glideview
+
+priv fn print_point(p: glide.Position, factor: f64) -> ui.canvas.Pt {
+    ui.canvas.Pt.new((p.x * factor).to_f32(), (p.y * factor).to_f32())
+}
+
+/// Use the same native precision limit as the other desktop drawings.
+priv fn print_position(p: glide.Position, factor: f64) -> bool {
+    p.x.is_finite() && p.y.is_finite() && p.x.abs() * factor <= 262144.0 && p.y.abs() * factor <= 262144.0
+}
+
+priv fn print_segment(a: glide.Position, b: glide.Position, factor: f64) -> bool {
+    print_position(a, factor) && print_position(b, factor) &&
+        ((a.x == b.x && a.y == b.y) || print_point(a, factor) != print_point(b, factor))
+}
+
+/// Count all strokes before culling. The ground costs one and each label
+/// replaces its mark with one opaque backing in the same stream.
+priv fn print_room(f: glide.ArtFrame, tile: glide.ArtTile) -> bool {
+    let n = f.marks.len()
+    let k = tile.factor
+    let r = tile.bounds
+    if n == 0 || n >= ui.canvas.CTX_STROKES || tile.labels.len() > n || tile.colours.len() != n ||
+       tile.ground > 0xffffffu32 || !paint_size(f.width) || !paint_size(f.height) || !k.is_finite() || k <= 0.0 ||
+       r.width != f.width * k || r.height != f.height * k || r.width < 1.0 || r.height < 1.0 ||
+       r.width > 262144.0 || r.height > 262144.0 { return false }
+    let first = n - tile.labels.len()
+    for i in 0..n {
+        if tile.colours[i] > 0xffffffu32 { return false }
+        match f.marks[i].shape {
+            .Line { a, b, width } => {
+                if i >= first || !paint_size(width) || width * k > 262144.0 || !print_segment(a, b, k) { return false }
+            }
+            .Quad { a, control, b, width } => {
+                if i >= first || !paint_size(width) || width * k > 262144.0 ||
+                   !print_segment(a, control, k) || !print_segment(control, b, k) || !print_segment(a, b, k) { return false }
+            }
+            .Disc { centre, radius } => {
+                if i >= first || !paint_size(radius) || radius * k > 262144.0 || !print_position(centre, k) { return false }
+            }
+            .Label { text, at, offset, size } => {
+                if i < first || text.len == 0 || text.len > glide.MAX_CELL_TEXT { return false }
+                let label = tile.labels[i - first]
+                let b = label.bounds
+                let p = label.baseline
+                let .Some(anchor) = glide.art_baseline(at, offset, f.width, f.height) else { return false }
+                if label.index != i || label.size != size * k || label.size < glide.MIN_LABEL_SIZE.to_f64() ||
+                   label.size > glide.MAX_LABEL_SIZE.to_f64() ||
+                   p.x != anchor.x * k || p.y != anchor.y * k ||
+                   !b.left.is_finite() || !b.top.is_finite() || !paint_size(b.width) || !paint_size(b.height) ||
+                   b.left < 0.0 || b.top < 0.0 || b.left + b.width > r.width || b.top + b.height > r.height ||
+                   (b.left + b.width * 0.5 - p.x).abs() > 0.000001 || p.y < b.top || p.y > b.top + b.height { return false }
+            }
+        }
+    }
+    true
+}
+
+priv fn print_font(label: glide.ArtLabel) -> ui.Font {
+    ui.Font.aligned(label.size.to_f32(), ui.FACE_REGULAR, .Center)
+}
+
+/// A fallback font can be wider than the shared layout estimate. Check the
+/// whole label once so a host can decline the page before placing any tile.
+priv fn print_fits(mut v: ui.View<Msg>, f: glide.ArtFrame, tile: glide.ArtTile) -> bool {
+    if !print_room(f, tile) { return false }
+    for label in tile.labels {
+        let .Label { text, .. } = f.marks[label.index].shape else { return false }
+        let width = v.measure_text(text, print_font(label))
+        if !width.is_finite() || width <= 0.0 || width > label.bounds.width.to_f32() { return false }
+    }
+    true
+}
+
+/// Called only after preflight, with a fresh canvas.
+priv fn print_shapes(mut c: ui.canvas.Ctx, f: glide.ArtFrame, tile: glide.ArtTile) {
+    let k = tile.factor
+    let paper = ui.Color.from_rgb(tile.ground, 1.0)
+    let w = tile.bounds.width.to_f32()
+    let h = tile.bounds.height.to_f32()
+    c.set_clip(ui.Rect.new(0.0, 0.0, w, h))
+    paint_rect(mut c, ui.canvas.Pt.new(0.0, 0.0), ui.canvas.Pt.new(w, h), paper)
+    for i in 0..(f.marks.len() - tile.labels.len()) {
+        let ink = ui.Color.from_rgb(tile.colours[i], 1.0)
+        match f.marks[i].shape {
+            .Line { a, b, width } => {
+                let start = print_point(a, k)
+                let end = print_point(b, k)
+                if start != end { c.line(start, end, ui.canvas.StrokeStyle { ink, width: (width * k).to_f32() }) }
+            }
+            .Quad { a, control, b, width } => {
+                let start = print_point(a, k)
+                let turn = print_point(control, k)
+                let end = print_point(b, k)
+                if start != end || start != turn {
+                    c.quad_bezier(start, turn, end, ui.canvas.StrokeStyle { ink, width: (width * k).to_f32() })
+                }
+            }
+            .Disc { centre, radius } => paint_disc(mut c, print_point(centre, k), (radius * k).to_f32(), ink)
+            .Label { .. } => {}
+        }
+    }
+    for label in tile.labels {
+        let b = label.bounds
+        let a = ui.canvas.Pt.new(b.left.to_f32(), b.top.to_f32())
+        let end = ui.canvas.Pt.new((b.left + b.width).to_f32(), (b.top + b.height).to_f32())
+        paint_rect(mut c, a, end, paper)
+    }
+    c.clear_clip()
+}
+
+priv fn print_tile(mut v: ui.View<Msg>, id: str, f: glide.ArtFrame, tile: glide.ArtTile, reading: str) {
+    if !print_fits(mut v, f, tile) { return }
+    let w = tile.bounds.width.to_f32()
+    let h = tile.bounds.height.to_f32()
+    // Blood chooses text antialiasing from the nearest opaque ancestor.
+    // The canvas paint alone is invisible to that lookup. Use the actual
+    // paper so a theme switch cannot change glyph edges on a fixed print.
+    let clip = v.style(ui.Style { clip_children: true, bg: .Some(ui.Color.from_rgb(tile.ground, 1.0)) })
+    v.stack(id, ui.Box { w: .Fixed(w), h: .Fixed(h), style: clip }) { mut v =>
+        v.canvas("art", ui.Size { w, h }) { mut c, _ => print_shapes(mut c, f, tile) }
+        v.describe(0u8, reading)
+        for label in tile.labels {
+            let .Label { text, .. } = f.marks[label.index].shape else { continue }
+            let ink = ui.Color.from_rgb(tile.colours[label.index], 1.0)
+            let style = v.style(ui.Style { font: print_font(label), color: .Some(ink) })
+            // A spacer's baseline is its bottom. Align to it using the
+            // native face's ascent, including when a fallback face is used.
+            v.row_at("label", label.index, ui.Box { w: .Fill, h: .Hug, align: .Baseline }) { mut v =>
+                v.spacer("origin", .Fixed(label.bounds.left.to_f32()), .Fixed(label.baseline.y.to_f32()))
+                v.text_box("text", text, .Fixed(label.bounds.width.to_f32()), .Hug, style)
+            }
+        }
+    }
+}

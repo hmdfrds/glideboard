@@ -1,0 +1,98 @@
+namespace glideview
+
+priv fn print_source() -> str {
+    let text = "glide trial 1\nrows wind(blades number, site text) {\n first 4 \"Hall\"\n other 4 \"Pier\"\n last 5 \"Hill\"\n}\npick view from wind at other\n"
+    text.push("part blade() {\n stem = line (0,0) (0,-36) stroke teal width 5\n anchor end = (0,-36)\n}\n")
+    text.push("frame 180 100 fill paper {\n repeat i in view.blades {\n sail = blade() turn (360*i/view.blades) at (90,50)\n }\n}\n")
+    text.push("say \"{view.site} · {view.blades} blades.\"")
+    text
+}
+
+priv fn print_state(source: str, choice: glide.RowPick) -> RowView {
+    let c = glide.compose(source, choice)
+    assert c.ok()
+    RowView { source: source.clone(), o: print_reading(c), theme: "light", hint: .None, prints: .Some(c) }
+}
+
+test "a table drives a passive print and retains the named choice through theme changes" {
+    for width in [320.0f32, 960.0] {
+        let source = print_source()
+        let s = print_state(source, glide.RowPick { name: "view", key: "first" })
+        let scene = ui.Scene.new<Msg>(width, 980.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        assert Desktop.can_capture(s, scene)
+        let root = ui.key("root")
+        let next = root.child("navigation").child("next")
+        assert scene.a11y.speak(next).contains("Hall") && scene.a11y.speak(next).contains("4 blades")
+        let art = root.child("scroll").child("prints").child("picture 0").child("art")
+        let .Some(rect) = scene.rect_of(art) else { assert false; return }
+        let x = rect.x + rect.w * 0.5
+        let y = rect.y + rect.h * 0.3
+        row_event(mut s, mut scene, mut shell, .Down { x, y })
+        row_event(mut s, mut scene, mut shell, .Up { x, y })
+        assert s.o.pick.key == "first" && scene.control(art) is .None
+        for _ in 0..8 {
+            if scene.focused() == next { break }
+            row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+        }
+        assert scene.focused() == next && scene.focus_visible()
+        row_event(mut s, mut scene, mut shell, .Key { key: .Right })
+        assert s.notice.contains("Pier") && s.o.pick.key == "other"
+        assert s.prints is .Some(p) && p.frames[0].marks.len() == 4
+        row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+        assert s.o.pick.key == "last" && s.o.caption() == "Hill · 5 blades."
+        assert s.prints is .Some(q) && q.frames[0].marks.len() == 5 && q.pick.key == "last"
+        let theme = root.child("header").child("appearance")
+        let .Some(t) = scene.rect_of(theme) else { assert false; return }
+        row_event(mut s, mut scene, mut shell, .Down { x: t.x + 10.0, y: t.y + 10.0 })
+        row_event(mut s, mut scene, mut shell, .Up { x: t.x + 10.0, y: t.y + 10.0 })
+        assert Desktop.night(s) && s.o.pick.key == "last" && s.notice.contains("Selected last")
+        assert !visit(mut s, "stale") && s.o.pick.key == "last"
+        row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+        assert s.o.pick.key == "other" && s.o.caption() == "Pier · 4 blades."
+        assert s.source == source && scene.a11y.speak(next).contains("Pier")
+        let choice = root.child("scroll").child("samples").child("choice first").child("select")
+        assert scene.a11y.speak(choice).contains("Hall")
+        row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+        let .Some(btn) = scene.rect_of(choice) else { assert false; return }
+        row_event(mut s, mut scene, mut shell, .Down { x: btn.x + 10.0, y: btn.y + 10.0 })
+        row_event(mut s, mut scene, mut shell, .Up { x: btn.x + 10.0, y: btn.y + 10.0 })
+        assert s.o.pick.key == "first" && scene.focused() == next && s.source == source
+    }
+}
+
+test "an unbound series fits in one row or scrolls, with no fabricated navigation" {
+    let f = "frame 354 455 fill paper {\n inkdot = circle (100,100) radius 16 fill moss\n}\n"
+    let source = "glide trial 1\n$f$f${f}say \"Three prints.\""
+    for width in [320.0f32, 960.0] {
+        let s = print_state(source, glide.RowPick {})
+        let scene = ui.Scene.new<Msg>(width, 720.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        assert Desktop.can_capture(s, scene)
+        let root = ui.key("root")
+        let scroll = root.child("scroll")
+        let .Some(r) = scene.rect_of(scroll.child("prints")) else { assert false; return }
+        assert scene.rect_of(root.child("navigation")) is .None && scene.rect_of(scroll.child("samples")) is .None
+        assert (r.x - 24.0).abs() <= 1.0 && (width - r.x - r.w - 24.0).abs() <= 1.0
+        if width == 320.0 {
+            assert r.h > 1000.0
+            row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+            assert scene.scroll_of(scroll) > 0.0
+        } else { assert r.h < 400.0 }
+        assert !visit(mut s, "fake") && s.source == source
+    }
+}
+
+test "an unreadable frame leaves an explanation and no partial print or successful capture" {
+    let source = "glide trial 1\nframe 340 120 fill paper {\n mark = circle (70,60) radius 16 fill teal\n}\nframe 340 120 fill paper {\n lost = text \"Hidden\" at (170,60) size 17 fill paper\n}\nsay \"Two frames.\""
+    let s = print_state(source, glide.RowPick {})
+    let scene = ui.Scene.new<Msg>(960.0, 720.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert !Desktop.can_capture(s, scene)
+    assert scene.rect_of(ui.key("root").child("scroll").child("problem")) is .Some(_)
+}

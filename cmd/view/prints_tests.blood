@@ -1,0 +1,77 @@
+namespace glideview
+
+priv fn print_fixture() -> glide.Composition {
+    let source = "glide trial 1\nswatch jet = rgb(0,0,0)\nswatch ice = rgb(255,255,255)\n"
+    source.push("frame 240 160 fill ice {\n twig = line (0,80) (240,80) stroke jet width 2\n")
+    source.push(" stem = quad (40,80) (120,20) (200,80) stroke moss width 4\n")
+    source.push(" bud = circle (120,80) radius 20 fill coral\n")
+    source.push(" title = text \"Bud\" at (110,80) offset (10,5) size 14 fill jet\n}\n")
+    source.push("say \"One bud.\"")
+    glide.compose(source, glide.RowPick {})
+}
+
+test "one clipped stroke stream preserves ground, marks and backing under a centred text layer" {
+    let c = print_fixture()
+    for dark in [false, true] {
+        let .Some(plan) = glide.art_layout(c, dark, 360) else { assert false; return }
+        let tile = plan.frames[0]
+        let v = ui.View.empty<Msg>(360.0, 240.0)
+        print_tile(mut v, "tile", c.frames[0], tile, c.caption())
+        v.finish_build()
+        assert v.decl.canvases.len() == 1 && v.decl.canvases[0].dropped == 0
+        assert v.decl.strokes.len() == 5 && v.decl.canvas_clip.len() == 5
+        let white = ui.Color.from_rgb(0xffffffu32, 1.0)
+        let .Some(parent) = v.decl.find(ui.key("tile")) else { assert false; return }
+        assert v.decl.style_of(parent.to_u64()).bg == .Some(white)
+        let colours = [white, ui.Color.from_rgb(0u32, 1.0), tone(dark, "moss"), tone(dark, "coral"), white]
+        let kinds = [ui.engine.STROKE_LINE, ui.engine.STROKE_LINE, ui.engine.STROKE_BEZIER,
+                     ui.engine.STROKE_ARC, ui.engine.STROKE_LINE]
+        for i in 0..5u64 {
+            let stroke = v.decl.strokes[i]
+            assert recorded_ink(stroke, colours[i])
+            assert std.simd.u32x4.to_array(stroke.meta)[3] == kinds[i]
+            assert v.decl.canvas_clip[i] == ui.Rect.new(0.0, 0.0, 360.0, 240.0)
+        }
+        let quad = std.simd.f32x4.to_array(v.decl.strokes[2].ctrl)
+        let end = std.simd.f32x4.to_array(v.decl.strokes[2].end_w)
+        assert quad[0] == 60.0 && quad[1] == 120.0 && quad[2] == 180.0 && quad[3] == 30.0
+        assert end[0] == 300.0 && end[1] == 120.0 && end[2] == 3.0
+        let row = ui.key("tile").child("label").index(3)
+        let .Some(origin) = v.decl.find(row.child("origin")) else { assert false; return }
+        let .Some(text) = v.decl.find(row.child("text")) else { assert false; return }
+        assert v.decl.h[origin.to_u64()] == ui.Sizing.fixed(127.5)
+        assert v.decl.w[origin.to_u64()] == ui.Sizing.fixed(tile.labels[0].bounds.left.to_f32())
+        assert v.decl.font[text.to_u64()] == ui.Font.aligned(21.0, ui.FACE_REGULAR, .Center)
+        for kind in v.decl.kind { assert !(kind is .Button) }
+    }
+}
+
+test "a print rejects invalid geometry and reserves the final stroke before placing any content" {
+    let c = print_fixture()
+    let .Some(plan) = glide.art_layout(c, false, 360) else { assert false; return }
+    let frame = c.frames[0].clone()
+    let tile = plan.frames[0].clone()
+    assert print_room(frame, tile)
+    let changed = tile.clone()
+    changed.labels[0].index = 0
+    assert !print_room(frame, changed)
+    let bad = frame.clone()
+    bad.marks[0].shape = .Disc { centre: glide.Position { x: std.f64.NAN, y: 1.0 }, radius: 1.0 }
+    assert !print_room(bad, tile)
+    let from = glide.Position { x: 100000.0, y: 1.0 }
+    let to = glide.Position { x: 100000.001, y: 1.0 }
+    bad.marks[0].shape = .Line { a: from, b: to, width: 1.0 }
+    assert !print_room(bad, tile)
+    let mark = frame.marks[0].clone()
+    frame.marks = [mark.clone() for _ in 1..ui.canvas.CTX_STROKES]
+    tile.labels = []
+    tile.colours = [0u32 for _ in frame.marks]
+    assert print_room(frame, tile)
+    frame.marks.push(mark)
+    tile.colours.push(0u32)
+    assert !print_room(frame, tile)
+    let v = ui.View.empty<Msg>(360.0, 240.0)
+    print_tile(mut v, "too many", frame, tile, "")
+    v.finish_build()
+    assert v.decl.canvases.len() == 0 && v.decl.strokes.len() == 0
+}
