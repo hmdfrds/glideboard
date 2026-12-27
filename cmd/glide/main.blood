@@ -54,13 +54,12 @@ priv fn show_reading(pic: glide.Picture) -> str {
     out
 }
 
-priv fn show_proposal(doc: glide.Document, edit: glide.Edit, change: glide.Proposal) -> str {
+priv fn show_proposal(edit: glide.Edit, change: glide.Proposal) -> str {
     let status = if change.changed { "Proposed" } else { "Unchanged" }
     let out = "$status  ${edit.scene} / ${edit.name}  ${change.before} → ${change.after}  at ${change.span.line}:${change.span.column}\nRead by  "
-    let readers = read_by(doc, edit)
-    for i in 0..readers.len() {
+    for i in 0..change.read_by.len() {
         if i > 0 { out.push(", ") }
-        out.push(readers[i])
+        out.push(change.read_by[i])
     }
     out.push("\n")
     out
@@ -77,8 +76,8 @@ priv fn run(cmd: Request, doc: glide.Document) -> u8 needs { std.sys.Env, std.sy
         let change = glide.propose(doc, edit)
         if !change.ok() { return failure(change.errors, cmd.text, 1) }
         if cmd.source { return emit(change.source, false) }
-        if cmd.text { return emit(show_proposal(doc, edit, change), true) }
-        return emit(proposal(doc, edit, change).concat("\n"), false)
+        if cmd.text { return emit(show_proposal(edit, change), true) }
+        return emit(proposal(edit, change).concat("\n"), false)
     }
     let pic = glide.evaluate(doc, cmd.selection)
     if !pic.ok() { return failure(pic.errors, cmd.text, 1) }

@@ -19,6 +19,7 @@ priv fn denied_edit(p: Proposal, code: str) {
     assert !p.ok() && !p.changed
     assert p.errors.len() == 1 && p.errors[0].code == code && p.errors[0].message != ""
     assert p.source == "" && p.before == "" && p.after == "" && p.span == Span {}
+    assert p.read_by.len() == 0
 }
 
 test "only the requested numeric token changes, including its sign" {
@@ -39,9 +40,11 @@ test "equal scenes keep distinct owners and no-op edits preserve source spelling
     let doc = read(source)
     let same = propose(doc, Edit { name: "x", expected: 2000, value: 2000 })
     assert same.ok() && !same.changed && same.source == source
+    assert same.read_by == ["base"]
     assert same.before == "+002.000" && same.after == same.before
     let local = propose(doc, Edit { scene: "later", name: "x", expected: 2000, value: 3500 })
     assert local.before == "2.0" && local.after == "3.5" && local.changed
+    assert local.read_by == ["later"]
     assert local.source == "glide 1\nx=+002.000\ny=2\nscene later { x=3.5 }\nscene early { x=2 }"
     let base = propose(doc, Edit { name: "x", expected: 2000, value: -1000 })
     assert base.source == "glide 1\nx=-1\ny=2\nscene later { x=2.0 }\nscene early { x=2 }"
@@ -50,6 +53,30 @@ test "equal scenes keep distinct owners and no-op edits preserve source spelling
     denied_edit(propose(doc, Edit { name: "absent", expected: 0, value: 0 }), "edit_owner")
     denied_edit(propose(doc, Edit { name: "later.x", expected: 2000, value: 4000 }), "edit_name")
     denied_edit(propose(doc, Edit { name: "x", expected: 2001, value: 2000 }), "edit_conflict")
+}
+
+test "the original bytes determine declaration readers even with stale scene metadata" {
+    let source = "glide 1\nx=+002.000\ny=2\nscene dusk { y=2 }\nscene same { x=2 }\nscene dawn { y=3 }"
+    let doc = read(source)
+    if !doc.ok() || doc.scenes.len() != 3 { assert false; return }
+    doc.scenes[0].target = "x"
+    doc.scenes[1].target = "y"
+    doc.scenes[2].name = "invented"
+    for value in [2000i64, 3000i64] {
+        let edit = Edit { name: "x", expected: 2000, value }
+        let p = propose(doc, edit)
+        let direct = propose_text(source, edit)
+        assert p.ok() && p.changed == (value != 2000)
+        assert p.read_by == ["base", "dusk", "dawn"] && p.before == "+002.000"
+        assert direct.ok() && direct.read_by == p.read_by && direct.source == p.source && direct.span == p.span
+        let local = propose(doc, Edit { scene: "same", name: "x", expected: 2000, value })
+        assert local.ok() && local.read_by == ["same"] && local.before == "2"
+        let inherited = Edit { scene: "dusk", name: "x", expected: 2000, value }
+        denied_edit(propose(doc, inherited), "edit_owner")
+        denied_edit(propose_text(source, inherited), "edit_owner")
+    }
+    let edit = Edit { name: "x", expected: 2000, value: 3000 }
+    denied_edit(propose_text(source.concat("\nx=2"), edit), "edit_document")
 }
 
 test "never trust supplied offsets, values, or claims that the text is valid" {
@@ -151,6 +178,7 @@ test "the harbour edit refuses an unrelated revision once and retries on fresh t
     assert host.snapshot().doc.source == initial
     let reply = host.apply(first.revision, equal)
     assert host.current(reply) && reply.proposal.changed
+    assert reply.proposal.read_by == ["later"]
     let press = host.snapshot()
     assert press.revision == first.revision + 1 && press.doc.source == edit_gauge("1", "2", "")
     let pull = Edit { scene: "later", name: "east", expected: 2000, value: 4000 }
@@ -217,6 +245,7 @@ test "a lost reply cannot cause a second write and a no-op consumes no revision"
     let first = host.snapshot()
     let same = host.apply(first.revision, Edit { name: "x", expected: 1000, value: 1000 })
     assert host.current(same) && !same.proposal.changed && same.revision == first.revision
+    assert same.proposal.read_by == ["base"]
     let edit = Edit { name: "x", expected: 1000, value: 2500 }
     let _lost = host.apply(first.revision, edit)
     denied_edit(host.apply(first.revision, edit).proposal, "edit_revision")

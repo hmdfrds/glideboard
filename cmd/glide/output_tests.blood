@@ -79,7 +79,7 @@ test "inspection separates preview values, exact tokens and owners and describes
 test "proposal exposes only the owned byte slice and distinguishes a no-op from a stale value" {
     let doc = output_example()
     let edit = glide.Edit { scene: "later", name: "east", expected: 2000, value: 4500 }
-    let result = std.json.Value.parse(proposal(doc, edit, glide.propose(doc, edit)))?
+    let result = std.json.Value.parse(proposal(edit, glide.propose(doc, edit)))?
     assert result.get_view("source") is .None
     assert result.get("owner")?.as_str() == .Some("later")
     assert result.get("read_by")?.encode() == "[\"later\"]"
@@ -94,12 +94,12 @@ test "proposal exposes only the owned byte slice and distinguishes a no-op from 
     let .Some(end) = span.get("end")?.as_u64() else { assert false; return }
     assert start < end && end <= doc.source.len && doc.source[start..end] == "2.000"
     edit.value = 2000
-    let same = std.json.Value.parse(proposal(doc, edit, glide.propose(doc, edit)))?
+    let same = std.json.Value.parse(proposal(edit, glide.propose(doc, edit)))?
     assert same.get("changed")?.as_bool() == .Some(false)
     assert same.get("after")?.as_str() == .Some("2.000")
     assert same.get("read_by")?.encode() == "[\"later\"]"
     edit.expected = 0
-    let stale = std.json.Value.parse(proposal(doc, edit, glide.propose(doc, edit)))?
+    let stale = std.json.Value.parse(proposal(edit, glide.propose(doc, edit)))?
     assert stale.get("diagnostics")?.at(0)?.get("code")?.as_str() == .Some("edit_conflict")
     assert stale.get_view("after") is .None
     assert stale.get_view("read_by") is .None
@@ -124,17 +124,21 @@ test "an inherited input can be previewed while base edits reach only inheriting
     assert x.get("previewable")?.as_bool() == .Some(true)
     assert x.get("temporary")?.as_bool() == .Some(true)
     assert x.get_view("read_by") is .None
+    // The names still look plausible, but two cached targets traded places.
+    if doc.scenes.len() != 4 { assert false; return }
+    doc.scenes[0].target = "x"
+    doc.scenes[1].target = "y"
     let edit = glide.Edit { name: "x", expected: 2000, value: 4000 }
     for value in [4000i64, 2000i64] {
         edit.value = value
         let change = glide.propose(doc, edit)
         assert change.ok()
-        let result = std.json.Value.parse(proposal(doc, edit, change))?
+        let result = std.json.Value.parse(proposal(edit, change))?
         assert result.get("read_by")?.encode() == "[\"base\",\"dusk\",\"dawn\"]"
-        assert show_proposal(doc, edit, change).ends_with("\nRead by  base, dusk, dawn\n")
+        assert show_proposal(edit, change).ends_with("\nRead by  base, dusk, dawn\n")
     }
     edit.scene = "dusk"
-    let denied = std.json.Value.parse(proposal(doc, edit, glide.propose(doc, edit)))?
+    let denied = std.json.Value.parse(proposal(edit, glide.propose(doc, edit)))?
     assert denied.get("diagnostics")?.at(0)?.get("code")?.as_str() == .Some("edit_owner")
     assert denied.get_view("read_by") is .None
 }

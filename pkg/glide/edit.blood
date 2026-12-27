@@ -6,9 +6,12 @@ pub struct Edit { scene: str = "base", name: str, expected: i64, value: i64 }
 
 /// On success span refers to the original bytes. A refusal carries only
 /// diagnostics. No change preserves even a noncanonical numeric spelling.
+/// On either success, read_by starts with the owner and lists inheriting
+/// scenes in source order. It describes the declaration even for a no-op.
 pub struct Proposal {
     source: str = "", span: Span = Span {}, before: str = "", after: str = ""
     changed: bool = false, errors: Vec<Diagnostic> = []
+    read_by: Vec<str> = []
 }
 
 pub fn Proposal.ok(p: Proposal) -> bool { p.errors.len() == 0 && p.source != "" }
@@ -24,6 +27,18 @@ priv fn owned_literal(doc: Document, edit: Edit) -> Option<Quantity> {
     let scene = doc.scene(edit.scene) ?? return .None
     if doc.scenes[scene].target != edit.name { return .None }
     .Some(doc.scenes[scene].amount.clone())
+}
+
+/// Called after resolving the owner from the same fresh read. Explicit
+/// overrides stay independent even when their numbers equal the base.
+priv fn literal_readers(doc: Document, edit: Edit) -> Vec<str> {
+    let readers: Vec<str> = [edit.scene.clone()]
+    if edit.scene == "base" {
+        for scene in doc.scenes {
+            if scene.target != edit.name { readers.push(scene.name.clone()) }
+        }
+    }
+    readers
 }
 
 /// Resolve again after the splice. Matching the two unmodified byte ranges
@@ -90,7 +105,9 @@ pub fn propose(doc: Document, edit: Edit) -> Proposal {
     propose_text(doc.source, edit)
 }
 
-priv fn propose_text(source: str, edit: Edit) -> Proposal {
+/// Hosts that already hold the exact source can propose directly. Check
+/// the names, then read the original and recheck any changed candidate.
+pub fn propose_text(source: str, edit: Edit) -> Proposal {
     if !valid_name(edit.name) || !valid_name(edit.scene) {
         return reject_edit(Span {}, "edit_name", "Use a valid value name and scene name.")
     }
@@ -107,8 +124,9 @@ priv fn propose_text(source: str, edit: Edit) -> Proposal {
         return reject_edit(s, "edit_conflict", "The value changed. Review the current reading before retrying.")
     }
     let before = source[s.start..s.end].clone()
+    let read_by = literal_readers(doc, edit)
     if edit.value == old.value {
-        return Proposal { source: source.clone(), span: s, after: before.clone(), before }
+        return Proposal { source: source.clone(), span: s, after: before.clone(), before, read_by }
     }
     if edit.value < -LIMIT || edit.value > LIMIT {
         return reject_edit(s, "edit_range", "Use a number between -1000000 and 1000000.")
@@ -134,7 +152,7 @@ priv fn propose_text(source: str, edit: Edit) -> Proposal {
     if !image.bindings.any(|f| f.name == edit.name && f.owner == edit.scene && f.value == edit.value) {
         return reject_edit(s, "edit_verify", "The reading does not match the requested edit.")
     }
-    Proposal { source: next, span: s, before, after, changed: true }
+    Proposal { source: next, span: s, before, after, changed: true, read_by }
 }
 
 /// Synchronous, single-document trial. A revision belongs to one live buffer.

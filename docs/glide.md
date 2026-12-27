@@ -43,6 +43,10 @@ In [shoot.glide](../examples/shoot.glide), change just the `4` on line 2 to `7`.
 
 `glide.read_bytes(bytes)` takes UTF-8. `glide.read(source)` takes a string. Neither opens a file or runs instructions in a drawing. Check `doc.ok()` before using the document. On error, inspect `doc.errors` for a code, message and span. A failed read exposes no partial model. Keep the original bytes in the host when conversion fails or the source is too large.
 
+Use `glide.propose(doc, edit)` for a document or `glide.propose_text(source, edit)` for the exact source string. Both resolve the declaration and its readers from the same fresh read. Check `proposal.ok()` first. Review `proposal.read_by` even when `changed` is false. It lists the owner first and then the scenes that inherit the value, in source order. An explicit override owns its value even when it matches the base. Refusals have no readers.
+
+Skip the write when `changed` is false. Keep the document and its revision with the proposal. Compare that revision and install the new bytes in one atomic operation. On a conflict, reread and review a fresh proposal. If the host cannot make that check atomically, return the proposal without saving. Recompute from trusted input before using a proposal returned by another caller. [Follow a proposed edit](cli.md#which-scenes-change).
+
 A span uses zero-based byte offsets `[start, end)` and one-based line and byte column numbers. The optional leading byte order mark, CRLF and LF count toward offsets. A quantity’s span covers only its number. Use `glide.decimal` and `glide.number_text` for exact integer thousandths. `glide.project` returns drawing units. Never use a rounded drawing coordinate as the stored value.
 
 | Resource | Maximum |

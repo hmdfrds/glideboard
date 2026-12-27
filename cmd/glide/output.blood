@@ -212,25 +212,14 @@ priv fn inspection(doc: glide.Document, pic: glide.Picture) -> Option<str> {
     .Some(w.finish())
 }
 
-/// A verified override owns its literal even if it equals the base value.
-priv fn read_by(doc: glide.Document, edit: glide.Edit) -> Vec<str> {
-    let readers: Vec<str> = [edit.scene.clone()]
-    if edit.scene == "base" {
-        for scene in doc.scenes {
-            if scene.target != edit.name { readers.push(scene.name.clone()) }
-        }
-    }
-    readers
-}
-
 /// A verified replacement, never the rest of the source or a save acknowledgement.
-priv fn proposal(doc: glide.Document, edit: glide.Edit, change: glide.Proposal) -> str {
+priv fn proposal(edit: glide.Edit, change: glide.Proposal) -> str {
     if change.errors.len() != 0 { return diagnostics(change.errors) }
     if !change.ok() { return invalid_output(change.span) }
     let w = response(true)
     w.field_str("name", edit.name)
     w.field_str("owner", edit.scene)
-    w.field("read_by", read_by(doc, edit))
+    w.field("read_by", change.read_by)
     w.field_str("expected", glide.number_text(edit.expected))
     w.field_str("value", glide.number_text(edit.value))
     w.field_bool("changed", change.changed)
