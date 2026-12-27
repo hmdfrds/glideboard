@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="423" viewBox="0 0 320 423" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">Illustration · Model · angle = 90 deg · 91 of 361</title>
+<desc id="desc">Illustration · Dark Model · angle = 90 deg · 91 of 361 At 90 deg the slider is 4 units to the right of the hub. The pin is 3 units from the hub. The rod stays 5 units long. Frame 1. CRANK. SLIDER. </desc>
+<rect width="320" height="423" fill="#102630"/>
+<text x="24" y="30" font-size="14" font-weight="600" fill="#72DED3" xml:space="preserve">Illustration · Dark</text>
+<text x="24" y="53" font-size="15" font-weight="600" fill="#F6F2E7" xml:space="preserve">Model · angle = 90 deg · 91 </text>
+<text x="24" y="76" font-size="15" font-weight="600" fill="#F6F2E7" xml:space="preserve">of 361</text>
+<text x="24" y="102" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">At 90 deg the slider is 4 </text>
+<text x="24" y="128" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">units to the right of the </text>
+<text x="24" y="154" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">hub. The pin is 3 units </text>
+<text x="24" y="180" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">from the hub. The rod </text>
+<text x="24" y="206" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">stays 5 units long.</text>
+<g id="frame-1" transform="translate(24 228)">
+<defs><clipPath id="clip-1"><rect width="272" height="170.97142857142856"/></clipPath></defs>
+<rect width="272" height="170.97142857142856" fill="#102630"/>
+<g clip-path="url(#clip-1)">
+<g transform="scale(0.7771428571428571)" stroke-linecap="butt" fill="none">
+<path id="mark-1-0" data-path="upper" d="M124 88 L328 88" stroke="#AFD777" stroke-width="3"/>
+<path id="mark-1-1" data-path="lower" d="M124 132 L328 132" stroke="#AFD777" stroke-width="3"/>
+<path id="mark-1-2" data-path="axis" d="M14 110 L330 110" stroke="#F6F2E7" stroke-width="1"/>
+<path id="mark-1-3" data-path="west" d="M150 140 L150 150" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-4" data-path="middle" d="M225 140 L225 146" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-5" data-path="east" d="M300 140 L300 150" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-6" data-path="block.outer" d="M200 91 L200 129" stroke="#F6F2E7" stroke-width="38"/>
+<path id="mark-1-7" data-path="block.inner" d="M200 94 L200 126" stroke="#FFAC91" stroke-width="32"/>
+<path id="mark-1-8" data-path="driver" d="M100 110 L100 35" stroke="#EFC668" stroke-width="17"/>
+<path id="mark-1-9" data-path="arm" d="M100 35 L200 110" stroke="#72DED3" stroke-width="11"/>
+<circle id="mark-1-10" data-path="hub.edge" cx="100" cy="110" r="12" fill="#F6F2E7"/>
+<circle id="mark-1-11" data-path="hub.rim" cx="100" cy="110" r="9" fill="#EFC668"/>
+<circle id="mark-1-12" data-path="hub.bolt" cx="100" cy="110" r="4" fill="#102630"/>
+<circle id="mark-1-13" data-path="pin.edge" cx="100" cy="35" r="12" fill="#F6F2E7"/>
+<circle id="mark-1-14" data-path="pin.rim" cx="100" cy="35" r="9" fill="#72DED3"/>
+<circle id="mark-1-15" data-path="pin.bolt" cx="100" cy="35" r="4" fill="#102630"/>
+<circle id="mark-1-16" data-path="guide.edge" cx="200" cy="110" r="12" fill="#F6F2E7"/>
+<circle id="mark-1-17" data-path="guide.rim" cx="200" cy="110" r="9" fill="#FFAC91"/>
+<circle id="mark-1-18" data-path="guide.bolt" cx="200" cy="110" r="4" fill="#102630"/>
+</g>
+<rect x="2.6628571428571455" y="1.0982857142857139" width="55.29142857142857" height="18.669714285714285" fill="#102630"/>
+<text id="mark-1-19" data-path="first" x="30.30857142857143" y="15.154285714285715" font-size="11.657142857142857" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">CRANK</text>
+<rect x="177.1702857142857" y="116.504" width="60.65371428571429" height="18.669714285714285" fill="#102630"/>
+<text id="mark-1-20" data-path="second" x="207.49714285714285" y="130.56" font-size="11.657142857142857" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">SLIDER</text>
+</g></g>
+</svg>

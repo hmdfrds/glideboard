@@ -60,7 +60,7 @@ The [observation experiment](docs/observations.md) follows the same row through 
 
 ![Three Night Garden prints, each using a different count and a fixed set of inks.](docs/design/pictures/garden-light-960.svg)
 
-[Try a sampled model](docs/models.md) in the Blood library. A drive selects one exact position on a grid. A calculation can move both ends of a rod and report the reach in words.
+[Try a sampled model](docs/models.md) in the Blood library or [inspect a pose](docs/inspect-models.md) from the command line. A drive selects one exact position on a grid. A calculation can move both ends of a rod and report the reach in words.
 
 ## Save in a private session
 

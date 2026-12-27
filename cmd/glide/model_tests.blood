@@ -1,0 +1,78 @@
+namespace glidecli
+
+priv fn sample_claim() -> str {
+    let src = "glide trial 1\n# café\ndrive size = -0.5 m in -1..1 m step 0.5 m\n"
+    src.push("let dx = size/1 m\nlet x = 50 + 20*dx\n")
+    src.push("part bar() {\n edge = line (0,0) (x,30) stroke teal width 1\n anchor tip = (x,30)\n}\n")
+    src.push("frame 100 80 fill paper {\n mark = bar() at (dx,20)\n knee = circle mark.tip radius 5 fill ink\n}\n")
+    src.push("say \"Size {size}. End {x}.\"")
+    src
+}
+
+test "a focused sample traces both a transformed origin and the selected anchor" {
+    let src = sample_claim().replace("\n", "\r\n")
+    let .Some(cmd) = options(["inspect", "-", "--sample", "size", "+0.500", "--at", "1", "mark.tip"]) else {
+        assert false
+        return
+    }
+    let c = glide.sample(src, cmd.pick, cmd.sample)
+    let .Some(raw) = art_inspection(src, c, true, cmd.frame, cmd.focus) else { assert false; return }
+    let doc = std.json.Value.parse(raw)?
+    let s = doc.get("sample")?
+    assert s.get("input")?.as_str() == .Some("0.5") && s.get("temporary")?.as_bool() == .Some(true)
+    assert s.get("steps")?.as_u64() == .Some(5) && s.get("initial")?.as_f64() == .Some(-0.5)
+    let terms = s.get("terms")?
+    let first = terms.at(0)?
+    let dx = terms.at(1)?
+    let x = terms.at(2)?
+    assert first.get("span")?.encode() == dx.get("uses")?.at(0)?.get("declaration")?.encode()
+    assert first.get("span")?.encode() == doc.get("words")?.at(1)?.get("term")?.get("declaration")?.encode()
+    let f = doc.get("frames")?.at(0)?
+    assert f.get("marks")?.len() == 0 && f.get("mark_count")?.as_u64() == .Some(2)
+    let call = f.get("instances")?.at(0)?
+    let tip = f.get("anchors")?.at(0)?
+    assert call.get("terms")?.at(0)?.get("declaration")?.encode() == dx.get("span")?.encode()
+    assert tip.get("terms")?.at(0)?.get("declaration")?.encode() == x.get("span")?.encode()
+    assert tip.get("position")?.get("x")?.as_f64() == .Some(60.5)
+    assert doc.get("caption")?.as_str() == .Some("Size 0.5 m. End 60.")
+}
+
+test "the reported input must match the drive and the term behind each placeholder" {
+    let src = sample_claim()
+    let good = glide.compose(src, glide.RowPick {})
+    assert good.ok() && art_inspection(src, good, true) is .Some(_)
+    let c = good.clone()
+    c.words[1].text = "999 m"
+    assert art_inspection(src, c, true) is .None
+    c = good.clone()
+    c.frames[0].instances[0].terms[0].span = c.frames[0].anchors[0].terms[0].span
+    assert art_inspection(src, c, true) is .None
+    c = good.clone()
+    let .Some(s) = c.sample.take() else { assert false; return }
+    s.current = 123
+    c.sample = .Some(s)
+    assert art_inspection(src, c, false) is .None && glide.art_svg(c, true, 320) is .None
+    c = good.clone()
+    let .Some(t) = c.sample.take() else { assert false; return }
+    t.terms[2].uses[0].name = "x"
+    c.sample = .Some(t)
+    assert art_inspection(src, c, true) is .None
+    assert art_inspection(src.replace("step 0.5", "step 0.6"), good, true) is .None
+}
+
+test "the catalog exposes a drive only to the two read-only trial commands" {
+    let doc = std.json.Value.parse(schema())?
+    let trial = doc.get("trial")?
+    assert trial.get("drive_units")?.encode() == "[\"\",\"m\",\"cm\",\"min\",\"deg\"]"
+    assert trial.get("max_samples")?.as_u64() == .Some(glide.MAX_SAMPLES)
+    let commands = trial.get("commands")?
+    for verb in ["render", "inspect"] {
+        let flags = commands.get(verb)?.get("flags")?
+        assert flags.get("--sample")?.get("args")?.encode() == "[\"NAME\",\"VALUE\"]"
+        assert options([verb.clone(), "-", "--pick", "site", "b", "--sample", "size", "-1"]) is .Some(_)
+        assert options([verb.clone(), "-", "--sample", "size", "1", "--preview", "x", "1"]) is .None
+        assert options([verb.clone(), "-", "--sample", "size", "1.0001"]) is .None
+    }
+    assert options(["check", "-", "--sample", "size", "1"]) is .None
+    assert options(["set", "-", "x", "1", "--expect", "0", "--sample", "size", "1"]) is .None
+}

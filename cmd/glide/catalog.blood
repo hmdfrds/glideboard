@@ -12,7 +12,10 @@ priv struct Verb {
 
 priv fn command(verb: str, format: str) -> Option<Verb> {
     if format == TRIAL_SCHEMA && verb == "inspect" {
-        return .Some(Verb { args: ["FILE"], flags: ["--pick", "--at", "--text"] })
+        return .Some(Verb { args: ["FILE"], flags: ["--pick", "--sample", "--at", "--text"] })
+    }
+    if format == TRIAL_SCHEMA && verb == "render" {
+        return .Some(Verb { args: ["FILE"], flags: ["--pick", "--sample", "--theme", "--width"], stdout: "svg" })
     }
     if format == ROWS_FORMAT || format == TRIAL_SCHEMA {
         return match verb {
@@ -44,6 +47,7 @@ priv fn arguments_of(verb: str, flag: str) -> Vec<str> {
         "--expect" => ["OLD"]
         "--preview" => ["NAME", "NUMBER"]
         "--pick" => ["PICK", "KEY"]
+        "--sample" => ["NAME", "VALUE"]
         "--at" => ["FRAME", "PATH"]
         "--width" => ["WIDTH"]
         "--theme" => ["THEME"]
@@ -77,6 +81,11 @@ priv fn describe_flag(mut w: std.json.Writer, verb: str, flag: str) {
         }
         "--source" => w.field_str("stdout", "source")
         "--scene" => w.field_str("default", "base")
+        "--sample" => {
+            w.field_str("default", "declared input")
+            w.field_str("value", "a decimal on the inclusive grid, in the declared unit")
+            w.field_str("result", "one temporary pose, without sampling other grid points")
+        }
         "--at" => {
             w.field_u64("first_frame", 1)
             w.field_u64("last_frame", glide.MAX_ART_FRAMES)
@@ -139,6 +148,13 @@ priv fn catalog(mut w: std.json.Writer) {
     w.field_str("schema", TRIAL_SCHEMA)
     w.field_bool("writes_files", false)
     w.field_bool("read_only", true)
+    string_list(mut w, "drive_units", ["", "m", "cm", "min", "deg"])
+    w.field_u64("max_samples", glide.MAX_SAMPLES)
+    w.field_u64("max_calculations", glide.MAX_CALCS)
+    w.field_u64("max_expression_depth", glide.MAX_EXPRESSION_DEPTH)
+    w.field_u64("max_expression_nodes", glide.MAX_OPERATIONS)
+    w.field_str("model", "sample.current and terms[].value are JSON numbers in their named units. Text rounds to thousandths and marks approximations.")
+    w.field_str("dependencies_of_terms", "use terms on marks, calls or anchors, term on words, then uses in sample.terms for direct operands")
     w.field_u64("max_parts", glide.MAX_PARTS)
     w.field_u64("max_parameters", glide.MAX_PARAMS)
     w.field_u64("max_swatches", glide.MAX_SWATCHES)

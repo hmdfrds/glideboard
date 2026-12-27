@@ -44,6 +44,10 @@ The PNG compares the base with a temporary change. The SVG uses a separately aut
 
 [Host order](host-order.md) compares native pixels after two equal-length histories and checks input ownership separately.
 
+## Sampled drawings
+
+[The slider and the lantern](inspect-models.md) use the same model reader. The test checks the two lengths, the branch and all 361 poses. It also checks the lantern on both sides of its maximum.
+
 ## Theme contrast
 
 [The SVG checks](../tools/check_svg.py) measure relative luminance against each palette’s paper. Values are contrast ratios to 1, rounded to two decimals.
