@@ -71,6 +71,7 @@ priv fn arguments(words: Vec<str>) -> Option<Launch> {
 
 /// Share only window operations. A table never constructs an editable snapshot.
 priv trait Desktop {
+    fn can_capture(s: Self, scene: ui.Scene<Msg>) -> bool
     fn night(s: Self) -> bool
     fn announcement(s: Self) -> str
     fn after_input(mut s: Self, mut scene: ui.Scene<Msg>, interrupted: bool)
@@ -96,6 +97,10 @@ priv fn display<A: ui.App<Msg> + Desktop>(mut s: A, launch: Launch) -> u8 needs 
             scene.invalidate()
             let kind = scene.step_host(s, mut window)
             let _ = window.present(mut scene, kind, false)
+        }
+        if !Desktop.can_capture(s, scene) {
+            std.sys.Stdio.eprintln("Prints unavailable at this size or theme. Check the geometry, ink and label placement.")
+            return 1
         }
         if !capture(window, launch) {
             std.sys.Stdio.eprintln("Capture failed. Choose a new PNG path and check the output directory.")
@@ -145,7 +150,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let usage = "glideview FILE.glide [--scene NAME] [--preview NAME VALUE] [--compare] [--pick PICK KEY] [--theme auto|light|dark] [--width 320..1600] [--height 320..1600] [--headless-render NEW.png [--frames 1..10]]"
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help") {
         let help = "$usage\n"
-        help.push("Use --pick only for glide rows 1. Choose a reading by name or use the previous and next buttons.\n")
+        help.push("Use --pick for named observations and table-driven prints. Choose by name or use Previous and Next.\n")
         help.push("Tab to a button. Enter or Space activates it. Left and Right change the focused value.\n")
         help.push("Page Up and Page Down scroll. Escape cancels a drag or clears a trial. The source stays unchanged.\n")
         return try {
@@ -166,6 +171,20 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         }
     }
     let hint = glide.dark_theme(std.sys.Env.var("GLIDE_THEME") ?? "light", .None)
+    if glide.trial_header(bytes.view_of()) {
+        if launch.scene_given || launch.selection.preview is .Some(_) || launch.compare {
+            std.sys.Stdio.eprintln("Use only the viewing options and an optional named pick for a composition.")
+            return 1
+        }
+        let c = glide.compose_bytes(bytes.view_of(), launch.pick)
+        if !c.ok() {
+            for e in c.errors { std.sys.Stdio.eprintln("${e.span.line}:${e.span.column}  [${e.code}] ${e.message}") }
+            return 1
+        }
+        let source = try { std.text.from_utf8_slice(bytes.view_of())? } catch { _ => return 1 }
+        let s = RowView { source, o: print_reading(c), theme: launch.theme.clone(), hint, prints: .Some(c) }
+        provide { ui.WindowHost } { return display(mut s, launch) }
+    }
     if glide.rows_header(bytes.view_of()) {
         if launch.scene_given || launch.selection.preview is .Some(_) || launch.compare {
             std.sys.Stdio.eprintln("Use --pick PICK KEY to explore named observations.")
@@ -181,7 +200,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         provide { ui.WindowHost } { return display(mut s, launch) }
     }
     if launch.pick.name != "" {
-        std.sys.Stdio.eprintln("Use --pick only for a glide rows 1 document.")
+        std.sys.Stdio.eprintln("Use --pick only with a table of readings.")
         return 1
     }
     let doc = glide.read_bytes(bytes.view_of())

@@ -4,6 +4,8 @@
 
 ![Three Night Garden prints share a petal, each with its own number of copies and fixed palette.](design/pictures/garden-light-960.svg)
 
+[Compare the same prints in a native window](viewer.md#compare-prints) or change the selected exhibit without editing the file.
+
 ## Find the second tip
 
 Run these commands from the repository root with the [compiled tool](cli.md).
