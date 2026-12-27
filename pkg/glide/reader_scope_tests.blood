@@ -1,0 +1,37 @@
+namespace glide
+
+test "a same-length retarget changes who reads the base even when every scene ends equal" {
+    let old = "\u{feff}glide 1\r\n# 水\r\nx=2\r\ny=2\r\nscene near { x=2 }\r\nscene far { x=4 }"
+    let cached = read(old)
+    assert cached.ok() && cached.scenes.len() == 2
+    // Keep every cached number, name and byte offset plausible.
+    cached.source = old.replace("near { x", "near { y")
+    let change = propose(cached, Edit { name: "x", expected: 2000, value: 4000 })
+    assert change.ok() && change.changed && change.read_by == ["base", "near"]
+    assert change.source == cached.source.replace("\r\nx=2\r\n", "\r\nx=4\r\n")
+    let next = read(change.source)
+    for scene in ["base", "near", "far"] {
+        let picture = evaluate(next, Selection { scene: scene.clone() })
+        assert picture.ok()
+        let .Some(i) = picture.find("x") else { assert false; return }
+        let x = picture.bindings[i]
+        assert x.value == 4000
+        assert change.read_by.contains(scene) == (x.owner == "base")
+        assert change.read_by.contains(scene) == (x.original.span == change.span)
+    }
+}
+
+test "identical spellings still select the same token on a named no-op and a change" {
+    let src = "glide 1\nx=2\nscene same { x=2 }\nsay \"{x}\""
+    let doc = read(src)
+    assert doc.ok()
+    let same = propose(doc, Edit { scene: "same", name: "x", expected: 2000, value: 2000 })
+    let next = propose(doc, Edit { scene: "same", name: "x", expected: 2000, value: 3000 })
+    let base = propose(doc, Edit { name: "x", expected: 2000, value: 2000 })
+    assert same.ok() && !same.changed && same.source == src && same.read_by == ["same"]
+    assert next.ok() && next.changed && next.read_by == ["same"]
+    assert next.source == src.replace("{ x=2 }", "{ x=3 }")
+    assert base.ok() && !base.changed && base.source == src && base.read_by == ["base"]
+    assert same.span == next.span && same.span.line == 3 && base.span.line == 2
+    assert same.span.start > base.span.end && same.before == base.before && base.before == "2"
+}

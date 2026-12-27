@@ -178,6 +178,25 @@ priv fn bad_inverse(s: State) {
     change_denied(s, change_request(s, "undo"), "undo")
 }
 
+test "undo verifies the owner when base and override have identical replacement bytes" {
+    let first = change_start()
+    first.source = change_gauge("3.5")
+    let r = change_request(first, "set")
+    r.owner = "base"
+    let s = change_ok(first, r)
+    assert s.source == first.source.replace("input 2 m", "input 3.5 m")
+    let prior = change_ok(s, change_request(s, "undo"))
+    assert prior.source == first.source
+    let bad = s.clone()
+    bad.undo.owner = "later"
+    bad_inverse(bad)
+    let doc = glide.read(s.source)
+    if doc.scenes.len() != 1 { assert false; return }
+    bad.undo.owner = "base"
+    bad.undo.start = doc.scenes[0].amount.span.start
+    bad_inverse(bad)
+}
+
 test "undo refuses invalid offsets, altered spelling, wrong ownership or an invalid prior read" {
     let first = change_start()
     let s = change_ok(first, change_request(first, "set"))

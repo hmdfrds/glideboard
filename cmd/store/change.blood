@@ -20,7 +20,7 @@ priv fn restored_source(s: State) -> Option<str> {
     }
     let end = u.start + u.after.len
     let prior = s.source[0..u.start].concat(u.before).concat(s.source[end..s.source.len])
-    let replay = glide.propose(glide.read(prior), glide.Edit {
+    let replay = glide.propose_text(prior, glide.Edit {
         scene: u.owner.clone(), name: u.name.clone(), expected: old, value: current
     })
     if !replay.ok() || !replay.changed || replay.span.start != u.start ||
@@ -50,7 +50,7 @@ priv fn decide(s: State, r: Request) -> Decision {
     let undo = Inverse {}
     let source = match r.verb {
         "set" => {
-            let p = glide.propose(glide.read(s.source), glide.Edit {
+            let p = glide.propose_text(s.source, glide.Edit {
                 scene: r.owner.clone(), name: r.name.clone(), expected: r.expected, value: r.value
             })
             if p.errors.len() > 0 { return Decision { code: p.errors[0].code.clone() } }
