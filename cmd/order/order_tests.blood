@@ -1,0 +1,122 @@
+namespace glideorder
+
+/// Replay the original, unscaled bounds. Blood 0.0.21 assigns triangles
+/// rank 1 and strokes rank 3 inside each 8-bit band.
+priv fn order_bands(extra: f32) -> (u32, u32, u32, u32) {
+    let clip = ui.Rect.new(0.0, 0.0, 200.0, 10.0)
+    let bands = ui.engine.DrawBands {}
+    let same = ui.Rect.new(180.0, 1.0, 2.0, 2.0)
+    for i in 0..254u64 {
+        let before = ui.engine.band_place_rect(mut bands, false, 3u8, same, clip)
+        let after = ui.engine.band_place_rect(mut bands, false, 1u8, same, clip)
+        assert before == i.to_u32() && after == before + 1
+    }
+    for i in 0..15u64 {
+        let at = ui.Rect.new(10.0 * i.to_f32(), 1.0, 2.0, 2.0)
+        assert ui.engine.band_place_rect(mut bands, false, 3u8, at, clip) == 254
+    }
+    let tail = ui.Rect.new(extra, 1.0, 2.0, 2.0)
+    let opening = ui.Rect.new(145.0, 1.0, 2.0, 2.0)
+    let overlap = ui.Rect.new(160.0, 1.0, 2.0, 2.0)
+    let host = ui.engine.band_place_rect(mut bands, false, 3u8, tail, clip)
+    let first = ui.engine.band_place_rect(mut bands, false, 1u8, opening, clip)
+    let line = ui.engine.band_place_rect(mut bands, false, 3u8, overlap, clip)
+    let face = ui.engine.band_place_rect(mut bands, false, 1u8, overlap, clip)
+    (host, first, line, face)
+}
+
+test "equal host counts leave different room for a later overlapping face" {
+    assert order_bands(150.0) == (254u32, 255u32, 255u32, 255u32)
+    assert order_bands(5.0) == (254u32, 254u32, 254u32, 255u32)
+}
+
+test "the two actual drawings encode the predicted bands and expose no hidden controls" {
+    for separate in [false, true] {
+        let scene = ui.Scene.new<u64>(960.0, 240.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step_with(separate, mut shell, ui.OutlineText {}, order_draw)
+        let fb = ui.engine.FrameBuffers.empty()
+        fb.ensure_for(scene.slab.v.decl, scene.slab.shown)
+        ui.engine.encode_gpu(scene.slab.v.decl, scene.slab.shown, .Light, mut fb)
+        assert order_encoded(fb, separate)
+        assert shell.hits == 0 && scene.focused().is_none()
+        for item in scene.slab.v.decl.canvases { assert item.dropped == 0 }
+    }
+}
+
+test "a fresh canvas records exactly 256 strokes or 128 triangles and reports the first excess" {
+    for triangle in [false, true] {
+        let limit = if triangle { 128u64 } else { 256u64 }
+        for extra in [0u64, 1u64] {
+            let v = ui.View.empty<u64>(40.0, 40.0)
+            v.canvas("limit", ui.Size { w: 40.0, h: 40.0 }) { mut c, _ =>
+                for i in 0..(limit + extra) {
+                    let ink = if i == limit - 1 { order_face() } else { order_line() }
+                    if triangle { order_cover(mut c, order_slot(0.0), ink) }
+                    else { order_bar(mut c, order_slot(0.0), ink) }
+                }
+            }
+            v.finish_build()
+            assert v.decl.canvases.len() == 1 && v.decl.canvases[0].dropped == extra.to_u32()
+            assert v.decl.strokes.len() == (if triangle { 0u64 } else { 256u64 })
+            assert v.decl.tris.len() == (if triangle { 128u64 } else { 0u64 })
+            // The last admitted face survives the extra red request.
+            let final_ink = if triangle { v.decl.tris[127].tri.ink_a } else { v.decl.strokes[255].ink }
+            let rgba = std.simd.f16x4.to_array(final_ink)
+            assert rgba[1].to_f32() == order_face().g.to_f16().to_f32()
+        }
+    }
+}
+
+/// A separate pair of visible native controls. The front button extends
+/// beyond its parent's clip. Its covered and clipped regions differ.
+priv struct OrderTargets { front: bool = true, chosen: u64 = 0 }
+
+impl ui.App<u64> for OrderTargets {
+    fn draw(s: OrderTargets, mut v: ui.View<u64>) {
+        v.stack("targets", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.button_box("back", "Back", .Fixed(128.0), .Fixed(50.0), ui.StyleId.none(), 1u64)
+            if s.front {
+                let style = v.style(ui.Style { clip_children: true })
+                let box = ui.Box { w: .Fixed(168.0), h: .Fixed(50.0), pad: ui.Insets { left: 80.0 }, style }
+                v.col("clip", box) { mut v =>
+                    v.button_box("front", "Front", .Fixed(120.0), .Fixed(50.0), ui.StyleId.none(), 2u64)
+                }
+            }
+        }
+    }
+    fn on(mut s: OrderTargets, msg: u64, mut _cmds: ui.Cmds<u64>) { s.chosen = msg }
+}
+
+test "an overlapping host control owns only its visible part and retiring it cancels a press" {
+    let scene = ui.Scene.new<u64>(220.0, 64.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let app = OrderTargets {}
+    let _ = scene.step(app, mut shell, ui.OutlineText {})
+    let front = ui.key("targets").child("clip").child("front")
+    let .Some(r) = scene.rect_of(front) else { assert false; return }
+    assert r.x == 80.0 && r.x + r.w > 180.0
+    for (x, expected) in [(40.0f32, 1u64), (104.0, 2), (180.0, 0)] {
+        app.chosen = 0
+        scene.input(mut app, .Down { x, y: 25.0 })
+        let _ = scene.step(app, mut shell, ui.OutlineText {})
+        scene.input(mut app, .Up { x, y: 25.0 })
+        let _ = scene.step(app, mut shell, ui.OutlineText {})
+        assert app.chosen == expected
+    }
+    scene.input(mut app, .Down { x: 104.0, y: 25.0 })
+    assert scene.pressed() == front
+    app.front = false
+    scene.invalidate()
+    let _ = scene.step(app, mut shell, ui.OutlineText {})
+    assert scene.control(front) is .None
+    scene.input(mut app, .Up { x: 104.0, y: 25.0 })
+    assert app.chosen == 0
+    scene.input(mut app, .Key { key: .Tab })
+    let _ = scene.step(app, mut shell, ui.OutlineText {})
+    assert scene.focused() == ui.key("targets").child("back") && scene.focus_visible()
+    scene.input(mut app, .Key { key: .Enter })
+    assert app.chosen == 1
+}

@@ -84,6 +84,9 @@ def main():
         verify([sys.executable, "tools/check_print_view.py", str(viewer), str(program)], env)
         verify([sys.executable, "tools/check_weave.py", str(program)], env)
         verify([sys.executable, "tools/check_weave_view.py", str(viewer)], env)
+        order = Path(folder) / ("order-proof.exe" if os.name == "nt" else "order-proof")
+        verify(["blood", "build", "glideorder.main", "-o", str(order)], env)
+        verify([sys.executable, "tools/check_order.py", str(order)], env)
 
         store = Path(folder) / ("glidestore.exe" if os.name == "nt" else "glidestore")
         verify(["blood", "build", "glidestore.main", "-o", str(store)], env)

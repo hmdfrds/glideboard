@@ -1,0 +1,158 @@
+/// A diagnostic entry point for Blood 0.0.21. The normal viewer never calls
+/// this fixture. Even the deliberately misordered pictures have no targets.
+namespace glideorder
+
+priv fn order_line() -> ui.Color { ui.Color.from_rgb(0xD4493Au32, 1.0) }
+priv fn order_face() -> ui.Color { ui.Color.from_rgb(0x086653u32, 1.0) }
+
+/// Scale the study's 2 by 2 boxes to 10 by 20 points for pixel sampling.
+/// An explicit local clip gives triangles and padded strokes the same bounds.
+priv fn order_slot(x: f32) -> ui.Rect { ui.Rect.new(20.0 + x * 5.0, 16.0, 10.0, 20.0) }
+
+priv fn order_bar(mut c: ui.canvas.Ctx, r: ui.Rect, ink: ui.Color) {
+    c.set_clip(r)
+    let y = r.y + r.h * 0.5
+    c.line(ui.canvas.Pt.new(r.x, y), ui.canvas.Pt.new(r.x + r.w, y), ui.canvas.StrokeStyle { width: r.h, ink })
+}
+
+/// A single triangle covers the whole clipped rectangle, including its
+/// lower-right corner. Keep this in a later declaration than the line.
+priv fn order_cover(mut c: ui.canvas.Ctx, r: ui.Rect, ink: ui.Color) {
+    c.set_clip(r)
+    c.tri_solid(ui.canvas.Pt.new(r.x, r.y), ui.canvas.Pt.new(r.x + r.w * 3.0, r.y),
+        ui.canvas.Pt.new(r.x, r.y + r.h * 3.0), ink, 0u32)
+}
+
+priv fn order_history(mut v: ui.View<u64>, separate: bool) {
+    let size = ui.Size { w: 960.0, h: 48.0 }
+    let muted = ui.Color.from_rgb(0x92A5A6u32, 1.0)
+    v.stack("history", ui.Box { w: .Fixed(size.w), h: .Fixed(size.h) }) { mut v =>
+        for i in 0..254u64 {
+            v.canvas("line $i", size) { mut c, _ => order_bar(mut c, order_slot(180.0), muted) }
+            v.canvas("face $i", size) { mut c, _ => order_cover(mut c, order_slot(180.0), muted) }
+        }
+        v.canvas("host", size) { mut c, _ =>
+            for i in 0..15u64 { order_bar(mut c, order_slot(i.to_f32() * 10.0), muted) }
+            order_bar(mut c, order_slot(if separate { 5.0 } else { 150.0 }), order_line())
+        }
+        v.canvas("opening", size) { mut c, _ => order_cover(mut c, order_slot(145.0), muted) }
+        v.canvas("crossing", size) { mut c, _ => order_bar(mut c, order_slot(160.0), order_line()) }
+        v.canvas("top", size) { mut c, _ => order_cover(mut c, order_slot(160.0), order_face()) }
+    }
+}
+
+/// The reference paints disjoint visible pieces. The second picture uses
+/// one ordered stroke stream. The last deliberately hands the face to a
+/// later host triangle after the last band has been reached.
+priv fn order_card(mut v: ui.View<u64>, i: u64, style: ui.StyleId) {
+    let size = ui.Size { w: 288.0, h: 80.0 }
+    let face = ui.Rect.new(104.0, 8.0, 80.0, 64.0)
+    let title = if i == 0 { "Reference" } else if i == 1 { "One stroke stream" } else { "Late face · unsafe" }
+    v.col_at("card", i, ui.Box { w: .Fixed(320.0), h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+        v.stack("picture", ui.Box { w: .Fixed(size.w), h: .Fixed(size.h) }) { mut v =>
+            v.canvas("drawing", size) { mut c, _ =>
+                if i == 0 {
+                    order_bar(mut c, ui.Rect.new(16.0, 33.0, 88.0, 14.0), order_line())
+                    order_bar(mut c, ui.Rect.new(184.0, 33.0, 88.0, 14.0), order_line())
+                } else {
+                    order_bar(mut c, ui.Rect.new(16.0, 33.0, 256.0, 14.0), order_line())
+                }
+                if i != 2 { order_bar(mut c, face, order_face()) }
+            }
+            if i == 2 {
+                v.canvas("late", size) { mut c, _ => order_cover(mut c, face, order_face()) }
+            }
+        }
+        v.text_box("label", title, .Fill, .Fixed(32.0), style)
+    }
+}
+
+priv fn order_draw(separate: bool, mut v: ui.View<u64>) {
+    let paper = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xF5F5EFu32, 1.0)) })
+    let text = v.style(ui.Style { font: ui.Font.aligned(17.0, ui.FACE_SEMIBOLD, .Center),
+        color: .Some(ui.Color.from_rgb(0x183B40u32, 1.0)) })
+    let header = if separate { "Last host bar at 5    /    The face gets a later band" }
+                 else { "Last host bar at 150    /    The face and line share band 255" }
+    v.col("proof", ui.Box { w: .Fill, h: .Fill, style: paper, align: .Center }) { mut v =>
+        order_history(mut v, separate)
+        v.row("explanation", ui.Box { w: .Fixed(960.0), h: .Fixed(48.0), align: .Center }) { mut v =>
+            v.space()
+            v.text_box("heading", header, .Hug, .Hug, text)
+            v.space()
+        }
+        v.row("comparisons", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+            for i in 0..3u64 { order_card(mut v, i, text) }
+        }
+    }
+}
+
+priv fn order_stroke_band(s: ui.engine.StrokeInst) -> u32 {
+    (std.simd.u32x4.to_array(s.meta)[2] & ui.engine.STROKE_BAND_MASK) >> ui.engine.STROKE_BAND_SHIFT
+}
+
+priv fn order_tri_band(t: ui.engine.TriInst) -> u32 {
+    (std.simd.u32x4.to_array(t.meta)[1] & ui.engine.TRI_BAND_MASK) >> ui.engine.TRI_BAND_SHIFT
+}
+
+/// Verify the actual submission, including the final deliberately unsafe
+/// crossing. A different encoder must not inherit these test captions.
+priv fn order_encoded(fb: ui.engine.FrameBuffers, separate: bool) -> bool {
+    if fb.strokes.len() != 277 || fb.tris.len() != 257 { return false }
+    let current = if separate { 254u32 } else { 255u32 }
+    order_stroke_band(fb.strokes[269]) == 254 && order_tri_band(fb.tris[254]) == current &&
+        order_stroke_band(fb.strokes[270]) == current && order_tri_band(fb.tris[255]) == 255 &&
+        order_stroke_band(fb.strokes[276]) == 255 && order_tri_band(fb.tris[256]) == 255
+}
+
+priv fn order_capture(separate: bool) -> bool needs { ui.WindowHost, std.sys.Stdio } {
+    let window = ui.Window.open(960.0, 240.0, "Paint order", .Light, .Headless { scale: .Scale1x })
+    if !window.is_open() { return false }
+    defer window.close()
+    let scene = ui.Scene.new<u64>(960.0, 240.0)
+    scene.prefer(.Instant)
+    let kind = scene.step_host_with(separate, mut window, order_draw)
+    if !order_encoded(window.core.fb, separate) { return false }
+    let _ = window.present(mut scene, kind, false)
+    let size = window.pixel_size()
+    if size.w != 960 || size.h != 240 { return false }
+    let pixels = Vec.filled<u8>(size.byte_len(), 0)
+    if window.read_pixels(mut pixels) != size.byte_len() { return false }
+    // The headless surface returns BGRA. Encode one opaque RGBA image.
+    let i = 0u64
+    while i < pixels.len() {
+        let blue = pixels[i]
+        pixels[i] = pixels[i + 2]
+        pixels[i + 2] = blue
+        i += 4
+    }
+    let png = try {
+        image.png_encode(image.Image { w: size.w, h: size.h, pixels: move pixels })?
+    } catch {
+        _ => return false
+    }
+    try {
+        std.sys.Stdio.write_out(png.view_of())?
+        true
+    } catch {
+        _ => false
+    }
+}
+
+/// Produce one PNG on stdout. The independent fixture has no file access.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let args: Vec<str> = []
+    for raw in std.os.args_bytes() {
+        let word = try { std.text.from_utf8_slice(raw.view_of())? } catch { _ => return 2 }
+        args.push(word)
+    }
+    if args.len() > 1 || (args.len() == 1 && args[0] != "--separate") {
+        std.sys.Stdio.eprintln("order-proof [--separate]")
+        return 2
+    }
+    let saved = provide { ui.WindowHost } { order_capture(args.len() == 1) }
+    if !saved {
+        std.sys.Stdio.eprintln("Check the encoded order, native backend and PNG output.")
+        return 3
+    }
+    0
+}
