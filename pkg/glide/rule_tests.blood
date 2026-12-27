@@ -188,6 +188,55 @@ test "a missing text field cannot conceal an invalid comparison in a detached tr
     assert !d.consistent()
     d.comparisons[3].right.value = .Words("open")
     assert d.consistent()
+    d.comparisons[3].right.value = .Missing
+    assert !d.consistent()
+    d.comparisons[3].right.value = .Words("open")
+    assert d.consistent()
     d.comparisons[3].left.cell = .None
     assert !d.consistent()
+}
+
+test "hidden sentences and labels need a character beyond Unicode whitespace" {
+    let s = gates()
+    for gap in [" ", "　", "   "] {
+        refuse_composition(s.replace("The records differ from this claim.", gap), "empty_caption")
+        refuse_composition(s.replace("By minute four.", gap), "empty_caption")
+        refuse_composition(s.replace("Viewing {view.t}.", gap), "empty_caption")
+        let hidden = "part tag() {\n label = text \"$gap\" at (40,40) size 8 fill ink\n}\nframe 120"
+        refuse_composition(s.replace("frame 120", hidden), "empty_label")
+    }
+    let words = ""
+    for _ in 0..300 { words.push("a") }
+    assert !valid_choice(words) && nonblank_text(words)
+    assert compose(s.replace("The records differ from this claim.", words), RowPick {}).ok()
+}
+
+test "the failed reading points to the hidden body and names the affected row" {
+    let s = "\u{feff}".concat(gates().replace("\n", "\r\n"))
+    s = s.replace("exit oneof", "info text, exit oneof")
+    s = s.replace("enter 0 1 ", "enter 0 1 \"Dry\" ")
+    s = s.replace("wait 4 4 ", "wait 4 4 \"　\" ")
+    s = s.replace("go 5 4.000 ", "go 5 4.000 \"Wet\" ")
+    s = s.replace("Later.", " {view.info} ")
+    let c = compose(s, RowPick {})
+    assert !c.ok() && c.errors[0].code == "empty_caption"
+    expect_span(s, c.errors[0].span, "\" {view.info} \"")
+    assert c.errors[0].message.contains("'wait'")
+    let blank = compose(gates().replace("Later.", ""), RowPick {})
+    assert !blank.ok() && blank.errors[0].code == "empty_caption"
+    expect_span(gates().replace("Later.", ""), blank.errors[0].span, "\"\"")
+}
+
+test "a malformed conditional reading points at the broken arm or missing token" {
+    let s = gates()
+    let bad = s.replace("\"Later.\"", "Away")
+    let c = compose(bad, RowPick {})
+    assert !c.ok() && c.errors[0].code == "say_branch"
+    expect_span(bad, c.errors[0].span, "Away")
+    let short = s.replace("\"Low.\"", "")
+    let missing = compose(short, RowPick {})
+    assert !missing.ok() && missing.errors[0].code == "say_branch"
+    assert missing.errors[0].span.start == short.len - 1
+    assert missing.errors[0].span.end == short.len - 1
+    assert compose(s.replace("\"Later.\"", "\"Away\""), RowPick {}).ok()
 }

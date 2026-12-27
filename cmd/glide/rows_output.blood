@@ -1,10 +1,12 @@
 /// Both reports come from the same checked, read-only observation.
 namespace glidecli
 
-priv fn write_cell_ref(mut w: std.json.Writer, table: glide.Table, cell: glide.CellRef) -> bool {
+priv fn write_cell_ref(mut w: std.json.Writer, table: glide.Table, cell: glide.CellRef,
+                       displayed: Option<str> = .None) -> bool {
     let row = table.row(cell.key) ?? return false
     let col = table.column(cell.column) ?? return false
     if col >= table.rows[row].cells.len() || table.rows[row].cells[col].span != cell.span { return false }
+    if displayed is .Some(text) && text != glide.cell_text(table.columns[col], table.rows[row].cells[col]) { return false }
     w.begin_object()
     w.field_str("key", cell.key)
     w.field_str("column", cell.column)

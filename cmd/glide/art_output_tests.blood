@@ -122,3 +122,21 @@ test "no table invents no selection, and detached origins and invalid focus fail
     bad.frames[0].height = std.f64.NAN
     assert art_inspection(source, bad, false) is .None
 }
+
+test "a reading keeps its own field even when another has the same display text" {
+    let s = "\u{feff}glide trial 1\r\n# 風\r\nrows list(x text?, y text, z text) {\r\n"
+    s.push(" day _ \"not recorded\" \"\"\r\n}\r\npick view from list at day\r\n")
+    s.push("frame 30 30 fill paper {\r\n dot = circle (15,15) radius 5 fill ink\r\n}\r\n")
+    s.push("say \"{view.x}{view.y}{view.z}Done\"")
+    let c = glide.compose(s, glide.RowPick {})
+    assert c.ok() && c.words.len() == 4
+    assert c.words[0].text == c.words[1].text && c.words[2].text == ""
+    assert art_inspection(s, c, true, 1, "dot") is .Some(_)
+    let swapped = c.clone()
+    swapped.words[0].cell = c.words[1].cell.clone()
+    assert art_inspection(s, swapped, true) is .None
+    assert art_inspection(s, swapped, true, 1, "dot") is .None
+    let stale = c.clone()
+    stale.words[2].text = "not recorded"
+    assert art_inspection(s, stale, true) is .None
+}

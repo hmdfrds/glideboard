@@ -7,7 +7,7 @@ from xml.etree import ElementTree as ET
 
 sys.dont_write_bytecode = True
 from check_art_svg import NS, PALETTE
-from check_conditions import REPORT, ANSWERS
+from check_conditions import REPORT, ANSWERS, span
 from check_print_view import Probe, Run, close, rgb, rgb_rows
 from check_weave import KEYS, CENTRES, variant
 from check_weave_view import proof
@@ -35,12 +35,15 @@ def export(run, data, selection, theme):
     return ET.fromstring(p.stdout)
 
 
-def native_reading(run, data, args, width, theme, sentence, *, missing=False, check_visible=False):
+def native_reading(run, data, args, width, theme, sentence, *, missing=False, check_visible=False, upper=None):
     """Compare the whole native still with a copy spelling out the expected conclusion."""
     lines = data.splitlines()
     start = next(i for i, line in enumerate(lines) if line.startswith(b'say "'))
     base, *choices = lines[start:]
     assert base.endswith(b'"') and choices and all(line.startswith(b"say if ") for line in choices)
+    if upper is not None:
+        assert base.count(b"{cell.upper}") == 1
+        base = base.replace(b"{cell.upper}", upper.encode())
     drawing = lines[:start]
     if missing:
         # A missing art-only test would automatically add its own explanation.
@@ -61,6 +64,27 @@ def native_reading(run, data, args, width, theme, sentence, *, missing=False, ch
         # A viewer that drops both readings must fail even when the pictures agree.
         assert not matches(sentence[:-1] + "!"), (width, theme, "invisible conclusion")
     return actual
+
+
+def verify_picks(run):
+    """The selected thread changes while the four named crossings remain fixed."""
+    source = CROSSINGS.read_bytes()
+    baseline = run.inspect(source)
+    reading = "NW warp. NE weft. SW weft. SE warp."
+    for key, upper in (("NW", "warp"), ("NE", "weft"), ("SW", "weft")):
+        args = ("--pick", "cell", key)
+        result = run.inspect(source, *args)
+        assert result["pick"]["key"] == key
+        assert result["caption"] == f"Weft runs across and warp runs down. Selected upper thread — {upper}. {reading}"
+        word, = [w for w in result["words"] if "cell" in w]
+        cell = span(source, f'"{upper}"', span(source, "  " + key + " ")["end"])
+        assert word["text"] == upper and word["span"] == span(source, "{cell.upper}")
+        assert word["cell"] == dict(column="upper", key=key, span=cell)
+        for field in ("frames", "decisions"):
+            assert result[field] == baseline[field]
+        if key == "NE":
+            native_reading(run, source, args, 320, "dark", reading, upper=upper)
+    assert CROSSINGS.read_bytes() == source
 
 
 def verify_crossings(run):
@@ -103,7 +127,8 @@ def verify_crossings(run):
         for group in (picture, original):
             group.attrib.pop("transform")
         assert ET.tostring(picture) == ET.tostring(original)
-        png = native_reading(run, data, args, 320, "dark", reading, check_visible=mask == 6)
+        png = native_reading(run, data, args, 320, "dark", reading, check_visible=mask == 6,
+                             upper=thread(mask, KEYS.index(selected)))
         cells, _ = proof(png, 320, mask)
         if mask == 6:
             before = cells
@@ -142,6 +167,7 @@ if __name__ == "__main__":
         raise SystemExit("Run python tools/check_branches_view.py PATH_TO_VIEWER PATH_TO_GLIDE.")
     with tempfile.TemporaryDirectory(prefix="glide-branches-") as folder:
         run = Run(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(folder))
+        verify_picks(run)
         verify_crossings(run)
         verify_stamp(run)
         print(f"PASS  {run.calls} checks for recorded crossings, true underpasses and a three-way lock report.")

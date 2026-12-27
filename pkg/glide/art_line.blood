@@ -164,6 +164,10 @@ priv fn parse_art_line(tokens: Vec<Token>, mut errors: Vec<Diagnostic>) -> Optio
             return .None
         }
         let text = cell_words(tokens[at], mut errors) ?? return .None
+        if !nonblank_text(text) {
+            report(mut errors, tokens[at].span, "empty_label", "Write a nonblank label.")
+            return .None
+        }
         at += 1
         if !expect_token(tokens, mut at, "at", mut errors) { return .None }
         let point = take_art_point(tokens, mut at, mut errors) ?? return .None

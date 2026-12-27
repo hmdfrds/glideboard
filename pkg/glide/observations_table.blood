@@ -2,13 +2,14 @@
 /// The scanner has already checked UTF-8, control characters and quoting.
 namespace glide
 
-/// Keep the spelling intact. A declared alternative needs at least one
-/// character outside Unicode White_Space, even when the column is optional.
-pub fn valid_choice(text: str) -> bool {
-    if text.len > MAX_CELL_TEXT { return false }
+/// Look for a character outside Unicode White_Space without changing
+/// the spelling. Captions, choices and labels have different byte budgets.
+pub fn nonblank_text(text: str) -> bool {
     for c in text.chars() { if !std.text.is_whitespace(c) { return true } }
     false
 }
+
+pub fn valid_choice(text: str) -> bool { text.len <= MAX_CELL_TEXT && nonblank_text(text) }
 
 priv fn column_type(tokens: Vec<Token>, mut at: u64, name: Token, trial: bool, mut left: u64,
                     mut errors: Vec<Diagnostic>) -> Option<Column> {

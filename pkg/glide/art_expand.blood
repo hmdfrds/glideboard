@@ -106,7 +106,8 @@ priv fn art_result(spec: ArtSpec, selection: RowPick, mut errors: Vec<Diagnostic
     }
     for row in 0..std.num.max(spec.table.rows.len(), 1u64) {
         let decisions = decisions_for(spec, row) ?? return .None
-        let words = row_words(spec.table, spec.pick, spec.runs, row, spec.sample, true, mut errors) ?? return .None
+        let main = ReadingSite { span: spec.reading }
+        let words = row_words(spec.table, spec.pick, spec.runs, row, spec.sample, .Some(main), mut errors) ?? return .None
         let frames = art_frames(spec, row, decisions, mut errors) ?? return .None
         if !add_sentences(spec, row, decisions, frames, mut words, mut errors) { return .None }
         if row == index {

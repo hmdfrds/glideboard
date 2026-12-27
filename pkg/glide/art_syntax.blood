@@ -52,4 +52,5 @@ priv struct ArtSpec {
     sample: Option<Sample> = .None
     table: Table = Table {}, pick: RowPick = RowPick {}
     paints: Vec<Swatch> = [], parts: Vec<Part> = [], pages: Vec<ArtPage> = [], runs: Vec<Run> = []
+    reading: Span = Span {}
 }

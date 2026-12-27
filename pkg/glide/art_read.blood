@@ -113,6 +113,7 @@ priv fn read_art_spec(lines: Vec<SourceLine>, request: Option<Setting>, mut erro
         return .None
     }
     spec.runs = read_field_runs(lines, mut row, mut left, mut errors, spec.sample is .Some(_), true) ?? return .None
+    spec.reading = lines[row - 1].tokens[1].span
     while next_data(lines, mut row) {
         if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
         let words = read_sentence(spec, lines[row].tokens, mut left, mut errors) ?? return .None

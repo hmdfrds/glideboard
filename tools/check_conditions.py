@@ -194,6 +194,182 @@ say if fits then "Fits." else "Too wide."'''
     assert problem["span"] == span(invalid, "badge.tip")
 
 
+def hidden_readings(run):
+    """An unselected row and an unchosen arm can fail at the same time."""
+    lines = [
+        "\ufeffglide trial 1",
+        "rows pool(n number?, note text?, twin text?) {",
+        ' day 1 "é" "not recorded"',
+        ' fog 1 "" _',
+        "}",
+        "pick p from pool at day",
+        "test wet = p.n == 1",
+        "frame 10 10 fill paper {",
+        " dot = circle (5,5) radius 1 fill ink",
+        "}",
+        'say "池 {p.twin}"',
+        'say if wet then "Open" else "\u00a0{p.note}\u3000"',
+    ]
+    data = "\r\n".join(lines).encode()
+    problem = run("inspect", "-", "--pick", "p", "day", data=data, error="empty_caption")
+    assert problem["span"] == dict(start=272, end=287, line=12, column=29)
+    assert all(word in problem["message"] for word in ("wet", "else", "fog"))
+    message = run("inspect", "-", "--text", data=data, error="empty_caption")
+    assert "12:29" in message and "empty_caption" in message and problem["message"] in message
+
+    # Neither arm is displayed when the evidence is missing. Both must still be valid.
+    withheld = data.replace(b"fog 1", b"fog _")
+    hidden = run("inspect", "-", "--pick", "p", "fog", data=withheld, error="empty_caption")
+    assert hidden["span"] == problem["span"]
+    with_note = withheld.replace(b"{p.note}", b"Note {p.note}")
+    result = run("inspect", "-", "--pick", "p", "fog", data=with_note)
+    assert result["caption"].count("Missing evidence for 'wet'.") == 1
+    assert "Open" not in result["caption"] and "Note" not in result["caption"]
+
+    # A constant arm needs a fix to the sentence, independent of the row.
+    for gap in ("", "\u3000"):
+        blank = data.replace('"\u00a0{p.note}\u3000"'.encode(), f'"{gap}"'.encode())
+        error = run("inspect", "-", data=blank, error="empty_caption")
+        assert error["span"] == span(blank, f'"{gap}"', 272)
+        assert "day" not in error["message"] and "fog" not in error["message"]
+
+    assert run("inspect", "-", data=data.replace(b'fog 1 ""', b'fog 1 "X"'))["pick"]["key"] == "day"
+    repaired = data.replace(b"fog 1", b"fog 0").replace(b"{p.note}", b"Note {p.note}")
+    args = ("inspect", "-", "--pick", "p", "fog")
+    report = run(*args, data=repaired)
+    word, = [part for part in report["words"] if part.get("cell", {}).get("column") == "note"]
+    assert word["text"] == "" and word["span"] == span(repaired, "{p.note}")
+    assert word["cell"] == dict(key="fog", column="note", span=span(repaired, '""'))
+    assert word["decision"]["result"] == "no"
+
+    # A doubled pair of braces is literal. Only the second spelling is a field.
+    braces = repaired.replace(b"{p.twin}", b"{{p.note}} {{{p.note}}}")
+    quoted = run(*args, data=braces)
+    assert quoted["caption"].startswith("池 {p.note} {} ")
+    field = next(w for w in quoted["words"] if "cell" in w)
+    start = braces.index(b"{{{p.note}}}") + 2
+    assert field["text"] == "" and field["span"] == span(braces, "{p.note}", start)
+    assert field["cell"] == word["cell"]
+
+    same = repaired.replace(b'fog 0 ""', b'fog 0 "not recorded"').replace(b"{p.twin}", b"{p.note}{p.twin}")
+    report = run(*args, data=same)
+    focused = run(*args, "--at", "1", "dot", data=same)
+    assert focused["words"] == report["words"] and focused["table"] == report["table"]
+    fields = [part for part in report["words"] if "cell" in part]
+    assert [w["cell"]["column"] for w in fields] == ["note", "twin", "note"]
+    assert [w["text"] for w in fields] == ["not recorded"] * 3
+    start = same.index(b'say "')
+    for w in fields:
+        expected = span(same, "{p." + w["cell"]["column"] + "}", start)
+        assert w["span"] == expected
+        start = expected["end"]
+    _, note, twin = report["table"]["rows"][1]["cells"]
+    assert (note["kind"], note["value"]) == ("text", "not recorded")
+    assert (twin["kind"], twin["value"]) == ("missing", None)
+    assert [w["cell"]["span"] for w in fields] == [note["span"], twin["span"], note["span"]]
+
+    # A cell can carry a recorded space. It cannot explain the drawing on its own.
+    for point in (32, 0xA0, 0x1680, *range(0x2000, 0x200B), 0x202F, 0x205F, 0x3000):
+        note = repaired.replace(b'fog 0 ""', b'fog 0 "' + chr(point).encode() + b'"')
+        seen = run(*args, data=note)
+        assert seen["table"]["rows"][1]["cells"][1]["value"] == chr(point)
+        assert [w["text"] for w in seen["words"] if w.get("cell", {}).get("column") == "note"] == [chr(point)]
+        run(*args, data=note.replace(b"Note ", b""), error="empty_caption")
+
+    missing = repaired.replace(b"fog 0", b"fog _").replace(b"frame", b"test dry = p.n == 0\r\nframe")
+    report = run(*args, data=missing)
+    assert [d["result"] for d in report["decisions"]] == ["missing", "missing"]
+    assert report["caption"].endswith("Missing evidence for 'wet'.")
+    assert "dry" not in report["caption"] and "Note" not in report["caption"]
+    assert all(w["decision"]["chosen"] is None for w in report["words"] if "decision" in w)
+
+    for size in (254, 255, 256):
+        # 2,048 + separator + 7 * 256 + size, even though this arm is hidden.
+        large = data.replace("池 {p.twin}".encode(), b"x" * 2048).replace(b'fog 1 ""', b'fog 1 "' + b"n" * 256 + b'"')
+        large = large.replace(data[272:], b'"' + 7 * b"{p.note}" + size * b"z" + b'"')
+        run("inspect", "-", data=large, error="limit_reading" if size == 256 else None)
+
+
+def hidden_syntax(run):
+    prefix = b"""glide trial 1
+drive x = 1 in 0..1 step 1
+test full = x == 1
+frame 80 80 fill paper {
+ dot = circle (40,40) radius 4 fill ink
+}
+say "Scale"
+say if full """
+    for statement, bad in [
+        ('when "Here" else "Away"', "when"),
+        ('then Here else "Away"', "Here"),
+        ('then "Here" otherwise "Away"', "otherwise"),
+        ('then "Here" else Away', "Away"),
+    ]:
+        data = prefix + statement.encode()
+        issue = run("inspect", "-", data=data, error="say_branch")
+        assert issue["span"] == span(data, bad, len(prefix)), (statement, issue)
+    end = prefix + b'then "Here" else'
+    problem = run("inspect", "-", data=end + b'  # unknown', error="say_branch")
+    assert problem["span"] == span(end, "", len(end))
+    assert run("inspect", "-", data=end + b' "Away"')["caption"] == "Scale Here"
+    run("inspect", "-", data=end + b' "Away" extra', error="syntax_trailing")
+
+
+def repeated_notice(run):
+    """Two frames use one unresolved test. Reserve one notice and one separator."""
+    initial = (b'glide trial 1\nrows t(n number?, note text) {\n a _ "' + b"x" * 256 +
+               b'"\n}\npick p from t at a\ntest q = p.n == 1\n'
+               b'part pin() {\n tip = circle (0,0) radius 2 fill ink\n}\n')
+    frame = (b'frame 40 20 fill paper {\n base = line (2,15) (38,15) stroke ink width 1\n'
+             b' badge = if q then pin() at (20,15) else omit\n}\n')
+    notice = " Missing evidence for 'q'."
+    size = 4096 - 15 * 256 - len(notice)
+    edge = initial + frame * 2 + b'say "' + b"{p.note}" * 15 + b"z" * size
+    report = run("inspect", "-", data=edge + b'"')
+    assert report["caption"] == "x" * (15 * 256) + "z" * size + notice
+    assert len(report["frames"]) == 2 and len(report["caption"]) == 4096
+    run("inspect", "-", data=edge + b'z"', error="limit_reading")
+
+
+def required_text(run, source):
+    """Check White_Space without relying on the host's notion of blank text."""
+    spaces = (9, 10, 11, 12, 13, 32, 0x85, 0xA0, 0x1680, *range(0x2000, 0x200B),
+              0x2028, 0x2029, 0x202F, 0x205F, 0x3000)
+    data = b"\xef\xbb\xbf" + source.rstrip(b"\r\n").replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    start = data.index(b'\r\nsay "') + len(b'\r\nsay "')
+    main = data[start:data.index(b'"\r\n', start)]
+    yes, no = ANSWERS["yes"].encode(), ANSWERS["no"].encode()
+    for point in spaces:
+        gap = chr(point).encode()
+        if point < 32 or point in (0x85, 0x2028, 0x2029):
+            early = {9: "caption_control", 10: "caption_unclosed"}.get(point, "control")
+            run("inspect", "-", data=data.replace(no, gap), error=early)
+            continue
+        for sentence in (main, yes, no):
+            blank = data.replace(sentence, gap)
+            problem = run("inspect", "-", data=blank, error="empty_caption")
+            assert problem["span"] == span(blank, '"' + chr(point) + '"')
+        label = data.replace(b"Lock log", gap)
+        issue = run("inspect", "-", data=label, error="empty_label")
+        assert issue["span"] == span(label, '"' + chr(point) + '"')
+        run("inspect", "-", data=data.replace(b'oneof("shut"', b'oneof("' + gap + b'"'), error="choice_value")
+        padded = gap + "水".encode() + gap
+        report = run("inspect", "-", data=data.replace(yes, padded))
+        assert report["caption"].endswith(padded.decode())
+    # Zero-width characters outside White_Space do not imply a visible glyph.
+    for value in ("\u200b", "\u200d", "e\u0301", "é", "आम", "ข้าว", "👩‍🎨", "a" * 300):
+        report = run("inspect", "-", data=data.replace(yes, value.encode()))
+        assert report["caption"].endswith(value)
+
+    for n in (255, 256, 257):
+        limit = "limit_cell_text" if n > 256 else None
+        token = "é".encode() + b"x" * (n - 2)
+        run("inspect", "-", data=data.replace(b"Lock log", token), error=limit)
+        run("inspect", "-", data=data.replace(b'"open")?', b'"open","' + token + b'")?'), error=limit)
+    for n in (2047, 2048, 2049):
+        run("inspect", "-", data=data.replace(yes, b"a" * n), error="limit_caption" if n > 2048 else None)
+
+
 def check(program, folder):
     source = REPORT.read_bytes()
     path = folder / "River log.glide"
@@ -205,7 +381,7 @@ def check(program, folder):
         assert not (p.stdout if error else p.stderr)
         assert path.read_bytes() == source and list(folder.iterdir()) == [path]
         if "--text" in args:
-            return p.stdout.decode()
+            return (p.stderr if error else p.stdout).decode()
         if args[0] == "render" and not error:
             return p.stdout
         report = json.loads(p.stderr if error else p.stdout)
@@ -242,6 +418,10 @@ def check(program, folder):
         lock_trace(data, result, key, expected.split())
         return result
 
+    for answer in ("yes", "no"):
+        blank = source.replace(ANSWERS[answer].encode(), "\u00a0\u3000".encode())
+        assert blank != source
+        run("inspect", "-", data=blank, error="empty_caption")
     lower = source.replace(b'4 4 "shut"', b'4 3.5 "shut"')
     negative = verify(lower, "yes no yes yes")
     presentation(run, lower, negative, "no")
@@ -269,7 +449,11 @@ def check(program, folder):
     assert [r["key"] for r in changed["table"]["rows"]] == ["go", "enter", "wait"]
     assert run("inspect", path.name) == original and REPORT.read_bytes() == source
     omissions(run)
-    print("PASS  Condition evidence, branch choices, omissions, restored inputs and accessible SVG readings.")
+    hidden_readings(run)
+    repeated_notice(run)
+    hidden_syntax(run)
+    required_text(run, source)
+    print("PASS  Conditions, omissions, hidden readings, cell identity, restored inputs and accessible SVG.")
 
 
 if __name__ == "__main__":

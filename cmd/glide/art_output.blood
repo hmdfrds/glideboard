@@ -149,7 +149,7 @@ priv fn write_art_shape(mut w: std.json.Writer, f: glide.ArtFrame, shape: glide.
             w.field_f64("radius", radius)
         }
         .Label { text, at, offset, size } => {
-            if text.len > glide.MAX_CELL_TEXT || text.trim() == "" || !art_size(size) ||
+            if text.len > glide.MAX_CELL_TEXT || !glide.nonblank_text(text) || !art_size(size) ||
                !art_position(mut w, "at", at) || !art_position(mut w, "offset", offset) { return false }
             if glide.art_baseline(at, offset, f.width, f.height) is .None { return false }
             w.field_str("kind", "text")
@@ -267,8 +267,12 @@ priv fn write_art_details(mut w: std.json.Writer, source: str, c: glide.Composit
             if !write_model_ref(mut w, source, model, link, part.span, model.terms.len()) { return false }
         }
         if part.cell is .Some(cell) {
+            // Equal readings can come from different fields. Match the
+            // written reference and its resolved text as well as the address.
+            let field = "{${c.pick.name}.${cell.column}}"
+            if cell.key != c.pick.key || source[part.span.start..part.span.end] != field { return false }
             w.key("cell")
-            if cell.key != c.pick.key || !write_cell_ref(mut w, c.table, cell) { return false }
+            if !write_cell_ref(mut w, c.table, cell, .Some(part.text.clone())) { return false }
         }
         w.end_object()
     }

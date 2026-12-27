@@ -34,11 +34,21 @@ priv fn field_index(t: Table, scope: str, name: str, span: Span, mut errors: Vec
     .Some(ix)
 }
 
+/// A trial reading has its own quoted range, including an unselected arm.
+/// The older rows format has no per-sentence requirement.
+priv struct ReadingSite { span: Span, rule: str = "", arm: str = "" }
+
+priv fn blank_reading(site: ReadingSite, key: str, mut errors: Vec<Diagnostic>) {
+    let what = if site.rule == "" { "main reading" } else { "${site.arm} reading of '${site.rule}'" }
+    let suffix = if key == "" { "" } else { " for row '$key'" }
+    report(mut errors, site.span, "empty_caption", "The $what is blank$suffix. Add words to this reading.")
+}
+
 priv fn row_words(table: Table, pick: RowPick, runs: Vec<Run>, row: u64, model: Option<Sample>,
-                  require_text: bool, mut errors: Vec<Diagnostic>) -> Option<Vec<Words>> {
+                  site: Option<ReadingSite>, mut errors: Vec<Diagnostic>) -> Option<Vec<Words>> {
     let left = MAX_READING
     let words: Vec<Words> = []
-    let visible = false
+    let nonblank = false
     for run in runs {
         let part = if run.fact == "" { Words { text: run.text.clone(), span: run.span } }
         else if model is .Some(s) && !run.fact.contains(".") {
@@ -57,12 +67,14 @@ priv fn row_words(table: Table, pick: RowPick, runs: Vec<Run>, row: u64, model: 
             return .None
         }
         left -= part.text.len
-        if require_text && !visible && part.text.trim() != "" { visible = true }
+        if site is .Some(_) && !nonblank && nonblank_text(part.text) { nonblank = true }
         words.push(part)
     }
-    if require_text && !visible {
-        let span = if row < table.rows.len() { table.rows[row].span } else { runs[0].span }
-        report(mut errors, span, "empty_caption", "Give every selection a nonblank reading.")
+    if site is .Some(origin) && !nonblank {
+        let key = if row < table.rows.len() && words.find_index(|w| w.cell is .Some(_)) is .Some(_) {
+            table.rows[row].key.clone()
+        } else { "" }
+        blank_reading(origin, key, mut errors)
         return .None
     }
     .Some(words)
@@ -71,7 +83,7 @@ priv fn row_words(table: Table, pick: RowPick, runs: Vec<Run>, row: u64, model: 
 priv fn resolve_field_words(table: Table, pick: RowPick, runs: Vec<Run>, selected: u64,
                             mut words: Vec<Words>, mut errors: Vec<Diagnostic>) {
     for i in 0..table.rows.len() {
-        let row = row_words(table, pick, runs, i, .None, false, mut errors) ?? return
+        let row = row_words(table, pick, runs, i, .None, .None, mut errors) ?? return
         if i == selected { words = row }
     }
 }

@@ -39,12 +39,8 @@ priv fn check_art_shape(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, i: u
             check_art_point(spec, body, i, to, mut errors) && art_ink(spec, scope, ink, mut errors) is .Some(_)
         .Disc { centre, ink, .. } =>
             check_art_point(spec, body, i, centre, mut errors) && art_ink(spec, scope, ink, mut errors) is .Some(_)
-        .Label { text, at, offset, ink, .. } => {
+        .Label { at, offset, ink, .. } => {
             if model_point(spec, offset, mut errors) is .None { return false }
-            if text.trim() == "" {
-                report(mut errors, item.name.span, "empty_label", "Provide visible words for this label.")
-                return false
-            }
             check_art_point(spec, body, i, at, mut errors) && art_ink(spec, scope, ink, mut errors) is .Some(_)
         }
         .Call(call) => {

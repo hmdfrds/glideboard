@@ -43,7 +43,7 @@ priv fn paint_value(c: Composition, paint: ArtInk, dark: bool) -> Option<u32> {
 }
 
 priv fn label_width(text: str, size: f64) -> Option<f64> {
-    if text.len > MAX_CELL_TEXT || text.trim() == "" { return .None }
+    if text.len > MAX_CELL_TEXT || !nonblank_text(text) { return .None }
     let width = 0u64
     let i = 0u64
     while i < text.len {
