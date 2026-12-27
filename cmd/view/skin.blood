@@ -19,7 +19,7 @@ priv fn label(mut v: ui.View<Msg>, key: str, text: str, size: f32, strong: bool,
 }
 
 /// Text remains readable on a narrow page, even for an unbroken identifier.
-priv fn lines(mut v: ui.View<Msg>, key: str, text: str, width: f32, size: f32, strong: bool, ink: ui.Color) {
+priv fn lines(mut v: ui.View<Msg>, key: str, text: str, width: f32, size: f32, strong: bool, ink: ui.Color, at_press: bool = false) {
     let font = font_of(size, strong)
     let style = v.style(ui.Style { font, color: .Some(ink) })
     v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: 2.0 }) { mut v =>
@@ -40,6 +40,7 @@ priv fn lines(mut v: ui.View<Msg>, key: str, text: str, width: f32, size: f32, s
             }
             if end == start { break }
             v.text_box("line $start", text[start..end], .Fill, .Hug, style)
+            if at_press { v.describe(ui.READ_ONLY, "At press.") }
             start = end
         }
     }

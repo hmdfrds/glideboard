@@ -3,7 +3,10 @@ namespace glideview
 
 priv struct Drag {
     grab: glide.Grab, before: glide.Selection, mark: str, block: u64, start: i64
-    area: Fit
+    area: Fit, input: u64
+    // One bounded page at press, including any warning above the frame.
+    // State.image remains the latest complete, validated trial.
+    layout: glide.Picture, notice: str
 }
 
 priv struct State {
@@ -96,12 +99,13 @@ priv fn choose(mut s: State, selection: glide.Selection, active: Option<(u64, Fi
     true
 }
 
+priv fn restore_press(mut s: State, d: Drag) {
+    if choose(mut s, d.before) && d.notice.starts_with("Cannot") { s.notice = d.notice.clone() }
+}
+
 priv fn restore(mut s: State) {
-    if s.drag is .Some(d) {
-        let previous = d.before.clone()
-        s.drag = .None
-        let _ = choose(mut s, previous)
-    }
+    let .Some(d) = s.drag.take() else { return }
+    restore_press(mut s, d)
 }
 
 priv fn update(mut s: State, move msg: Msg) {
@@ -121,7 +125,7 @@ priv fn update(mut s: State, move msg: Msg) {
             s.notice = "Cannot show that position. The previous reading was restored."
             return
         }
-        let _ = choose(mut s, drag.before)
+        restore_press(mut s, drag)
         return
     }
     let dragging = s.drag is .Some(_)
@@ -160,10 +164,15 @@ priv fn update(mut s: State, move msg: Msg) {
             let _ = choose(mut s, selection)
         }
         .Press { track, y, area } => {
+            if dragging { return }
             let .Some(grab) = glide.Grab.explore(s.source, track, y, s.selection) else { return }
             let .Some(at_press) = grab.preview(s.source, track, y) else { return }
             let .Some(start) = at_press.preview else { return }
-            s.drag = .Some(Drag { grab, before: s.selection.clone(), mark: track.mark.clone(), block: track.block, start: start.value, area })
+            let .Some(input) = s.image.find(start.name) else { return }
+            s.drag = .Some(Drag {
+                grab, before: s.selection.clone(), mark: track.mark.clone(), block: track.block
+                start: start.value, area, input, layout: s.image.clone(), notice: s.notice.clone()
+            })
         }
         .Move { .. } | .Pick { .. } | .Visit { .. } | .Model(_) => {}
     }

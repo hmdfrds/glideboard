@@ -18,17 +18,18 @@ priv fn hit(frame: glide.Canvas, area: Fit, x: f32, y: f32) -> Option<str> {
     result
 }
 
-priv fn pointer(s: State, index: u64, frame: glide.Canvas, area: Fit, e: ui.InputEvent) -> ui.Reply<Msg> {
+priv fn pointer(scene: str, index: u64, held: str, frame: glide.Canvas, area: Fit, e: ui.InputEvent) -> ui.Reply<Msg> {
     let press = e.kind is .Down { button: .Left, .. }
     let mark = if press {
+        if held != "" { return .Pass }
         hit(frame, area, e.x, e.y) ?? return .Pass
     } else {
-        let .Some(drag) = s.drag else { return .Pass }
-        if drag.block != index { return .Pass }
-        drag.mark.clone()
+        if held == "" { return .Pass }
+        held.clone()
     }
+    // Always sample the actual viewport, including any scroll since press.
     let track = glide.Track {
-        scene: s.selection.scene.clone(), block: index, mark
+        scene: scene.clone(), block: index, mark
         left: (e.rect.x + area.x).to_f64(), top: (e.rect.y + area.y).to_f64()
         width: area.width.to_f64()
     }
@@ -49,6 +50,18 @@ priv fn frame_view(mut v: ui.View<Msg>, s: State, i: u64, frame: glide.Canvas, w
         return
     }
     let words = "Frame. "
+    let held = ""
+    let frozen = false
+    if live && s.drag is .Some(d) {
+        if d.block == i {
+            held = d.mark.clone()
+            let b = s.image.bindings[d.input]
+            words.push("Live panel ${i + 1}. ${b.name} ${glide.reading(b)}. Other readings at press. ")
+        } else {
+            frozen = true
+            words.push("At press. ")
+        }
+    }
     let grips = false
     for element in frame.elements {
         words.push(element.name)
@@ -59,23 +72,26 @@ priv fn frame_view(mut v: ui.View<Msg>, s: State, i: u64, frame: glide.Canvas, w
     v.canvas("art", ui.Size { w: width, h: area.height + 28.0 }) { mut c, _ =>
         paint(mut c, frame, area, night)
     }
-    v.describe(0u8, words)
+    v.describe(if frozen { ui.READ_ONLY } else { 0u8 }, words)
     if live && grips {
-        v.on_input() { move e => pointer(s, i, frame, area, e) }
+        let scene = s.selection.scene.clone()
+        // Keep the frame in the semantic tree even while another owns capture.
+        v.on_input() { move e => if frozen { .Pass } else { pointer(scene, i, held, frame, area, e) } }
     }
 }
 
 priv fn picture(mut v: ui.View<Msg>, s: State, pic: glide.Picture, live: bool, width: f32, height: f32) {
     let night = dark(s)
     let paper = tone(night, "paper")
-    let trial = live && s.selection.preview is .Some(_)
+    let at_press = live && s.drag is .Some(_)
+    let trial = live && pic.bindings.any(|b| b.temporary)
     let accent = if trial { tone(night, "coral") } else { tone(night, "teal") }
     let state = if !live { "Pinned source" } else if trial { "Trial" } else { "Source" }
     let heading = "$state   /   ${pic.scene}"
     let style = v.style(ui.Style { bg: .Some(paper), border_w: 1.0, border: .Some(rule(night)), radius: 16.0 })
     let inner = width - 32.0
     v.col(if live { "live" } else { "reference" }, ui.Box { w: .Fixed(width), h: .Hug, pad: ui.Insets.xy(16.0, 16.0), gap: 12.0, style }) { mut v =>
-        lines(mut v, "scene", heading, inner, 15.0, true, accent)
+        lines(mut v, "scene", heading, inner, 15.0, true, accent, at_press)
         divider(mut v, "under", night)
         if pic.panels.len() == 0 {
             lines(mut v, "empty", "Add a frame, caption or chain to draw here.", inner, 16.0, false, muted(night))
@@ -83,8 +99,16 @@ priv fn picture(mut v: ui.View<Msg>, s: State, pic: glide.Picture, live: bool, w
         for i in 0..pic.panels.len() {
             v.col_at("panel", i, ui.Box { w: .Fixed(inner), h: .Hug }) { mut v =>
                 match pic.panels[i].output {
-                    .Drawing(frame) => frame_view(mut v, s, i, frame, inner, height, live)
-                    .Caption { text, .. } => lines(mut v, "reading", text, inner, 20.0, true, tone(night, "ink"))
+                    .Drawing(frame) => {
+                        // A trial can even turn an earlier frame into a wrapped
+                        // refusal. Only the captured canvas changes during drag.
+                        if live && s.drag is .Some(d) && d.block == i && s.image.panels[i].output is .Drawing(current) {
+                            frame_view(mut v, s, i, current, inner, height, true)
+                        } else {
+                            frame_view(mut v, s, i, frame, inner, height, live)
+                        }
+                    }
+                    .Caption { text, .. } => lines(mut v, "reading", text, inner, 20.0, true, tone(night, "ink"), at_press)
                     .Chain(graph) => {
                         lines(mut v, "graph", "Graph · panel ${i + 1}", inner, 15.0, true, accent)
                         chain(mut v, graph, inner, night)
@@ -96,24 +120,24 @@ priv fn picture(mut v: ui.View<Msg>, s: State, pic: glide.Picture, live: bool, w
             for i in 0..pic.bindings.len() {
                 let b = pic.bindings[i]
                 let value = "${b.name}   ${glide.reading(b)}"
-                lines(mut v, "caption $i", value, inner, 14.0, false, if b.temporary { accent } else { muted(night) })
+                lines(mut v, "caption $i", value, inner, 14.0, false, if b.temporary { accent } else { muted(night) }, at_press)
             }
         }
     }
 }
 
-priv fn plates(mut v: ui.View<Msg>, s: State, width: f32, height: f32) {
+priv fn plates(mut v: ui.View<Msg>, s: State, pic: glide.Picture, width: f32, height: f32) {
     // Always fit the pinned and trial picture at the same scale.
     if s.pinned && width >= 600.0 {
         let each = (width - 16.0) * 0.5
         v.row("compare", ui.Box { w: .Fixed(width), h: .Hug, gap: 16.0 }) { mut v =>
             picture(mut v, s, s.fixed, false, each, height)
-            picture(mut v, s, s.image, true, each, height)
+            picture(mut v, s, pic, true, each, height)
         }
     } else {
         v.col("pages", ui.Box { w: .Fixed(width), h: .Hug, gap: 16.0 }) { mut v =>
             if s.pinned { picture(mut v, s, s.fixed, false, width, height) }
-            picture(mut v, s, s.image, true, width, height)
+            picture(mut v, s, pic, true, width, height)
         }
     }
 }

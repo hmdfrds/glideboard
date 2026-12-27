@@ -1,0 +1,136 @@
+/// Disposable glideview.main entry. Run once per revision in an empty directory.
+namespace glideview
+
+/// Use the desktop host's pointer wire (sixteenths of a point, left button).
+/// Present every event separately, so Up uses the geometry actually shown after Move.
+priv fn drag_proof_event(mut window: ui.Window, mut scene: ui.Scene<Msg>, mut s: State,
+                      kind: u32, y: f32, t_ns: u64) -> bool needs { ui.WindowHost } {
+    let ev = ui.engine.HostEvent { kind, mods: 0u32, a: 2560, b: (16.0 * y).to_i32(), t_ns }
+    if !window.route_event(ev, mut scene, mut s) { return false }
+    Desktop.after_input(mut s, mut scene, false)
+    let frame = scene.step_host(s, mut window)
+    let _ = window.present(mut scene, frame, scene.wants_frame())
+    // Down may be visually neutral. The intermediate frame must reach the surface.
+    kind != ui.engine.EV_MOVE || !(frame is .Idle)
+}
+
+priv fn drag_proof_rgb(px: [u8], x: u64, y: u64) -> u32 {
+    let i = 4u64 * (320u64 * y + x)
+    (px[i + 2].to_u32() << 16) | (px[i + 1].to_u32() << 8) | px[i].to_u32()
+}
+
+priv fn drag_proof_near(rgb: u32, expected: u32) -> bool {
+    for shift in [0u32, 8u32, 16u32] {
+        let a = ((rgb >> shift) & 255u32).to_f32()
+        let b = ((expected >> shift) & 255u32).to_f32()
+        if (a - b).abs() > 8.0 { return false }
+    }
+    true
+}
+
+/// Probe the actual BGRA surface, independently of the viewer's stroke declarations.
+/// At 320 pt the 160 by 124 frame is centred at x=160 with 236 pt of usable width.
+priv fn drag_proof_still(window: ui.Window, s: State, r: ui.Rect, caption: ui.Rect,
+                      file: str, high: bool, night: bool) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
+    if !capture(window, Launch { path: "", w: 320.0, h: 960.0, capture: file.clone() }) { return false }
+    let total = 320u64 * 960 * 4
+    let px = Vec.filled<u8>(total, 0)
+    if window.read_pixels(mut px) != total { return false }
+    if r.y < 0.0 || r.y + 200.0 >= 960.0 { return false }
+    let middle = (r.y + 14.0 + 62.0 * 1.475).to_u64()
+    let top = (r.y + 14.0 + 12.0 * 1.475).to_u64()
+    let bottom = (r.y + 14.0 + 112.0 * 1.475).to_u64()
+    let bar = drag_proof_rgb(px.view_of(), 100, middle)
+    // Two pixels right of the grip centre is outside the filled rectangle.
+    let upper = drag_proof_rgb(px.view_of(), 162, top)
+    let lower = drag_proof_rgb(px.view_of(), 162, bottom)
+    let paper = if night { 0x102630u32 } else { 0xFAF9F4u32 }
+    let teal = if night { 0x72DED3u32 } else { 0x006967u32 }
+    let coral = if night { 0xFFAC91u32 } else { 0xA13F31u32 }
+    let b = s.image.bindings[0]
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("file", file)
+    w.field_f64("canvas_y", r.y.to_f64())
+    w.field_f64("caption_h", caption.h.to_f64())
+    w.field_bool("drag", s.drag is .Some(_))
+    w.field_f64("value", b.value.to_f64() / 1000.0)
+    w.field_bool("temporary", b.temporary)
+    w.field_u64("bar_rgb", bar.to_u64())
+    w.field_u64("upper_rgb", upper.to_u64())
+    w.field_u64("lower_rgb", lower.to_u64())
+    w.end_object()
+    let line = w.finish().concat("\n")
+    try { std.sys.Stdio.write_out(line)? } catch { _ => return false }
+    b.temporary == high && b.value == (if high { 1000000000i64 } else { 0i64 }) &&
+        drag_proof_near(bar, if high { teal } else { paper }) &&
+        drag_proof_near(upper, if high { coral } else { paper }) &&
+        drag_proof_near(lower, if high { paper } else { coral })
+}
+
+priv fn drag_trial(original: bool, theme: str, ten: bool) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
+    let words = if ten { "{a} {a} {a} {a} {a} {a} {a} {a} {a} {a}" } else { "{a}" }
+    let src = "glide 1\na = input 0 in 0..1000000 step 1000000\nsay \"$words\"\nframe 160 124 {\ny = scale 0..1000000 to 112..12\nbar = rect (12,y(a)) (80,112) fill teal\npull = handle a along y at x=80\n}"
+    let .Some(s) = open_view(glide.read(src), glide.Selection {}, theme, .None) else { return false }
+    if s.image.bindings.len() != 1 || s.fixed.bindings.len() != 1 { return false }
+    let night = theme == "dark"
+    let name = if ten { "$theme-ten" } else { "$theme-one" }
+    let window = ui.Window.open(320.0, 960.0, "Wrapping gauge", chrome(s), .Headless { scale: .Scale1x })
+    if !window.is_open() { return false }
+    defer window.close()
+    let scene = ui.Scene.new<Msg>(320.0, 960.0)
+    scene.prefer(.Instant)
+    let initial = scene.step_host(s, mut window)
+    let _ = window.present(mut scene, initial, false)
+    let live = ui.key("root").child("scroll").child("pages").child("live")
+    let art = live.child("panel").index(1).child("art")
+    let reading = live.child("panel").index(0).child("reading")
+    let start = scene.rect_of(art) ?? return false
+    let short = scene.rect_of(reading) ?? return false
+    if start.x != 28.0 || start.w != 264.0 || s.drag is .Some(_) { return false }
+    if !drag_proof_still(window, s, start, short, "$name-before.png", false, night) { return false }
+
+    let y = start.y + 14.0 + 112.0 * 1.475
+    let end = y - 147.5
+    if !drag_proof_event(mut window, mut scene, mut s, ui.engine.EV_DOWN, y, 10000000u64) { return false }
+    if s.drag is .None || s.image.bindings[0].value != 0 { return false }
+    if !drag_proof_event(mut window, mut scene, mut s, ui.engine.EV_MOVE, end, 30000000u64) { return false }
+    let held = scene.rect_of(art) ?? return false
+    let during = scene.rect_of(reading) ?? return false
+    if !drag_proof_still(window, s, held, during, "$name-held.png", true, night) || s.drag is .None { return false }
+
+    // Deliberately keep the same absolute endpoint across the intermediate presentation.
+    if !drag_proof_event(mut window, mut scene, mut s, ui.engine.EV_UP, end, 50000000u64) { return false }
+    let released = scene.rect_of(art) ?? return false
+    let after = scene.rect_of(reading) ?? return false
+    let lost = original && ten
+    if !drag_proof_still(window, s, released, after, "$name-released.png", !lost, night) { return false }
+    if s.drag is .Some(_) || s.fixed.bindings[0].value != 0 ||
+       s.source.revision != 1 || s.source.doc.source != src { return false }
+    // Account for any vertical shift by the growth of the preceding caption.
+    if (held.y - start.y - (during.h - short.h)).abs() > 0.1 ||
+       (released.y - start.y - (after.h - short.h)).abs() > 0.1 { return false }
+    if lost { return held.y > start.y + 20.0 && released == start }
+    held == start && (if ten { released.y > start.y + 20.0 } else { released == start })
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let args: Vec<str> = []
+    for raw in std.os.args_bytes() { args.push(std.text.from_utf8_lossy(raw.view_of())) }
+    if args.len() != 1 || (args[0] != "original" && args[0] != "fixed") {
+        std.sys.Stdio.eprintln("Expected original or fixed")
+        return 2
+    }
+    let original = args[0] == "original"
+    provide { ui.WindowHost } {
+        for theme in ["light", "dark"] {
+            for ten in [false, true] {
+                if !drag_trial(original, theme, ten) {
+                    std.sys.Stdio.eprintln("Gauge check failed for $theme, ten references = $ten")
+                    return 1
+                }
+            }
+        }
+        0
+    }
+}
