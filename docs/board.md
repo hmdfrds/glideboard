@@ -112,6 +112,8 @@ These changes are available from this checkout. The released pair stays at [v0.1
 
 [Comparison signs](board-signs.md) use centred bars for added and removed cards and for changes hidden inside a closed group.
 
+[Code in linked boards](board-code.md) uses measured text advances across coloured words. When the lettering would be too small, the card omits the code lines.
+
 ## What moved
 
 The source is [Workspace at dd6e84b](https://github.com/hmdfrds/workspace/commit/dd6e84bf7733117fc01f2c9ec1a654031a5613b6). The nine reader source and test files are unchanged. The manifest adds a version and updates the description. The view replaces the previous theme service, four view helpers and test harness with local code and Blood's UI. No host pages, projects, data or application services moved.

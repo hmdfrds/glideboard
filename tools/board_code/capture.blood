@@ -1,0 +1,143 @@
+/// Run in an empty directory. Each PNG has one matching JSON line on stdout.
+namespace codeproof
+
+priv const OUTER: str = "cards: Look up a card { link: inside.board }"
+priv const INNER: str = "c: |java\n return cards.find(number);\n //turn cards.find(number);\n|"
+priv const WIDTHS: [f32; 3] = [112.0, 166.0, 292.0]
+priv const W: f32 = 586.0
+priv const H: f32 = 144.0
+
+priv struct Example { state: boardview.State, held: boardview.Held }
+
+/// With the usual 16-point margins and a 260-point linked card, these
+/// previews request about 4, 6.7 and 13 points for the same code.
+priv fn draw(ex: Example, mut v: ui.View<boardview.Msg>) {
+    let paper = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(ex.held.style.ink.page, 1.0)) })
+    v.row("panels", ui.Box { w: .Fixed(W), h: .Fixed(H), gap: 8.0, style: paper }) { mut v =>
+        for i in 0..WIDTHS.len() {
+            let width = WIDTHS[i]
+            v.col_at("panel", i, ui.Box { w: .Fixed(width), h: .Fixed(H) }) { mut v =>
+                boardview.small(mut v, ex.state, width, H, ex.held)
+            }
+        }
+    }
+}
+
+priv fn rect(mut w: std.json.Writer, x: f32, y: f32, width: f32, height: f32) {
+    w.field_f64("x", x.to_f64())
+    w.field_f64("y", y.to_f64())
+    w.field_f64("w", width.to_f64())
+    w.field_f64("h", height.to_f64())
+}
+
+/// Identify the child paint group by the full path from this panel.
+/// Its card remains measurable even when all its text has been omitted.
+priv fn panel(mut w: std.json.Writer, i: u64, scene: ui.Scene<boardview.Msg>, window: ui.Window) -> bool needs { ui.WindowHost } {
+    let ground = ui.key("panels").child("panel").index(i).child("board").child("ground")
+    let cards = ground.child("inner").child("at").index(0).child("in").child("cards")
+    let d = scene.slab.v.decl
+    let node = d.id.find_index(|id| id == cards) ?? return false
+    let box = scene.slab.shown.presented[node]
+    let backgrounds = [p.mark.at for p in d.paints if p.node.to_u64() == node]
+    if backgrounds.len() != 1 || box.w <= 0.0 || box.h <= 0.0 { return false }
+    let card = backgrounds[0]
+    w.begin_object()
+    w.field_f64("width", WIDTHS[i].to_f64())
+    w.field_u64("node", node)
+    w.key("box")
+    w.begin_object()
+    rect(mut w, box.x, box.y, box.w, box.h)
+    w.end_object()
+    w.key("card")
+    w.begin_object()
+    rect(mut w, box.x + card.x, box.y + card.y, card.w, card.h)
+    w.end_object()
+    w.key("runs")
+    w.begin_array()
+    let bytes = d.bytes.view_of()
+    for run in d.paint_texts {
+        if run.node.to_u64() != node { continue }
+        let start = run.byte_off.to_u64()
+        let text = std.text.from_utf8_lossy(bytes[start..start + run.byte_len.to_u64()])
+        let ix = window.core.fb.runs.find_index(|r| r.byte_off == run.byte_off && r.byte_len == run.byte_len) ?? return false
+        let encoded = window.core.fb.runs[ix]
+        if encoded.face != run.face || run.face != ui.FACE_MONO { return false }
+        // Ask the live host with the actual face and size. A new View
+        // would supply a fallback width on its first uncached pass.
+        let advance = window.measure_text(text, run.size_pt, run.face, "")
+        if !(advance > 0.0) { return false }
+        let rgb = (run.rgb[0].to_u32() << 16) | (run.rgb[1].to_u32() << 8) | run.rgb[2].to_u32()
+        w.begin_object()
+        w.field_str("text", text)
+        rect(mut w, box.x + run.x, box.y + run.y, run.w, run.h)
+        w.field_f64("local_x", run.x.to_f64())
+        w.field_f64("local_y", run.y.to_f64())
+        w.field_f64("size", run.size_pt.to_f64())
+        w.field_u64("size16", encoded.size_milli.to_u64())
+        w.field_u64("face", run.face.to_u64())
+        w.field_u64("rgb", rgb.to_u64())
+        w.field_f64("advance", advance.to_f64())
+        w.end_object()
+    }
+    w.end_array()
+    w.end_object()
+    true
+}
+
+priv fn capture(dark: bool, scale: u64, path: str) -> bool needs { ui.WindowHost, std.sys.Stdio } {
+    let state = boardview.State.of(OUTER)
+    let child = boardview.State.of(INNER)
+    if state.board.bad.len() != 0 || state.links() != ["inside.board"] ||
+       child.board.bad.len() != 0 || child.board.scenes.len() != 1 ||
+       child.board.scenes[0].nodes.len() != 1 { return false }
+    let code = child.board.scenes[0].nodes[0]
+    if code.id != "c" || !(code.shape is .Code) || code.tongue != "java" ||
+       code.lines != ["return cards.find(number);", "//turn cards.find(number);"] { return false }
+    let style = if dark { boardview.DARK.style() } else { boardview.LIGHT.style() }
+    style.calm = true
+    let held = boardview.Held { style }
+    held.boards.insert("inside.board", child)
+    let ex = Example { state, held }
+    let backing = if scale == 1 { ui.BackingScale.Scale1x } else { ui.BackingScale.Retina2x }
+    let window = ui.Window.open(W, H, "Linked code", if dark { .Dark } else { .Light }, .Headless { scale: backing })
+    if !window.is_open() { return false }
+    defer window.close()
+    let scene = ui.Scene.new<boardview.Msg>(W, H)
+    scene.prefer(.Instant)
+    let kind = scene.step_host_with(ex, mut window, draw)
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("file", path)
+    w.field_u64("scale", scale)
+    w.field_u64("width", W.to_u64())
+    w.field_u64("height", H.to_u64())
+    w.field_str("link", "inside.board")
+    w.key("panels")
+    w.begin_array()
+    for i in 0..WIDTHS.len() {
+        if !panel(mut w, i, scene, window) { return false }
+    }
+    w.end_array()
+    w.end_object()
+    let _ = window.present(mut scene, kind, false)
+    let size = window.pixel_size()
+    if size.w.to_u64() != W.to_u64() * scale || size.h.to_u64() != H.to_u64() * scale { return false }
+    if !window.screenshot(path) { return false }
+    let report = w.finish().concat("\n")
+    try {
+        std.sys.Stdio.write_out(report)?
+        true
+    } catch {
+        _ => false
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    provide { ui.WindowHost } {
+        if !capture(false, 1, "light-1.png") { return 1 }
+        if !capture(true, 1, "dark-1.png") { return 2 }
+        if !capture(false, 2, "light-2.png") { return 3 }
+        if !capture(true, 2, "dark-2.png") { return 4 }
+        0
+    }
+}
