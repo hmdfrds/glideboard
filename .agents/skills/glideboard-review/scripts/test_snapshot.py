@@ -33,6 +33,8 @@ class SnapshotTests(unittest.TestCase):
         self.pull = {
             "number": NUMBER, "state": "OPEN", "isDraft": False,
             "baseRefName": "main", "baseRefOid": BASE, "headRefOid": HEAD,
+            "baseRef": {"name": "main", "target": {"oid": BASE}},
+            "headRef": {"target": {"oid": HEAD}},
             "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN",
             "reviewDecision": None, "reviewRequests": {"totalCount": 0},
             "reviewThreads": page(), "latestReviews": page(), "latestOpinionatedReviews": page(),
@@ -123,6 +125,7 @@ class SnapshotTests(unittest.TestCase):
 
     def test_moved_head_keeps_approvals_bound_to_live_commit(self):
         live = HEAD[:-1] + "a"
+        self.pull["headRef"]["target"]["oid"] = live
         self.commit["oid"] = live
         review = {"state": "APPROVED", "commit": {"oid": live}}
         self.pull.update(headRefOid=live, reviewDecision="APPROVED", latestOpinionatedReviews=page(review))
@@ -134,6 +137,33 @@ class SnapshotTests(unittest.TestCase):
         result = evaluate(self.response, NUMBER, BASE, HEAD)
         self.assertEqual(result["head_approvals"], 0)
         self.assertIn("no_current_approval", result["findings"])
+
+    def test_clean_pull_request_can_keep_previous_base_after_main_moves(self):
+        self.pull["baseRef"]["target"]["oid"] = OTHER
+        for expected in [BASE, OTHER]:
+            result = evaluate(self.response, NUMBER, expected, HEAD)
+            self.assertEqual(result["status"], "blocked")
+            self.assertEqual((result["base"], result["pr_base"]), (OTHER, BASE))
+            self.assertIn("base_ref_mismatch", result["findings"])
+            self.assertEqual("base_changed" in result["findings"], expected == BASE)
+        self.pull["baseRefOid"] = OTHER
+        self.assertEqual(evaluate(self.response, NUMBER, OTHER, HEAD)["status"], "clear")
+
+    def test_head_branch_move_invalidates_old_checks_and_approval(self):
+        review = {"state": "APPROVED", "commit": {"oid": HEAD}}
+        self.pull.update(reviewDecision="APPROVED", latestOpinionatedReviews=page(review))
+        self.pull["headRef"]["target"]["oid"] = OTHER
+        result = evaluate(self.response, NUMBER, BASE, HEAD)
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["head_approvals"], 0)
+        self.assertIn("head_ref_mismatch", result["findings"])
+        self.assertIn("different_check_commit", result["findings"])
+
+    def test_deleted_or_incomplete_refs(self):
+        for name in ["baseRef", "headRef"]:
+            for value in [None, {"target": None}, {"target": {"oid": "short"}}]:
+                with self.subTest(ref=name, value=value), patch.dict(self.pull, {name: value}):
+                    self.assert_status("incomplete")
 
     def test_hold_closed_wrong_branch_conflict_or_unknown(self):
         for name, value in [("state", "MERGED"), ("baseRefName", "other"),
@@ -169,6 +199,7 @@ class SnapshotTests(unittest.TestCase):
 
     @patch("snapshot.subprocess.run")
     def test_single_read_only_request_and_stale_base(self, run):
+        self.pull["baseRef"]["target"]["oid"] = OTHER
         self.pull.update(baseRefOid=OTHER, body="private-canary")
         run.return_value.stdout = json.dumps(self.response).encode()
         result = self.run_command(1)
@@ -188,6 +219,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertIs(options.get("shell", False), False)
         self.assertIs(options["stderr"], subprocess.DEVNULL)
         self.assertEqual(options["env"]["GH_PROMPT_DISABLED"], "1")
+        self.pull["baseRef"]["target"]["oid"] = BASE
         self.pull["baseRefOid"] = BASE
         run.return_value.stdout = json.dumps(self.response).encode()
         self.assertEqual(self.run_command(0)["status"], "clear")

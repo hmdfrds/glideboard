@@ -14,6 +14,8 @@ QUERY = """query($number: Int!, $repo: String!, $owner: String!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
       number state isDraft baseRefName baseRefOid headRefOid mergeable mergeStateStatus reviewDecision
+      baseRef { name target { oid } }
+      headRef { target { oid } }
       reviewRequests { totalCount }
       reviewThreads(first: 100) { nodes { isResolved } pageInfo { hasNextPage } }
       latestReviews(first: 100) { nodes { state } pageInfo { hasNextPage } }
@@ -71,9 +73,14 @@ def evaluate(response, number, base, head):
         pr = response["data"]["repository"]["pullRequest"]
         if type(pr["number"]) is not int or pr["number"] != number:
             raise ValueError("Wrong PR.")
-        result["base"] = oid(pr["baseRefOid"])
-        result["head"] = oid(pr["headRefOid"])
-        require(pr["baseRefName"] == "main", "unexpected_base_branch")
+        # A clean PR can report the previous base OID after main advances.
+        result["pr_base"] = oid(pr["baseRefOid"])
+        result["pr_head"] = oid(pr["headRefOid"])
+        result["base"] = oid(pr["baseRef"]["target"]["oid"])
+        result["head"] = oid(pr["headRef"]["target"]["oid"])
+        require(pr["baseRefName"] == pr["baseRef"]["name"] == "main", "unexpected_base_branch")
+        require(result["pr_base"] == result["base"], "base_ref_mismatch")
+        require(result["pr_head"] == result["head"], "head_ref_mismatch")
         require(result["base"] == oid(base), "base_changed")
         require(result["head"] == oid(head), "head_changed")
         require(pr["state"] == "OPEN", "not_open")

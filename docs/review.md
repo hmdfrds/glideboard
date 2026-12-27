@@ -81,14 +81,14 @@ Before resuming, check `git status --short --branch`, `git worktree list --porce
 
 Start with the base and head in the test evidence. The [review skill](../.agents/skills/glideboard-review/SKILL.md#refresh-github-metadata) includes an optional read-only Python tool. It makes a single GitHub CLI request for this repository. Use a trusted installation outside the change under review. Until a trusted copy is available, do the checks below by hand.
 
-The snapshot holds on changed tips, a draft, a blocking review decision, visible change requests, unresolved threads, pending requests or checks, or a merge state other than clean. It checks [GitHub's review fields](https://docs.github.com/en/graphql/reference/pulls) separately so a later comment cannot conceal an earlier decision. It counts approvals on the live head. With no configured approval requirement, zero approvals can coexist with clear metadata. The result always has `merge_authorized: false`.
+The snapshot compares the reported PR commits (`pr_base` and `pr_head`) with the targets of both branch references (`base` and `head`) and with the two reviewed commits. A deleted reference makes the result incomplete. The snapshot holds on a mismatch, a draft, a blocking review decision, visible change requests, unresolved threads, pending requests or checks, or a merge state other than clean. It checks [GitHub's review fields](https://docs.github.com/en/graphql/reference/pulls) separately so a later comment cannot conceal an earlier decision. It counts approvals on the live head. With no configured approval requirement, zero approvals can coexist with clear metadata. The result always has `merge_authorized: false`.
 
 Missing data, a failed request, no checks or more than 100 latest reviews, threads or check contexts makes this snapshot incomplete. A skipped check also needs inspection. Use the PR and paginated results to resolve a hold. Check the conversation, local proof, required check names and their producers independently. Even a successful rollup can omit a check you expected. For an offline exercise run `python -B .agents/skills/glideboard-review/scripts/test_snapshot.py` from a reviewed checkout.
 
 Use the live pull request number and branch names. These read-only commands illustrate the check for [#73](https://github.com/hmdfrds/glideboard/pull/73).
 
 ```sh
-gh pr view 73 --json state,isDraft,baseRefName,baseRefOid,headRefName,headRefOid
+gh pr view 73 --json state,isDraft,baseRefName,baseRefOid,headRefName,headRefOid,mergeable,mergeStateStatus
 gh pr view 73 --json reviewDecision,reviewRequests,reviews,statusCheckRollup
 gh pr view 73 --comments
 git ls-remote origin refs/heads/main refs/heads/feature/46-conditional-art
@@ -114,14 +114,16 @@ query($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
 
 Check that the query succeeded and refers to the right PR before accepting an empty list. If the data is incomplete, verify the conversations in the PR.
 
-1. Match both live tips to the full IDs in the evidence and review. In a clean checkout, `HEAD` must equal the proposed head. Inspect `git diff BASE...HEAD`, substituting the recorded base ID. If `git merge-base --is-ancestor BASE HEAD` fails, reconcile the base before claiming an integrated result. Pin pictures, commands and expected and observed results to the evaluated revision.
+1. Match each PR commit and the corresponding live tip from `git ls-remote` to the full IDs in the evidence and review. For a fork, check the head in its own repository. Stop on a missing or different ID. In a clean checkout, `HEAD` must equal the proposed head. Inspect `git diff BASE...HEAD`, substituting the recorded base ID. If `git merge-base --is-ancestor BASE HEAD` fails, reconcile the base before claiming an integrated result. Pin pictures, commands and expected and observed results to the evaluated revision.
 2. Have an independent reviewer repeat the decisive check and a negative control. For an AI-led implementation include all three review results for the same pair. Record how each finding was resolved, including any remaining gaps. A local repeat, a submitted GitHub approval and a release decision are separate records. A review label or a green unrelated check supplies none of them.
-3. Read the conversations and inline threads on GitHub. Check for requested changes even if the list of requested reviewers is empty. Keep the draft open while a required check has failed or is incomplete, a request or discussion remains unresolved, or evidence is missing. Record optional omissions separately.
+3. Require `OPEN`, a non-draft PR, `MERGEABLE` and `CLEAN`. Recheck an unknown state later. Read the conversations and inline threads on GitHub. Check for requested changes even if the list of requested reviewers is empty. Keep the draft open while a required check has failed or is incomplete, a request or discussion remains unresolved, or evidence is missing. Record optional omissions separately.
 4. Repeat the live checks immediately before merging. If either ID changed, return to draft, compare the new diff, repeat affected checks and renew independent review against the new pair. Rerun checks that depend on changed code, fixtures, dependencies or tools. Always repeat the decisive case and its control on the new pair. If the impact is unclear, repeat the full suite. Use the repository's merge-commit method. Match the reviewed head when merging and recheck the base. A three-dot diff may stay identical after the base advances. Check the two full IDs even when the file list looks the same.
 
 A successful readiness check gives the owner a decision to make. Only merge under the user's authorization, after refreshing the PR and required checks. A draft or unresolved review still blocks the merge. Read the actual repository rules before claiming formal approval.
 
 **Negative control.** At [`615975b`](https://github.com/hmdfrds/glideboard/commit/615975b43f50e210e807cfe192ecfdc9a9ff990b) on base `5dc1c53`, #73 had 309 native passes and 13 completed integration scripts before the 20-minute guard stopped the repeat. The two new condition scripts had yet to run. A hidden sentence of Unicode spaces remained an open finding. The correct outcome was draft.
+
+After [#100](https://github.com/hmdfrds/glideboard/pull/100) merged, one reading of #73 still returned `5dc1c53` as `baseRefOid` and `CLEAN` as the merge state. In that same response `baseRef.target.oid` was already [`2149dd3`](https://github.com/hmdfrds/glideboard/commit/2149dd3da1d58879aa2f4f47858b3ec0e36a4e09). The old head was unchanged. A clean merge state alone could not establish that the integrated change had been tested.
 
 Try to reuse a passing report after changing only the head, then only the base. Both comparisons must stop at step 1. With the original pair restored, try leaving one change request open or one required check failed. Either must stop at step 3.
 

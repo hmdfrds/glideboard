@@ -31,7 +31,7 @@ For a live Glideboard PR, use a separately reviewed copy of [the read-only snaps
 "PYTHON_PATH" -I -B scripts/snapshot.py NUMBER BASE HEAD --gh "GH_PATH"
 ```
 
-The `glide-review/1` JSON reports `clear` (exit 0), `blocked` (1) or `incomplete` (2). Invalid arguments produce a usage error (2). Treat errors and missing data as a hold. A clear snapshot covers selected GitHub fields only. Check the actual conversations, repository rules, local evidence and ancestry separately. See [the manual checks](../../../docs/review.md#check-the-pull-request). Never run a script taken from unreviewed changes with access to credentials.
+The `glide-review/1` JSON reports `clear` (exit 0), `blocked` (1) or `incomplete` (2). Invalid arguments produce a usage error (2). Treat errors and missing data as a hold. A clear snapshot covers selected GitHub fields only. The tool compares PR commits, current branch targets and the two reviewed IDs. Check the actual conversations, repository rules, local evidence and ancestry separately. See [the manual checks](../../../docs/review.md#check-the-pull-request). Never run a script taken from unreviewed changes with access to credentials.
 
 ## Return a decision
 
