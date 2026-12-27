@@ -1,0 +1,33 @@
+/// Copy only into the disposable boardview so both revisions call their own signs().
+namespace boardview
+
+// A sign's centre is a tenth of its diameter left and down from the card's top right.
+priv fn sign_card(x: f32, y: f32, size: f32) -> board.Area {
+    board.Area { x: x + size * 0.1 - 16.0, y: y - size * 0.1, w: 16.0, h: 14.0 }
+}
+
+pub fn sign_grid(mut v: ui.View<Msg>, t: Tones) {
+    let scene = board.Scene {
+        name: "garden", label: "Garden"
+        nodes: [
+            board.Node { id: "bud", up: .None, label: "Bud", mark: .New }
+            board.Node { id: "leaf", up: .None, label: "Leaf", mark: .Gone }
+            board.Node { id: "tray", up: .None, label: "Tray" }
+            board.Node { id: "tray.seed", up: .Some(2), label: "Seed", mark: .New }
+        ]
+    }
+    v.stack("signs", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(t.page, 1.0)) }) }) { mut v =>
+        for i in 0..11u64 {
+            let size = 12.0f32 + i.to_f32()
+            let x = 18.0f32 + 36.0 * i.to_f32()
+            // The unchanged tray stands for its hidden, newly added seed.
+            let tray = sign_card(x, 90.0, size)
+            let now = board.Placed { areas: [sign_card(x, 18.0, size), sign_card(x, 54.0, size), tray, tray], w: 396.0, h: 108.0 }
+            let shot = Shot {
+                now, routes: [], words: [], stands: [0, 1, 2, 2]
+                holds: [false, false, true, false], strong: [1.0, 1.0, 1.0, 1.0], zoom: size / 18.0
+            }
+            signs(mut v, scene, shot, t)
+        }
+    }
+}

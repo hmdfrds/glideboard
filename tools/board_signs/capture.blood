@@ -1,0 +1,42 @@
+/// Run in a new, empty folder with grid.blood.in added to the disposable boardview.
+namespace signproof
+
+priv const W: f32 = 396.0
+priv const H: f32 = 108.0
+
+priv fn draw(dark: bool, mut v: ui.View<boardview.Msg>) {
+    let style = if dark { boardview.DARK.style() } else { boardview.LIGHT.style() }
+    boardview.sign_grid(mut v, style.ink)
+}
+
+priv fn capture(dark: bool, scale: ui.BackingScale, path: str) -> bool needs { ui.WindowHost } {
+    let window = ui.Window.open(W, H, "Board signs", if dark { .Dark } else { .Light }, .Headless { scale })
+    if !window.is_open() { return false }
+    defer window.close()
+    let scene = ui.Scene.new<boardview.Msg>(W, H)
+    scene.prefer(.Instant)
+    let kind = scene.step_host_with(dark, mut window, draw)
+    // Each column paints three discs. Check their logical bounds before sampling pixels.
+    let discs = [p.mark.at for p in scene.slab.v.decl.paints if p.mark.at.w == p.mark.at.h && p.mark.at.w >= 11.99]
+    if discs.len() != 33 { return false }
+    for i in 0..discs.len() {
+        let col = (i / 3).to_f32()
+        let row = (i % 3).to_f32()
+        let a = discs[i]
+        if (a.w - (12.0 + col)).abs() > 0.01 ||
+           (a.x + a.w * 0.5 - (18.0 + col * 36.0)).abs() > 0.01 ||
+           (a.y + a.h * 0.5 - (18.0 + row * 36.0)).abs() > 0.01 { return false }
+    }
+    let _ = window.present(mut scene, kind, false)
+    window.screenshot(path)
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } {
+        if !capture(false, .Scale1x, "light-1.png") { return 1 }
+        if !capture(true, .Scale1x, "dark-1.png") { return 2 }
+        if !capture(false, .Retina2x, "light-2.png") { return 3 }
+        if !capture(true, .Retina2x, "dark-2.png") { return 4 }
+        0
+    }
+}

@@ -328,6 +328,22 @@ priv fn pieces(mut v: ui.View<Msg>, words: Vec<(str, board.Mark)>, x: f32, y: f3
 /// Behind a line of code or a column that came or went.
 priv fn behind(mut v: ui.View<Msg>, m: board.Mark, a: board.Area, t: Tones, on: f32) { if m != board.Mark.Same { paint(mut v, a, ui.Color.from_rgb(mix(t.page, ink_of(m, 0, t), 0.16), on), ui.Color.clear(), 0.0, 0.0) } }
 
+/// Centre the whole sign on the disk before the renderer rounds any edges.
+/// For hidden changes the plus takes three stroke widths, then a gap and a minus take one each.
+priv fn sign_bars(at: board.Area, mark: board.Mark) -> Vec<board.Area> {
+    let x = at.x + at.w * 0.5
+    let y = at.y + at.h * 0.5
+    let size = std.num.min(at.w, at.h)
+    let hidden = mark == board.Mark.Same
+    let stroke = if hidden { size / 10.0 } else { size / 8.0 }
+    let cross = if hidden { y - stroke } else { y }
+    let bar = board.Area { x: x - 2.0 * stroke, y: cross - 0.5 * stroke, w: 4.0 * stroke, h: stroke }
+    if mark == board.Mark.Gone { return [bar] }
+    let stem = board.Area { x: x - 0.5 * stroke, y: y - 0.25 * size, w: stroke, h: if hidden { 3.0 * stroke } else { bar.w } }
+    if hidden { return [bar, stem, board.Area { y: y + 1.5 * stroke, ..bar }] }
+    [bar, stem]
+}
+
 /// A plus or a minus at the corner of a box that came or went as a whole, and one of both where a closed box hides that something did.
 priv fn signs(mut v: ui.View<Msg>, scene: board.Scene, shot: Shot, t: Tones) {
     let size = std.num.clamp(18.0 * shot.zoom, 12.0, 22.0)
@@ -341,7 +357,7 @@ priv fn signs(mut v: ui.View<Msg>, scene: board.Scene, shot: Shot, t: Tones) {
         let a = shot.now.areas[ix]
         let at = board.Area { x: a.right() - size * 0.6, y: a.y - size * 0.4, w: size, h: size }
         paint(mut v, at, ui.Color.from_rgb(ink_of(n.mark, t.yellow, t), 1.0), ui.Color.from_rgb(t.page, 1.0), size / 2.0, 1.0)
-        line(mut v, match n.mark { .Same => "±", .Gone => "−", .New => "+" }, at.x, at.y + size * 0.02, size, ui.Font { align: .Center, ..ui.Font.sized(size * 0.7, ui.FACE_SEMIBOLD) }, ui.Color.from_rgb(t.page, 1.0))
+        for bar in sign_bars(at, n.mark) { paint(mut v, bar, ui.Color.from_rgb(t.page, 1.0), ui.Color.clear(), 0.0, 0.0) }
     }
 }
 

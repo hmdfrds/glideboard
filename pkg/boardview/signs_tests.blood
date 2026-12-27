@@ -1,0 +1,119 @@
+namespace boardview
+
+/// Measure the outside of the whole sign. In ± the cross alone sits high.
+priv fn sign_centred(at: board.Area, bars: Vec<board.Area>, scale: f32) -> bool {
+    if bars.len() == 0 { return false }
+    let left = bars[0].x
+    let top = bars[0].y
+    let right = bars[0].right()
+    let bottom = bars[0].bottom()
+    for bar in bars {
+        left = std.num.min(left, bar.x)
+        top = std.num.min(top, bar.y)
+        right = std.num.max(right, bar.right())
+        bottom = std.num.max(bottom, bar.bottom())
+    }
+    let dx = ((left + right) * 0.5 - (at.x + at.w * 0.5)) * scale
+    let dy = ((top + bottom) * 0.5 - (at.y + at.h * 0.5)) * scale
+    dx.abs() < 0.01 && dy.abs() < 0.01
+}
+
+priv fn check_sign_bars(at: board.Area, mark: board.Mark, bars: Vec<board.Area>, scale: f32) {
+    assert sign_centred(at, bars, scale)
+    let r = at.w * 0.5
+    let cx = at.x + r
+    let cy = at.y + r
+    for bar in bars {
+        assert bar.w * scale >= 1.0 && bar.h * scale >= 1.0
+        assert (bar.x + bar.w * 0.5 - cx).abs() * scale < 0.01
+        // The farthest corner must also fit inside the circular background.
+        let dx = std.num.max((bar.x - cx).abs(), (bar.right() - cx).abs())
+        let dy = std.num.max((bar.y - cy).abs(), (bar.bottom() - cy).abs())
+        assert dx * dx + dy * dy <= r * r
+    }
+    let flat = [b for b in bars if b.w >= 2.0 * b.h]
+    let tall = [b for b in bars if b.h >= 2.0 * b.w]
+    assert flat.len() + tall.len() == bars.len()
+    if mark == board.Mark.Gone {
+        assert flat.len() == 1 && tall.len() == 0
+        return
+    }
+    assert tall.len() == 1
+    let stem = tall[0]
+    let arm = if mark == board.Mark.Same {
+        assert flat.len() == 2
+        let up = if flat[0].y < flat[1].y { 0u64 } else { 1u64 }
+        assert (flat[1u64 - up].y - stem.bottom()) * scale >= 0.999
+        flat[up]
+    } else {
+        assert flat.len() == 1
+        flat[0]
+    }
+    assert arm.x < stem.x && arm.right() > stem.right()
+    assert stem.y < arm.y && stem.bottom() > arm.bottom()
+    assert (arm.y + arm.h * 0.5 - (stem.y + stem.h * 0.5)).abs() * scale < 0.01
+}
+
+test "the three comparison signs stay centred and separate at fractional sizes" {
+    for step in 0..41u64 {
+        let size = 12.0f32 + step.to_f32() * 0.25
+        let at = board.Area { x: 47.375, y: 31.8125, w: size, h: size }
+        for mark in [board.Mark.Gone, board.Mark.New, board.Mark.Same] {
+            let bars = sign_bars(at, mark)
+            for scale in [1.0f32, 2.0] {
+                check_sign_bars(at, mark, bars, scale)
+                let down = [board.Area { y: b.y + 2.0 / scale, ..b } for b in bars]
+                let left = [board.Area { x: b.x - 2.0 / scale, ..b } for b in bars]
+                assert !sign_centred(at, down, scale) && !sign_centred(at, left, scale)
+            }
+        }
+    }
+}
+
+priv fn sign_disks(d: Trial) -> Vec<ui.Rect> {
+    [p.mark.at for p in d.scene.slab.v.decl.paints if p.mark.fill.a > 0.0 &&
+        p.mark.at.w == p.mark.at.h && p.mark.at.w >= 12.0 && p.mark.at.w <= 22.0 &&
+        p.mark.radius * 2.0 == p.mark.at.w && p.mark.border_w == 1.0]
+}
+
+priv fn changed_tray(zoom: f32) -> Trial {
+    let s = State.both("p: Tray { a: One }", "p: Tray { a: Two }")
+    s.fit = false
+    s.cam = Cam { x: 48.375, y: 32.625, zoom }
+    trial(Room { s: move s })
+}
+
+test "corner signs distinguish a removal, an addition and a hidden change" {
+    assert sign_disks(changed_tray(1.5)).len() == 0
+    for mark in [board.Mark.Gone, board.Mark.New, board.Mark.Same] {
+        let one = "a: Orchard"
+        let two = "a: Orchard\nb: Willow"
+        let d = if mark == board.Mark.Same { changed_tray(0.375) } else {
+            let s = if mark == board.Mark.Gone { State.both(two, one) } else { State.both(one, two) }
+            s.fit = false
+            s.cam = Cam { x: 48.375, y: 32.625, zoom: 0.9375 }
+            trial(Room { s: move s })
+        }
+        let paints = d.scene.slab.v.decl.paints
+        let circles = sign_disks(d)
+        assert circles.len() == 1
+        let c = circles[0]
+        let at = board.Area { x: c.x, y: c.y, w: c.w, h: c.h }
+        let bars: Vec<board.Area> = []
+        for p in paints {
+            let b = p.mark.at
+            if p.mark.fill.a > 0.0 && b.w != b.h && at.has(b.x, b.y) && at.has(b.right(), b.y + b.h) {
+                bars.push(board.Area { x: b.x, y: b.y, w: b.w, h: b.h })
+            }
+        }
+        check_sign_bars(at, mark, bars, 1.0)
+    }
+}
+
+test "a changed edge without a label keeps a text sign even when no card has a disk" {
+    let all = "a: Orchard\nb: Willow\nc: Tray\n"
+    let d = trial(Room { s: State.both(all.concat("a -> b"), all.concat("a -> c")) })
+    assert sign_disks(d).len() == 0
+    let labels = [header_text(d, i) for i in 0..d.scene.slab.v.decl.paint_texts.len()]
+    assert labels.contains("−") && labels.contains("+")
+}

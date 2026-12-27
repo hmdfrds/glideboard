@@ -186,8 +186,8 @@ test "two texts in one picture: both are there with their signs, nothing glides,
     d.wait(1)
     let all = d.words()
     for w in ["One", "Two", "Three", "− asks", "+ tells", "− number", "+ number", "− old();", "+ fresh();"] { if !all.contains(w) { std.test.assert_eq_str(w, all, "") } }
-    // A sign for the box that is gone, and one for the new one.
-    for m in ["−", "+"] { assert all.split(m).len() == all.split("${m} ").len() + 1 }
+    // Only the two whole cards get corner disks. The other signs stay in the text.
+    assert sign_disks(d).len() == 2
     let high = d.s.s.high(mut d.scene.slab.v, 640.0, 2000.0, d.s.held)
     d.wait(1000)
     assert d.words() == all && d.s.s.high(mut d.scene.slab.v, 640.0, 2000.0, d.s.held) == high
