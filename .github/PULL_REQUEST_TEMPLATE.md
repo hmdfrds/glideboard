@@ -1,6 +1,6 @@
 ## Outcome
 
-<!-- Open as draft. Use Refs #… for a step or Closes #… when every issue criterion is met. Link the parent. Say what changes and what stays unchanged. Link the design choice or give the failure case. -->
+<!-- Open as draft from a branch named 123-short-name for one issue. Link decisions in docs/ changed with the code. Use Refs #… for a step or Closes #… when every issue criterion is met. Link the parent. Say what changes and what stays unchanged. Link the design choice or give the failure case. -->
 
 ## Picture or diagram
 
@@ -8,7 +8,7 @@
 
 ## Evidence
 
-<!-- Use full commit IDs. Pin pictures and evidence to this head. If either commit changes, return to draft and refresh the evidence and review. -->
+<!-- Use full commit IDs. Pin pictures and evidence to this head. Link large galleries in the evidence repository. If either commit changes, return to draft and refresh the evidence and review. -->
 
 | Base branch and commit | Head branch and commit | Environment and toolchain |
 | --- | --- | --- |

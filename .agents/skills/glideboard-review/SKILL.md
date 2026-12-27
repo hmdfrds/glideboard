@@ -9,6 +9,8 @@ Work from the repository root. Read `HANDOFF.md`, `CONTRIBUTING.md`, the issue, 
 
 ## Start or resume
 
+Before branch creation, follow [the issue workflow](../../../CONTRIBUTING.md#pick-one-change). Read `git ls-remote --heads origin` across all sessions. At three open task branches finish one first. Check one issue, one `123-short-name` from the latest `main`, and one PR. For an existing PR verify the [live rules](../../../docs/review.md#github-rules-for-this-repository) alongside the evidence.
+
 Identify the owner, issue branch, base and head, changed files and the user-visible failure. Check the live PR, worktrees, outstanding requests and current queue owner. If an earlier run stopped, establish the last completed step before resuming. Preserve dirty files and unique evidence.
 
 If assigned one part, work only on that part. Return the findings and stop. For implementation, the lead dispatches [the project team](../../../docs/review.md#divide-the-work) from the same session. Review-only tasks use the requested reviewers. Keep file owners separate and name the integration point. Send each contributor the scope, input revision, permitted paths, expected result, counterexample and stop condition. The lead controls Git, GitHub and the sole compiler queue.
