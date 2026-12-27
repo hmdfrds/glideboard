@@ -14,7 +14,7 @@ blood build glidecli.main -o glide.exe
 .\glide.exe render examples/observations/lock.glide --pick now wait --theme light --width 960 > my-lock.svg
 ```
 
-Open `my-lock.svg` in a browser. Render the [same file](examples/observations/lock.glide) again with `--pick now go` and a new output name. The selected point moves from minute 4 to 5 and the caption changes from “Both shut” to “Upper open”. Both readings show 4 m.
+Open `my-lock.svg` in a browser. Render the [same file](examples/observations/lock.glide) again with `--pick now go` and a new output name. The selection ring moves from minute 4 to minute 5 and the caption changes from “Both shut” to “Upper open”. Both readings show 4 m.
 
 The [Glide formats](docs/cli.md#choose-the-document-format) are experimental. Try a [simple diagram](examples/tree.glide), [Night Garden prints](docs/inspect-composition.md) or the [Gull Point comparison](docs/visual-checks.md). See the [language guide](docs/glide.md), [commands for agents](docs/cli.md#discover-commands) and [current limits](docs/visual-checks.md#how-the-results-were-checked).
 
