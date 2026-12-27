@@ -6,7 +6,11 @@ Drag the ring from 0 to 1000000. Look at the number in the header while you hold
 
 The caption above the gauge uses the same value ten times. Painting seven digits in place of one can push the track away from the pointer before the button comes up. Measuring only the two ends of a range can miss a longer intermediate reading such as 0.125. Permanent extra space would push short captions farther apart, even when nobody is dragging.
 
-On press the viewer retains the surrounding layout. While dragging, the active frame and the value in the header show the trial. The other readings stay at their earlier values. [Release](../cmd/view/state.blood) updates the whole page. Escape restores the trial that was present when the gesture started. Scrolling the track away, losing capture or changing the window size can interrupt the drag. The source file never changes.
+During a drag the active frame and the header show the live trial. Captions, controls and other panels keep the values they had at the start of the drag. [Release](../cmd/view/state.blood) updates the whole page. Escape restores the earlier trial.
+
+In [the two gauges](../examples/twin-gauges.glide), select `later` and try east at 4 m. Drag west to 2 m. On the drawing, east returns to 5 m as west replaces its trial. The surrounding caption still says 4 m. Escape restores east to 4 m and west to 1 m.
+
+Scrolling the track away, losing capture or changing the window size can interrupt the drag. The source file never changes.
 
 ## Reproduce the movement
 
@@ -40,6 +44,6 @@ python tools/check_drag.py .wt/drag --before PATH_TO_OLD_CHECKOUT
 
 The [script](../tools/check_drag.py) builds a disposable viewer with an [event driver](../tools/capture_drag.blood.in). It sends press, move and release through the window and presents each result before sending the next event. It checks the bar, the ring, the caption height and the final value. One reference to `a` instead of ten is the control. The short caption fits throughout.
 
-A successful run saves 12 PNGs and one `measurements.json` for each viewer. The report pairs each filename with its SHA-256 digest. The script reads the saved reports back and rejects a duplicate stage and a substituted picture digest. The single- and ten-reference grips can have the same position while their captions still differ. Check the process exit code before relying on any files.
+A successful run saves 12 PNGs and one `measurements.json` for each viewer. The report pairs each filename with its SHA-256 digest. The script reads the saved reports back and rejects a duplicate stage and a substituted picture digest. The single- and ten-reference grips can have the same position while their captions still differ. In both themes, substituting the released picture for the held one must also fail for the corrected single-reference example. The ring stays put while the live header disappears. Check the process exit code before relying on any files.
 
-The [scene tests](../cmd/view/wrap_tests.blood) also cover shrinking text, a second canvas and cancellation. The headless window cannot establish how a physical pointer, keyboard or screen reader behaves. See [#25](https://github.com/hmdfrds/glideboard/issues/25) for device checks.
+The [scene tests](../cmd/view/wrap_tests.blood) also cover shrinking text, a second canvas, two grips in one frame, a resize, a scene change and cancellation. The headless window cannot establish how a physical pointer, keyboard or screen reader behaves. See [#25](https://github.com/hmdfrds/glideboard/issues/25) for device checks.

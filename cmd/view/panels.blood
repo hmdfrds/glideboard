@@ -56,7 +56,17 @@ priv fn frame_view(mut v: ui.View<Msg>, s: State, i: u64, frame: glide.Canvas, w
         if d.block == i {
             held = d.mark.clone()
             let b = s.image.bindings[d.input]
-            words.push("Live panel ${i + 1}. ${b.name} ${glide.reading(b)}. Other readings at press. ")
+            words.push("Live panel ${i + 1}. ${b.name} ${glide.reading(b)}. ")
+            // A different input replaces an earlier trial. Name that change
+            // too when it affects the active frame.
+            for earlier in d.layout.bindings {
+                if earlier.temporary && earlier.name != b.name && frame.elements.any(|e| e.uses.contains(earlier.name)) {
+                    if s.image.find(earlier.name) is .Some(j) {
+                        words.push("${earlier.name} ${glide.reading(s.image.bindings[j])}. ")
+                    }
+                }
+            }
+            words.push("Outside this panel, readings stay at the press values. ")
         } else {
             frozen = true
             words.push("At press. ")

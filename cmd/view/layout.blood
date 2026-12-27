@@ -7,7 +7,7 @@ priv fn ring_status(mut v: ui.View<Msg>, night: bool, panel: u64, reading: str) 
     v.col("drag", ui.Box { w: .Fixed(160.0), h: .Hug }) { mut v =>
         label(mut v, "live", "Live panel $panel", 13.0, true, tone(night, "teal"))
         label(mut v, "number", reading, 15.0, true, tone(night, "ink"))
-        label(mut v, "rest", "Others at press", 13.0, false, muted(night))
+        label(mut v, "rest", "Rest of page at press", 13.0, false, muted(night))
     }
 }
 

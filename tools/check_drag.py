@@ -95,15 +95,20 @@ def capture(source, output, mode):
             print(mode, prefix, "canvas y", [r["canvas_y"] for r in data], "released", data[-1]["value"])
     # In the corrected viewer these two grips have the same value and
     # position. A caption mix-up still has to fail.
-    one, ten = "light-one-held.png", "light-ten-held.png"
-    swapped = [dict(r, sha256=rows[one]["sha256"]) if r["file"] == ten else r for r in persisted]
-    try:
-        verify_files(swapped, output)
-    except AssertionError as error:
-        if error.args != (("wrong capture", ten),):
-            raise
-    else:
-        raise AssertionError("Accepted the single-reference picture for ten references.")
+    substitutions = [("light-one-held.png", "light-ten-held.png")]
+    if mode == "fixed":
+        # Here even the page geometry matches. Releasing clears the live header.
+        substitutions.extend((theme + "-one-released.png", theme + "-one-held.png")
+                             for theme in ("light", "dark"))
+    for other, target in substitutions:
+        swapped = [dict(r, sha256=rows[other]["sha256"]) if r["file"] == target else r for r in persisted]
+        try:
+            verify_files(swapped, output)
+        except AssertionError as error:
+            if error.args != (("wrong capture", target),):
+                raise
+        else:
+            raise AssertionError(f"Accepted {other} in place of {target}.")
     try:
         index(persisted[:-1] + persisted[:1])
     except AssertionError as error:
@@ -111,7 +116,7 @@ def capture(source, output, mode):
             raise
     else:
         raise AssertionError("Accepted a missing stage replaced with a duplicate.")
-    print(mode, "rejected a caption swap and a duplicate stage")
+    print(mode, "rejected", len(substitutions), "picture substitutions and a duplicate stage")
 
 
 def main():
