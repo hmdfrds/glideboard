@@ -1,0 +1,184 @@
+namespace boardview
+
+priv fn header_text(d: Trial, ix: u64) -> str {
+    let run = d.scene.slab.v.decl.paint_texts[ix]
+    let bytes = d.scene.slab.v.decl.bytes.view_of()
+    let from = run.byte_off.to_u64()
+    std.text.from_utf8_lossy(bytes[from..from + run.byte_len.to_u64()])
+}
+
+priv fn header_rgb(c: ui.Color) -> u32 {
+    let r = ui.linear_to_srgb_u8(c.r).to_u32()
+    let g = ui.linear_to_srgb_u8(c.g).to_u32()
+    let b = ui.linear_to_srgb_u8(c.b).to_u32()
+    (r << 16) | (g << 8) | b
+}
+
+priv fn check_header_word(ground: ui.Color, word: ui.Color) {
+    assert ground.a == 1.0
+    let a = word.a.to_f64()
+    let base = header_light(ground)
+    let text = a * header_light(word) + (1.0 - a) * base
+    assert (std.num.max(text, base) + 0.05) / (std.num.min(text, base) + 0.05) >= 4.5
+    assert contrast(header_rgb(header_over(ground, word)), header_rgb(ground)) >= 4.5
+    let opacity = (word.a * 255.0 + 0.5).to_u32().to_f32() / 255.0
+    assert contrast(header_rgb(header_over(header_pixel(ground), word.with_alpha(opacity))), header_rgb(ground)) >= 4.5
+}
+
+test "a header that passes in linear light can still fail after rounding to 8 bits" {
+    let wash = ui.Color { r: 0.1751, g: 0.1751, b: 0.1751, a: 1.0 }
+    assert (header_light(wash) + 0.05) / 0.05 > 4.5
+    assert contrast(0, header_rgb(wash)) < 4.5
+    let h = table_header(0xffffff, wash, [0u32], 1.0)
+    assert h.stripe && h.ground == ui.Color.from_rgb(0xffffff, 1.0)
+}
+
+test "a dimmed title needs enough opacity after the renderer packs its alpha" {
+    let dark = ui.Color.from_rgb(0, 1.0)
+    let ink = ui.Color.from_rgb(0xd0d0d0, 0.28)
+    assert header_rgb(header_over(dark, ink)) == 0x757575
+    assert header_rgb(header_over(dark, ink.with_alpha(71.0 / 255.0))) == 0x747474
+    assert contrast(0x757575, 0) >= 4.5 && contrast(0x747474, 0) < 4.5
+    let h = table_header(0, dark, [0xd0d0d0u32], 0.28)
+    assert !h.stripe && h.ground == dark && h.strength == 0.5
+}
+
+test "the stored header colour can lower a dimmed title below the threshold" {
+    // These are resolved caller colours. A single final rounding gives 148 on 45,
+    // but storing the background first gives 147 on 45.
+    let wash = ui.Color.from_rgb(0x404040, 1.0)
+    let faint = ui.Color.from_rgb(0xfdfdfd, 0.28)
+    let ground = header_over(ui.Color.from_rgb(0x232323, 1.0), wash.with_alpha(0.28))
+    assert header_rgb(ground) == 0x2d2d2d
+    assert header_rgb(header_over(ground, faint)) == 0x949494
+    assert header_rgb(header_over(header_pixel(ground), faint)) == 0x939393
+    assert contrast(0x949494, 0x2d2d2d) >= 4.5 && contrast(0x939393, 0x2d2d2d) < 4.5
+    let h = table_header(0x232323, wash, [0xfdfdfdu32], 0.28)
+    assert !h.stripe && h.ground == ground && h.strength > 0.28
+    check_header_word(ground, ui.Color.from_rgb(0xfdfdfd, h.strength))
+}
+
+test "every visible word clears the contrast checks during a fade" {
+    for style in [DARK.style(), LIGHT.style()] {
+        let t = style.ink
+        for tint in ["", "purple", "yellow", "#000000", "#ffffff", "#1177ff"] {
+            let wash = washed(t.raised, tint, 0.45, t.active, 1.0)
+            for on in [0.0f32, 0.01, 0.28, 0.5, 0.75, 0.93, 1.0] {
+                let h = table_header(t.raised, wash, [t.ink, t.red, t.green], on)
+                if on == 0.0 {
+                    assert h.ground.a == 0.0 && h.strength == 0.0 && !h.stripe
+                    continue
+                }
+                assert h.strength >= on && h.strength <= 1.0
+                for rgb in [t.ink, t.red, t.green] {
+                    check_header_word(h.ground, ui.Color.from_rgb(rgb, h.strength))
+                }
+            }
+        }
+    }
+}
+
+priv fn check_table_header(style: Style, inherited: bool, changed: bool, dimmed: bool) {
+    let t = style.ink
+    let tint = if t.light() { "#000000" } else { "#FfFfFf" }
+    let source = if inherited {
+        "group: Group { style.fill: $tint; rows: Sales { shape: sql_table; number: int } }\nother: Other"
+    } else {
+        "rows: Sales { shape: sql_table; style.fill: $tint; number: int }\nother: Other"
+    }
+    let s = if changed { State.both(source.replace("Sales", "Units"), source) } else { State.of(source) }
+    if dimmed { assert s.light("other") }
+    let d = trial(Room { s: move s, live: false, held: Held { style } })
+    let decl = d.scene.slab.v.decl
+    let headers = [p.mark for p in decl.paints if p.mark.at.h == 32.0]
+    let stripes = [p.mark for p in decl.paints if p.mark.at.w == 4.0 && p.mark.at.h == 20.0]
+    assert headers.len() == 1
+    let head = headers[0]
+    let on = if dimmed { 0.28f32 } else { 1.0 }
+    let base = ui.Color.from_rgb(t.raised, 1.0)
+    // board.both strips unchanged fills on purpose, including the parent
+    // of a renamed table. In that view the signed words sit on active.
+    let visible = if changed { "" } else { tint }
+    let wash = washed(t.raised, visible, if inherited { 0.22 } else { 0.45 }, t.active, on)
+    if !changed && !inherited && !t.light() {
+        assert head.fill == base && stripes.len() == 1
+        let stripe = stripes[0]
+        assert stripe.fill == ui.Color.from_rgb(hue(tint) ?? 0, on)
+        assert stripe.at.x == head.at.x + 6.0 && stripe.at.y == head.at.y + 6.0
+        assert stripe.at.right() < head.at.x + 14.0
+    } else {
+        assert stripes.len() == 0 && head.fill == header_over(base, wash)
+    }
+    let expected: Vec<(str, u32)> = if changed { [("− Units", t.red), ("+ Sales", t.green)] } else { [("Sales", t.ink)] }
+    let seen = 0u64
+    for i in 0..decl.paint_texts.len() {
+        let row = decl.paint_texts[i]
+        if row.y != head.at.y + 6.0 || row.x < head.at.x || row.x >= head.at.right() { continue }
+        assert seen < expected.len() && header_text(d, i) == expected[seen].0
+        if seen == 0 { assert row.x == head.at.x + 14.0 }
+        let word = ui.Color.srgb(row.rgb[0], row.rgb[1], row.rgb[2], row.color_a)
+        assert word == ui.Color.from_rgb(expected[seen].1, row.color_a)
+        assert row.color_a >= on && row.color_a <= 1.0
+        if dimmed && !changed {
+            assert row.color_a == (if t.light() { 1.0f32 } else { 0.5f32 })
+        }
+        check_header_word(head.fill, word)
+        seen += 1
+    }
+    assert seen == expected.len()
+    let ix = if inherited { 1u64 } else { 0u64 }
+    assert d.s.s.now().nodes[ix].color == (if inherited { "" } else { visible })
+    assert d.s.s.text == source && d.s.outs.len() == 0 && kept(d, source) == source
+}
+
+test "both words count even if the original heading would have passed" {
+    for style in [DARK.style(), LIGHT.style()] {
+        let t = style.ink
+        let wash = if t.light() { washed(t.raised, "#000000", 0.45, t.active, 1.0) }
+                   else { washed(t.raised, "#ffffff", 0.22, t.active, 1.0) }
+        assert !table_header(t.raised, wash, [t.ink], 1.0).stripe
+        let removed = table_header(t.raised, wash, [t.ink, t.red], 1.0)
+        let added = table_header(t.raised, wash, [t.green, t.ink], 1.0)
+        let raised = ui.Color.from_rgb(t.raised, 1.0)
+        assert removed.stripe && removed.ground == raised && added.stripe && added.ground == raised
+    }
+}
+
+test "a table keeps a readable wash or moves its tint beside the same signed heading" {
+    for style in [DARK.style(), LIGHT.style()] {
+        for inherited in [false, true] {
+            for changed in [false, true] {
+                for dimmed in [false, true] { check_table_header(style, inherited, changed, dimmed) }
+            }
+        }
+    }
+}
+
+test "table colours come from Held.style even for a caller's own raised surface and inks" {
+    let t = DARK.style().ink
+    let inks = Tones {
+        raised: 0x101214, active: 0x222629, ink: 0xc4c4c4
+        red: 0xff9988, green: 0x77ee99, ..t
+    }
+    for dimmed in [false, true] {
+        check_table_header(Style { ink: inks }, false, false, dimmed)
+        check_table_header(Style { ink: inks }, false, true, dimmed)
+    }
+}
+
+test "a press on a replacement stripe still selects the original table" {
+    let source = "rows: Sales { shape: sql_table; style.fill: #ffffff; number: int }"
+    let s = State.of(source)
+    s.fit = false
+    s.cam = Cam { x: 48.0, y: 32.0 }
+    let d = trial(Room { s: move s })
+    let at = d.at(board_id().child("ground"))
+    let stripes = [p.mark.at for p in d.scene.slab.v.decl.paints if p.mark.at.w == 4.0 && p.mark.at.h == 20.0]
+    assert stripes.len() == 1
+    let x = at.x + stripes[0].x + 2.0
+    let y = at.y + stripes[0].y + 10.0
+    d.give(.Down { x, y })
+    assert d.s.s.grab is .Some(g) && g.id == "rows"
+    d.give(.Up { x, y })
+    assert d.s.s.at == "rows" && d.s.s.text == source && d.s.outs.len() == 0
+}

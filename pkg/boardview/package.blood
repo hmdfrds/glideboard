@@ -1,7 +1,7 @@
 /// Draw a board inline or in an interactive view. The caller owns the file.
 Package {
     name: "boardview"
-    version: "0.1.0"
+    version: "0.1.1"
     caps: []
     deps: [
         Dep { name: "board" }

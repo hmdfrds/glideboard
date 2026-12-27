@@ -12,31 +12,38 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tools" / "board_consumer"
 REPO = "https://github.com/hmdfrds/glideboard.git"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
+PACKAGES = ("board", "boardview")
 
 
-def check_lock(lock, commit, tag):
+def check_lock(lock, commit, version, tag, hashes):
     # Only inspect fields of the flat LockedDep records Blood 0.0.21 emitted.
     seen = set()
     for item in lock.decode("utf-8").split("LockedDep {")[1:]:
         dep = dict(re.findall(r'^\s*(\w+): "([^"\r\n]*)"', item, re.MULTILINE))
         name = dep["name"]
-        if name not in ("board", "boardview"):
+        if name not in PACKAGES:
             if dep.get("url") == REPO:
                 raise SystemExit(f"Unexpected Glideboard dependency {name}.")
             continue
-        expected = {"url": REPO, "path": f"pkg/{name}", "version": VERSION, "commit": commit}
-        if tag and name == "boardview":
-            expected["ref"] = f"refs/tags/v{VERSION}"
+        expected = {"url": REPO, "path": f"pkg/{name}", "version": version, "commit": commit,
+                    "ref": f"refs/tags/v{version}" if tag else None}
+        if hashes:
+            expected["hash"] = hashes[PACKAGES.index(name)]
+        if not re.fullmatch(r"blake3:[0-9a-f]{64}", dep.get("hash", "")):
+            raise SystemExit(f"Missing or invalid package hash for {name}.")
+        ffi = re.findall(r"^\s*allow_ffi: (true|false)\s*$", item, re.MULTILINE)
+        if ffi != (["true"] if name == "boardview" else []):
+            raise SystemExit(f"Unexpected FFI grant for {name}.")
         if name in seen or any(dep.get(k) != v for k, v in expected.items()):
             raise SystemExit(f"Unexpected pin for {name}.")
         print(name, dep["commit"], dep["hash"], flush=True)
         seen.add(name)
-    if seen != {"board", "boardview"}:
+    if seen != set(PACKAGES):
         raise SystemExit("Both board packages must resolve from the same repository.")
 
 
-def exercise(folder, commit, tag):
+def exercise(folder, commit, version, tag, hashes):
     env = dict(os.environ, BLOOD_PKG_CACHE=str(folder / "cache"),
                BLOOD_JOBS="1", BLOOD_THREADS="1", BLOOD_TOOLCHAIN_AUTO="0",
                BLOOD_NO_VERDICT_CACHE="1", BLOOD_TEST_VM="0", GIT_TERMINAL_PROMPT="0")
@@ -44,7 +51,7 @@ def exercise(folder, commit, tag):
     client.mkdir()
     for name in ("caller_tests.blood", "capture.blood"):
         shutil.copyfile(FIXTURE / name, client / name)
-    pin = f'tag: "v{VERSION}"' if tag else f'rev: "{commit}"'
+    pin = f'tag: "v{version}"' if tag else f'rev: "{commit}"'
     manifest = (FIXTURE / "package.blood.in").read_text(encoding="utf-8")
     (client / "package.blood").write_bytes(manifest.replace("PIN", pin).encode())
 
@@ -63,7 +70,7 @@ def exercise(folder, commit, tag):
     lock = client / "package.lock"
     run("blood", "pkg", "lock")
     initial = lock.read_bytes()
-    check_lock(initial, commit, tag)
+    check_lock(initial, commit, version, tag, hashes)
     run("blood", "check")
     report = run("blood", "test")
     if "executed=1 passed=1 failed=0 skipped=0 refused=0" not in report:
@@ -86,12 +93,17 @@ def exercise(folder, commit, tag):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("commit", help="expected full Git commit of both packages")
-    parser.add_argument("--tag", action="store_true", help=f"request v{VERSION} and verify its resolved commit")
+    parser.add_argument("--version", default=VERSION, help="expected package version, default %(default)s")
+    parser.add_argument("--tag", action="store_true", help="request the version tag and verify the commit")
+    parser.add_argument("--hashes", nargs=2, metavar=("BOARD", "BOARDVIEW"),
+                        help="require both blake3: hashes from the reviewed revision")
     args = parser.parse_args()
     if not re.fullmatch("[0-9a-f]{40}", args.commit):
         parser.error("Supply a lowercase 40-digit Git commit.")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version):
+        parser.error("Supply the numeric package version without a leading v.")
     with tempfile.TemporaryDirectory(prefix="board-consumer-") as name:
-        exercise(Path(name), args.commit, args.tag)
+        exercise(Path(name), args.commit, args.version, args.tag, args.hashes)
 
 
 if __name__ == "__main__":

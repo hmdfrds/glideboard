@@ -1,0 +1,44 @@
+/// Run in a new, empty folder. check_board_headers.py prepares one per version.
+namespace headingproof
+
+priv const BOARD: str = "sales: Sales { shape: sql_table; style.fill: #FfFfFf; left: 0; top: 0; item: int; price: int }\nstock: Stock { shape: sql_table; style.fill: #000000; left: 244; top: 0; item: int; count: int }"
+priv const W: f32 = 480.0
+priv const H: f32 = 128.0
+
+priv struct Example { state: boardview.State, dark: bool }
+
+priv fn draw(ex: Example, mut v: ui.View<boardview.Msg>) {
+    let style = if ex.dark { boardview.DARK.style() } else { boardview.LIGHT.style() }
+    style.calm = true
+    boardview.small(mut v, ex.state, W, H, boardview.Held { style })
+}
+
+priv fn capture(dark: bool, focus: bool, path: str) -> bool needs { ui.WindowHost } {
+    let state = boardview.State.of(BOARD)
+    if state.board.bad.len() != 0 || (focus && !state.light("stock")) { return false }
+    let ex = Example { state, dark }
+    let window = ui.Window.open(W, H, "Market", if dark { .Dark } else { .Light }, .Headless { scale: .Scale1x })
+    if !window.is_open() { return false }
+    defer window.close()
+    let scene = ui.Scene.new<boardview.Msg>(W, H)
+    scene.prefer(.Instant)
+    let kind = scene.step_host_with(ex, mut window, draw)
+    let heads = [p.mark.at for p in scene.slab.v.decl.paints if p.mark.at.h == 32.0]
+    if heads.len() != 2 { return false }
+    for i in 0..heads.len() {
+        let a = heads[i]
+        if (a.x - 33.0 - 244.0 * i.to_f32()).abs() > 0.01 || a.w != 170.0 || a.y != 18.0 { return false }
+    }
+    let _ = window.present(mut scene, kind, false)
+    window.screenshot(path)
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } {
+        if !capture(false, false, "light.png") { return 1 }
+        if !capture(false, true, "light-focus.png") { return 2 }
+        if !capture(true, false, "dark.png") { return 3 }
+        if !capture(true, true, "dark-focus.png") { return 4 }
+        0
+    }
+}

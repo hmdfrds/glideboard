@@ -77,7 +77,7 @@ The examples include a canal lock, a moving piston and a series of illustrated p
 
 ## The existing board
 
-The older `.board` format has a [separate reader](pkg/board/) and a [view library](pkg/boardview/). [Version 0.1.0](docs/board.md#use-the-released-packages) releases those two libraries together. Boxes can hold screenshots, code, database tables, notes or icons.
+The older `.board` format has a [separate reader](pkg/board/) and a [view library](pkg/boardview/). [Use both packages at the same tag](docs/board.md#use-the-released-packages). The 0.1.1 patch keeps [table headings readable](docs/table-headings.md) when a chosen tint would obscure the words. Boxes can hold screenshots, code, database tables, notes or icons.
 Lights move along the arrows, and one scene glides into the next.
 
 ![A board: a login page, its code and two tables, joined by arrows](docs/board.png)

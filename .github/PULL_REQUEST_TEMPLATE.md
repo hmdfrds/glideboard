@@ -1,6 +1,6 @@
 ## Outcome
 
-<!-- Link the issue with Refs #… or Closes #… and summarize the change in one sentence. Name what must stay unchanged. -->
+<!-- Open as draft. Use Refs #… for a step or Closes #… when every issue criterion is met. Link the parent. Say what changes and what stays unchanged. Link the design choice or give the failure case. -->
 
 ## Picture or diagram
 
@@ -8,15 +8,31 @@
 
 ## Evidence
 
-<!-- Name the tested revision and relevant environment. Repeat the row for each issue criterion. Use Pass, Fail or Not run. Explain gaps. -->
+<!-- Use full commit IDs. Pin pictures and evidence to this head. If either commit changes, return to draft and refresh the evidence and review. -->
 
-| Acceptance criterion | Fixture and command or steps | Observed result | Status |
-| --- | --- | --- | --- |
-| | | | |
+| Base branch and commit | Head branch and commit | Environment and toolchain |
+| --- | --- | --- |
+| | | |
+
+<!-- One row per criterion. Include a negative control. Use Pass, Fail, Partial or Not run. Explain gaps and identify the last completed step after an interruption. -->
+
+| Criterion | Fixture and command or steps | Expected | Observed | Status |
+| --- | --- | --- | --- | --- |
+| | | | | |
 
 ## Review and remaining work
 
-<!-- Name the most important check to repeat independently. Link the review when available. List remaining risks, blockers or follow-up issues. -->
+<!-- For AI-led implementation, record three separate reviewer results. Cite a finding, its disposition and repeat, or the specific scope that was clear. Link the clean repeat and findings for this pair of commits. Record any GitHub approval separately. List outstanding requests, threads, failed or pending checks, remaining limits and the next action. State any release decision separately. -->
+
+| Review | Result and evidence |
+| --- | --- |
+| Behaviour and a working control | |
+| Boundaries, permissions and caller impact | |
+| Independent repeat of the decisive check and a negative control | |
+| GitHub reviews and outstanding discussions | |
+| Remaining checks, limits and follow-up issues | |
 
 - [ ] I checked the base, branch and full diff for unrelated changes.
-- [ ] An independent reviewer repeated the decisive check on this revision.
+- [ ] An independent reviewer repeated the decisive check on this head against this base.
+- [ ] All required checks passed and outstanding review requests and discussions are resolved.
+- [ ] I rechecked the live base and head against the evidence before marking this ready.

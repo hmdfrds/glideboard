@@ -5,6 +5,13 @@ body:
   - type: markdown
     attributes:
       value: Describe the failure in the title. Recreate it with invented data. Omit secrets, private files and local paths.
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and links
+      description: Link the parent issue or explain why this is a root task. Name the affected reader, view or host, what should stay unchanged and any blockers. Add the owner, branch and pull request when known.
+    validations:
+      required: true
   - type: input
     id: environment
     attributes:
@@ -16,7 +23,7 @@ body:
     id: reproduce
     attributes:
       label: Reproduction
-      description: Give the smallest fictional board and the exact steps or command. Link related issues if known.
+      description: Give the smallest fictional example and the exact steps or command.
       placeholder: |
         1. Open a board with two cards.
         2. Start moving one card, then press Escape.
@@ -34,7 +41,7 @@ body:
     id: acceptance
     attributes:
       label: Acceptance criteria
-      description: Describe the expected result as a checklist someone else can verify.
+      description: Give each result a checkbox. Include the failing example a reviewer should repeat and a nearby case that already works.
       placeholder: |
         - [ ] Cancelling the move sends no edit request.
         - [ ] The reopened file matches the original bytes.
@@ -44,6 +51,6 @@ body:
     id: picture
     attributes:
       label: Picture or diagram
-      description: Attach a fictional screenshot or draw the failing steps. Caption what to look for.
+      description: Attach a fictional screenshot or draw the failing steps. Add a caption and label any sketch.
     validations:
       required: true

@@ -4,16 +4,20 @@ Use [`pkg/board`](../pkg/board/) for `.board` text, layout, routing, comparisons
 
 ## Use the released packages
 
-[`v0.1.0`](https://github.com/hmdfrds/glideboard/tree/v0.1.0) pins `board` and `boardview` together at [`271d425`](https://github.com/hmdfrds/glideboard/commit/271d425da746230e1de567723644f070d595e70a). This release covers the existing `.board` libraries. `.glide` remains experimental.
+Pin `board` and `boardview` together. Version `0.1.1` adds [readable table headings](table-headings.md). It keeps the `0.1.0` API and uses the colours and sizes in `Held.style`. Check [#72](https://github.com/hmdfrds/glideboard/issues/72) for the published tag, full commit and both package hashes before adopting it. The pair covers `.board` files. The `.glide` programs remain experimental.
 
-The [small external caller](../tools/board_consumer/package.blood.in) declares `boardview`. Replace `PIN` with `tag: "v0.1.0"`. Keep the UI dependency and explicit grants in that example. A caller that directly imports both libraries can declare the two edges below in its `deps` list.
+The [small external caller](../tools/board_consumer/package.blood.in) imports both packages. Replace each `PIN` with `tag: "v0.1.1"`. Keep the UI dependency and explicit grants in that example. A host using both can put these declarations in its `deps` list.
 
 ```blood
-Dep { name: "board", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", tag: "v0.1.0", path: "pkg/board" } }
-Dep { name: "boardview", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", tag: "v0.1.0", path: "pkg/boardview" }, allow_ffi: true }
+Dep { name: "board", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", tag: "v0.1.1", path: "pkg/board" } }
+Dep { name: "boardview", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", tag: "v0.1.1", path: "pkg/boardview" }, allow_ffi: true }
 ```
 
 Resolve the lock in an isolated checkout without local copies. Check the commit, package path, version and hash before using the result. Keep the direct `board` edge free of `allow_ffi`. Giving it a different permission from the sibling edge made resolution fail in the application trial.
+
+### Original transfer
+
+The original [`v0.1.0`](https://github.com/hmdfrds/glideboard/tree/v0.1.0) tag remains at [`271d425`](https://github.com/hmdfrds/glideboard/commit/271d425da746230e1de567723644f070d595e70a). The hashes and application results below describe that first transfer.
 
 | Path | Blood package hash at `v0.1.0` |
 |---|---|
@@ -113,14 +117,20 @@ Use Blood 0.0.21, a configured Git client with read access, Clang and a native l
 python tools/check_consumer.py COMMIT
 ```
 
-The check starts outside the workspace with an empty package cache. [Its manifest](../tools/board_consumer/package.blood.in) names only `boardview` from Glideboard. The sibling `board` must resolve at the same commit, together with Blood's `ui` and `diff` dependencies. The exercise checks the lock before building, runs an external edit and scene test, compares both PNGs and checks the lock again offline. Different fonts or rendering backends can affect the byte comparison. Investigate a mismatch before replacing a reference.
+The check starts outside the workspace with an empty package cache. [Its manifest](../tools/board_consumer/package.blood.in) pins both packages directly. Importing `board` checks that the host can apply the edits returned by `boardview`. Both must resolve at the same commit, together with Blood's `ui` and `diff` dependencies. The script checks the two board pins and their `allow_ffi` flags. Blood checks the dependency graph and callback grants when it builds the caller. The exercise runs an external edit and scene test, compares both nursery PNGs and checks the lock again offline. The [market comparison](table-headings.md#repeat-the-comparison) tests table headings separately. Different fonts or rendering backends can affect the byte comparison. Investigate a mismatch before replacing a reference.
 
-For the published pair, ask for the tag and require the exact reviewed commit.
+For a release, use the full commit and the two `blake3:` hashes recorded in [#72](https://github.com/hmdfrds/glideboard/issues/72). This verifies the resolved tag and both package contents.
 
 ```sh
-python tools/check_consumer.py 271d425da746230e1de567723644f070d595e70a --tag
+python tools/check_consumer.py COMMIT --tag --hashes BOARD_HASH BOARDVIEW_HASH
 ```
 
-Compare both printed package hashes with the [release table](#use-the-released-packages). Use the same rendering backend and font environment for the byte comparison.
+For the original pair, use its version and check the hashes against the [original transfer](#original-transfer).
+
+```sh
+python tools/check_consumer.py 271d425da746230e1de567723644f070d595e70a --tag --version 0.1.0
+```
+
+Use the same rendering backend and font environment for the byte comparison.
 
 Follow [#4](https://github.com/hmdfrds/glideboard/issues/4) for the release, [#20](https://github.com/hmdfrds/glideboard/issues/20) for cancellation and [#5](https://github.com/hmdfrds/glideboard/issues/5) for the separate application migration.
