@@ -32,7 +32,10 @@ pub struct RowDrawing {
     width: f64, height: f64, span: Span, marks: Vec<Occurrence> = []
     plot: Option<SamplePlot> = .None
 }
-pub struct Words { text: str, span: Span, cell: Option<CellRef> = .None }
+pub struct Words {
+    text: str, span: Span, cell: Option<CellRef> = .None
+    term: Option<SampleRef> = .None
+}
 pub struct RowNotice { code: str, keys: Vec<str>, message: str, uses: Vec<CellRef> = [] }
 pub struct Observations {
     table: Table = Table {}

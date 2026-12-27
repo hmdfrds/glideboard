@@ -18,6 +18,7 @@ pub struct ArtLink { path: str, span: Span }
 /// Transform values are relative to this call's parent. The origin is the
 /// final frame-space position after all ancestors have been applied.
 pub struct ArtInstance {
+    terms: Vec<SampleRef> = []
     path: str, parent: str, part: str
     span: Span, statement: Span, call: Span, definition: Span
     arguments: Vec<Argument> = [], links: Vec<ArtLink> = []
@@ -26,6 +27,7 @@ pub struct ArtInstance {
     stretch_x: f64, stretch_y: f64, turn: f64, origin: Position
 }
 pub struct ExposedPoint {
+    terms: Vec<SampleRef> = []
     path: str, parent: str, span: Span, statement: Span, position: Position, links: Vec<ArtLink> = []
 }
 pub enum Artwork {
@@ -35,6 +37,7 @@ pub enum Artwork {
     Label { text: str, at: Position, offset: Position, size: f64 }
 }
 pub struct ArtMark {
+    terms: Vec<SampleRef> = []
     path: str, parent: str, span: Span, statement: Span, ink: ArtInk, shape: Artwork, links: Vec<ArtLink> = []
 }
 pub struct ArtFrame {
@@ -42,6 +45,7 @@ pub struct ArtFrame {
     instances: Vec<ArtInstance> = [], anchors: Vec<ExposedPoint> = [], marks: Vec<ArtMark> = []
 }
 pub struct Composition {
+    sample: Option<Sample> = .None
     table: Table = Table {}, pick: RowPick = RowPick {}, initial: str = ""
     swatches: Vec<Swatch> = [], frames: Vec<ArtFrame> = [], words: Vec<Words> = []
     errors: Vec<Diagnostic> = []

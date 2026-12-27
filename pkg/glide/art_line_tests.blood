@@ -119,7 +119,9 @@ test "reject malformed points, primitive calls, excessive arguments and unconsum
     art_line_problem("x = shape(a,)", "art_argument", ")")
     art_line_problem("x = shape(a,b,c,d,e,f,g,h,row . n)", "limit_params", "row . n")
     art_line_problem("x = shape() stretch (1)", "syntax_expected", ")")
-    art_line_problem("x = shape() turn (i)", "syntax_number", "i")
+    let .Some(driven) = art_line_example("x = shape() turn (angle)") else { assert false; return }
+    assert driven.shape is .Call(call) && call.turn.parameter is .Some(angle) && angle.name == "angle"
+    art_line_problem("x = shape() turn ()", "syntax_number", ")")
     art_line_problem("x = shape() turn (1*2)", "syntax_name", "2")
     art_line_problem("x = shape() turn (1/n*i)", "syntax_expected", "*")
     art_line_problem("x = shape() turn (1/)", "art_argument", ")")

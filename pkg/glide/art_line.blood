@@ -27,12 +27,19 @@ priv fn art_arg(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) ->
 priv fn take_art_pair(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<ArtPoint> {
     let span = cursor_span(tokens, at)
     if !expect_token(tokens, mut at, "(", mut errors) { return .None }
-    let x = take_number(tokens, mut at, mut errors) ?? return .None
+    let point = ArtPoint { span }
+    if at < tokens.len() && tokens[at].kind == .Name {
+        point.horizontal = .Some(SampleRef { name: tokens[at].text.clone(), span: tokens[at].span })
+        at += 1
+    } else { point.x = take_number(tokens, mut at, mut errors) ?? return .None }
     if !expect_token(tokens, mut at, ",", mut errors) { return .None }
-    let y = take_number(tokens, mut at, mut errors) ?? return .None
+    if at < tokens.len() && tokens[at].kind == .Name {
+        point.vertical = .Some(SampleRef { name: tokens[at].text.clone(), span: tokens[at].span })
+        at += 1
+    } else { point.y = take_number(tokens, mut at, mut errors) ?? return .None }
     if !expect_token(tokens, mut at, ")", mut errors) { return .None }
-    span.end = tokens[at - 1].span.end
-    .Some(ArtPoint { x, y, span })
+    point.span.end = tokens[at - 1].span.end
+    .Some(point)
 }
 
 priv fn take_art_point(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<ArtPoint> {
@@ -47,6 +54,11 @@ priv fn take_art_point(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnost
 
 priv fn take_art_ratio(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<ArtRatio> {
     let span = cursor_span(tokens, at)
+    if at < tokens.len() && tokens[at].kind == .Name {
+        let parameter = SampleRef { name: tokens[at].text.clone(), span }
+        at += 1
+        return .Some(ArtRatio { parameter: .Some(parameter), span })
+    }
     let value = take_number(tokens, mut at, mut errors) ?? return .None
     let ratio = ArtRatio { value, span }
     if at < tokens.len() && tokens[at].text == "*" {

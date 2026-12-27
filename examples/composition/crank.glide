@@ -1,0 +1,45 @@
+glide trial 1
+# A model, in diagram units. The slider takes the positive branch.
+drive angle = 90 deg in 0..360 deg step 1 deg
+let radius = 3
+let rod = 5
+let horizontal = radius * cos(angle)
+let height = radius * sin(angle)
+let reach = sqrt(rod * rod - height * height)
+let slider = horizontal + reach
+
+# Use 25 drawing units per model unit. The page's y axis points down.
+let pinX = 100 + 25 * horizontal
+let pinY = 110 - 25 * height
+let shoeX = 100 + 25 * slider
+
+part bearing(tone paint) {
+  edge = circle (0,0) radius 12 fill ink
+  rim = circle (0,0) radius 9 fill tone
+  bolt = circle (0,0) radius 4 fill paper
+  anchor centre = (0,0)
+}
+
+part shoe() {
+  outer = line (0,-19) (0,19) stroke ink width 38
+  inner = line (0,-16) (0,16) stroke coral width 32
+  anchor centre = (0,0)
+}
+
+frame 350 220 fill paper {
+  upper = line (124,88) (328,88) stroke moss width 3
+  lower = line (124,132) (328,132) stroke moss width 3
+  axis = line (14,110) (330,110) stroke ink width 1
+  west = line (150,140) (150,150) stroke ink width 2
+  middle = line (225,140) (225,146) stroke ink width 2
+  east = line (300,140) (300,150) stroke ink width 2
+  block = shoe() at (shoeX,110)
+  driver = line (100,110) (pinX,pinY) stroke gold width 17
+  arm = line (pinX,pinY) block.centre stroke teal width 11
+  hub = bearing(gold) at (100,110)
+  pin = bearing(teal) at (pinX,pinY)
+  guide = bearing(coral) at block.centre
+  first = text "CRANK" at (39,19.5) size 15 fill ink
+  second = text "SLIDER" at (267,168) size 15 fill ink
+}
+say "At {angle} the slider is {slider} units to the right of the hub. The pin is {radius} units from the hub. The rod stays {rod} units long."

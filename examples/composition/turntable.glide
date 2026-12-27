@@ -1,0 +1,28 @@
+glide trial 1
+# A lantern rotates on a model theatre stage in seven deliberate cues.
+drive cue = 90 deg in 0..180 deg step 30 deg
+let arm = 5 m
+let reach = arm * sin(cue)
+let rise = arm * cos(cue)
+let x = 80 + 17 * (reach / 1 m)
+let y = 115 - 17 * (rise / 1 m)
+
+part lamp() {
+  rim = circle (0,0) radius 13 fill ink
+  bulb = circle (0,0) radius 10 fill gold
+  shine = circle (-2,-2) radius 4 fill paper
+  anchor centre = (0,0)
+}
+
+frame 300 230 fill paper {
+  low = line (131,15) (131,215) stroke teal width 2
+  high = line (156.5,15) (156.5,215) stroke teal width 2
+  axis = line (80,30) (80,200) stroke moss width 2
+  rod = line (80,115) (x,y) stroke ink width 6
+  pivot = circle (80,115) radius 9 fill coral
+  axle = circle (80,115) radius 4 fill paper
+  source = lamp() at (x,y)
+  tag = text "STAGE" at (234,31) size 15 fill ink
+  note = text "3 to 4.5 m" at (228,202) size 16 fill teal
+}
+say "At {cue} the lantern reaches {reach} to the right of the pivot. A chalk line can lie anywhere between the teal guides."

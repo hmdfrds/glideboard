@@ -1,0 +1,123 @@
+/// A drive is an explicit model on a closed, evenly spaced grid. Sampling
+/// never fills a gap between observations, changes the input or starts a clock.
+namespace glide
+
+pub const MAX_CALCS: u64 = 64
+pub const MAX_OPERATIONS: u64 = 256
+pub const MAX_EXPRESSION_DEPTH: u64 = 16
+pub const MAX_SAMPLES: u64 = 512
+
+/// A term use points at the occurrence in a formula, point or caption.
+/// Following its name to the declaration gives the next source dependency.
+pub struct SampleRef { name: str, span: Span }
+pub struct SampleTerm {
+    name: str, span: Span, statement: Span, value: f64, unit: str
+    uses: Vec<SampleRef> = []
+}
+pub struct Sample {
+    driver: Fact, current: i64, temporary: bool, steps: u64
+    work: u64 = 0, terms: Vec<SampleTerm> = []
+}
+
+pub fn Sample.find(s: Sample, name: str) -> Option<u64> { s.terms.find_index(|t| t.name == name) }
+
+priv fn sample_unit(unit: str) -> bool { unit == "" || unit == "deg" || known_unit(unit) }
+
+/// Preserve full precision for geometry. The short reading tells a reader
+/// when the displayed thousandths differ from the value used for drawing.
+pub fn term_text(t: SampleTerm) -> str {
+    if !t.value.is_finite() || t.value.abs() > 1000000.0 || !sample_unit(t.unit) { return "" }
+    let ticks = std.f64.round(t.value * ONE.to_f64()).to_i64()
+    let text = number_text(ticks)
+    if local_units(ticks) != t.value { text = "≈$text" }
+    if t.unit != "" { text.push(" ${t.unit}") }
+    text
+}
+
+priv fn drive_header(tokens: Vec<Token>, request: Option<Setting>, mut errors: Vec<Diagnostic>) -> Option<Sample> {
+    let at = 1u64
+    let name = take_name(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "=", mut errors) { return .None }
+    let initial = parse_quantity(tokens, mut at, mut errors) ?? return .None
+    let initial_unit = tokens[at - 1].span
+    if !expect_token(tokens, mut at, "in", mut errors) { return .None }
+    let domain = parse_interval(tokens, mut at, mut errors) ?? return .None
+    let domain_unit = tokens[at - 1].span
+    if !expect_token(tokens, mut at, "step", mut errors) { return .None }
+    let step = parse_quantity(tokens, mut at, mut errors) ?? return .None
+    if !finished(tokens, at, mut errors) { return .None }
+    if !sample_unit(initial.unit) || domain.unit != initial.unit || step.unit != initial.unit {
+        // Use the mismatched token. When a unit is absent, point at
+        // the number it would follow.
+        let bad = if !sample_unit(initial.unit) || domain.unit == step.unit { initial_unit }
+            else if domain.unit != initial.unit { domain_unit } else { tokens[at - 1].span }
+        report(mut errors, bad, "drive_unit", "Use the same unit throughout this drive. Choose deg, m, cm, min or no unit.")
+        return .None
+    }
+    let grid = Grid { domain: domain.clone(), step: step.clone() }
+    if !on_grid(grid, initial.value) {
+        if !increasing(domain) {
+            report(mut errors, domain.span, "drive_grid", "Write the lower limit first and use two distinct limits.")
+        } else if step.value <= 0 || (domain.high - domain.low) % step.value != 0 {
+            report(mut errors, step.span, "drive_grid", "Use a positive step that reaches both ends.")
+        } else {
+            report(mut errors, initial.span, "drive_grid", "Choose a default on an exact step inside this range.")
+        }
+        return .None
+    }
+    let steps = ((domain.high - domain.low) / step.value).to_u64() + 1
+    if steps > MAX_SAMPLES {
+        report(mut errors, step.span, "limit_samples", "Use at most $MAX_SAMPLES positions including both ends.")
+        return .None
+    }
+    let current = initial.value
+    if request is .Some(choice) {
+        if choice.name != name.text {
+            report(mut errors, name.span, "unknown_drive", "The drive in this drawing is '${name.text}'.")
+            return .None
+        }
+        if !on_grid(grid, choice.value) {
+            report(mut errors, domain.span, "off_grid", "Choose an exact step within this drive's range.")
+            return .None
+        }
+        current = choice.value
+    }
+    let driver = Fact { name: name.text.clone(), span: name.span, initial: initial.clone(), grid: .Some(grid) }
+    let statement = Span { end: tokens[at - 1].span.end, ..tokens[0].span }
+    let first = SampleTerm { name: name.text.clone(), span: name.span, statement, value: local_units(current), unit: initial.unit.clone() }
+    .Some(Sample { driver, current, temporary: request is .Some(_), steps, terms: [first] })
+}
+
+/// Only the requested pose is evaluated. A failed square root at a
+/// different sample cannot invalidate this one or imply it was checked.
+priv fn read_drive(lines: Vec<SourceLine>, mut row: u64, mut left: u64, request: Option<Setting>,
+                   mut errors: Vec<Diagnostic>) -> Option<Sample> {
+    if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
+    let s = drive_header(lines[row].tokens, request, mut errors) ?? return .None
+    row += 1
+    while next_data(lines, mut row) && lines[row].tokens[0].text == "let" {
+        if !charge(mut left, 1, lines[row].span, mut errors) ||
+           !evaluate_formula(lines[row].tokens, mut s, mut errors) { return .None }
+        row += 1
+    }
+    .Some(s)
+}
+
+/// Use the same exact decimal input on screen, on paper and in a text
+/// transcript, even when the author's caption omits the variable.
+pub fn sample_reading(s: Sample) -> Option<str> {
+    let d = s.driver
+    let grid = d.grid ?? return .None
+    let unit = d.initial.unit
+    if !valid_name(d.name) || !sample_unit(unit) || grid.domain.unit != unit ||
+       !on_grid(grid, d.initial.value) || !on_grid(grid, s.current) ||
+       (!s.temporary && s.current != d.initial.value) || s.steps > MAX_SAMPLES ||
+       s.steps != ((grid.domain.high - grid.domain.low) / grid.step.value).to_u64() + 1 ||
+       s.terms.len() == 0 || s.terms.len() > MAX_CALCS + 1 || s.work > MAX_OPERATIONS { return .None }
+    let first = s.terms[0]
+    if first.name != d.name || first.span != d.span || first.value != local_units(s.current) ||
+       first.unit != unit || first.uses.len() != 0 { return .None }
+    let suffix = if unit == "" { "" } else { " $unit" }
+    let index = ((s.current - grid.domain.low) / grid.step.value).to_u64() + 1
+    .Some("Model · ${d.name} = ${number_text(s.current)}$suffix · $index of ${s.steps}")
+}

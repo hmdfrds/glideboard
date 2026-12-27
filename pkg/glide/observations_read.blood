@@ -108,13 +108,14 @@ priv fn read_selected_table(lines: Vec<SourceLine>, mut row: u64, mut left: u64,
 }
 
 priv fn read_field_runs(lines: Vec<SourceLine>, mut row: u64, mut left: u64,
-                        mut errors: Vec<Diagnostic>) -> Option<Vec<Run>> {
+                        mut errors: Vec<Diagnostic>, terms: bool = false) -> Option<Vec<Run>> {
     if row == lines.len() || lines[row].tokens.len() < 2 || lines[row].tokens[0].text != "say" || lines[row].tokens[1].kind != .Quoted {
         report(mut errors, lines[std.num.min(row, lines.len() - 1)].span, "syntax_caption", "Finish with one quoted reading after 'say'.")
         return .None
     }
     if !charge(mut left, 1, lines[row].span, mut errors) || !finished(lines[row].tokens, 2, mut errors) { return .None }
-    let runs = field_caption(lines[row].tokens[1], mut left, mut errors)
+    let runs = if terms { parse_caption_mode(lines[row].tokens[1], true, mut left, mut errors, true) }
+        else { field_caption(lines[row].tokens[1], mut left, mut errors) }
     if errors.len() > 0 { return .None }
     if runs.len() == 0 {
         report(mut errors, lines[row].tokens[1].span, "empty_caption", "Give this drawing a reading.")

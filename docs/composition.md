@@ -48,10 +48,11 @@ The reading here is author text. If you change `8` to `10`, update the sentence 
 ## Read the file in order
 
 1. Optionally give one [table and named pick](observations.md). Fields in a caption use the pick name. A selected `number` field may also supply a count. The reader checks every selectable row, including rows other than the initial one.
-2. Optionally declare named swatches as `swatch lake = rgb(24,104,118)`. Each channel is a whole number from 0 through 255. A swatch keeps its exact opaque RGB. The roles `paper`, `ink`, `teal`, `moss`, `gold` and `coral` follow the host theme. Swatch and part names must be distinct from these roles.
-3. Define each `part` before it is called. A parameter has type `paint` or `count`. Supply one argument per parameter in order. Parentheses are required even for a part without parameters. A part cannot be named `line`, `quad`, `circle` or `text`. A call may use only earlier parts, which prevents recursion.
-4. Give one or more `frame WIDTH HEIGHT fill PAINT` blocks. Each frame is independent. Write one statement per line and close a block with `}` on its own line. Names for marks, calls and anchors are unique within their block. The last statement is one `say` reading. It must contain more than white space for every selection.
-5. The expanded marks in a frame paint in source order. A call paints its body in place. A repeat block contains exactly one named call. It expands from index zero through count minus one. Nest repetitions by calling another part.
+2. Optionally declare [one model input and its calculations](models.md). A row records an observation. A drive supplies a chosen value.
+3. Optionally declare named swatches as `swatch lake = rgb(24,104,118)`. Each channel is a whole number from 0 through 255. A swatch keeps its exact opaque RGB. The roles `paper`, `ink`, `teal`, `moss`, `gold` and `coral` follow the host theme. Swatch and part names must be distinct from these roles.
+4. Define each `part` before it is called. A parameter has type `paint` or `count`. Supply one argument per parameter in order. Parentheses are required even for a part without parameters. A part cannot be named `line`, `quad`, `circle` or `text`. A call may use only earlier parts, which prevents recursion.
+5. Give one or more `frame WIDTH HEIGHT fill PAINT` blocks. Each frame is independent. Write one statement per line and close a block with `}` on its own line. Names for marks, calls and anchors are unique within their block. The last statement is one `say` reading. It must contain more than white space for every selection.
+6. The expanded marks in a frame paint in source order. A call paints its body in place. A repeat block contains exactly one named call. It expands from index zero through count minus one. Nest repetitions by calling another part.
 
 The scanner accepts the [same names and decimal literals](glide.md) as the original language. `#` starts a comment outside quotes. A leading byte order mark, CRLF and missing final newline are all allowed. Literal label text uses the table's quoted text rules. Markup and commands inside a string are data.
 

@@ -1,0 +1,150 @@
+namespace glide
+
+priv fn formula_sample(degrees: i64) -> Sample {
+    let span = Span { start: 6, end: 11, column: 7 }
+    let initial = Quantity { value: 0, unit: "deg", span }
+    let driver = Fact { name: "angle", span, initial }
+    let first = SampleTerm { name: "angle", span, statement: span, value: degrees.to_f64(), unit: "deg" }
+    Sample { driver, current: degrees * ONE, temporary: true, steps: 361, terms: [first] }
+}
+
+priv fn formula_accept(mut s: Sample, source: str) {
+    let input = scan_art(source)
+    assert input.errors.len() == 0 && input.lines.len() == 1
+    let errors: Vec<Diagnostic> = []
+    assert evaluate_formula(input.lines[0].tokens, mut s, mut errors)
+    assert errors.len() == 0
+}
+
+priv fn formula_refuse(mut s: Sample, source: str, code: str, bad: str) {
+    let input = scan_art(source)
+    assert input.errors.len() == 0 && input.lines.len() == 1
+    let errors: Vec<Diagnostic> = []
+    let count = s.terms.len()
+    let work = s.work
+    assert !evaluate_formula(input.lines[0].tokens, mut s, mut errors)
+    assert s.terms.len() == count && s.work == work
+    assert errors.len() == 1 && errors[0].code == code
+    let span = errors[0].span
+    assert source[span.start..span.end] == bad
+    if bad == "" { assert span.start == source.len }
+}
+
+test "a sampled crank keeps exact operand occurrences and the positive square root" {
+    let source = "\u{feff}  let slider = u+sqrt(rod*rod - h*h) # angle"
+    for degrees in [90i64, 270] {
+        let s = formula_sample(degrees)
+        formula_accept(mut s, "let h = 3*sin(angle)")
+        formula_accept(mut s, "let u = 3*cos(angle)")
+        formula_accept(mut s, "let rod = 5")
+        formula_accept(mut s, source)
+        assert s.terms.len() == 5 && s.work == 19
+        assert s.terms[1].value == (if degrees == 90 { 3.0 } else { -3.0 })
+        assert s.terms[2].value == 0.0
+        let x = s.terms[4]
+        assert x.name == "slider" && x.value == 4.0 && x.unit == ""
+        assert source[x.span.start..x.span.end] == "slider"
+        assert source[x.statement.start..x.statement.end] == "let slider = u+sqrt(rod*rod - h*h)"
+        assert [r.name.clone() for r in x.uses] == ["u", "rod", "rod", "h", "h"]
+        let end = x.span.end
+        for r in x.uses {
+            assert r.span.start > end && source[r.span.start..r.span.end] == r.name
+            end = r.span.end
+        }
+        formula_refuse(mut s, "let impossible = sqrt(4-h*h)", "sqrt_domain", "sqrt")
+    }
+}
+
+test "signs, grouping, precedence and left association preserve unrounded intermediate results" {
+    let s = formula_sample(30)
+    formula_accept(mut s, "let a = 9-6/3*2+1")
+    formula_accept(mut s, "let b = -(4-1)*+2/3")
+    formula_accept(mut s, "let c = 20-4-3")
+    formula_accept(mut s, "let d = 2--3")
+    formula_accept(mut s, "let e = 1/3")
+    formula_accept(mut s, "let f = e*3+sin(angle)")
+    assert s.terms[1].value == 6.0 && s.terms[2].value == -2.0
+    assert s.terms[3].value == 13.0 && s.terms[4].value == 5.0
+    assert (s.terms[6].value - 1.5).abs() < 0.000000000001
+    formula_accept(mut s, "let bound = -1000000")
+    assert s.terms[7].value == -1000000.0
+    formula_refuse(mut s, "let large = 1000000+1-1", "formula_range", "+")
+    // Binary64 rounds this intermediate just above the strict bound.
+    formula_refuse(mut s, "let edge = 1.1 * 900000 + 10000", "formula_range", "+")
+    formula_refuse(mut s, "let tiny = 1000000/0.001", "formula_range", "/")
+    formula_refuse(mut s, "let bad = 1000001", "syntax_number", "1000001")
+    formula_refuse(mut s, "let bad = 0.0001", "syntax_number", "0.0001")
+    formula_refuse(mut s, "let bad = 1/(a-6)", "division_zero", "/")
+    formula_refuse(mut s, "let bad = 1/-0", "division_zero", "/")
+}
+
+test "equal units cancel only in division and trigonometry takes explicit degrees" {
+    let s = formula_sample(90)
+    formula_accept(mut s, "let length = 2*(4 m+1 m)/5")
+    formula_accept(mut s, "let ratio = length/0.5 m")
+    formula_accept(mut s, "let time = 2 min*3-2 min")
+    formula_accept(mut s, "let wave = cos(-180 deg)+sin(+90 deg)")
+    assert s.terms[1].value == 2.0 && s.terms[1].unit == "m"
+    assert s.terms[2].value == 4.0 && s.terms[2].unit == ""
+    assert s.terms[3].value == 4.0 && s.terms[3].unit == "min"
+    assert s.terms[4].value == 0.0 && s.terms[4].unit == ""
+    formula_refuse(mut s, "let bad = 2 rad", "formula_unit", "rad")
+    formula_refuse(mut s, "let bad = 1 m + 3 cm", "formula_unit", "+")
+    formula_refuse(mut s, "let bad = angle - 1", "formula_unit", "-")
+    formula_refuse(mut s, "let bad = length*length", "formula_unit", "*")
+    formula_refuse(mut s, "let bad = 1/length", "formula_unit", "/")
+    formula_refuse(mut s, "let bad = length/3 cm", "formula_unit", "/")
+    formula_refuse(mut s, "let bad = sqrt(length)", "formula_unit", "sqrt")
+    formula_refuse(mut s, "let bad = sin(90)", "formula_unit", "sin")
+    formula_refuse(mut s, "let bad = cos(time)", "formula_unit", "cos")
+}
+
+test "a let line sees only prior terms and consumes the whole expression before publishing" {
+    let s = formula_sample(0)
+    formula_refuse(mut s, "let angle = 3", "duplicate_name", "angle")
+    formula_refuse(mut s, "let n = n+1", "unknown_term", "n")
+    formula_refuse(mut s, "let n = later", "unknown_term", "later")
+    formula_refuse(mut s, "let n = tan(angle)", "unknown_function", "tan")
+    formula_refuse(mut s, "let n = angle.field", "syntax_trailing", ".")
+    formula_refuse(mut s, "let n = 2(3)", "syntax_trailing", "(")
+    formula_refuse(mut s, "let n = sqrt(4,9)", "syntax_expected", ",")
+    formula_refuse(mut s, "let n = (2", "syntax_expected", "")
+    formula_refuse(mut s, "let n = 2+", "formula_operand", "")
+    formula_refuse(mut s, "let n = ()", "formula_operand", ")")
+    formula_accept(mut s, "let n = sqrt(0)")
+    formula_refuse(mut s, "let n = 2", "duplicate_name", "n")
+    s.terms[1].value = std.f64.NAN
+    formula_refuse(mut s, "let bad = n", "formula_range", "n")
+}
+
+test "grouping, unary signs and function calls share one nesting limit" {
+    let s = formula_sample(0)
+    let group = "1"
+    let signs = ""
+    for _i in 0..MAX_EXPRESSION_DEPTH {
+        group = "($group)"
+        signs.push("-")
+    }
+    formula_accept(mut s, "let grouped = $group")
+    assert s.work == 1
+    formula_accept(mut s, "let signed = $signs 1")
+    assert s.work == MAX_EXPRESSION_DEPTH + 2
+    formula_refuse(mut s, "let bad = sqrt($group)", "limit_expression_depth", "(")
+    formula_refuse(mut s, "let bad = -$signs 1", "limit_expression_depth", "-")
+}
+
+test "calculation and work limits are independent across let lines" {
+    let small = formula_sample(0)
+    for i in 0..MAX_CALCS { formula_accept(mut small, "let a$i = 1") }
+    assert small.terms.len() == MAX_CALCS + 1 && small.work == MAX_CALCS
+    formula_refuse(mut small, "let excess = 1", "limit_calcs", "excess")
+    let flat = formula_sample(0)
+    let sum = "1"
+    for _i in 0..63u64 { sum.push("+1") }
+    for i in 0..2u64 { formula_accept(mut flat, "let b$i = $sum") }
+    assert flat.work == MAX_OPERATIONS - 2 && flat.terms[2].value == 64.0
+    formula_refuse(mut flat, "let excess = 1+2", "limit_operations", "2")
+    formula_accept(mut flat, "let last = -1")
+    assert flat.work == MAX_OPERATIONS
+    formula_refuse(mut flat, "let excess = 0", "limit_operations", "0")
+}

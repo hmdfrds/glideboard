@@ -1,0 +1,70 @@
+/// Formula values retain full precision until a consumer formats them.
+namespace glide
+
+priv struct FormulaNumber { value: f64, unit: str = "" }
+
+priv fn formula_number(value: f64, unit: str, span: Span, mut errors: Vec<Diagnostic>) -> Option<FormulaNumber> {
+    if !sample_unit(unit) {
+        report(mut errors, span, "formula_unit", "Use a bare number or one of deg, m, cm and min.")
+        return .None
+    }
+    if !value.is_finite() || value.abs() > 1000000.0 {
+        report(mut errors, span, "formula_range", "Keep every intermediate value within one million of zero.")
+        return .None
+    }
+    .Some(FormulaNumber { value, unit: unit.clone() })
+}
+
+priv fn formula_call(op: Token, arg: FormulaNumber, mut errors: Vec<Diagnostic>) -> Option<FormulaNumber> {
+    if op.text == "sqrt" {
+        if arg.unit != "" {
+            report(mut errors, op.span, "formula_unit", "Use a unitless argument to sqrt.")
+            return .None
+        }
+        if arg.value < 0.0 {
+            report(mut errors, op.span, "sqrt_domain", "A square root needs a nonnegative value at this sample.")
+            return .None
+        }
+        return .Some(FormulaNumber { value: arg.value.sqrt() })
+    }
+    if op.text != "sin" && op.text != "cos" {
+        report(mut errors, op.span, "unknown_function", "Choose sin, cos or sqrt.")
+        return .None
+    }
+    if arg.unit != "deg" {
+        report(mut errors, op.span, "formula_unit", "Supply an angle in degrees to sin or cos.")
+        return .None
+    }
+    let (sine, cosine) = art_matrix_turn(arg.value)
+    .Some(FormulaNumber { value: if op.text == "sin" { sine } else { cosine } })
+}
+
+priv fn formula_binary(op: Token, a: FormulaNumber, b: FormulaNumber,
+                       mut errors: Vec<Diagnostic>) -> Option<FormulaNumber> {
+    if op.text == "+" || op.text == "-" {
+        if a.unit != b.unit {
+            report(mut errors, op.span, "formula_unit", "Add or subtract quantities with the same unit.")
+            return .None
+        }
+        let result = if op.text == "+" { a.value + b.value } else { a.value - b.value }
+        return formula_number(result, a.unit, op.span, mut errors)
+    }
+    if op.text == "*" {
+        if a.unit != "" && b.unit != "" {
+            report(mut errors, op.span, "formula_unit", "At least one factor must be unitless.")
+            return .None
+        }
+        let unit = if a.unit == "" { b.unit.clone() } else { a.unit.clone() }
+        return formula_number(a.value * b.value, unit, op.span, mut errors)
+    }
+    if b.unit != "" && b.unit != a.unit {
+        report(mut errors, op.span, "formula_unit", "Divide by a bare number or by a value with the same unit.")
+        return .None
+    }
+    if b.value == 0.0 {
+        report(mut errors, op.span, "division_zero", "The divisor is zero at this sample.")
+        return .None
+    }
+    let unit = if b.unit == "" { a.unit.clone() } else { "" }
+    formula_number(a.value / b.value, unit, op.span, mut errors)
+}
