@@ -52,6 +52,10 @@ The PNG compares the base with a temporary change. The SVG uses a separately aut
 
 [The tide pool guide](missing.md) shows three counts, with gaps in different columns. The number of painted arms comes from the selected record.
 
+## Decisions
+
+[The lock log and crossing register](conditions.md) change the picture and sentence together. The tests distinguish missing evidence, an explicit omission and a negative answer.
+
 ## Theme contrast
 
 [The SVG checks](../tools/check_svg.py) measure relative luminance against each palette’s paper. Values are contrast ratios to 1, rounded to two decimals.

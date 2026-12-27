@@ -3,7 +3,7 @@
 namespace glide
 
 priv fn expand_call(spec: ArtSpec, scope: ArtScope, item: ArtLine, call: ArtCall,
-                    mut frame: ArtFrame, mut left: u64, mut errors: Vec<Diagnostic>) -> bool {
+                    mut frame: ArtFrame, mut labelled: bool, mut left: u64, mut errors: Vec<Diagnostic>) -> bool {
     if scope.depth >= MAX_ART_DEPTH {
         report(mut errors, call.part.span, "limit_depth", "Nest at most $MAX_ART_DEPTH part calls.")
         return false
@@ -42,16 +42,18 @@ priv fn expand_call(spec: ArtSpec, scope: ArtScope, item: ArtLine, call: ArtCall
         })
         let child = ArtScope { before: target, selected: scope.selected, args: args.clone(),
             path, depth: scope.depth + 1, matrix }
-        if !expand_block(spec, child, part.body, mut frame, mut left, mut errors) { return false }
+        if !expand_block(spec, child, part.body, mut frame, mut labelled, mut left, mut errors) { return false }
     }
     true
 }
 
 priv fn expand_block(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>,
-                     mut frame: ArtFrame, mut left: u64, mut errors: Vec<Diagnostic>) -> bool {
+                     mut frame: ArtFrame, mut labelled: bool, mut left: u64, mut errors: Vec<Diagnostic>, decisions: Vec<Decision> = []) -> bool {
     for item in body {
         if item.shape is .Call(call) {
-            if !expand_call(spec, scope, item, call, mut frame, mut left, mut errors) { return false }
+            if item.branch is .Some(branch) {
+                if !expand_branch(spec, scope, item, call, branch, decisions, mut frame, mut labelled, mut left, mut errors) { return false }
+            } else if !expand_call(spec, scope, item, call, mut frame, mut labelled, mut left, mut errors) { return false }
             continue
         }
         if !charge(mut left, 1, item.name.span, mut errors) { return false }
@@ -62,8 +64,9 @@ priv fn expand_block(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>,
             continue
         }
         let .Some(mark) = art_geometry(spec, scope, item, frame, mut errors) else { return false }
-        let n = frame.marks.len()
-        if n > 0 && frame.marks[n - 1].shape is .Label { .. } && !(mark.shape is .Label { .. }) {
+        if mark.shape is .Label { .. } {
+            labelled = true
+        } else if labelled {
             report(mut errors, mark.span, "label_order", "Keep the labels after all shapes in this frame.")
             return false
         }
@@ -72,14 +75,15 @@ priv fn expand_block(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>,
     true
 }
 
-priv fn art_frames(spec: ArtSpec, selected: u64, mut errors: Vec<Diagnostic>) -> Option<Vec<ArtFrame>> {
+priv fn art_frames(spec: ArtSpec, selected: u64, decisions: Vec<Decision>, mut errors: Vec<Diagnostic>) -> Option<Vec<ArtFrame>> {
     let frames: Vec<ArtFrame> = []
     let scope = ArtScope { before: spec.parts.len(), selected }
     let left = MAX_ITEMS
     for page in spec.pages {
         let ground = art_ink(spec, scope, page.ground, mut errors) ?? return .None
         let frame = ArtFrame { ground, span: page.span, width: local_units(page.width), height: local_units(page.height) }
-        if !expand_block(spec, scope, page.body, mut frame, mut left, mut errors) { return .None }
+        let labelled = false
+        if !expand_block(spec, scope, page.body, mut frame, mut labelled, mut left, mut errors, decisions) { return .None }
         if frame.marks.len() == 0 {
             report(mut errors, page.span, "empty_frame", "Add at least one visible mark or label to each frame.")
             return .None
@@ -96,37 +100,20 @@ priv fn art_result(spec: ArtSpec, selection: RowPick, mut errors: Vec<Diagnostic
     if spec.table.rows.len() > 0 {
         index = selected_row(spec.table, spec.pick, selection, mut errors) ?? return .None
         out.pick = RowPick { name: spec.pick.name.clone(), key: spec.table.rows[index].key.clone() }
-        resolve_field_words(spec.table, spec.pick, spec.runs, index, mut out.words, mut errors, true, spec.sample)
-        if errors.len() > 0 { return .None }
-    } else {
-        if selection.name != "" || selection.key != "" {
-            report(mut errors, Span {}, "unknown_pick", "This composition has no selectable table.")
-            return .None
-        }
-        let left = MAX_READING
-        for run in spec.runs {
-            let word = if run.fact == "" { Words { text: run.text.clone(), span: run.span } }
-                else if spec.sample is .Some(s) && !run.fact.contains(".") {
-                    sample_word(s, run, mut errors) ?? return .None
-                } else {
-                    report(mut errors, run.span, "field_scope", "Add a table and pick before referring to a field.")
-                    return .None
-                }
-            if word.text.len > left {
-                report(mut errors, run.span, "limit_reading", "Shorten this reading or use fewer references.")
-                return .None
-            }
-            left -= word.text.len
-            out.words.push(word)
-        }
-        if out.caption().trim() == "" {
-            report(mut errors, spec.runs[0].span, "empty_caption", "Give this drawing a nonblank reading.")
-            return .None
-        }
+    } else if selection.name != "" || selection.key != "" {
+        report(mut errors, Span {}, "unknown_pick", "This composition has no selectable table.")
+        return .None
     }
     for row in 0..std.num.max(spec.table.rows.len(), 1u64) {
-        let frames = art_frames(spec, row, mut errors) ?? return .None
-        if row == index { out.frames = frames }
+        let decisions = decisions_for(spec, row) ?? return .None
+        let words = row_words(spec.table, spec.pick, spec.runs, row, spec.sample, true, mut errors) ?? return .None
+        let frames = art_frames(spec, row, decisions, mut errors) ?? return .None
+        if !add_sentences(spec, row, decisions, frames, mut words, mut errors) { return .None }
+        if row == index {
+            out.frames = frames
+            out.words = words
+            out.decisions = decisions
+        }
     }
     out.table = spec.table.clone()
     out.swatches = spec.paints.clone()

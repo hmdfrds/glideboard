@@ -8,6 +8,10 @@ priv fn check_art_point(spec: ArtSpec, body: Vec<ArtLine>, at: u64,
     if point.object == "" { return model_point(spec, point, mut errors) is .Some(_) }
     if body.find_index(|item| item.name.text == point.object) is .Some(i) && i < at {
         if body[i].shape is .Call(call) {
+            if body[i].branch is .Some(_) {
+                report(mut errors, point.span, "conditional_anchor", "A conditional call can be absent. Use a permanent anchor here.")
+                return false
+            }
             if body[i].repeat is .Some(_) {
                 report(mut errors, point.span, "ambiguous_anchor", "A repeated call has multiple occurrences. Use a single call here.")
                 return false
@@ -24,8 +28,7 @@ priv fn check_art_point(spec: ArtSpec, body: Vec<ArtLine>, at: u64,
 }
 
 priv fn check_art_shape(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, i: u64,
-                        mut errors: Vec<Diagnostic>) -> bool {
-    let item = body[i]
+                        item: ArtLine, mut errors: Vec<Diagnostic>) -> bool {
     match item.shape {
         .Anchor(point) => check_art_point(spec, body, i, point, mut errors)
         .Line { from, to, ink, .. } =>
@@ -77,7 +80,19 @@ priv fn check_art_block(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, mut 
             report(mut errors, body[i].name.span, "duplicate_name", "Give the mark and parameter different names.")
             return false
         }
-        if !check_art_shape(spec, scope, body, i, mut errors) { return false }
+        let item = body[i]
+        if item.branch is .Some(branch) {
+            if item.repeat is .Some(_) || scope.before != spec.parts.len() {
+                report(mut errors, branch.name.span, "branch_scope", "Place one conditional call directly in a frame. Repeat inside the part.")
+                return false
+            }
+            if !has_rule(spec, branch.name, mut errors) { return false }
+            if branch.other is .Some(alt) {
+                let other = ArtLine { name: item.name.clone(), shape: .Call(alt.clone()), statement: item.statement }
+                if !check_art_shape(spec, scope, body, i, other, mut errors) { return false }
+            }
+        }
+        if !check_art_shape(spec, scope, body, i, item, mut errors) { return false }
     }
     true
 }

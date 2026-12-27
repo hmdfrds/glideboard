@@ -38,7 +38,9 @@ priv enum ArtShape {
     Label { text: str, at: ArtPoint, offset: ArtPoint, size: i64, ink: Token }
     Call(ArtCall)
 }
+priv struct Alternative { name: Token, yes: Span, no: Span, other: Option<ArtCall> }
 priv struct ArtLine {
+    branch: Option<Alternative> = .None
     name: Token, shape: ArtShape, repeat: Option<ArtRepeat> = .None, statement: Span = Span {}
 }
 priv struct Part { name: Token, params: Vec<ArtParam> = [], body: Vec<ArtLine> = [] }
@@ -46,6 +48,7 @@ priv struct ArtPage { width: i64, height: i64, ground: Token, span: Span, body: 
 
 pub struct Swatch { name: str, rgb: u32, span: Span, value: Span }
 priv struct ArtSpec {
+    rules: Vec<Rule> = [], sentences: Vec<Sentence> = []
     sample: Option<Sample> = .None
     table: Table = Table {}, pick: RowPick = RowPick {}
     paints: Vec<Swatch> = [], parts: Vec<Part> = [], pages: Vec<ArtPage> = [], runs: Vec<Run> = []

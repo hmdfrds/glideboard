@@ -1,0 +1,182 @@
+/// Only written decimal values, declared choices, exact cells and the
+/// current grid value can decide a branch. Formula results are inexact.
+namespace glide
+
+priv fn rule_cell(spec: ArtSpec, tokens: Vec<Token>, first: Token,
+                  mut at: u64, mut errors: Vec<Diagnostic>) -> Option<RuleInput> {
+    let fixed: Option<u64> = .None
+    if first.text == spec.table.name {
+        if !expect_token(tokens, mut at, ".", mut errors) { return .None }
+        let key = take_name(tokens, mut at, mut errors) ?? return .None
+        fixed = spec.table.row(key.text)
+        if fixed is .None {
+            report(mut errors, key.span, "test_row", "Name an existing row by key, independent of the current pick.")
+            return .None
+        }
+    } else if first.text != spec.pick.name {
+        report(mut errors, first.span, "test_scope", "Use the pick name or give the table, row key and column.")
+        return .None
+    }
+    if !expect_token(tokens, mut at, ".", mut errors) { return .None }
+    let field = take_name(tokens, mut at, mut errors) ?? return .None
+    let .Some(column) = spec.table.column(field.text) else {
+        report(mut errors, field.span, "test_column", "Name a column declared by this table.")
+        return .None
+    }
+    let col = spec.table.columns[column]
+    if col.kind == "text" && col.choices.len() == 0 {
+        report(mut errors, field.span, "test_choices", "Compare a declared oneof choice. Keep free text in the reading.")
+        return .None
+    }
+    let span = Span { end: field.span.end, ..first.span }
+    .Some(RuleInput { from: .Cell { column, row: fixed }, span, kind: col.kind.clone() })
+}
+
+priv fn read_rule_input(spec: ArtSpec, tokens: Vec<Token>, mut at: u64,
+                        mut errors: Vec<Diagnostic>) -> Option<RuleInput> {
+    let span = cursor_span(tokens, at)
+    if at < tokens.len() && tokens[at].kind == .Number {
+        let n = take_number(tokens, mut at, mut errors) ?? return .None
+        let kind = "number"
+        if at < tokens.len() && tokens[at].kind == .Name && tokens[at].text != "and" {
+            let suffix = tokens[at]
+            if !sample_unit(suffix.text) {
+                report(mut errors, suffix.span, "test_unit", "Choose a known unit or leave a count unitless.")
+                return .None
+            }
+            kind = suffix.text.clone()
+            span.end = suffix.span.end
+            at += 1
+        }
+        return .Some(RuleInput { from: .Literal(.Number(n)), span, kind })
+    }
+    if at < tokens.len() && tokens[at].kind == .Quoted {
+        let text = cell_words(tokens[at], mut errors) ?? return .None
+        at += 1
+        return .Some(RuleInput { from: .Literal(.Words(text)), span, kind: "text" })
+    }
+    let first = take_name(tokens, mut at, mut errors) ?? return .None
+    if at < tokens.len() && tokens[at].text == "." {
+        return rule_cell(spec, tokens, first, mut at, mut errors)
+    }
+    if spec.sample is .Some(s) && first.text == s.driver.name {
+        let unit = s.driver.initial.unit
+        let kind = if unit == "" { "number" } else { unit.clone() }
+        return .Some(RuleInput { from: .Driver, span, kind })
+    }
+    report(mut errors, span, "test_input", "Use a recorded cell, an exact literal or the declared drive. A calculated value cannot decide a branch.")
+    .None
+}
+
+/// Check the operand's spelling at the boundary of an inspection.
+/// Reuse the scanner so spaces around a field dot and escaped choices
+/// have the same meaning here as they do in a test statement.
+pub fn Evidence.matches_spelling(e: Evidence, spelling: str, table: str, pick: str) -> bool {
+    let input = scan_art(spelling)
+    if input.errors.len() != 0 || input.lines.len() != 1 { return false }
+    let tokens = input.lines[0].tokens
+    if tokens.len() == 0 || tokens[0].span.start != 0 ||
+       tokens[tokens.len() - 1].span.end != spelling.len { return false }
+    if e.cell is .Some(cell) {
+        if e.driver is .Some(_) { return false }
+        if e.selected {
+            return tokens.len() == 3 && tokens[0].text == pick && tokens[1].text == "." &&
+                tokens[2].text == cell.column
+        }
+        return tokens.len() == 5 && tokens[0].text == table && tokens[1].text == "." &&
+            tokens[2].text == cell.key && tokens[3].text == "." && tokens[4].text == cell.column
+    }
+    if e.selected { return false }
+    if e.driver is .Some(d) { return tokens.len() == 1 && tokens[0].text == d.name }
+    let at = 0u64
+    let errors: Vec<Diagnostic> = []
+    let literal = read_rule_input(ArtSpec {}, tokens, mut at, mut errors) ?? return false
+    if at != tokens.len() || errors.len() != 0 || literal.kind != e.kind { return false }
+    if literal.from is .Literal(value) { return value == e.value }
+    false
+}
+
+priv fn compatible_choices(table: Table, item: RuleInput, other: RuleInput, mut errors: Vec<Diagnostic>) -> bool {
+    if item.from is .Cell { column, .. } {
+        let col = table.columns[column]
+        if other.from is .Literal(value) && value is .Words(literal) && !col.accepts(literal) {
+            report(mut errors, other.span, "test_choice", "Use a word from the declared choices of '${col.name}'.")
+            return false
+        }
+        if other.from is .Cell { column: second, .. } {
+            let target = table.columns[second]
+            for choice in col.choices {
+                if !target.accepts(choice.text) {
+                    report(mut errors, other.span, "test_choices", "Compare columns with the same declared choices.")
+                    return false
+                }
+            }
+        }
+    }
+    true
+}
+
+priv fn read_clause(spec: ArtSpec, tokens: Vec<Token>, mut at: u64,
+                    mut errors: Vec<Diagnostic>) -> Option<Clause> {
+    let a = read_rule_input(spec, tokens, mut at, mut errors) ?? return .None
+    let operators: Vec<str> = ["==", "!=", "<", ">", "<=", ">="]
+    if at >= tokens.len() || !operators.contains(tokens[at].text) {
+        report(mut errors, cursor_span(tokens, at), "test_operator", "Compare two inputs with ==, !=, <, >, <= or >=.")
+        return .None
+    }
+    let op = tokens[at].clone()
+    at += 1
+    let b = read_rule_input(spec, tokens, mut at, mut errors) ?? return .None
+    if a.from is .Literal(_) && b.from is .Literal(_) {
+        report(mut errors, a.span, "test_source", "Use at least one observation or drive in each comparison.")
+        return .None
+    }
+    if a.kind != b.kind {
+        report(mut errors, b.span, "test_unit", "Compare like units and kinds. A count has no unit.")
+        return .None
+    }
+    if a.kind == "text" {
+        if op.text != "==" && op.text != "!=" {
+            report(mut errors, op.span, "test_operator", "Declared choices support only == and !=.")
+            return .None
+        }
+        if !compatible_choices(spec.table, a, b, mut errors) ||
+           !compatible_choices(spec.table, b, a, mut errors) { return .None }
+    }
+    .Some(Clause { left: a, op, right: b })
+}
+
+priv fn read_rule(spec: ArtSpec, tokens: Vec<Token>, mut left: u64,
+                  mut errors: Vec<Diagnostic>) -> Option<Rule> {
+    if spec.rules.len() >= MAX_TESTS {
+        report(mut errors, tokens[0].span, "limit_tests", "Declare at most $MAX_TESTS named tests.")
+        return .None
+    }
+    let at = 1u64
+    let name = take_name(tokens, mut at, mut errors) ?? return .None
+    if art_global(spec, name.text) {
+        report(mut errors, name.span, "duplicate_name", "Use a distinct name for each test.")
+        return .None
+    }
+    if !expect_token(tokens, mut at, "=", mut errors) { return .None }
+    let statement = Span { end: tokens[tokens.len() - 1].span.end, ..tokens[0].span }
+    let rule = Rule { name, statement }
+    loop {
+        let start = cursor_span(tokens, at)
+        if rule.clauses.len() >= MAX_CLAUSES {
+            report(mut errors, start, "limit_clauses", "Join at most $MAX_CLAUSES comparisons in one test.")
+            return .None
+        }
+        if !charge(mut left, 1, start, mut errors) { return .None }
+        rule.clauses.push(read_clause(spec, tokens, mut at, mut errors) ?? return .None)
+        if at == tokens.len() { break }
+        if !expect_token(tokens, mut at, "and", mut errors) { return .None }
+    }
+    .Some(rule)
+}
+
+priv fn has_rule(spec: ArtSpec, token: Token, mut errors: Vec<Diagnostic>) -> bool {
+    if spec.rules.find_index(|r| r.name.text == token.text) is .Some(_) { return true }
+    report(mut errors, token.span, "unknown_test", "Use a named test declared before the drawing.")
+    false
+}

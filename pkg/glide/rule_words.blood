@@ -1,0 +1,100 @@
+/// The ordinary reading remains available when a condition is unknown.
+/// Check both possible sentences, including their selected references.
+namespace glide
+
+priv struct Sentence { name: Token, yes: Token, no: Token, a: Vec<Run>, b: Vec<Run> }
+
+priv fn read_sentence(spec: ArtSpec, tokens: Vec<Token>, mut left: u64,
+                      mut errors: Vec<Diagnostic>) -> Option<Sentence> {
+    if tokens.len() < 2 || tokens[0].text != "say" || tokens[1].text != "if" {
+        report(mut errors, tokens[0].span, "syntax_trailing", "After the main reading use 'say if' for a named test.")
+        return .None
+    }
+    let at = 2u64
+    let name = take_name(tokens, mut at, mut errors) ?? return .None
+    if !has_rule(spec, name, mut errors) { return .None }
+    if spec.sentences.find_index(|s| s.name.text == name.text) is .Some(_) {
+        report(mut errors, name.span, "duplicate_sentence", "Give each test one pair of readings.")
+        return .None
+    }
+    if tokens.len() != 7 || tokens[3].text != "then" || tokens[4].kind != .Quoted ||
+       tokens[5].text != "else" || tokens[6].kind != .Quoted {
+        report(mut errors, name.span, "say_branch", "Follow the test with 'then' and 'else', each with a quoted reading.")
+        return .None
+    }
+    let yes = tokens[4].clone()
+    let no = tokens[6].clone()
+    let terms = spec.sample is .Some(_)
+    let a = parse_caption_mode(yes, true, mut left, mut errors, terms)
+    let b = parse_caption_mode(no, true, mut left, mut errors, terms)
+    if errors.len() > 0 { return .None }
+    if a.len() == 0 || b.len() == 0 {
+        report(mut errors, name.span, "empty_caption", "Write both readings.")
+        return .None
+    }
+    .Some(Sentence { name, yes, no, a, b })
+}
+
+priv fn reading_size(parts: Vec<Words>) -> u64 {
+    let size = 0u64
+    for part in parts { size += part.text.len }
+    size
+}
+
+/// Reserve space for either sentence, the separator and a possible
+/// notice. An unseen branch must fit even when the short one wins.
+priv fn add_sentences(spec: ArtSpec, row: u64, decisions: Vec<Decision>, frames: Vec<ArtFrame>,
+                      mut words: Vec<Words>, mut errors: Vec<Diagnostic>) -> bool {
+    let left = MAX_READING - reading_size(words)
+    let room = MAX_ITEMS - words.len()
+    for sentence in spec.sentences {
+        let name = sentence.name
+        let .Some(choice) = decide(decisions, name, sentence.yes.span, sentence.no.span) else { return false }
+        let .Some(yes) = row_words(spec.table, spec.pick, sentence.a, row, spec.sample, true, mut errors) else { return false }
+        let .Some(no) = row_words(spec.table, spec.pick, sentence.b, row, spec.sample, true, mut errors) else { return false }
+        let missing = Words { text: "Missing evidence for '${name.text}'.", span: name.span }
+        let bytes = 1 + std.num.max(missing.text.len, std.num.max(reading_size(yes), reading_size(no)))
+        let count = 1 + std.num.max(yes.len(), no.len())
+        if bytes > left || count > room {
+            report(mut errors, name.span, "limit_reading", "Leave room for either sentence and any missing observations.")
+            return false
+        }
+        left -= bytes
+        room -= count
+        let unknown: Vec<Words> = [missing]
+        let displayed = if choice.chosen == .Some(sentence.yes.span) { yes }
+            else if choice.chosen == .Some(sentence.no.span) { no }
+            else { unknown }
+        words.push(Words { text: " ", span: name.span, decision: .Some(choice.clone()) })
+        for part in displayed {
+            words.push(Words { decision: .Some(choice.clone()), ..part.clone() })
+        }
+    }
+    explain_missing(spec, frames, left, room, mut words, mut errors)
+}
+
+/// A rule that only controls art must still explain why the call is
+/// unavailable. Report each missing rule at most once over all frames.
+priv fn explain_missing(spec: ArtSpec, frames: Vec<ArtFrame>, left: u64, room: u64,
+                         mut words: Vec<Words>, mut errors: Vec<Diagnostic>) -> bool {
+    let seen: Vec<str> = []
+    for sentence in spec.sentences { seen.push(sentence.name.text.clone()) }
+    let bytes = left
+    let items = room
+    for f in frames {
+        for branch in f.branches {
+            let link = branch.decision
+            if link.chosen is .Some(_) || seen.contains(link.name) { continue }
+            let text = " Missing evidence for '${link.name}'."
+            if text.len > bytes || items == 0 {
+                report(mut errors, link.span, "limit_reading", "Leave room for the missing observations.")
+                return false
+            }
+            bytes -= text.len
+            items -= 1
+            words.push(Words { text, span: link.span, decision: .Some(link.clone()) })
+            seen.push(link.name.clone())
+        }
+    }
+    true
+}
