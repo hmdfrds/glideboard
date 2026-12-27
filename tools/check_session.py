@@ -98,8 +98,8 @@ def verify(folder, cli):
     snapshot(folder, doc, 6, replay, undo=True)
     expect(folder, "saved", "undo", doc, 6, "freshUndo", revision=7)
     snapshot(folder, doc, 7, sample)
-    print("PASS  CLI proposal scope, stored bytes, comparison and undo for inherited and explicit readers.")
-    print("PASS  Equal bytes and inverse at a newer revision still reject a delayed undo.")
+    print("PASS  CLI proposal scope, stored bytes, comparison and undo for inherited and explicit readers. "
+          "A newer revision rejects a delayed undo even with equal bytes and inverse.")
 
 
 if __name__ == "__main__":
