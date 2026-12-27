@@ -1,6 +1,6 @@
 # Embedding the existing board
 
-Use [`pkg/board`](../pkg/board/) for `.board` text, layout, routing, comparisons and edits. [`pkg/boardview`](../pkg/boardview/) measures and draws a board and converts input into messages. Neither package reads a file. The [Glide 1 programs](cli.md) use a separate reader.
+Use [`pkg/board`](../pkg/board/) for `.board` text, layout, routing, comparisons and edits. [`pkg/boardview`](../pkg/boardview/) measures and draws a board and converts input into messages. Neither package reads a file. The Blood board reader implements a subset of [D2 notation](https://d2lang.com). The [Glide 1 programs](cli.md) use a separate reader.
 
 ## Use the released packages
 
@@ -42,7 +42,19 @@ The small caller used ten dependencies. The pinned application used 19. Both res
 2. Forward the exact input, including `Escape` and `Cancel`, to the current board state. An earlier editor test expected the key itself to request `Close`. Test both the route and the effect. On an idle board, handling `Escape` returns `Out.Close`. With a pending drag it cancels without writing.
 3. Build the caller with both local packages absent. Check the page and chat view in each theme and exercise interruption, selection and return to the page. Include the lock, caller changes and local-package removal in one application change.
 
-The isolated caller at [`dd6e84b`](https://github.com/hmdfrds/workspace/commit/dd6e84bf7733117fc01f2c9ec1a654031a5613b6) needed the palette mapping and the revised input assertion. Its 84 editor, 42 wiki, 43 chat and 30 sidebar tests passed after adaptation. Real page appearance, hardware input and the application's own adoption remain with [#5](https://github.com/hmdfrds/glideboard/issues/5).
+The isolated caller at [`dd6e84b`](https://github.com/hmdfrds/workspace/commit/dd6e84bf7733117fc01f2c9ec1a654031a5613b6) needed the palette mapping and the revised input assertion. Its 84 editor, 42 wiki, 43 chat and 30 sidebar tests passed after adaptation. Workspace later [adopted the pair](https://github.com/hmdfrds/workspace/pull/349). Follow [#5](https://github.com/hmdfrds/glideboard/issues/5) for appearance and physical input checks.
+
+## Embed a board in a Blood application
+
+Create `s` with `boardview.State.of(text)`. Pass `held = boardview.Held { style: boardview.LIGHT.style() }` or use `boardview.DARK.style()`. The host supplies any photographs, nested boards and appearance. Use the same values during layout and drawing.
+
+| Host operation | Call |
+|---|---|
+| Measure within a width and height limit | `s.high(mut v, wide, tall, held)` returns a height in points. |
+| Draw the board | `boardview.small(mut v, s, wide, h, held)` for an inline board or `boardview.large(mut v, s, wide, h, held)` for an interactive view. |
+| Deliver a click or other message | `s.on(move msg)` returns `Option<boardview.Out>`. A `Write` contains edits for the host to review against the latest text. |
+
+For a retained board in `v0.1.1`, call `s.grown()` once per event loop turn after handling input. After changing the scene or text, schedule the following turn even when the first call returns `false`. New cards can remain transparent until that next turn. When `grown()` returns `true`, invalidate the scene and redraw. The [scene tests](../pkg/boardview/boardview_tests.blood) cover this sequence. [#95](https://github.com/hmdfrds/glideboard/issues/95) tracks the host integration.
 
 ## Pass the same style to layout and drawing
 
@@ -77,11 +89,11 @@ flowchart LR
  C --> A
 ```
 
-The [three host calls](../README.md#embed-a-board-in-a-blood-application) stay the same. `s.on(move msg)` can return no outward action, `Open`, `Close`, `Ask`, `Enter` or `Write`. An edit may already be visible in `s.text` before it is saved. Treat `Write` as intent. A host with the required permissions can use `board.edited` on verified current text, then commit conditionally. On a conflict show the latest content and require a fresh decision. Never replace a file with an old copy of `s.text`. [#6](https://github.com/hmdfrds/glideboard/issues/6) tracks a separate window and real concurrent edits.
+`s.on(move msg)` can return no outward action, `Open`, `Close`, `Ask`, `Enter` or `Write`. An edit may already be visible in `s.text` before it is saved. Treat `Write` as intent. A host with the required permissions can use `board.edited` on verified current text, then commit conditionally. On a conflict show the latest content and require a fresh decision. Never replace a file with an old copy of `s.text`. [#6](https://github.com/hmdfrds/glideboard/issues/6) tracks a separate window and real concurrent edits.
 
 ## Cancellation and release
 
-An interrupted drag must leave the selection, document and original camera intact. Send `Msg.Cancel` for a lost pointer. Send `Msg.Escape` for the key, even if no new frame has appeared since the press. The state decides whether to cancel the grab, clear a selection or close the view. A successful release after moving a card requests one edit.
+An interrupted drag must leave the selection, document and original camera intact. Send `Msg.Cancel` for a lost pointer. Send `Msg.Escape` for the key, even if no new frame has appeared since the press. The state decides whether to cancel the grab, clear a selection or close the view. A successful release after moving a card sends one `Write` request with both coordinates.
 
 ```mermaid
 flowchart LR
