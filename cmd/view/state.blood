@@ -27,6 +27,7 @@ priv enum Msg {
     NextScene
     Pick { key: str }
     Visit { forward: bool }
+    Model(ModelAction)
     Theme
     Page { down: bool }
     Step { name: str, up: bool }
@@ -104,7 +105,7 @@ priv fn restore(mut s: State) {
 }
 
 priv fn update(mut s: State, move msg: Msg) {
-    if msg is .Pick { .. } || msg is .Visit { .. } { return }
+    if msg is .Pick { .. } || msg is .Visit { .. } || msg is .Model(_) { return }
     if msg is .Move { .. } {
         let .Move { track, y, done } = msg else { return }
         if s.drag is .None { return }
@@ -164,7 +165,7 @@ priv fn update(mut s: State, move msg: Msg) {
             let .Some(start) = at_press.preview else { return }
             s.drag = .Some(Drag { grab, before: s.selection.clone(), mark: track.mark.clone(), block: track.block, start: start.value, area })
         }
-        .Move { .. } | .Pick { .. } | .Visit { .. } => {}
+        .Move { .. } | .Pick { .. } | .Visit { .. } | .Model(_) => {}
     }
 }
 

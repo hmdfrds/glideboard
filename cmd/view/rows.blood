@@ -6,6 +6,7 @@ priv struct RowView {
     source: str, o: glide.Observations, theme: str, hint: Option<bool>
     notice: str = "", page_down: Option<bool> = .None, show_art: bool = false
     prints: Option<glide.Composition> = .None
+    problem: str = ""
 }
 
 priv fn next_key(o: glide.Observations, forward: bool) -> str {
@@ -35,8 +36,8 @@ priv fn current_words(o: glide.Observations) -> str {
 priv fn visit(mut s: RowView, key: str) -> bool {
     if s.o.table.row(key) is .None { return false }
     let pick = glide.RowPick { name: s.o.pick.name.clone(), key: key.clone() }
-    if s.prints is .Some(_) {
-        let c = glide.compose(s.source, pick)
+    if s.prints is .Some(previous) {
+        let c = glide.sample(s.source, pick, held_sample(previous))
         if !c.ok() { return false }
         s.o = print_reading(c)
         s.prints = .Some(c)
@@ -45,7 +46,9 @@ priv fn visit(mut s: RowView, key: str) -> bool {
         if !next.ok() { return false }
         s.o = next
     }
+    s.problem = ""
     s.notice = current_words(s.o)
+    if s.prints is .Some(art) && art.sample is .Some(_) { s.notice.push(" ${model_context(art)}") }
     s.show_art = true
     s.page_down = .None
     true
@@ -56,6 +59,12 @@ impl ui.App<Msg> for RowView {
         if s.prints is .Some(c) { draw_prints(s, c, mut v) } else { draw_rows(s, mut v) }
     }
     fn on(mut s: RowView, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        if msg is .Model(action) { model_change(mut s, action); return }
+        if msg is .Cancel && s.prints is .Some(c) && c.sample is .Some(_) {
+            model_change(mut s, .All)
+            cmds.focus(ui.key("root").child("model").child("higher"))
+            return
+        }
         let key = match msg {
             .Pick { key } => key.clone()
             .Visit { forward } => {
@@ -67,6 +76,7 @@ impl ui.App<Msg> for RowView {
                 s.theme = match s.theme { "auto" => "light", "light" => "dark", _ => "auto" }
                 s.notice = "Theme ${s.theme}."
                 if s.o.pick.key != "" { s.notice.push(" Selected ${s.o.pick.key}.") }
+                if s.prints is .Some(art) && art.sample is .Some(_) { s.notice.push(" ${model_context(art)}") }
                 return
             }
             .Page { down } => { s.page_down = .Some(down); return }
@@ -85,7 +95,7 @@ impl Desktop for RowView {
     fn night(s: RowView) -> bool { glide.dark_theme(s.theme, s.hint) ?? false }
     fn announcement(s: RowView) -> str { s.notice.clone() }
     fn can_capture(s: RowView, scene: ui.Scene<Msg>) -> bool {
-        s.prints is .None || scene.rect_of(ui.key("root").child("scroll").child("prints")) is .Some(_)
+        s.problem == "" && (s.prints is .None || scene.rect_of(ui.key("root").child("scroll").child("prints")) is .Some(_))
     }
     fn after_input(mut s: RowView, mut scene: ui.Scene<Msg>, _interrupted: bool) {
         if s.show_art {

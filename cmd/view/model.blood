@@ -1,0 +1,102 @@
+/// A sample is a deliberate action. Keep the last complete reading until
+/// the replacement has an evaluated picture and a valid explanation.
+namespace glideview
+
+@derive(Copy, Eq)
+priv enum ModelAction { Lower, Higher, First, Last, Initial, All }
+
+priv fn held_sample(c: glide.Composition) -> Option<glide.Setting> {
+    if c.sample is .Some(m) && m.temporary {
+        return .Some(glide.Setting { name: m.driver.name.clone(), value: m.current })
+    }
+    .None
+}
+
+priv fn model_context(c: glide.Composition) -> str {
+    let s = c.sample ?? return ""
+    let words = glide.sample_reading(s) ?? return ""
+    let grid = s.driver.grid ?? return ""
+    words.push(". Range ${glide.number_text(grid.domain.low)} to ${glide.number_text(grid.domain.high)}")
+    words.push(", step ${glide.number_text(grid.step.value)}")
+    if grid.step.unit != "" { words.push(" ${grid.step.unit}") }
+    words.push(".")
+    words
+}
+
+priv fn model_change(mut s: RowView, action: ModelAction) {
+    let .Some(c) = s.prints else { return }
+    let .Some(m) = c.sample else { return }
+    let .Some(g) = m.driver.grid else { return }
+    let value = match action {
+        .Lower => std.num.max(g.domain.low, m.current - g.step.value)
+        .Higher => std.num.min(g.domain.high, m.current + g.step.value)
+        .First => g.domain.low
+        .Last => g.domain.high
+        .Initial | .All => m.driver.initial.value
+    }
+    let reset = action == ModelAction.Initial || action == ModelAction.All
+    let pick = if action == ModelAction.All { glide.RowPick {} } else { c.pick.clone() }
+    s.show_art = true
+    s.page_down = .None
+    if !reset && value == m.current {
+        s.problem = ""
+        s.notice = "At the limit. ${model_context(c)}"
+        return
+    }
+    let request: Option<glide.Setting> = if reset { .None }
+        else { .Some(glide.Setting { name: m.driver.name.clone(), value }) }
+    let next = glide.sample(s.source, pick, request)
+    if !next.ok() {
+        let reason = if next.errors.len() == 0 { "No picture at this value." } else { next.errors[0].message.clone() }
+        let suffix = if m.driver.initial.unit == "" { "" } else { " ${m.driver.initial.unit}" }
+        let current = glide.number_text(m.current)
+        s.problem = "Cannot show ${glide.number_text(value)}$suffix. $reason Still at $current$suffix."
+        s.notice = s.problem.clone()
+        return
+    }
+    s.problem = ""
+    s.o = print_reading(next)
+    s.notice = model_context(next)
+    let details = if next.pick.name == "" { next.caption() } else { current_words(s.o) }
+    s.notice.push(" $details")
+    s.prints = .Some(next)
+}
+
+priv fn model_keys(mut v: ui.View<Msg>) {
+    v.on_key(.Left, ui.Mods {}, .Model(.Lower))
+    v.on_key(.Down, ui.Mods {}, .Model(.Lower))
+    v.on_key(.Right, ui.Mods {}, .Model(.Higher))
+    v.on_key(.Up, ui.Mods {}, .Model(.Higher))
+    v.on_key(.Home, ui.Mods {}, .Model(.First))
+    v.on_key(.End, ui.Mods {}, .Model(.Last))
+}
+
+priv fn model_nav(mut v: ui.View<Msg>, c: glide.Composition, width: f32, night: bool, wide: bool) {
+    let .Some(m) = c.sample else { return }
+    let .Some(g) = m.driver.grid else { return }
+    let suffix = if g.step.unit == "" { "" } else { " ${g.step.unit}" }
+    let value = "${glide.number_text(m.current)}$suffix"
+    let step = "${glide.number_text(g.step.value)}$suffix"
+    let label_text = model_context(c)
+    let now = "${m.driver.name} = $value"
+    if v.measure_text(now, font_of(17.0, true)) > width - 380.0 { now = "Input · $value" }
+    let short = if v.measure_text(value, font_of(14.0, true)) > width - 210.0 { glide.number_text(m.current) } else { value.clone() }
+    let size = if wide { 76.0f32 } else { 38.0f32 }
+    v.row("model", ui.Box { w: .Fixed(width), h: .Fixed(56.0), align: .Center, gap: 6.0 }) { mut v =>
+        if wide {
+            label(mut v, "input", now, 17.0, true, tone(night, "ink"))
+            v.space()
+        }
+        action(mut v, "lower", if wide { "Less" } else { "−" }, size, false, true, night, .Model(.Lower))
+        v.describe(0u8, "Decrease by $step. $label_text")
+        model_keys(mut v)
+        if !wide { v.space() }
+        label(mut v, "current", if wide { "Step $step" } else { short }, 14.0, true, tone(night, "ink"))
+        if !wide { v.space() }
+        action(mut v, "higher", if wide { "More" } else { "+" }, size, true, true, night, .Model(.Higher))
+        v.describe(0u8, "Increase by $step. $label_text")
+        model_keys(mut v)
+        action(mut v, "initial", "Reset input", 96.0, false, true, night, .Model(.Initial))
+        v.describe(0u8, "Reset input to ${glide.number_text(m.driver.initial.value)}$suffix. $label_text")
+    }
+}
