@@ -66,7 +66,9 @@ priv fn experiment_header(bytes: [u8], feature: str) -> bool {
     let end = 0u64
     while end < bytes.len && bytes[end] != '\n' { end += 1 }
     if end < bytes.len { end += 1 }
-    let head = try { std.text.from_utf8_slice(bytes[0..end])? } catch { _ => return false }
+    let head = try { std.text.from_utf8_slice(bytes[0..end])? } catch {
+        std.Malformed { .. } => return false
+    }
     let input = scan_fields(head)
     input.errors.len() == 0 && experiment_start(input.lines, feature)
 }

@@ -49,7 +49,9 @@ priv fn write_cell(mut w: std.json.Writer, source: str, column: glide.Column, ce
         .Words(text) => {
             // Every validated cell string is also a JSON string literal.
             if column.kind != "text" || spelling.len > glide.MAX_CELL_TEXT + 2 { return false }
-            let decoded = try { std.json.decode<str>(spelling)? } catch { _ => return false }
+            let decoded = try { std.json.decode<str>(spelling)? } catch {
+                std.json.Bad { .. } => return false
+            }
             if decoded != text || !column.accepts(text) { return false }
             w.field_str("kind", "text")
             w.field_str("unit", "")
@@ -74,7 +76,9 @@ priv fn write_trial_column(mut w: std.json.Writer, source: str, col: glide.Colum
         let span = choice.span
         if !trace_span(source, span) || span.start < col.kind_span.start || span.end > col.kind_span.end ||
            !glide.valid_choice(choice.text) || names.contains(choice.text) { return false }
-        let actual = try { std.json.decode<str>(source[span.start..span.end])? } catch { _ => return false }
+        let actual = try { std.json.decode<str>(source[span.start..span.end])? } catch {
+            std.json.Bad { .. } => return false
+        }
         if actual != choice.text { return false }
         names.push(choice.text.clone())
         w.begin_object()

@@ -76,7 +76,9 @@ priv fn run_art(cmd: Request, bytes: [u8]) -> u8 needs { std.sys.Env, std.sys.St
         return emit(svg, false, TRIAL_SCHEMA)
     }
     if cmd.text { return emit(art_reading(c, cmd.frame, cmd.focus), true, TRIAL_SCHEMA) }
-    let source = try { std.text.from_utf8_slice(bytes)? } catch { _ => return fault("invalid_utf8", "Use UTF-8.", false, 1, TRIAL_SCHEMA) }
+    let source = try { std.text.from_utf8_slice(bytes)? } catch {
+        std.Malformed { .. } => return fault("invalid_utf8", "Use UTF-8.", false, 1, TRIAL_SCHEMA)
+    }
     let .Some(report) = art_inspection(source, c, cmd.verb == "inspect", cmd.frame, cmd.focus) else {
         return fault("invalid_output", "Check the source and the selected occurrence.", false, 1, TRIAL_SCHEMA)
     }

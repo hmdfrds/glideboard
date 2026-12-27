@@ -84,6 +84,7 @@ test "a refuted clause is false and any missing input withholds the conclusion" 
 
 test "named decisions are typed and both branches must be valid" {
     let s = gates()
+    assert compose(s, RowPick {}).ok()
     refuse_composition(s.replace("4 min", "4 cm"), "test_unit")
     refuse_composition(s.replace("4 min", "4"), "test_unit")
     refuse_composition(s.replace("4 min", "4 deg"), "test_unit")
