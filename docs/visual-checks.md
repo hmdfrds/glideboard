@@ -42,6 +42,8 @@ The PNG compares the base with a temporary change. The SVG uses a separately aut
 
 [Reed Mill](weave.md) shows the same fixed print in two host palettes. Compare the changes to one crossing with the monochrome and missing-stripe controls.
 
+[Host order](host-order.md) compares native pixels after two equal-length histories and checks input ownership separately.
+
 ## Theme contrast
 
 [The SVG checks](../tools/check_svg.py) measure relative luminance against each palette’s paper. Values are contrast ratios to 1, rounded to two decimals.

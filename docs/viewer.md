@@ -74,6 +74,8 @@ The [wind wheels](../examples/composition/wheels.glide) use the same commands wi
 
 [Reed bank](design/pictures/wheels-reed-native.png) · [North pier on a narrow screen](design/pictures/wheels-pier-native.png)
 
+The [host order test](host-order.md) shows where the single stroke stream matters.
+
 A composition is read-only. Each frame has its own clipped canvas. Its surrounding element carries the frame's actual ground colour. This lets the text renderer smooth the edge of a letter against that ground, even when the window theme changes. A stroke or disc uses one slot, and a label uses one slot for its opaque backing. The ground needs one too. Up to 255 marks fit in a single frame. The viewer checks the shared [label placement and contrast](inspect-composition.md#compare-the-printed-result) and measures text with the native font. If one frame fails, the viewer explains the problem and offers the reading. A requested PNG then fails without writing a partial series. A successful PNG records the viewport. It can omit content farther down a scrollable page.
 
 ## Themes and stills

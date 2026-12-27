@@ -1,0 +1,10 @@
+/// Isolated native drawing-order fixture for the pinned UI backend.
+Package {
+    name: "glideorder"
+    entry: "glideorder.main"
+    caps: [.Env, .Stdio]
+    deps: [
+        Dep { name: "image", source: .Blood }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}
