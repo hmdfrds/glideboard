@@ -78,6 +78,35 @@ The [host order test](host-order.md) shows where the single stroke stream matter
 
 A composition is read-only. Each frame has its own clipped canvas. Its surrounding element carries the frame's actual ground colour. This lets the text renderer smooth the edge of a letter against that ground, even when the window theme changes. A stroke or disc uses one slot, and a label uses one slot for its opaque backing. The ground needs one too. Up to 255 marks fit in a single frame. The viewer checks the shared [label placement and contrast](inspect-composition.md#compare-the-printed-result) and measures text with the native font. If one frame fails, the viewer explains the problem and offers the reading. A requested PNG then fails without writing a partial series. A successful PNG records the viewport. It can omit content farther down a scrollable page.
 
+## Step through a model
+
+```sh
+glideview examples/composition/crank.glide --sample angle 37 --width 960 --height 816 --theme dark
+glideview examples/composition/turntable.glide --sample cue 30 --width 320 --height 592 --theme dark
+```
+
+![The crank in the native viewer. The pin and the shoe are joined by the same five-unit rod at 37 degrees.](design/pictures/crank-37-native.png)
+
+[Zero degrees on a narrow screen](design/pictures/crank-0-native.png) · [Stage lantern at 30 degrees](design/pictures/stage-30-native.png) · [Stage lantern at 90 degrees](design/pictures/stage-90-native.png)
+
+A [model](models.md) names one input and its exact step. Each action evaluates one requested pose. Nothing advances by itself. Use the same [sample option as the CLI](inspect-models.md). The value has no unit on the command line. Read the declared unit with the drawing.
+
+| Action | Result |
+|---|---|
+| Less or More, shown as − or + on a narrow screen | Move by one step and stop at each limit. |
+| Left or Down with either step button focused | Choose the preceding value. |
+| Right or Up with either step button focused | Choose the following value. |
+| Home or End with either step button focused | Request the first or last value. |
+| Reset input | Restore the declared input. Leave any selected record in place. |
+| Reset in the row controls | Restore the declared record. Keep the current input. |
+| Escape | Restore both declarations. |
+
+For the [crank](../examples/composition/crank.glide), the source opens at 90°. A temporary input of 37° starts there, with the declared 90° still available through Reset input. Change the theme to see the semantic colours on the other ground.
+
+If the requested pose cannot be calculated, the viewer explains the reason and keeps the previous input, picture and reading. To reproduce the refusal, change `let rod = 5` to `let rod = 2` in a copy, launch with `--sample angle 0`, then request 90° with Reset input. At zero the short rod reaches the track. At 90° it cannot. A startup request with no valid pose fails. A failed request cannot create a still.
+
+[Simulated input tests](../cmd/view/model_tests.blood) check focus, independent resets and recovery. [Native image checks](../tools/check_sampling_view.py) compare positions to the inspection and to independent geometry. Physical input and speech still need [a person at a device](https://github.com/hmdfrds/glideboard/issues/25).
+
 ## Themes and stills
 
 `--theme auto` follows the caller’s `GLIDE_THEME=light` or `GLIDE_THEME=dark` hint. Without a recognized hint it chooses Light. The tested Windows backend does not supply an operating system preference. Both renderers share six [colour roles](../pkg/glide/theme.blood). The source and trial have words, numbers and explicit differences as well as colour. The viewer uses immediate transitions.

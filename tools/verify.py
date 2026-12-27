@@ -89,6 +89,7 @@ def main():
         verify([sys.executable, "tools/check_order.py", str(order)], env)
         verify([sys.executable, "tools/check_sampling.py", str(program)], env)
         verify([sys.executable, "tools/check_mechanism.py", str(program)], env)
+        verify([sys.executable, "tools/check_sampling_view.py", str(viewer), str(program)], env)
 
         store = Path(folder) / ("glidestore.exe" if os.name == "nt" else "glidestore")
         verify(["blood", "build", "glidestore.main", "-o", str(store)], env)

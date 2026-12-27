@@ -1,0 +1,132 @@
+namespace glideview
+
+priv fn demo_model(with_rows: bool) -> str {
+    let src = "glide trial 1\n"
+    if with_rows {
+        src.push("rows reports(place text) {\n north \"Hall\"\n east \"Library\"\n}\npick site from reports at east\n")
+    }
+    src.push("drive angle = 0 deg in 0..180 deg step 30 deg\n")
+    src.push("let x = 80 + 60*cos(angle)\nlet y = 80 - 60*sin(angle)\n")
+    src.push("frame 160 160 fill paper {\n link = line (80,80) (x,y) stroke ink width 4\n")
+    src.push(" pin = circle (x,y) radius 6 fill gold\n}\n")
+    if with_rows { src.push("say \"{site.place}. A model at {angle}.\"") }
+    else { src.push("say \"A model at {angle}.\"") }
+    src
+}
+
+priv fn model_state(src: str, choice: i64) -> RowView {
+    let c = glide.sample(src, glide.RowPick {}, .Some(glide.Setting { name: "angle", value: choice }))
+    assert c.ok()
+    RowView { source: src.clone(), theme: "light", o: print_reading(c), prints: .Some(c), hint: .None }
+}
+
+test "explicit sample flags combine with a named pick but never edit or compare" {
+    let .Some(q) = arguments(["t.glide", "--sample", "angle", "-1.125", "--pick", "site", "north"]) else {
+        assert false
+        return
+    }
+    assert q.sample is .Some(a) && a.name == "angle" && a.value == -1125
+    assert q.pick.name == "site" && q.pick.key == "north"
+    let invalid: Vec<Vec<str>> = [
+        ["t.glide", "--sample", "x"], ["t.glide", "--sample", "x", "1.0001"],
+        ["t.glide", "--sample", "x", "1", "--scene", "base"],
+        ["t.glide", "--sample", "x", "1", "--compare"],
+        ["t.glide", "--sample", "x", "1", "--preview", "d", "0"],
+        ["t.glide", "--sample", "x", "1", "--sample", "x", "1"]
+    ]
+    for flags in invalid { assert arguments(flags) is .None }
+}
+
+test "a focused model control moves through the exact grid and returns to the declared sample" {
+    let src = demo_model(false)
+    for width in [320.0f32, 960.0] {
+        let s = model_state(src, 90000)
+        let scene = ui.Scene.new<Msg>(width, 720.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let root = ui.key("root")
+        let nav = root.child("model")
+        let higher = nav.child("higher")
+        for _ in 0..8 {
+            if scene.focused() == higher { break }
+            row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+        }
+        assert scene.focused() == higher && scene.focus_visible() && Desktop.can_capture(s, scene)
+        assert scene.a11y.speak(higher).contains("90 deg") && scene.a11y.speak(higher).contains("30 deg")
+        for key in ["lower", "current", "higher", "initial"] {
+            let .Some(r) = scene.rect_of(nav.child(key)) else { assert false; return }
+            assert r.x >= 0.0 && r.x + r.w <= width && r.y + r.h <= 134.0
+        }
+        row_event(mut s, mut scene, mut shell, .Key { key: .Right })
+        assert s.o.caption() == "A model at 120 deg." && s.notice.contains("5 of 7")
+        row_event(mut s, mut scene, mut shell, .Key { key: .Down })
+        assert s.o.caption() == "A model at 90 deg."
+        row_event(mut s, mut scene, mut shell, .Key { key: .Home })
+        assert s.o.caption() == "A model at 0 deg."
+        row_event(mut s, mut scene, mut shell, .Key { key: .Left })
+        assert s.o.caption() == "A model at 0 deg." && s.notice.contains("limit")
+        row_event(mut s, mut scene, mut shell, .Key { key: .End })
+        assert s.o.caption() == "A model at 180 deg."
+        row_event(mut s, mut scene, mut shell, .Key { key: .Space })
+        assert s.o.caption() == "A model at 180 deg." && s.notice.contains("limit")
+        row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+        assert s.o.caption() == "A model at 0 deg." && s.source == src
+        assert s.prints is .Some(c) && held_sample(c) is .None
+        assert scene.focused() == higher && scene.focus_visible()
+    }
+}
+
+test "a temporary drive and the chosen observation can be reset independently" {
+    let src = demo_model(true)
+    let s = model_state(src, 30000)
+    assert visit(mut s, "north")
+    assert s.o.caption() == "Hall. A model at 30 deg." && s.notice.contains("angle = 30 deg")
+    model_change(mut s, .Higher)
+    assert s.o.caption() == "Hall. A model at 60 deg."
+    let scene = ui.Scene.new<Msg>(320.0, 320.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    for name in ["navigation", "model"] {
+        let last = if name == "navigation" { "reset" } else { "initial" }
+        let .Some(r) = scene.rect_of(ui.key("root").child(name).child(last)) else { assert false; return }
+        assert r.y + r.h < 190.0 && r.x + r.w <= 320.0
+        row_event(mut s, mut scene, mut shell, .Down { x: r.x + 12.0, y: r.y + 10.0 })
+        row_event(mut s, mut scene, mut shell, .Up { x: r.x + 12.0, y: r.y + 10.0 })
+        if name == "navigation" { assert s.o.caption() == "Library. A model at 60 deg." }
+        else { assert s.o.caption() == "Hall. A model at 0 deg." }
+        assert visit(mut s, "north")
+    }
+    model_change(mut s, .Higher)
+    assert s.o.caption() == "Hall. A model at 30 deg."
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.o.caption() == "Library. A model at 0 deg." && s.source == src
+}
+
+test "a rejected step leaves the last pose and reading intact, with a visible route back" {
+    let src = demo_model(false).replace("let x =", "let clearance = sqrt(10 - angle/1 deg)\nlet x =")
+    let s = model_state(src, 0)
+    let scene = ui.Scene.new<Msg>(320.0, 720.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let higher = ui.key("root").child("model").child("higher")
+    for _ in 0..8 {
+        if scene.focused() == higher { break }
+        row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+    }
+    row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+    assert s.problem.contains("30 deg") && s.problem.contains("square root") && s.notice.contains("Still at 0 deg")
+    assert s.o.caption() == "A model at 0 deg." && !Desktop.can_capture(s, scene)
+    assert scene.rect_of(ui.key("root").child("scroll").child("refusal")) is .Some(_)
+    let .Some(c) = s.prints else { assert false; return }
+    assert c.frames[0].marks[1].shape is .Disc { centre, .. } && centre.x == 140.0 && centre.y == 80.0
+    assert scene.focused() == higher && scene.focus_visible()
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.problem == "" && s.o.caption() == "A model at 0 deg." && Desktop.can_capture(s, scene)
+    let bad_default = src.replace("= 0 deg in", "= 30 deg in")
+    let t = model_state(bad_default, 0)
+    model_change(mut t, .All)
+    assert t.problem.contains("30 deg") && t.o.caption() == "A model at 0 deg." && t.source == bad_default
+}

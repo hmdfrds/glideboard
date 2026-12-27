@@ -9,6 +9,7 @@ priv fn print_reading(c: glide.Composition) -> glide.Observations {
 priv fn print_description(c: glide.Composition, i: u64) -> str {
     let f = c.frames[i]
     let text = "Frame ${i + 1} of ${c.frames.len()}. ${c.caption()}"
+    if c.sample is .Some(_) { text.push(" ${model_context(c)}") }
     if c.pick.name != "" { text.push(" Selected ${c.pick.key}.") }
     for m in f.marks {
         if m.shape is .Label { text: words, .. } { text.push(" $words.") }
@@ -89,16 +90,24 @@ priv fn draw_prints(s: RowView, c: glide.Composition, mut v: ui.View<Msg>) {
     let table = c.pick.name != ""
     let bg = v.style(ui.Style { bg: .Some(surround(night)) })
     v.col("root", ui.Box { w: .Fill, h: .Fill, align: .Center, style: bg }) { mut v =>
-        if table { v.key(.Escape, ui.Mods {}, .Cancel) }
+        if table || c.sample is .Some(_) { v.key(.Escape, ui.Mods {}, .Cancel) }
         v.key(.PageDown, ui.Mods {}, .Page { down: true })
         v.key(.PageUp, ui.Mods {}, .Page { down: false })
         top(mut v, night, s.theme, wide, pad)
         divider(mut v, "edge", night)
         if table { row_nav(mut v, s.o, w - 2.0 * pad, night, wide) }
+        if c.sample is .Some(_) { model_nav(mut v, c, w - 2.0 * pad, night, wide) }
         v.scroll("scroll", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 14.0, pad: ui.Insets.xy(inset, 14.0) }) { mut v =>
             let title = if table { "${c.table.name}    /    Selected · ${c.pick.key}" }
                 else if c.frames.len() == 1 { "Illustration" } else { "Series · ${c.frames.len()} frames" }
-            observed_lines(mut v, "series", title, width, 15, true, tone(night, "teal"))
+            if s.problem != "" { observed_lines(mut v, "refusal", s.problem, width, 15, true, tone(night, "coral")) }
+            if table || c.sample is .None {
+                observed_lines(mut v, "series", title, width, 15, true, tone(night, "teal"))
+            }
+            if c.sample is .Some(m) {
+                let reading = glide.sample_reading(m) ?? ""
+                observed_lines(mut v, "setting", reading, width, 15, true, tone(night, "teal"))
+            }
             observed_lines(mut v, "caption", c.caption(), width, 18, true, tone(night, "ink"))
             if plan is .Some(layout) {
                 print_series(mut v, c, layout, width)

@@ -31,6 +31,8 @@ The [quarter turn in Dark](design/pictures/crank-90.svg) shows the shoe at horiz
 
 A mistyped input gives `unknown_drive`. A value between grid positions gives `off_grid`. A malformed number is a usage error. If the specified calculation cannot produce a pose, the diagnostic identifies the failing operator. Keep the last good result and report the rejected input separately. A failed request produces no partial pose or still. A successful request only establishes that pose.
 
+[Try the same input in the viewer](viewer.md#step-through-a-model). Use Reset input to return to the declared angle without changing a selected record.
+
 ## Check another subject
 
 ```sh

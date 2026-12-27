@@ -46,7 +46,7 @@ The PNG compares the base with a temporary change. The SVG uses a separately aut
 
 ## Sampled drawings
 
-[The slider and the lantern](inspect-models.md) use the same model reader. The test checks the two lengths, the branch and all 361 poses. It also checks the lantern on both sides of its maximum.
+[The slider and the lantern](inspect-models.md) use the same model reader. The test checks the two lengths, the branch and all 361 poses. It also checks the lantern on both sides of its maximum. [Compare native captures](viewer.md#step-through-a-model) with the same selected inputs.
 
 ## Theme contrast
 
