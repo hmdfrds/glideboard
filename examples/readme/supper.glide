@@ -1,0 +1,78 @@
+glide trial 1
+# One place fits on each exposed edge of a square table.
+# Each setting is drawn from the edge inward, with the chair outside.
+part table() {
+  cloth = line (-38.5,0) (38.5,0) stroke teal width 77
+  west = line (-34,-38) (-34,38) stroke paper width 1.2
+  east = line (34,-38) (34,38) stroke paper width 1.2
+  north = line (-38,-34) (38,-34) stroke paper width 1.2
+  south = line (-38,34) (38,34) stroke paper width 1.2
+  shadow = circle (1,2) radius 8 fill paper
+  glass = circle (0,0) radius 8 fill paper
+  inside = circle (0,0) radius 5 fill gold
+  twig = line (-6,6) (6,-6) stroke paper width 1
+  leafA = quad (5,-5) (12,-6) (10,-11) stroke paper width 2.8
+  leafB = quad (-2,2) (-9,12) (-11,7) stroke paper width 2.8
+}
+
+part place() {
+  cushion = line (-13,-12) (13,-12) stroke coral width 17
+  sideA = circle (-13,-12) radius 8.5 fill coral
+  sideB = circle (13,-12) radius 8.5 fill coral
+  seat = quad (-20,-17) (0,-30) (20,-17) stroke paper width 4
+  back = quad (-20,-20) (0,-33) (20,-20) stroke coral width 3.5
+  shade = circle (1,17.5) radius 12.2 fill paper
+  china = circle (0,16) radius 12 fill paper
+  rim = circle (0,16) radius 9.2 fill teal
+  dish = circle (0,16) radius 8 fill paper
+  knife = line (16,9) (16,20) stroke paper width 1.5
+  fork = line (-16,9) (-16,20) stroke paper width 1.3
+  prongs = line (-16,18) (-16,21) stroke paper width 3
+}
+
+frame 954 400 fill paper {
+  aTable0 = table() at (101,161)
+  aTable1 = table() at (179,161)
+  aTable2 = table() at (257,161)
+  aTable3 = table() at (101,239)
+  aTable4 = table() at (179,239)
+  aTable5 = table() at (257,239)
+  aNorth0 = place() at (101,122)
+  aSouth0 = place() turn (180) at (101,278)
+  aNorth1 = place() at (179,122)
+  aSouth1 = place() turn (180) at (179,278)
+  aNorth2 = place() at (257,122)
+  aSouth2 = place() turn (180) at (257,278)
+  aWest0 = place() turn (-90) at (62,161)
+  aEast0 = place() turn (90) at (296,161)
+  aWest1 = place() turn (-90) at (62,239)
+  aEast1 = place() turn (90) at (296,239)
+  bTable0 = table() at (463,200)
+  bTable1 = table() at (541,200)
+  bTable2 = table() at (619,200)
+  bTable3 = table() at (697,200)
+  bTable4 = table() at (775,200)
+  bTable5 = table() at (853,200)
+  bNorth0 = place() at (463,161)
+  bSouth0 = place() turn (180) at (463,239)
+  bNorth1 = place() at (541,161)
+  bSouth1 = place() turn (180) at (541,239)
+  bNorth2 = place() at (619,161)
+  bSouth2 = place() turn (180) at (619,239)
+  bNorth3 = place() at (697,161)
+  bSouth3 = place() turn (180) at (697,239)
+  bNorth4 = place() at (775,161)
+  bSouth4 = place() turn (180) at (775,239)
+  bNorth5 = place() at (853,161)
+  bSouth5 = place() turn (180) at (853,239)
+  bWest0 = place() turn (-90) at (424,200)
+  bEast0 = place() turn (90) at (892,200)
+  shaft = line (342,200) (378,200) stroke ink width 2
+  up = line (366,189) (378,201) stroke ink width 2
+  down = line (366,211) (378,199) stroke ink width 2
+  leftShape = text "Two rows of three" at (179,57) size 21 fill teal
+  rightShape = text "One row of six" at (658,57) size 21 fill teal
+  leftCount = text "10 seats" at (179,359) size 30 fill ink
+  rightCount = text "14 seats" at (658,359) size 30 fill ink
+}
+say "Six square tables seat four more people in a single row. Each exposed edge has room for one chair."

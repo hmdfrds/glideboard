@@ -1,0 +1,106 @@
+glide trial 1
+# One layer of sealed 20 × 15 cm boxes. Each box holds one tart.
+# Ten identical trays. The usable width is 60 cm. Boxes may touch.
+drive depth = 50 cm in 48..51 cm step 1 cm
+let overhang = 50 cm - depth
+# Six drawing units per centimetre. Both trays share the same lower edge.
+let upper = 375 - 6 * (depth / 1 cm)
+let lip = upper - 3.5
+let hatchY = upper + 4
+test tooShort = depth < 50 cm
+
+part fruit() {
+  flesh = circle (0,-13) radius 8.3 fill coral
+  seed = circle (2,-15) radius 1.3 fill paper
+  pip = circle (-1.8,-11.5) radius 1.2 fill gold
+}
+
+part tart() {
+  edge = circle (0,1.5) radius 31 fill ink
+  pastry = circle (0,0) radius 30 fill gold
+  custard = circle (0,0) radius 24 fill paper
+  repeat i in 6 {
+    slice = fruit() turn (60*i)
+  }
+  middle = circle (0,0) radius 6.5 fill ink
+  sprig = quad (-3,2) (3,-6) (7,-5) stroke gold width 3
+}
+
+part box(tint paint) {
+  lid = line (-59,0) (59,0) stroke tint width 88
+  window = line (-55,0) (55,0) stroke paper width 80
+  ribbon = line (-45,-39) (-45,39) stroke tint width 6
+  tab = circle (-45,0) radius 5 fill coral
+  treat = tart() at (5,0)
+}
+
+part row() {
+  one = box(teal) at (-120,0)
+  two = box(teal)
+  three = box(teal) at (120,0)
+}
+
+part tray() {
+  rim = line (0,upper) (0,382) stroke ink width 374
+  liner = line (0,upper) (0,375) stroke paper width 360
+  middle = row() at (0,240)
+  lower = row() at (0,330)
+  anchor high = (0,135)
+}
+
+part turned() {
+  first = box(coral) turn (90) at (-135,0)
+  second = box(coral) turn (90) at (-45,0)
+  third = box(coral) turn (90) at (45,0)
+  fourth = box(coral) turn (90) at (135,0)
+}
+
+part pointer() {
+  shaft = line (0,0) (0,24) stroke coral width 4
+  left = line (-9,14) (1,24) stroke coral width 3.5
+  right = line (9,14) (-1,24) stroke coral width 3.5
+}
+
+part stop() {
+  first = pointer() at (-135,47)
+  fourth = pointer() at (135,47)
+  message = text "DOES NOT FIT" at (0,59) size 18 fill coral
+}
+
+frame 960 450 fill paper {
+  left = tray() at (246,0)
+  last = row() at (246,150)
+  hatch0 = line (71,101) (92,hatchY) stroke gold width 1.5
+  hatch1 = line (89,101) (110,hatchY) stroke gold width 1.5
+  hatch2 = line (107,101) (128,hatchY) stroke gold width 1.5
+  hatch3 = line (125,101) (146,hatchY) stroke gold width 1.5
+  hatch4 = line (143,101) (164,hatchY) stroke gold width 1.5
+  hatch5 = line (161,101) (182,hatchY) stroke gold width 1.5
+  hatch6 = line (179,101) (200,hatchY) stroke gold width 1.5
+  hatch7 = line (197,101) (218,hatchY) stroke gold width 1.5
+  hatch8 = line (215,101) (236,hatchY) stroke gold width 1.5
+  hatch9 = line (233,101) (254,hatchY) stroke gold width 1.5
+  hatch10 = line (251,101) (272,hatchY) stroke gold width 1.5
+  hatch11 = line (269,101) (290,hatchY) stroke gold width 1.5
+  hatch12 = line (287,101) (308,hatchY) stroke gold width 1.5
+  hatch13 = line (305,101) (326,hatchY) stroke gold width 1.5
+  hatch14 = line (323,101) (344,hatchY) stroke gold width 1.5
+  hatch15 = line (341,101) (362,hatchY) stroke gold width 1.5
+  hatch16 = line (359,101) (380,hatchY) stroke gold width 1.5
+  hatch17 = line (377,101) (398,hatchY) stroke gold width 1.5
+  hatch18 = line (395,101) (416,hatchY) stroke gold width 1.5
+  right = tray() at (714,0)
+  leftEdge = line (59,lip) (433,lip) stroke ink width 7
+  rightEdge = line (527,lip) (901,lip) stroke ink width 7
+  extra = turned() at right.high
+  stem = line (451,225) (506,225) stroke coral width 4
+  top = line (489,208) (507,226) stroke coral width 4
+  low = line (489,242) (507,224) stroke coral width 4
+  warning = if tooShort then stop() at (714,0) else omit
+  titleA = text "Three rows of three" at (246,28) size 22 fill ink
+  titleB = text "Turn the top row" at (714,28) size 22 fill ink
+  noteA = text "9 boxes need 45 cm" at (246,423) size 23 fill ink
+  noteB = text "10 boxes need 50 cm" at (714,423) size 23 fill ink
+}
+say "Each tray is 60 cm wide and {depth} deep."
+say if tooShort then "The top row sticks out by {overhang}. Ten trays carry only 90 tarts." else "Turn the top row to fit ten boxes. Ten trays carry all 100 tarts."

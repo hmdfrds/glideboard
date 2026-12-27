@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="249" viewBox="0 0 820 249" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">Scene base · Source · Light</title>
+<desc id="desc">Scene base Graph · panel 1 push to build. build to browser. browser to ready. build to database. database to ready. </desc>
+<rect width="820" height="249" fill="#FAF9F4"/>
+<path d="M24 26h24" stroke="#006967" stroke-width="4"/>
+<text x="58" y="31" font-size="14" font-weight="600" fill="#006967">Source · Light</text>
+<text x="24" y="67" font-size="25" font-weight="600" fill="#152F38" xml:space="preserve">Scene base</text>
+<text x="24" y="97" font-size="16" font-weight="600" fill="#006967" xml:space="preserve">Graph · panel 1</text>
+<g transform="translate(24 105)">
+<g fill="#152F38" font-family="Consolas, monospace" font-size="15" text-anchor="middle"><desc>push to build. build to browser. browser to ready. build to database. database to ready. </desc><path d="M204 58H241" fill="none" stroke="#006967" stroke-width="2"/><path d="M248 58l-9 -5v10Z" fill="#006967"/><path d="M364 51C386 51 386 26 401 26" fill="none" stroke="#006967" stroke-width="2"/><path d="M408 26l-9 -5v10Z" fill="#006967"/><path d="M524 26C546 26 546 51 561 51" fill="none" stroke="#006967" stroke-width="2"/><path d="M568 51l-9 -5v10Z" fill="#006967"/><path d="M364 65C386 65 386 90 401 90" fill="none" stroke="#006967" stroke-width="2"/><path d="M408 90l-9 -5v10Z" fill="#006967"/><path d="M524 90C546 90 546 65 561 65" fill="none" stroke="#006967" stroke-width="2"/><path d="M568 65l-9 -5v10Z" fill="#006967"/><rect x="92" y="36" width="108" height="44" rx="9" fill="none" stroke="#006967" stroke-width="1.5"/><text x="146" y="63">push</text><rect x="252" y="36" width="108" height="44" rx="9" fill="none" stroke="#006967" stroke-width="1.5"/><text x="306" y="63">build</text><rect x="412" y="4" width="108" height="44" rx="9" fill="none" stroke="#006967" stroke-width="1.5"/><text x="466" y="31">browser</text><rect x="572" y="36" width="108" height="44" rx="9" fill="none" stroke="#006967" stroke-width="1.5"/><text x="626" y="63">ready</text><rect x="412" y="68" width="108" height="44" rx="9" fill="none" stroke="#006967" stroke-width="1.5"/><text x="466" y="95">database</text></g></g>
+</svg>
