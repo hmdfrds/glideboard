@@ -15,11 +15,12 @@ pub fn row_fields(t: Table, index: u64) -> Option<Vec<str>> {
         match cell.value {
             .Number(n) => if n < -LIMIT || n > LIMIT || (column.kind != "number" &&
                 column.kind != "m" && column.kind != "cm" && column.kind != "min") { return .None }
-            .Words(text) => if column.kind != "text" || text.len > MAX_CELL_TEXT { return .None }
+            .Words(text) => if !column.accepts(text) { return .None }
+            .Missing => if !column.optional { return .None }
         }
         let field = "${column.name} = "
         match cell.value {
-            .Number(_) => field.push(cell_text(column, cell))
+            .Number(_) | .Missing => field.push(cell_text(column, cell))
             .Words(text) => {
                 field.push("\"")
                 field.push(text.replace("\\", "\\\\").replace("\"", "\\\""))

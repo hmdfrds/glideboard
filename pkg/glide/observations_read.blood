@@ -95,8 +95,8 @@ priv fn selected_row(table: Table, initial: RowPick, selection: RowPick, mut err
 }
 
 priv fn read_selected_table(lines: Vec<SourceLine>, mut row: u64, mut left: u64,
-                            mut errors: Vec<Diagnostic>) -> Option<(Table, RowPick)> {
-    let table = parse_table(lines, mut row, mut left, mut errors) ?? return .None
+                            mut errors: Vec<Diagnostic>, trial: bool = false) -> Option<(Table, RowPick)> {
+    let table = parse_table(lines, mut row, mut left, mut errors, trial) ?? return .None
     if !next_data(lines, mut row) || lines[row].tokens[0].text != "pick" {
         report(mut errors, lines[std.num.min(row, lines.len() - 1)].span, "syntax_pick", "Follow the table with a named pick.")
         return .None

@@ -48,7 +48,7 @@ priv fn read_art_spec(lines: Vec<SourceLine>, request: Option<Setting>, mut erro
     let left = MAX_ITEMS
     let spec = ArtSpec {}
     if next_data(lines, mut row) && lines[row].tokens[0].text == "rows" {
-        let (table, pick) = read_selected_table(lines, mut row, mut left, mut errors) ?? return .None
+        let (table, pick) = read_selected_table(lines, mut row, mut left, mut errors, true) ?? return .None
         spec.table = table
         spec.pick = pick
     }

@@ -31,6 +31,13 @@ priv fn write_cell(mut w: std.json.Writer, source: str, column: glide.Column, ce
     w.begin_object()
     w.field_str("column", column.name)
     match cell.value {
+        .Missing => {
+            if !column.optional || spelling != "_" { return false }
+            w.field_str("kind", "missing")
+            let unit = if column.kind == "text" || column.kind == "number" { "" } else { column.kind.clone() }
+            w.field_str("unit", unit)
+            w.field_null("value")
+        }
         .Number(n) => {
             if column.kind == "text" || glide.decimal(spelling) != .Some(n) { return false }
             w.field_str("kind", "number")
@@ -41,7 +48,7 @@ priv fn write_cell(mut w: std.json.Writer, source: str, column: glide.Column, ce
             // Every validated cell string is also a JSON string literal.
             if column.kind != "text" || spelling.len > glide.MAX_CELL_TEXT + 2 { return false }
             let decoded = try { std.json.decode<str>(spelling)? } catch { _ => return false }
-            if decoded != text { return false }
+            if decoded != text || !column.accepts(text) { return false }
             w.field_str("kind", "text")
             w.field_str("unit", "")
             w.field_str("value", text)
@@ -53,7 +60,31 @@ priv fn write_cell(mut w: std.json.Writer, source: str, column: glide.Column, ce
     true
 }
 
-priv fn write_rows(mut w: std.json.Writer, source: str, table: glide.Table) -> bool {
+priv fn write_trial_column(mut w: std.json.Writer, source: str, col: glide.Column) -> bool {
+    if !trace_span(source, col.kind_span) || col.choices.len() > glide.MAX_CHOICES ||
+       col.choices.len() == 1 || (col.choices.len() > 0 && col.kind != "text") { return false }
+    write_span(mut w, col.kind_span, "type_span")
+    w.field_bool("optional", col.optional)
+    w.key("choices")
+    w.begin_array()
+    let names: Vec<str> = []
+    for choice in col.choices {
+        let span = choice.span
+        if !trace_span(source, span) || span.start < col.kind_span.start || span.end > col.kind_span.end ||
+           !glide.valid_choice(choice.text) || names.contains(choice.text) { return false }
+        let actual = try { std.json.decode<str>(source[span.start..span.end])? } catch { _ => return false }
+        if actual != choice.text { return false }
+        names.push(choice.text.clone())
+        w.begin_object()
+        w.field_str("text", choice.text)
+        write_span(mut w, span)
+        w.end_object()
+    }
+    w.end_array()
+    true
+}
+
+priv fn write_rows(mut w: std.json.Writer, source: str, table: glide.Table, trial: bool = false) -> bool {
     w.key("columns")
     w.begin_array()
     for column in table.columns {
@@ -61,6 +92,9 @@ priv fn write_rows(mut w: std.json.Writer, source: str, table: glide.Table) -> b
         w.field_str("name", column.name)
         w.field_str("kind", column.kind)
         write_span(mut w, column.span)
+        if trial {
+            if !write_trial_column(mut w, source, column) { return false }
+        } else if column.optional || column.choices.len() > 0 { return false }
         w.end_object()
     }
     w.end_array()

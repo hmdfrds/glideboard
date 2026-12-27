@@ -113,16 +113,22 @@ priv fn row_choice(mut v: ui.View<Msg>, o: glide.Observations, i: u64, night: bo
             if !brief { observed_lines(mut v, "key", key, available, 14, true, tone(night, "ink")) }
             let words = details.clone()
             if details.len > 112 || v.measure_text(details, font_of(15.0, chosen)) > available - 8.0 {
-                words = ""
+                // Keep the names on incomplete measurements. A single
+                // remaining value could otherwise look like a full range.
+                // Leave long quoted notes to the complete reading.
                 let row = o.table.rows[i]
+                let gap = row.cells.find_index(|c| c.value is .Missing) is .Some(_)
+                words = ""
                 for n in 0..row.cells.len() {
-                    if row.cells[n].value is .Number(_) {
-                        let part = glide.cell_text(o.table.columns[n], row.cells[n])
-                        if words != "" { words.push(" · ") }
-                        words.push(part)
-                    }
+                    if row.cells[n].value is .Words(_) { continue }
+                    let column = o.table.columns[n]
+                    if words != "" { words.push(" · ") }
+                    if gap { words.push("${column.name} = ") }
+                    words.push(glide.cell_text(column, row.cells[n]))
                 }
-                if words == "" || words.len > 42 {
+                if gap && words.len > 112 {
+                    words = if chosen { "Missing fields · See above" } else { "Missing fields · Show reading" }
+                } else if words == "" || (!gap && words.len > 42) {
                     words = if chosen { "Reading above" } else { "Show reading" }
                 }
             }

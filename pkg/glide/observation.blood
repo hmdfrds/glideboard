@@ -7,8 +7,21 @@ pub const MAX_COLUMNS: u64 = 8
 pub const MAX_CELL_TEXT: u64 = 256
 pub const MAX_ROW_FRAMES: u64 = 8
 
-pub struct Column { name: str, kind: str, span: Span }
-pub enum CellValue { Number(i64), Words(str) }
+pub const MAX_CHOICES: u64 = 8
+
+/// A closed vocabulary and an optional value are opt-in composition features.
+/// A quoted underscore is ordinary text, even in an optional column.
+pub struct Choice { text: str, span: Span }
+pub struct Column {
+    name: str, kind: str, span: Span
+    kind_span: Span = Span {}, optional: bool = false, choices: Vec<Choice> = []
+}
+pub enum CellValue { Number(i64), Words(str), Missing }
+
+pub fn Column.accepts(c: Column, text: str) -> bool {
+    c.kind == "text" && text.len <= MAX_CELL_TEXT &&
+        (c.choices.len() == 0 || c.choices.find_index(|a| a.text == text) is .Some(_))
+}
 pub struct Cell { value: CellValue, span: Span }
 pub struct Row { key: str, span: Span, cells: Vec<Cell> = [] }
 pub struct Table {
