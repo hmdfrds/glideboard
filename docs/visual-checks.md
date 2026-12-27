@@ -38,6 +38,10 @@ The PNG compares the base with a temporary change. The SVG uses a separately aut
 - [Repeatable checks](../tools/verify.py) exercise state transitions, view limits, input cancellation, XML parsing, expected coordinates, accessible labels, unrelated values, source bytes and exclusive PNG creation. The browser run and pixel samples above were separate checks.
 - Controls give the scene, units, current value and change in words or numbers. The grip has an outline. The SVG exposes a title, description and selectable text. Physical keyboard, mouse, focus changes and screen reader use still need a human trial.
 
+## Fixed artwork inside the page
+
+[Reed Mill](weave.md) shows the same fixed print in two host palettes. Compare the changes to one crossing with the monochrome and missing-stripe controls.
+
 ## Theme contrast
 
 [The SVG checks](../tools/check_svg.py) measure relative luminance against each palette’s paper. Values are contrast ratios to 1, rounded to two decimals.

@@ -81,6 +81,8 @@ Use `anchor hub = (0,-178)` inside `stand` to expose a named location. A point m
 
 Strokes have positive widths in the final frame's units. Stretch moves the centreline and control points. It leaves stroke width alone. A circle's radius follows its uniform scale. Text size and offset use frame units. The offset moves the label independently of its reference point. The reading order and paint order require all labels to follow the geometric marks. The reader checks the baseline, and each renderer must still check the text box and ink.
 
+The [Reed Mill weave](weave.md) uses a fixed palette and gaps between threads. Change one ink or one crossing, then follow the result by name.
+
 ## Trace an occurrence
 
 In Night Garden the third frame contains `flower.leaf[1].tip`. The outer call supplies sixteen as `n`. The second petal uses a stretch of 0.375 and a 22.5° turn. The tip reaches approximately (221.39,95.83) after placement at (177,203). A shared change to `outerLeft` affects 32 curves. A different paint argument in the middle call can leave the other frames intact.

@@ -1,0 +1,47 @@
+glide trial 1
+# A two-by-two sample from the fictional Reed Mill collection.
+swatch linen = rgb(255,252,243)
+swatch straw = rgb(217,197,156)
+swatch weft = rgb(26,89,113)
+swatch warp = rgb(227,108,55)
+
+part rules() {
+  first = line (-9,-51) (-9,51) stroke straw width 2
+  second = line (9,-51) (9,51) stroke straw width 2
+}
+
+part ends(tone paint) {
+  first = line (-51,0) (-38,0) stroke tone width 13
+  second = line (38,0) (51,0) stroke tone width 13
+}
+
+# One continuous upper strip. Leave five units open on each side of it.
+# Adjacent pieces overlap slightly along the same thread to avoid a seam.
+part crossing(upper paint, lower paint) {
+  before = line (0,-20) (0,-11.5) stroke lower width 13
+  after = line (0,11.5) (0,20) stroke lower width 13
+  through = line (-20,0) (20,0) stroke upper width 13
+}
+
+frame 128 148 fill linen {
+  west = rules() at (45,64)
+  east = rules() at (83,64)
+  north = rules() turn (90) at (64,45)
+  south = rules() turn (90) at (64,83)
+
+  top = ends(weft) at (64,45)
+  bottom = ends(weft) at (64,83)
+  left = ends(warp) turn (90) at (45,64)
+  right = ends(warp) turn (90) at (83,64)
+
+  NW = crossing(warp,weft) turn (90) at (45,45)
+  NE = crossing(weft,warp) turn (0) at (83,45)
+  SW = crossing(weft,warp) turn (0) at (45,83)
+  SE = crossing(warp,weft) turn (90) at (83,83)
+
+  # The label gets an opaque linen backing across the join.
+  across = line (13,132) (64,132) stroke weft width 14
+  down = line (64,132) (115,132) stroke warp width 14
+  key = text "WEFT / WARP" at (64,134.5) size 8 fill weft
+}
+say "Weft runs across and warp runs down. The upper thread is warp at NW, weft at NE, weft at SW and warp at SE."
