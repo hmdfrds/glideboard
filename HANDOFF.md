@@ -14,7 +14,9 @@ The read-only [composition reader](docs/composition.md) evaluates local parts, a
 
 [Sample a drawing](docs/models.md) with the read-only Blood library. Keep observed records discrete. A composition can use [optional fields and explicit text choices](docs/missing.md). [Trace and export a pose](docs/inspect-models.md). [Step through it in the viewer](docs/viewer.md#step-through-a-model) with a deliberate input.
 
-The [private dependency trial](https://github.com/hmdfrds/glideboard/issues/2) and [package transfer](https://github.com/hmdfrds/glideboard/issues/4) produced [`board` and `boardview` v0.1.0](docs/board.md#use-the-released-packages). Both point to [`271d425`](https://github.com/hmdfrds/glideboard/commit/271d425da746230e1de567723644f070d595e70a). [#20](https://github.com/hmdfrds/glideboard/issues/20) separates cancellation and release. Use the [external consumer](docs/board.md#check-a-pinned-consumer) to check the tag. The application owner handles [adoption in #5](https://github.com/hmdfrds/glideboard/issues/5).
+The [private dependency trial](https://github.com/hmdfrds/glideboard/issues/2) and [package transfer](https://github.com/hmdfrds/glideboard/issues/4) produced [`board` and `boardview` v0.1.0](docs/board.md#original-transfer). Both point to [`271d425`](https://github.com/hmdfrds/glideboard/commit/271d425da746230e1de567723644f070d595e70a). [#20](https://github.com/hmdfrds/glideboard/issues/20) separates cancellation and release. Use the [external consumer](docs/board.md#check-a-pinned-consumer) to check the tag. The application owner handles [adoption in #5](https://github.com/hmdfrds/glideboard/issues/5).
+
+The `0.1.1` patch for [#72](https://github.com/hmdfrds/glideboard/issues/72) adapts the [table heading fix](docs/table-headings.md) to `Held.style`. Keep the two packages at one revision and verify the exact release commit in that issue. [Workspace #335](https://github.com/hmdfrds/workspace/issues/335) owns the application migration.
 
 ## Board transfer
 
@@ -24,7 +26,8 @@ Keep `pkg/board` and `pkg/boardview` here. Use a new tag for later changes. The 
 flowchart LR
   T["#2: two tiny packages from a private repository"] --> F["#4: take the code, free it from look and desk"]
   F --> V["tag v0.1.0"]
-  V --> W["#5: Workspace takes the tag, deletes its copy"]
+  V --> P["#72 · 0.1.1 table headings"]
+  P --> W["#5 · Workspace takes the pair"]
   V --> A["#6 own window, #7 large boards, #8 does an AI change it with one line"]
   I["#3: visual language, illustrated proposal and trials"]
 ```

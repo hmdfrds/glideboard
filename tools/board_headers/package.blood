@@ -1,0 +1,10 @@
+Package {
+    name: "headingproof"
+    entry: "headingproof.main"
+    caps: []
+    deps: [
+        Dep { name: "board" }
+        Dep { name: "boardview" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}
