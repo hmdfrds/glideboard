@@ -1,0 +1,99 @@
+glide trial 1
+# A fictional continuous integration pipeline. A shared build runs first.
+# Both test suites start immediately after it and have their own runners.
+drive browser = 6 min in 1..12 min step 1 min
+let build = 3 min
+let database = 11 min
+let baseline = 12 min
+let b = browser / 1 min
+let d = database / 1 min
+# For two numbers, the larger is half their sum plus half their absolute difference.
+let gap = b - d
+let longer = (b + d + sqrt(gap * gap)) / 2
+let finish = build + longer * 1 min
+let original = build + baseline
+let saved = original - finish
+
+# One minute spans 44 units. Both charts share a clock.
+let start = 184 + 44 * (build / 1 min)
+let dbEnd = start + 44 * d
+let oldEnd = start + 44 * (baseline / 1 min)
+let newEnd = start + 44 * b
+let last = 184 + 44 * (finish / 1 min)
+
+part junction() {
+  fork = line (0,-24) (0,24) stroke ink width 3
+  top = circle (0,-24) radius 5 fill ink
+  lower = circle (0,24) radius 5 fill ink
+}
+
+part marker(tone paint) {
+  rim = circle (0,0) radius 10 fill tone
+  centre = circle (0,0) radius 4 fill paper
+}
+
+part cutoff() {
+  rule = line (0,-14) (0,62) stroke ink width 2
+  diamond = line (-5,62) (5,62) stroke ink width 2
+}
+
+part tick() {
+  tip = line (0,0) (0,7) stroke ink width 1.5
+}
+
+frame 940 378 fill paper {
+  axis = line (184,46) (844,46) stroke ink width 1.5
+  mark0 = tick() at (184,46)
+  mark1 = tick() at (228,46)
+  mark2 = tick() at (272,46)
+  mark3 = tick() at (316,46)
+  mark4 = tick() at (360,46)
+  mark5 = tick() at (404,46)
+  mark6 = tick() at (448,46)
+  mark7 = tick() at (492,46)
+  mark8 = tick() at (536,46)
+  mark9 = tick() at (580,46)
+  mark10 = tick() at (624,46)
+  mark11 = tick() at (668,46)
+  mark12 = tick() at (712,46)
+  mark13 = tick() at (756,46)
+  mark14 = tick() at (800,46)
+  mark15 = tick() at (844,46)
+  oldFinish = cutoff() at (oldEnd,102)
+  newFinish = cutoff() at (last,262)
+  divider = line (32,206) (905,206) stroke ink width 0.8
+  oldBuild = line (184,126) (start,126) stroke ink width 7
+  first = marker(ink) at (184,126)
+  oldWeb = line (start,102) (oldEnd,102) stroke coral width 15
+  oldData = line (start,150) (dbEnd,150) stroke teal width 15
+  oldSplit = junction() at (start,126)
+  oldWebStop = marker(coral) at (oldEnd,102)
+  oldDataStop = marker(teal) at (dbEnd,150)
+  newBuild = line (184,286) (start,286) stroke ink width 7
+  second = marker(ink) at (184,286)
+  newWeb = line (start,262) (newEnd,262) stroke coral width 15
+  newData = line (start,310) (dbEnd,310) stroke teal width 15
+  newSplit = junction() at (start,286)
+  newWebStop = marker(coral) at (newEnd,262)
+  newDataStop = marker(teal) at (dbEnd,310)
+
+  units = text "MINUTES" at (80,31) size 16 fill ink
+  t0 = text "0" at (184,31) size 19 fill ink
+  t3 = text "3" at (316,31) size 19 fill ink
+  t6 = text "6" at (448,31) size 19 fill ink
+  t9 = text "9" at (580,31) size 19 fill ink
+  t12 = text "12" at (712,31) size 19 fill ink
+  t14 = text "14" at (800,31) size 18 fill teal
+  t15 = text "15" at (844,31) size 18 fill ink
+  before = text "BEFORE" at (81,78) size 16 fill ink
+  browserA = text "Browser" at (82,111) size 21 fill coral
+  dataA = text "Database" at (82,158) size 21 fill teal
+  buildA = text "Build" at (244,110) size 17 fill ink
+  endA = text "Finish" at (oldEnd,188) size 17 fill ink
+  after = text "AFTER" at (78,238) size 16 fill ink
+  browserB = text "Browser" at (82,271) size 21 fill coral
+  dataB = text "Database" at (82,318) size 21 fill teal
+  buildB = text "Build" at (244,270) size 17 fill ink
+  endB = text "Finish" at (last,348) size 17 fill ink
+}
+say "The first run takes {original}. With the browser suite at {browser}, the pipeline takes {finish}. That saves {saved}."

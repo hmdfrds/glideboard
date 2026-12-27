@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="534" viewBox="0 0 1000 534" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">Illustration · Model · browser = 6 min · 6 of 12</title>
+<desc id="desc">Illustration · Dark Model · browser = 6 min · 6 of 12 The first run takes 15 min. With the browser suite at 6 min, the pipeline takes 14 min. That saves 1 min. Frame 1. MINUTES. 0. 3. 6. 9. 12. 14. 15. BEFORE. Browser. Database. Build. Finish. AFTER. Browser. Database. Build. Finish. </desc>
+<rect width="1000" height="534" fill="#102630"/>
+<text x="24" y="30" font-size="14" font-weight="600" fill="#72DED3" xml:space="preserve">Illustration · Dark</text>
+<text x="24" y="53" font-size="15" font-weight="600" fill="#F6F2E7" xml:space="preserve">Model · browser = 6 min · 6 of 12</text>
+<text x="24" y="79" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">The first run takes 15 min. With the browser suite at 6 min, the pipeline takes </text>
+<text x="24" y="105" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">14 min. That saves 1 min.</text>
+<g id="frame-1" transform="translate(24.000000000000057 127)">
+<defs><clipPath id="clip-1"><rect width="951.9999999999999" height="382.8255319148936"/></clipPath></defs>
+<rect width="951.9999999999999" height="382.8255319148936" fill="#102630"/>
+<g clip-path="url(#clip-1)">
+<g transform="scale(1.0127659574468084)" stroke-linecap="butt" fill="none">
+<path id="mark-1-0" data-path="axis" d="M184 46 L844 46" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-1" data-path="mark0.tip" d="M184 46 L184 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-2" data-path="mark1.tip" d="M228 46 L228 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-3" data-path="mark2.tip" d="M272 46 L272 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-4" data-path="mark3.tip" d="M316 46 L316 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-5" data-path="mark4.tip" d="M360 46 L360 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-6" data-path="mark5.tip" d="M404 46 L404 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-7" data-path="mark6.tip" d="M448 46 L448 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-8" data-path="mark7.tip" d="M492 46 L492 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-9" data-path="mark8.tip" d="M536 46 L536 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-10" data-path="mark9.tip" d="M580 46 L580 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-11" data-path="mark10.tip" d="M624 46 L624 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-12" data-path="mark11.tip" d="M668 46 L668 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-13" data-path="mark12.tip" d="M712 46 L712 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-14" data-path="mark13.tip" d="M756 46 L756 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-15" data-path="mark14.tip" d="M800 46 L800 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-16" data-path="mark15.tip" d="M844 46 L844 53" stroke="#F6F2E7" stroke-width="1.5"/>
+<path id="mark-1-17" data-path="oldFinish.rule" d="M844 88 L844 164" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-18" data-path="oldFinish.diamond" d="M839 164 L849 164" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-19" data-path="newFinish.rule" d="M800 248 L800 324" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-20" data-path="newFinish.diamond" d="M795 324 L805 324" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-21" data-path="divider" d="M32 206 L905 206" stroke="#F6F2E7" stroke-width="0.8"/>
+<path id="mark-1-22" data-path="oldBuild" d="M184 126 L316 126" stroke="#F6F2E7" stroke-width="7"/>
+<circle id="mark-1-23" data-path="first.rim" cx="184" cy="126" r="10" fill="#F6F2E7"/>
+<circle id="mark-1-24" data-path="first.centre" cx="184" cy="126" r="4" fill="#102630"/>
+<path id="mark-1-25" data-path="oldWeb" d="M316 102 L844 102" stroke="#FFAC91" stroke-width="15"/>
+<path id="mark-1-26" data-path="oldData" d="M316 150 L800 150" stroke="#72DED3" stroke-width="15"/>
+<path id="mark-1-27" data-path="oldSplit.fork" d="M316 102 L316 150" stroke="#F6F2E7" stroke-width="3"/>
+<circle id="mark-1-28" data-path="oldSplit.top" cx="316" cy="102" r="5" fill="#F6F2E7"/>
+<circle id="mark-1-29" data-path="oldSplit.lower" cx="316" cy="150" r="5" fill="#F6F2E7"/>
+<circle id="mark-1-30" data-path="oldWebStop.rim" cx="844" cy="102" r="10" fill="#FFAC91"/>
+<circle id="mark-1-31" data-path="oldWebStop.centre" cx="844" cy="102" r="4" fill="#102630"/>
+<circle id="mark-1-32" data-path="oldDataStop.rim" cx="800" cy="150" r="10" fill="#72DED3"/>
+<circle id="mark-1-33" data-path="oldDataStop.centre" cx="800" cy="150" r="4" fill="#102630"/>
+<path id="mark-1-34" data-path="newBuild" d="M184 286 L316 286" stroke="#F6F2E7" stroke-width="7"/>
+<circle id="mark-1-35" data-path="second.rim" cx="184" cy="286" r="10" fill="#F6F2E7"/>
+<circle id="mark-1-36" data-path="second.centre" cx="184" cy="286" r="4" fill="#102630"/>
+<path id="mark-1-37" data-path="newWeb" d="M316 262 L580 262" stroke="#FFAC91" stroke-width="15"/>
+<path id="mark-1-38" data-path="newData" d="M316 310 L800 310" stroke="#72DED3" stroke-width="15"/>
+<path id="mark-1-39" data-path="newSplit.fork" d="M316 262 L316 310" stroke="#F6F2E7" stroke-width="3"/>
+<circle id="mark-1-40" data-path="newSplit.top" cx="316" cy="262" r="5" fill="#F6F2E7"/>
+<circle id="mark-1-41" data-path="newSplit.lower" cx="316" cy="310" r="5" fill="#F6F2E7"/>
+<circle id="mark-1-42" data-path="newWebStop.rim" cx="580" cy="262" r="10" fill="#FFAC91"/>
+<circle id="mark-1-43" data-path="newWebStop.centre" cx="580" cy="262" r="4" fill="#102630"/>
+<circle id="mark-1-44" data-path="newDataStop.rim" cx="800" cy="310" r="10" fill="#72DED3"/>
+<circle id="mark-1-45" data-path="newDataStop.centre" cx="800" cy="310" r="4" fill="#102630"/>
+</g>
+<rect x="30.32748936170212" y="12.24697872340425" width="101.38757446808509" height="25.17208510638298" fill="#102630"/>
+<text id="mark-1-46" data-path="units" x="81.02127659574467" y="31.39574468085106" font-size="16.204255319148935" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">MINUTES</text>
+<rect x="177.80646808510636" y="8.844085106382973" width="17.084936170212764" height="29.516851063829787" fill="#102630"/>
+<text id="mark-1-47" data-path="t0" x="186.34893617021274" y="31.39574468085106" font-size="19.24255319148936" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">0</text>
+<rect x="311.49157446808505" y="8.844085106382973" width="17.084936170212764" height="29.516851063829787" fill="#102630"/>
+<text id="mark-1-48" data-path="t3" x="320.03404255319145" y="31.39574468085106" font-size="19.24255319148936" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">3</text>
+<rect x="445.1766808510638" y="8.844085106382973" width="17.084936170212764" height="29.516851063829787" fill="#102630"/>
+<text id="mark-1-49" data-path="t6" x="453.7191489361702" y="31.39574468085106" font-size="19.24255319148936" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">6</text>
+<rect x="578.8617872340425" y="8.844085106382973" width="17.084936170212764" height="29.516851063829787" fill="#102630"/>
+<text id="mark-1-50" data-path="t9" x="587.4042553191489" y="31.39574468085106" font-size="19.24255319148936" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">9</text>
+<rect x="706.0044255319148" y="8.844085106382973" width="30.16987234042553" height="29.516851063829787" fill="#102630"/>
+<text id="mark-1-51" data-path="t12" x="721.0893617021276" y="31.39574468085106" font-size="19.24255319148936" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">12</text>
+<rect x="795.8165106382978" y="9.978382978723403" width="28.792510638297866" height="28.06859574468085" fill="#102630"/>
+<text id="mark-1-52" data-path="t14" x="810.2127659574468" y="31.39574468085106" font-size="18.22978723404255" text-anchor="middle" xml:space="preserve" fill="#72DED3">14</text>
+<rect x="840.3782127659573" y="9.978382978723403" width="28.792510638297866" height="28.06859574468085" fill="#102630"/>
+<text id="mark-1-53" data-path="t15" x="854.7744680851063" y="31.39574468085106" font-size="18.22978723404255" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">15</text>
+<rect x="37.25480851063829" y="59.84697872340425" width="89.55846808510638" height="25.17208510638298" fill="#102630"/>
+<text id="mark-1-54" data-path="before" x="82.03404255319148" y="78.99574468085106" font-size="16.204255319148935" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">BEFORE</text>
+<rect x="24.792723404255312" y="87.59676595744679" width="116.50817021276595" height="32.41336170212766" fill="#102630"/>
+<text id="mark-1-55" data-path="browserA" x="83.04680851063829" y="112.41702127659573" font-size="21.268085106382976" text-anchor="middle" xml:space="preserve" fill="#FFAC91">Browser</text>
+<rect x="19.901063829787226" y="135.1967659574468" width="126.29148936170212" height="32.41336170212766" fill="#102630"/>
+<text id="mark-1-56" data-path="dataA" x="83.04680851063829" y="160.01702127659573" font-size="21.268085106382976" text-anchor="middle" xml:space="preserve" fill="#72DED3">Database</text>
+<rect x="217.91199999999998" y="91.12119148936169" width="58.405787234042556" height="26.620340425531914" fill="#102630"/>
+<text id="mark-1-57" data-path="buildA" x="247.11489361702127" y="111.40425531914893" font-size="17.217021276595744" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">Build</text>
+<rect x="819.3734468085105" y="170.11693617021274" width="70.80204255319148" height="26.620340425531914" fill="#102630"/>
+<text id="mark-1-58" data-path="endA" x="854.7744680851063" y="190.39999999999998" font-size="17.217021276595744" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">Finish</text>
+<rect x="41.346382978723405" y="221.88953191489358" width="75.29872340425531" height="25.17208510638298" fill="#102630"/>
+<text id="mark-1-59" data-path="after" x="78.99574468085106" y="241.0382978723404" font-size="16.204255319148935" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">AFTER</text>
+<rect x="24.792723404255312" y="249.63931914893612" width="116.50817021276595" height="32.41336170212766" fill="#102630"/>
+<text id="mark-1-60" data-path="browserB" x="83.04680851063829" y="274.45957446808507" font-size="21.268085106382976" text-anchor="middle" xml:space="preserve" fill="#FFAC91">Browser</text>
+<rect x="19.901063829787226" y="297.23931914893615" width="126.29148936170212" height="32.41336170212766" fill="#102630"/>
+<text id="mark-1-61" data-path="dataB" x="83.04680851063829" y="322.0595744680851" font-size="21.268085106382976" text-anchor="middle" xml:space="preserve" fill="#72DED3">Database</text>
+<rect x="217.91199999999998" y="253.16374468085104" width="58.405787234042556" height="26.620340425531914" fill="#102630"/>
+<text id="mark-1-62" data-path="buildB" x="247.11489361702127" y="273.4468085106383" font-size="17.217021276595744" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">Build</text>
+<rect x="774.811744680851" y="332.1594893617021" width="70.80204255319148" height="26.620340425531914" fill="#102630"/>
+<text id="mark-1-63" data-path="endB" x="810.2127659574468" y="352.4425531914893" font-size="17.217021276595744" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">Finish</text>
+</g></g>
+</svg>

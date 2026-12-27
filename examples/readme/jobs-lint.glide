@@ -1,0 +1,4 @@
+glide 1
+push -> build -> browser -> ready
+build -> database -> ready
+build -> lint -> ready

@@ -1,0 +1,446 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="528" viewBox="0 0 1000 528" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">Illustration</title>
+<desc id="desc">Illustration · Dark Six square tables seat four more people in a single row. Each exposed edge has room for one chair. Frame 1. Two rows of three. One row of six. 10 seats. 14 seats. </desc>
+<rect width="1000" height="528" fill="#102630"/>
+<text x="24" y="30" font-size="14" font-weight="600" fill="#72DED3" xml:space="preserve">Illustration · Dark</text>
+<text x="24" y="56" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">Six square tables seat four more people in a single row. Each exposed edge has </text>
+<text x="24" y="82" font-size="18" font-weight="400" fill="#F6F2E7" xml:space="preserve">room for one chair.</text>
+<g id="frame-1" transform="translate(24 104)">
+<defs><clipPath id="clip-1"><rect width="952" height="399.1614255765199"/></clipPath></defs>
+<rect width="952" height="399.1614255765199" fill="#102630"/>
+<g clip-path="url(#clip-1)">
+<g transform="scale(0.9979035639412998)" stroke-linecap="butt" fill="none">
+<path id="mark-1-0" data-path="aTable0.cloth" d="M62.5 161 L139.5 161" stroke="#72DED3" stroke-width="77"/>
+<path id="mark-1-1" data-path="aTable0.west" d="M67 123 L67 199" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-2" data-path="aTable0.east" d="M135 123 L135 199" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-3" data-path="aTable0.north" d="M63 127 L139 127" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-4" data-path="aTable0.south" d="M63 195 L139 195" stroke="#102630" stroke-width="1.2"/>
+<circle id="mark-1-5" data-path="aTable0.shadow" cx="102" cy="163" r="8" fill="#102630"/>
+<circle id="mark-1-6" data-path="aTable0.glass" cx="101" cy="161" r="8" fill="#102630"/>
+<circle id="mark-1-7" data-path="aTable0.inside" cx="101" cy="161" r="5" fill="#EFC668"/>
+<path id="mark-1-8" data-path="aTable0.twig" d="M95 167 L107 155" stroke="#102630" stroke-width="1"/>
+<path id="mark-1-9" data-path="aTable0.leafA" d="M106 156 Q113 155 111 150" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-10" data-path="aTable0.leafB" d="M99 163 Q92 173 90 168" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-11" data-path="aTable1.cloth" d="M140.5 161 L217.5 161" stroke="#72DED3" stroke-width="77"/>
+<path id="mark-1-12" data-path="aTable1.west" d="M145 123 L145 199" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-13" data-path="aTable1.east" d="M213 123 L213 199" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-14" data-path="aTable1.north" d="M141 127 L217 127" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-15" data-path="aTable1.south" d="M141 195 L217 195" stroke="#102630" stroke-width="1.2"/>
+<circle id="mark-1-16" data-path="aTable1.shadow" cx="180" cy="163" r="8" fill="#102630"/>
+<circle id="mark-1-17" data-path="aTable1.glass" cx="179" cy="161" r="8" fill="#102630"/>
+<circle id="mark-1-18" data-path="aTable1.inside" cx="179" cy="161" r="5" fill="#EFC668"/>
+<path id="mark-1-19" data-path="aTable1.twig" d="M173 167 L185 155" stroke="#102630" stroke-width="1"/>
+<path id="mark-1-20" data-path="aTable1.leafA" d="M184 156 Q191 155 189 150" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-21" data-path="aTable1.leafB" d="M177 163 Q170 173 168 168" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-22" data-path="aTable2.cloth" d="M218.5 161 L295.5 161" stroke="#72DED3" stroke-width="77"/>
+<path id="mark-1-23" data-path="aTable2.west" d="M223 123 L223 199" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-24" data-path="aTable2.east" d="M291 123 L291 199" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-25" data-path="aTable2.north" d="M219 127 L295 127" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-26" data-path="aTable2.south" d="M219 195 L295 195" stroke="#102630" stroke-width="1.2"/>
+<circle id="mark-1-27" data-path="aTable2.shadow" cx="258" cy="163" r="8" fill="#102630"/>
+<circle id="mark-1-28" data-path="aTable2.glass" cx="257" cy="161" r="8" fill="#102630"/>
+<circle id="mark-1-29" data-path="aTable2.inside" cx="257" cy="161" r="5" fill="#EFC668"/>
+<path id="mark-1-30" data-path="aTable2.twig" d="M251 167 L263 155" stroke="#102630" stroke-width="1"/>
+<path id="mark-1-31" data-path="aTable2.leafA" d="M262 156 Q269 155 267 150" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-32" data-path="aTable2.leafB" d="M255 163 Q248 173 246 168" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-33" data-path="aTable3.cloth" d="M62.5 239 L139.5 239" stroke="#72DED3" stroke-width="77"/>
+<path id="mark-1-34" data-path="aTable3.west" d="M67 201 L67 277" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-35" data-path="aTable3.east" d="M135 201 L135 277" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-36" data-path="aTable3.north" d="M63 205 L139 205" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-37" data-path="aTable3.south" d="M63 273 L139 273" stroke="#102630" stroke-width="1.2"/>
+<circle id="mark-1-38" data-path="aTable3.shadow" cx="102" cy="241" r="8" fill="#102630"/>
+<circle id="mark-1-39" data-path="aTable3.glass" cx="101" cy="239" r="8" fill="#102630"/>
+<circle id="mark-1-40" data-path="aTable3.inside" cx="101" cy="239" r="5" fill="#EFC668"/>
+<path id="mark-1-41" data-path="aTable3.twig" d="M95 245 L107 233" stroke="#102630" stroke-width="1"/>
+<path id="mark-1-42" data-path="aTable3.leafA" d="M106 234 Q113 233 111 228" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-43" data-path="aTable3.leafB" d="M99 241 Q92 251 90 246" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-44" data-path="aTable4.cloth" d="M140.5 239 L217.5 239" stroke="#72DED3" stroke-width="77"/>
+<path id="mark-1-45" data-path="aTable4.west" d="M145 201 L145 277" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-46" data-path="aTable4.east" d="M213 201 L213 277" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-47" data-path="aTable4.north" d="M141 205 L217 205" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-48" data-path="aTable4.south" d="M141 273 L217 273" stroke="#102630" stroke-width="1.2"/>
+<circle id="mark-1-49" data-path="aTable4.shadow" cx="180" cy="241" r="8" fill="#102630"/>
+<circle id="mark-1-50" data-path="aTable4.glass" cx="179" cy="239" r="8" fill="#102630"/>
+<circle id="mark-1-51" data-path="aTable4.inside" cx="179" cy="239" r="5" fill="#EFC668"/>
+<path id="mark-1-52" data-path="aTable4.twig" d="M173 245 L185 233" stroke="#102630" stroke-width="1"/>
+<path id="mark-1-53" data-path="aTable4.leafA" d="M184 234 Q191 233 189 228" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-54" data-path="aTable4.leafB" d="M177 241 Q170 251 168 246" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-55" data-path="aTable5.cloth" d="M218.5 239 L295.5 239" stroke="#72DED3" stroke-width="77"/>
+<path id="mark-1-56" data-path="aTable5.west" d="M223 201 L223 277" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-57" data-path="aTable5.east" d="M291 201 L291 277" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-58" data-path="aTable5.north" d="M219 205 L295 205" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-59" data-path="aTable5.south" d="M219 273 L295 273" stroke="#102630" stroke-width="1.2"/>
+<circle id="mark-1-60" data-path="aTable5.shadow" cx="258" cy="241" r="8" fill="#102630"/>
+<circle id="mark-1-61" data-path="aTable5.glass" cx="257" cy="239" r="8" fill="#102630"/>
+<circle id="mark-1-62" data-path="aTable5.inside" cx="257" cy="239" r="5" fill="#EFC668"/>
+<path id="mark-1-63" data-path="aTable5.twig" d="M251 245 L263 233" stroke="#102630" stroke-width="1"/>
+<path id="mark-1-64" data-path="aTable5.leafA" d="M262 234 Q269 233 267 228" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-65" data-path="aTable5.leafB" d="M255 241 Q248 251 246 246" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-66" data-path="aNorth0.cushion" d="M88 110 L114 110" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-67" data-path="aNorth0.sideA" cx="88" cy="110" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-68" data-path="aNorth0.sideB" cx="114" cy="110" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-69" data-path="aNorth0.seat" d="M81 105 Q101 92 121 105" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-70" data-path="aNorth0.back" d="M81 102 Q101 89 121 102" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-71" data-path="aNorth0.shade" cx="102" cy="139.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-72" data-path="aNorth0.china" cx="101" cy="138" r="12" fill="#102630"/>
+<circle id="mark-1-73" data-path="aNorth0.rim" cx="101" cy="138" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-74" data-path="aNorth0.dish" cx="101" cy="138" r="8" fill="#102630"/>
+<path id="mark-1-75" data-path="aNorth0.knife" d="M117 131 L117 142" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-76" data-path="aNorth0.fork" d="M85 131 L85 142" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-77" data-path="aNorth0.prongs" d="M85 140 L85 143" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-78" data-path="aSouth0.cushion" d="M114 290 L88 290" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-79" data-path="aSouth0.sideA" cx="114" cy="290" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-80" data-path="aSouth0.sideB" cx="88" cy="290" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-81" data-path="aSouth0.seat" d="M121 295 Q101 308 81 295" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-82" data-path="aSouth0.back" d="M121 298 Q101 311 81 298" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-83" data-path="aSouth0.shade" cx="100" cy="260.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-84" data-path="aSouth0.china" cx="101" cy="262" r="12" fill="#102630"/>
+<circle id="mark-1-85" data-path="aSouth0.rim" cx="101" cy="262" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-86" data-path="aSouth0.dish" cx="101" cy="262" r="8" fill="#102630"/>
+<path id="mark-1-87" data-path="aSouth0.knife" d="M85 269 L85 258" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-88" data-path="aSouth0.fork" d="M117 269 L117 258" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-89" data-path="aSouth0.prongs" d="M117 260 L117 257" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-90" data-path="aNorth1.cushion" d="M166 110 L192 110" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-91" data-path="aNorth1.sideA" cx="166" cy="110" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-92" data-path="aNorth1.sideB" cx="192" cy="110" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-93" data-path="aNorth1.seat" d="M159 105 Q179 92 199 105" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-94" data-path="aNorth1.back" d="M159 102 Q179 89 199 102" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-95" data-path="aNorth1.shade" cx="180" cy="139.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-96" data-path="aNorth1.china" cx="179" cy="138" r="12" fill="#102630"/>
+<circle id="mark-1-97" data-path="aNorth1.rim" cx="179" cy="138" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-98" data-path="aNorth1.dish" cx="179" cy="138" r="8" fill="#102630"/>
+<path id="mark-1-99" data-path="aNorth1.knife" d="M195 131 L195 142" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-100" data-path="aNorth1.fork" d="M163 131 L163 142" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-101" data-path="aNorth1.prongs" d="M163 140 L163 143" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-102" data-path="aSouth1.cushion" d="M192 290 L166 290" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-103" data-path="aSouth1.sideA" cx="192" cy="290" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-104" data-path="aSouth1.sideB" cx="166" cy="290" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-105" data-path="aSouth1.seat" d="M199 295 Q179 308 159 295" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-106" data-path="aSouth1.back" d="M199 298 Q179 311 159 298" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-107" data-path="aSouth1.shade" cx="178" cy="260.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-108" data-path="aSouth1.china" cx="179" cy="262" r="12" fill="#102630"/>
+<circle id="mark-1-109" data-path="aSouth1.rim" cx="179" cy="262" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-110" data-path="aSouth1.dish" cx="179" cy="262" r="8" fill="#102630"/>
+<path id="mark-1-111" data-path="aSouth1.knife" d="M163 269 L163 258" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-112" data-path="aSouth1.fork" d="M195 269 L195 258" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-113" data-path="aSouth1.prongs" d="M195 260 L195 257" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-114" data-path="aNorth2.cushion" d="M244 110 L270 110" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-115" data-path="aNorth2.sideA" cx="244" cy="110" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-116" data-path="aNorth2.sideB" cx="270" cy="110" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-117" data-path="aNorth2.seat" d="M237 105 Q257 92 277 105" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-118" data-path="aNorth2.back" d="M237 102 Q257 89 277 102" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-119" data-path="aNorth2.shade" cx="258" cy="139.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-120" data-path="aNorth2.china" cx="257" cy="138" r="12" fill="#102630"/>
+<circle id="mark-1-121" data-path="aNorth2.rim" cx="257" cy="138" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-122" data-path="aNorth2.dish" cx="257" cy="138" r="8" fill="#102630"/>
+<path id="mark-1-123" data-path="aNorth2.knife" d="M273 131 L273 142" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-124" data-path="aNorth2.fork" d="M241 131 L241 142" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-125" data-path="aNorth2.prongs" d="M241 140 L241 143" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-126" data-path="aSouth2.cushion" d="M270 290 L244 290" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-127" data-path="aSouth2.sideA" cx="270" cy="290" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-128" data-path="aSouth2.sideB" cx="244" cy="290" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-129" data-path="aSouth2.seat" d="M277 295 Q257 308 237 295" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-130" data-path="aSouth2.back" d="M277 298 Q257 311 237 298" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-131" data-path="aSouth2.shade" cx="256" cy="260.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-132" data-path="aSouth2.china" cx="257" cy="262" r="12" fill="#102630"/>
+<circle id="mark-1-133" data-path="aSouth2.rim" cx="257" cy="262" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-134" data-path="aSouth2.dish" cx="257" cy="262" r="8" fill="#102630"/>
+<path id="mark-1-135" data-path="aSouth2.knife" d="M241 269 L241 258" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-136" data-path="aSouth2.fork" d="M273 269 L273 258" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-137" data-path="aSouth2.prongs" d="M273 260 L273 257" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-138" data-path="aWest0.cushion" d="M50 174 L50 148" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-139" data-path="aWest0.sideA" cx="50" cy="174" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-140" data-path="aWest0.sideB" cx="50" cy="148" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-141" data-path="aWest0.seat" d="M45 181 Q32 161 45 141" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-142" data-path="aWest0.back" d="M42 181 Q29 161 42 141" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-143" data-path="aWest0.shade" cx="79.5" cy="160" r="12.2" fill="#102630"/>
+<circle id="mark-1-144" data-path="aWest0.china" cx="78" cy="161" r="12" fill="#102630"/>
+<circle id="mark-1-145" data-path="aWest0.rim" cx="78" cy="161" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-146" data-path="aWest0.dish" cx="78" cy="161" r="8" fill="#102630"/>
+<path id="mark-1-147" data-path="aWest0.knife" d="M71 145 L82 145" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-148" data-path="aWest0.fork" d="M71 177 L82 177" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-149" data-path="aWest0.prongs" d="M80 177 L83 177" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-150" data-path="aEast0.cushion" d="M308 148 L308 174" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-151" data-path="aEast0.sideA" cx="308" cy="148" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-152" data-path="aEast0.sideB" cx="308" cy="174" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-153" data-path="aEast0.seat" d="M313 141 Q326 161 313 181" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-154" data-path="aEast0.back" d="M316 141 Q329 161 316 181" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-155" data-path="aEast0.shade" cx="278.5" cy="162" r="12.2" fill="#102630"/>
+<circle id="mark-1-156" data-path="aEast0.china" cx="280" cy="161" r="12" fill="#102630"/>
+<circle id="mark-1-157" data-path="aEast0.rim" cx="280" cy="161" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-158" data-path="aEast0.dish" cx="280" cy="161" r="8" fill="#102630"/>
+<path id="mark-1-159" data-path="aEast0.knife" d="M287 177 L276 177" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-160" data-path="aEast0.fork" d="M287 145 L276 145" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-161" data-path="aEast0.prongs" d="M278 145 L275 145" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-162" data-path="aWest1.cushion" d="M50 252 L50 226" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-163" data-path="aWest1.sideA" cx="50" cy="252" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-164" data-path="aWest1.sideB" cx="50" cy="226" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-165" data-path="aWest1.seat" d="M45 259 Q32 239 45 219" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-166" data-path="aWest1.back" d="M42 259 Q29 239 42 219" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-167" data-path="aWest1.shade" cx="79.5" cy="238" r="12.2" fill="#102630"/>
+<circle id="mark-1-168" data-path="aWest1.china" cx="78" cy="239" r="12" fill="#102630"/>
+<circle id="mark-1-169" data-path="aWest1.rim" cx="78" cy="239" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-170" data-path="aWest1.dish" cx="78" cy="239" r="8" fill="#102630"/>
+<path id="mark-1-171" data-path="aWest1.knife" d="M71 223 L82 223" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-172" data-path="aWest1.fork" d="M71 255 L82 255" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-173" data-path="aWest1.prongs" d="M80 255 L83 255" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-174" data-path="aEast1.cushion" d="M308 226 L308 252" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-175" data-path="aEast1.sideA" cx="308" cy="226" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-176" data-path="aEast1.sideB" cx="308" cy="252" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-177" data-path="aEast1.seat" d="M313 219 Q326 239 313 259" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-178" data-path="aEast1.back" d="M316 219 Q329 239 316 259" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-179" data-path="aEast1.shade" cx="278.5" cy="240" r="12.2" fill="#102630"/>
+<circle id="mark-1-180" data-path="aEast1.china" cx="280" cy="239" r="12" fill="#102630"/>
+<circle id="mark-1-181" data-path="aEast1.rim" cx="280" cy="239" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-182" data-path="aEast1.dish" cx="280" cy="239" r="8" fill="#102630"/>
+<path id="mark-1-183" data-path="aEast1.knife" d="M287 255 L276 255" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-184" data-path="aEast1.fork" d="M287 223 L276 223" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-185" data-path="aEast1.prongs" d="M278 223 L275 223" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-186" data-path="bTable0.cloth" d="M424.5 200 L501.5 200" stroke="#72DED3" stroke-width="77"/>
+<path id="mark-1-187" data-path="bTable0.west" d="M429 162 L429 238" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-188" data-path="bTable0.east" d="M497 162 L497 238" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-189" data-path="bTable0.north" d="M425 166 L501 166" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-190" data-path="bTable0.south" d="M425 234 L501 234" stroke="#102630" stroke-width="1.2"/>
+<circle id="mark-1-191" data-path="bTable0.shadow" cx="464" cy="202" r="8" fill="#102630"/>
+<circle id="mark-1-192" data-path="bTable0.glass" cx="463" cy="200" r="8" fill="#102630"/>
+<circle id="mark-1-193" data-path="bTable0.inside" cx="463" cy="200" r="5" fill="#EFC668"/>
+<path id="mark-1-194" data-path="bTable0.twig" d="M457 206 L469 194" stroke="#102630" stroke-width="1"/>
+<path id="mark-1-195" data-path="bTable0.leafA" d="M468 195 Q475 194 473 189" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-196" data-path="bTable0.leafB" d="M461 202 Q454 212 452 207" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-197" data-path="bTable1.cloth" d="M502.5 200 L579.5 200" stroke="#72DED3" stroke-width="77"/>
+<path id="mark-1-198" data-path="bTable1.west" d="M507 162 L507 238" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-199" data-path="bTable1.east" d="M575 162 L575 238" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-200" data-path="bTable1.north" d="M503 166 L579 166" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-201" data-path="bTable1.south" d="M503 234 L579 234" stroke="#102630" stroke-width="1.2"/>
+<circle id="mark-1-202" data-path="bTable1.shadow" cx="542" cy="202" r="8" fill="#102630"/>
+<circle id="mark-1-203" data-path="bTable1.glass" cx="541" cy="200" r="8" fill="#102630"/>
+<circle id="mark-1-204" data-path="bTable1.inside" cx="541" cy="200" r="5" fill="#EFC668"/>
+<path id="mark-1-205" data-path="bTable1.twig" d="M535 206 L547 194" stroke="#102630" stroke-width="1"/>
+<path id="mark-1-206" data-path="bTable1.leafA" d="M546 195 Q553 194 551 189" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-207" data-path="bTable1.leafB" d="M539 202 Q532 212 530 207" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-208" data-path="bTable2.cloth" d="M580.5 200 L657.5 200" stroke="#72DED3" stroke-width="77"/>
+<path id="mark-1-209" data-path="bTable2.west" d="M585 162 L585 238" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-210" data-path="bTable2.east" d="M653 162 L653 238" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-211" data-path="bTable2.north" d="M581 166 L657 166" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-212" data-path="bTable2.south" d="M581 234 L657 234" stroke="#102630" stroke-width="1.2"/>
+<circle id="mark-1-213" data-path="bTable2.shadow" cx="620" cy="202" r="8" fill="#102630"/>
+<circle id="mark-1-214" data-path="bTable2.glass" cx="619" cy="200" r="8" fill="#102630"/>
+<circle id="mark-1-215" data-path="bTable2.inside" cx="619" cy="200" r="5" fill="#EFC668"/>
+<path id="mark-1-216" data-path="bTable2.twig" d="M613 206 L625 194" stroke="#102630" stroke-width="1"/>
+<path id="mark-1-217" data-path="bTable2.leafA" d="M624 195 Q631 194 629 189" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-218" data-path="bTable2.leafB" d="M617 202 Q610 212 608 207" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-219" data-path="bTable3.cloth" d="M658.5 200 L735.5 200" stroke="#72DED3" stroke-width="77"/>
+<path id="mark-1-220" data-path="bTable3.west" d="M663 162 L663 238" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-221" data-path="bTable3.east" d="M731 162 L731 238" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-222" data-path="bTable3.north" d="M659 166 L735 166" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-223" data-path="bTable3.south" d="M659 234 L735 234" stroke="#102630" stroke-width="1.2"/>
+<circle id="mark-1-224" data-path="bTable3.shadow" cx="698" cy="202" r="8" fill="#102630"/>
+<circle id="mark-1-225" data-path="bTable3.glass" cx="697" cy="200" r="8" fill="#102630"/>
+<circle id="mark-1-226" data-path="bTable3.inside" cx="697" cy="200" r="5" fill="#EFC668"/>
+<path id="mark-1-227" data-path="bTable3.twig" d="M691 206 L703 194" stroke="#102630" stroke-width="1"/>
+<path id="mark-1-228" data-path="bTable3.leafA" d="M702 195 Q709 194 707 189" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-229" data-path="bTable3.leafB" d="M695 202 Q688 212 686 207" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-230" data-path="bTable4.cloth" d="M736.5 200 L813.5 200" stroke="#72DED3" stroke-width="77"/>
+<path id="mark-1-231" data-path="bTable4.west" d="M741 162 L741 238" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-232" data-path="bTable4.east" d="M809 162 L809 238" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-233" data-path="bTable4.north" d="M737 166 L813 166" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-234" data-path="bTable4.south" d="M737 234 L813 234" stroke="#102630" stroke-width="1.2"/>
+<circle id="mark-1-235" data-path="bTable4.shadow" cx="776" cy="202" r="8" fill="#102630"/>
+<circle id="mark-1-236" data-path="bTable4.glass" cx="775" cy="200" r="8" fill="#102630"/>
+<circle id="mark-1-237" data-path="bTable4.inside" cx="775" cy="200" r="5" fill="#EFC668"/>
+<path id="mark-1-238" data-path="bTable4.twig" d="M769 206 L781 194" stroke="#102630" stroke-width="1"/>
+<path id="mark-1-239" data-path="bTable4.leafA" d="M780 195 Q787 194 785 189" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-240" data-path="bTable4.leafB" d="M773 202 Q766 212 764 207" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-241" data-path="bTable5.cloth" d="M814.5 200 L891.5 200" stroke="#72DED3" stroke-width="77"/>
+<path id="mark-1-242" data-path="bTable5.west" d="M819 162 L819 238" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-243" data-path="bTable5.east" d="M887 162 L887 238" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-244" data-path="bTable5.north" d="M815 166 L891 166" stroke="#102630" stroke-width="1.2"/>
+<path id="mark-1-245" data-path="bTable5.south" d="M815 234 L891 234" stroke="#102630" stroke-width="1.2"/>
+<circle id="mark-1-246" data-path="bTable5.shadow" cx="854" cy="202" r="8" fill="#102630"/>
+<circle id="mark-1-247" data-path="bTable5.glass" cx="853" cy="200" r="8" fill="#102630"/>
+<circle id="mark-1-248" data-path="bTable5.inside" cx="853" cy="200" r="5" fill="#EFC668"/>
+<path id="mark-1-249" data-path="bTable5.twig" d="M847 206 L859 194" stroke="#102630" stroke-width="1"/>
+<path id="mark-1-250" data-path="bTable5.leafA" d="M858 195 Q865 194 863 189" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-251" data-path="bTable5.leafB" d="M851 202 Q844 212 842 207" stroke="#102630" stroke-width="2.8"/>
+<path id="mark-1-252" data-path="bNorth0.cushion" d="M450 149 L476 149" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-253" data-path="bNorth0.sideA" cx="450" cy="149" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-254" data-path="bNorth0.sideB" cx="476" cy="149" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-255" data-path="bNorth0.seat" d="M443 144 Q463 131 483 144" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-256" data-path="bNorth0.back" d="M443 141 Q463 128 483 141" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-257" data-path="bNorth0.shade" cx="464" cy="178.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-258" data-path="bNorth0.china" cx="463" cy="177" r="12" fill="#102630"/>
+<circle id="mark-1-259" data-path="bNorth0.rim" cx="463" cy="177" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-260" data-path="bNorth0.dish" cx="463" cy="177" r="8" fill="#102630"/>
+<path id="mark-1-261" data-path="bNorth0.knife" d="M479 170 L479 181" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-262" data-path="bNorth0.fork" d="M447 170 L447 181" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-263" data-path="bNorth0.prongs" d="M447 179 L447 182" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-264" data-path="bSouth0.cushion" d="M476 251 L450 251" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-265" data-path="bSouth0.sideA" cx="476" cy="251" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-266" data-path="bSouth0.sideB" cx="450" cy="251" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-267" data-path="bSouth0.seat" d="M483 256 Q463 269 443 256" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-268" data-path="bSouth0.back" d="M483 259 Q463 272 443 259" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-269" data-path="bSouth0.shade" cx="462" cy="221.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-270" data-path="bSouth0.china" cx="463" cy="223" r="12" fill="#102630"/>
+<circle id="mark-1-271" data-path="bSouth0.rim" cx="463" cy="223" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-272" data-path="bSouth0.dish" cx="463" cy="223" r="8" fill="#102630"/>
+<path id="mark-1-273" data-path="bSouth0.knife" d="M447 230 L447 219" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-274" data-path="bSouth0.fork" d="M479 230 L479 219" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-275" data-path="bSouth0.prongs" d="M479 221 L479 218" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-276" data-path="bNorth1.cushion" d="M528 149 L554 149" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-277" data-path="bNorth1.sideA" cx="528" cy="149" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-278" data-path="bNorth1.sideB" cx="554" cy="149" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-279" data-path="bNorth1.seat" d="M521 144 Q541 131 561 144" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-280" data-path="bNorth1.back" d="M521 141 Q541 128 561 141" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-281" data-path="bNorth1.shade" cx="542" cy="178.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-282" data-path="bNorth1.china" cx="541" cy="177" r="12" fill="#102630"/>
+<circle id="mark-1-283" data-path="bNorth1.rim" cx="541" cy="177" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-284" data-path="bNorth1.dish" cx="541" cy="177" r="8" fill="#102630"/>
+<path id="mark-1-285" data-path="bNorth1.knife" d="M557 170 L557 181" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-286" data-path="bNorth1.fork" d="M525 170 L525 181" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-287" data-path="bNorth1.prongs" d="M525 179 L525 182" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-288" data-path="bSouth1.cushion" d="M554 251 L528 251" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-289" data-path="bSouth1.sideA" cx="554" cy="251" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-290" data-path="bSouth1.sideB" cx="528" cy="251" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-291" data-path="bSouth1.seat" d="M561 256 Q541 269 521 256" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-292" data-path="bSouth1.back" d="M561 259 Q541 272 521 259" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-293" data-path="bSouth1.shade" cx="540" cy="221.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-294" data-path="bSouth1.china" cx="541" cy="223" r="12" fill="#102630"/>
+<circle id="mark-1-295" data-path="bSouth1.rim" cx="541" cy="223" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-296" data-path="bSouth1.dish" cx="541" cy="223" r="8" fill="#102630"/>
+<path id="mark-1-297" data-path="bSouth1.knife" d="M525 230 L525 219" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-298" data-path="bSouth1.fork" d="M557 230 L557 219" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-299" data-path="bSouth1.prongs" d="M557 221 L557 218" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-300" data-path="bNorth2.cushion" d="M606 149 L632 149" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-301" data-path="bNorth2.sideA" cx="606" cy="149" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-302" data-path="bNorth2.sideB" cx="632" cy="149" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-303" data-path="bNorth2.seat" d="M599 144 Q619 131 639 144" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-304" data-path="bNorth2.back" d="M599 141 Q619 128 639 141" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-305" data-path="bNorth2.shade" cx="620" cy="178.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-306" data-path="bNorth2.china" cx="619" cy="177" r="12" fill="#102630"/>
+<circle id="mark-1-307" data-path="bNorth2.rim" cx="619" cy="177" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-308" data-path="bNorth2.dish" cx="619" cy="177" r="8" fill="#102630"/>
+<path id="mark-1-309" data-path="bNorth2.knife" d="M635 170 L635 181" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-310" data-path="bNorth2.fork" d="M603 170 L603 181" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-311" data-path="bNorth2.prongs" d="M603 179 L603 182" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-312" data-path="bSouth2.cushion" d="M632 251 L606 251" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-313" data-path="bSouth2.sideA" cx="632" cy="251" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-314" data-path="bSouth2.sideB" cx="606" cy="251" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-315" data-path="bSouth2.seat" d="M639 256 Q619 269 599 256" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-316" data-path="bSouth2.back" d="M639 259 Q619 272 599 259" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-317" data-path="bSouth2.shade" cx="618" cy="221.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-318" data-path="bSouth2.china" cx="619" cy="223" r="12" fill="#102630"/>
+<circle id="mark-1-319" data-path="bSouth2.rim" cx="619" cy="223" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-320" data-path="bSouth2.dish" cx="619" cy="223" r="8" fill="#102630"/>
+<path id="mark-1-321" data-path="bSouth2.knife" d="M603 230 L603 219" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-322" data-path="bSouth2.fork" d="M635 230 L635 219" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-323" data-path="bSouth2.prongs" d="M635 221 L635 218" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-324" data-path="bNorth3.cushion" d="M684 149 L710 149" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-325" data-path="bNorth3.sideA" cx="684" cy="149" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-326" data-path="bNorth3.sideB" cx="710" cy="149" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-327" data-path="bNorth3.seat" d="M677 144 Q697 131 717 144" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-328" data-path="bNorth3.back" d="M677 141 Q697 128 717 141" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-329" data-path="bNorth3.shade" cx="698" cy="178.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-330" data-path="bNorth3.china" cx="697" cy="177" r="12" fill="#102630"/>
+<circle id="mark-1-331" data-path="bNorth3.rim" cx="697" cy="177" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-332" data-path="bNorth3.dish" cx="697" cy="177" r="8" fill="#102630"/>
+<path id="mark-1-333" data-path="bNorth3.knife" d="M713 170 L713 181" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-334" data-path="bNorth3.fork" d="M681 170 L681 181" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-335" data-path="bNorth3.prongs" d="M681 179 L681 182" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-336" data-path="bSouth3.cushion" d="M710 251 L684 251" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-337" data-path="bSouth3.sideA" cx="710" cy="251" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-338" data-path="bSouth3.sideB" cx="684" cy="251" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-339" data-path="bSouth3.seat" d="M717 256 Q697 269 677 256" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-340" data-path="bSouth3.back" d="M717 259 Q697 272 677 259" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-341" data-path="bSouth3.shade" cx="696" cy="221.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-342" data-path="bSouth3.china" cx="697" cy="223" r="12" fill="#102630"/>
+<circle id="mark-1-343" data-path="bSouth3.rim" cx="697" cy="223" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-344" data-path="bSouth3.dish" cx="697" cy="223" r="8" fill="#102630"/>
+<path id="mark-1-345" data-path="bSouth3.knife" d="M681 230 L681 219" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-346" data-path="bSouth3.fork" d="M713 230 L713 219" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-347" data-path="bSouth3.prongs" d="M713 221 L713 218" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-348" data-path="bNorth4.cushion" d="M762 149 L788 149" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-349" data-path="bNorth4.sideA" cx="762" cy="149" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-350" data-path="bNorth4.sideB" cx="788" cy="149" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-351" data-path="bNorth4.seat" d="M755 144 Q775 131 795 144" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-352" data-path="bNorth4.back" d="M755 141 Q775 128 795 141" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-353" data-path="bNorth4.shade" cx="776" cy="178.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-354" data-path="bNorth4.china" cx="775" cy="177" r="12" fill="#102630"/>
+<circle id="mark-1-355" data-path="bNorth4.rim" cx="775" cy="177" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-356" data-path="bNorth4.dish" cx="775" cy="177" r="8" fill="#102630"/>
+<path id="mark-1-357" data-path="bNorth4.knife" d="M791 170 L791 181" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-358" data-path="bNorth4.fork" d="M759 170 L759 181" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-359" data-path="bNorth4.prongs" d="M759 179 L759 182" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-360" data-path="bSouth4.cushion" d="M788 251 L762 251" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-361" data-path="bSouth4.sideA" cx="788" cy="251" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-362" data-path="bSouth4.sideB" cx="762" cy="251" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-363" data-path="bSouth4.seat" d="M795 256 Q775 269 755 256" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-364" data-path="bSouth4.back" d="M795 259 Q775 272 755 259" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-365" data-path="bSouth4.shade" cx="774" cy="221.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-366" data-path="bSouth4.china" cx="775" cy="223" r="12" fill="#102630"/>
+<circle id="mark-1-367" data-path="bSouth4.rim" cx="775" cy="223" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-368" data-path="bSouth4.dish" cx="775" cy="223" r="8" fill="#102630"/>
+<path id="mark-1-369" data-path="bSouth4.knife" d="M759 230 L759 219" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-370" data-path="bSouth4.fork" d="M791 230 L791 219" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-371" data-path="bSouth4.prongs" d="M791 221 L791 218" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-372" data-path="bNorth5.cushion" d="M840 149 L866 149" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-373" data-path="bNorth5.sideA" cx="840" cy="149" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-374" data-path="bNorth5.sideB" cx="866" cy="149" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-375" data-path="bNorth5.seat" d="M833 144 Q853 131 873 144" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-376" data-path="bNorth5.back" d="M833 141 Q853 128 873 141" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-377" data-path="bNorth5.shade" cx="854" cy="178.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-378" data-path="bNorth5.china" cx="853" cy="177" r="12" fill="#102630"/>
+<circle id="mark-1-379" data-path="bNorth5.rim" cx="853" cy="177" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-380" data-path="bNorth5.dish" cx="853" cy="177" r="8" fill="#102630"/>
+<path id="mark-1-381" data-path="bNorth5.knife" d="M869 170 L869 181" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-382" data-path="bNorth5.fork" d="M837 170 L837 181" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-383" data-path="bNorth5.prongs" d="M837 179 L837 182" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-384" data-path="bSouth5.cushion" d="M866 251 L840 251" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-385" data-path="bSouth5.sideA" cx="866" cy="251" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-386" data-path="bSouth5.sideB" cx="840" cy="251" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-387" data-path="bSouth5.seat" d="M873 256 Q853 269 833 256" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-388" data-path="bSouth5.back" d="M873 259 Q853 272 833 259" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-389" data-path="bSouth5.shade" cx="852" cy="221.5" r="12.2" fill="#102630"/>
+<circle id="mark-1-390" data-path="bSouth5.china" cx="853" cy="223" r="12" fill="#102630"/>
+<circle id="mark-1-391" data-path="bSouth5.rim" cx="853" cy="223" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-392" data-path="bSouth5.dish" cx="853" cy="223" r="8" fill="#102630"/>
+<path id="mark-1-393" data-path="bSouth5.knife" d="M837 230 L837 219" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-394" data-path="bSouth5.fork" d="M869 230 L869 219" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-395" data-path="bSouth5.prongs" d="M869 221 L869 218" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-396" data-path="bWest0.cushion" d="M412 213 L412 187" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-397" data-path="bWest0.sideA" cx="412" cy="213" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-398" data-path="bWest0.sideB" cx="412" cy="187" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-399" data-path="bWest0.seat" d="M407 220 Q394 200 407 180" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-400" data-path="bWest0.back" d="M404 220 Q391 200 404 180" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-401" data-path="bWest0.shade" cx="441.5" cy="199" r="12.2" fill="#102630"/>
+<circle id="mark-1-402" data-path="bWest0.china" cx="440" cy="200" r="12" fill="#102630"/>
+<circle id="mark-1-403" data-path="bWest0.rim" cx="440" cy="200" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-404" data-path="bWest0.dish" cx="440" cy="200" r="8" fill="#102630"/>
+<path id="mark-1-405" data-path="bWest0.knife" d="M433 184 L444 184" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-406" data-path="bWest0.fork" d="M433 216 L444 216" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-407" data-path="bWest0.prongs" d="M442 216 L445 216" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-408" data-path="bEast0.cushion" d="M904 187 L904 213" stroke="#FFAC91" stroke-width="17"/>
+<circle id="mark-1-409" data-path="bEast0.sideA" cx="904" cy="187" r="8.5" fill="#FFAC91"/>
+<circle id="mark-1-410" data-path="bEast0.sideB" cx="904" cy="213" r="8.5" fill="#FFAC91"/>
+<path id="mark-1-411" data-path="bEast0.seat" d="M909 180 Q922 200 909 220" stroke="#102630" stroke-width="4"/>
+<path id="mark-1-412" data-path="bEast0.back" d="M912 180 Q925 200 912 220" stroke="#FFAC91" stroke-width="3.5"/>
+<circle id="mark-1-413" data-path="bEast0.shade" cx="874.5" cy="201" r="12.2" fill="#102630"/>
+<circle id="mark-1-414" data-path="bEast0.china" cx="876" cy="200" r="12" fill="#102630"/>
+<circle id="mark-1-415" data-path="bEast0.rim" cx="876" cy="200" r="9.2" fill="#72DED3"/>
+<circle id="mark-1-416" data-path="bEast0.dish" cx="876" cy="200" r="8" fill="#102630"/>
+<path id="mark-1-417" data-path="bEast0.knife" d="M883 216 L872 216" stroke="#102630" stroke-width="1.5"/>
+<path id="mark-1-418" data-path="bEast0.fork" d="M883 184 L872 184" stroke="#102630" stroke-width="1.3"/>
+<path id="mark-1-419" data-path="bEast0.prongs" d="M874 184 L871 184" stroke="#102630" stroke-width="3"/>
+<path id="mark-1-420" data-path="shaft" d="M342 200 L378 200" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-421" data-path="up" d="M366 189 L378 201" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-422" data-path="down" d="M366 211 L378 199" stroke="#F6F2E7" stroke-width="2"/>
+</g>
+<rect x="55.499203354297705" y="32.40981132075471" width="246.2510691823899" height="31.967044025157232" fill="#102630"/>
+<text id="mark-1-423" data-path="leftShape" x="178.62473794549265" y="56.880503144654085" font-size="20.955974842767294" text-anchor="middle" xml:space="preserve" fill="#72DED3">Two rows of three</text>
+<rect x="560.2138784067085" y="32.40981132075471" width="192.81333333333333" height="31.967044025157232" fill="#102630"/>
+<text id="mark-1-424" data-path="rightShape" x="656.6205450733752" y="56.880503144654085" font-size="20.955974842767294" text-anchor="middle" xml:space="preserve" fill="#72DED3">One row of six</text>
+<rect x="99.23731656184486" y="323.7178197064989" width="158.77484276729558" height="44.81006289308176" fill="#102630"/>
+<text id="mark-1-425" data-path="leftCount" x="178.62473794549265" y="358.2473794549266" font-size="29.937106918238992" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">10 seats</text>
+<rect x="577.2331236897273" y="323.7178197064989" width="158.77484276729558" height="44.81006289308176" fill="#102630"/>
+<text id="mark-1-426" data-path="rightCount" x="656.6205450733752" y="358.2473794549266" font-size="29.937106918238992" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">14 seats</text>
+</g></g>
+</svg>
