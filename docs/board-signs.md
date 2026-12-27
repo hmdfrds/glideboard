@@ -16,10 +16,7 @@ The new painter centres the full sign, including the lower bar of ±.
 
 ![After. Centred bars inside the same disks on Dark.](design/pictures/signs-dark-2.png)
 
-| Appearance | 1× | 2× |
-|---|---|---|
-| Light | [Before](design/pictures/signs-before-light-1.png) · [After](design/pictures/signs-light-1.png) | [Before](design/pictures/signs-before-light-2.png) · [After](design/pictures/signs-light-2.png) |
-| Dark | [Before](design/pictures/signs-before-dark-1.png) · [After](design/pictures/signs-dark-1.png) | [Before](design/pictures/signs-before-dark-2.png) · [After](design/pictures/signs-dark-2.png) |
+The check below reproduces the comparison in both appearances at 1× and 2×. It writes each pair to a fresh output directory.
 
 In the earlier 2× captures the plus was 2.5 pixels below centre at 12 points, 3.5 at 13 and 6 at 22. The same three offsets at 1× were 1.5, 1.5 and 2.5 pixels. The results matched across Light and Dark. With the bars, the largest horizontal or vertical offset was **0.5 physical pixel** across all 132 signs. The checker tests all 12 displaced copies and four copies of the plus with the wrong ink.
 
