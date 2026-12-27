@@ -2,8 +2,10 @@
 
 Start with the [current handoff](HANDOFF.md), [contributing guide](CONTRIBUTING.md) and the linked GitHub issue. Use the [implemented language](docs/glide.md) for working examples. The larger [design](docs/design/README.md) includes ideas outside the running program.
 
-- Work on one branch per issue. Include a picture or diagram on each issue and pull request. Attach test evidence, an independent review and remaining limits to the tested revision. Keep the parent checklist current.
-- This workspace uses Blood 0.0.21. Keep the document library free of file, network and window capabilities. Keep tests beside the code. Use the [one-core queue on the shared PC](HANDOFF.md#working-on-this-pc) for all compiler commands, including verification. Never restart WSL.
+- Agree on one owner and one branch per issue. A second session checks with the owner before editing or queuing work. Give every issue and pull request a captioned picture or diagram. Keep the parent checklist and diagram current.
+- For each implementation, the lead dispatches at least ten distinct subagents, including three independent reviewers. Follow [the team roles](docs/review.md#divide-the-work) and [Glideboard review skill](.agents/skills/glideboard-review/SKILL.md). Subagents complete only their assigned part and return findings to the lead. A second session is optional.
+- Follow [design and review](docs/review.md). Compare real alternatives on one failure case. Keep unverified work in draft. Record the exact base and head, independent findings, checks and limits. Recheck both commits before merging and verify the merge before cleanup.
+- This workspace uses Blood 0.0.21. Keep the document library free of file, network and window capabilities. Keep tests beside the code. One coordinator schedules all compiler commands, including independent repeats, through the [one-core queue on the shared PC](HANDOFF.md#working-on-this-pc). After an interruption, preserve unfinished work and identify the last completed check. Never restart WSL.
 - Use fictional source and images. Omit attribution trailers, private material, credentials and local machine paths in public examples or evidence. Preserve other contributors’ changes.
 - The current board has a separate reader. Do not reinterpret `.board` files or chat snippets as `.glide` documents.
 

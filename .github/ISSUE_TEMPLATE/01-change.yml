@@ -8,7 +8,7 @@ body:
     id: outcome
     attributes:
       label: Outcome
-      description: What should a reader or author be able to do? For a trial, name the question and the alternatives.
+      description: What should a reader or author be able to do? For a design choice, compare the simplest alternative and say what evidence would change your mind.
       placeholder: A reader can compare two gauge settings without editing the board.
     validations:
       required: true
@@ -16,14 +16,14 @@ body:
     id: scope
     attributes:
       label: Scope and links
-      description: Identify the affected reader, view or host. Say what stays unchanged. Link related issues, design sections or blockers when known.
+      description: Link the parent issue or explain why this is a root task. Name the affected reader, view or host, what stays unchanged and any dependencies. Add the owner, branch and pull request when known.
     validations:
       required: true
   - type: textarea
     id: acceptance
     attributes:
       label: Acceptance criteria
-      description: Give each observable check a checkbox. Include a case that would expose a wrong result.
+      description: Give each observable check a checkbox. Include a case that would expose a wrong result. Identify the decisive check for another reviewer to repeat.
       placeholder: |
         - [ ] Both views use the same scale when east changes from 2 m to 4 m.
         - [ ] West stays at 1 m and reset leaves every source byte untouched.
