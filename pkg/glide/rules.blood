@@ -1,0 +1,146 @@
+/// One named test, resolved once for a row at an exact model setting.
+/// Missing evidence never proves either branch, even in a conjunction
+/// with a false clause. Keep both operands for every comparison.
+namespace glide
+
+pub const MAX_TESTS: u64 = 32
+pub const MAX_CLAUSES: u64 = 8
+
+@derive(Copy, Eq)
+pub enum Verdict { Yes, No, Missing }
+pub struct Evidence {
+    span: Span, value: CellValue, kind: str
+    cell: Option<CellRef> = .None, selected: bool = false
+    driver: Option<SampleRef> = .None
+}
+pub struct Comparison {
+    left: Evidence, right: Evidence, op: str, span: Span, result: Verdict
+}
+pub struct Decision {
+    name: str, span: Span, statement: Span, result: Verdict
+    comparisons: Vec<Comparison> = []
+}
+
+/// A use ties a sentence or a position in the paint order to a decision.
+/// A missing decision has no chosen span. An explicit omission does.
+pub struct DecisionUse {
+    name: str, span: Span, yes: Span, no: Span
+    chosen: Option<Span> = .None
+}
+
+priv enum RuleValue {
+    Literal(CellValue)
+    Cell { column: u64, row: Option<u64> }
+    Driver
+}
+priv struct RuleInput { from: RuleValue, span: Span, kind: str }
+priv struct Clause { left: RuleInput, op: Token, right: RuleInput }
+priv struct Rule { name: Token, statement: Span, clauses: Vec<Clause> = [] }
+
+priv fn evidence(spec: ArtSpec, row: u64, item: RuleInput) -> Option<Evidence> {
+    let span = item.span
+    let kind = item.kind.clone()
+    match item.from {
+        .Literal(value) => .Some(Evidence { span, kind, value: value.clone() })
+        .Cell { column, row: key } => {
+            let index = key ?? row
+            if index >= spec.table.rows.len() || column >= spec.table.rows[index].cells.len() { return .None }
+            let cell = ref_at(spec.table, index, column)
+            let value = spec.table.rows[index].cells[column].value.clone()
+            .Some(Evidence { span, kind, value, cell: .Some(cell), selected: key is .None })
+        }
+        .Driver => {
+            let s = spec.sample ?? return .None
+            let driver = SampleRef { name: s.driver.name.clone(), span }
+            .Some(Evidence { span, kind, value: .Number(s.current), driver: .Some(driver) })
+        }
+    }
+}
+
+priv fn compare_values(a: CellValue, op: str, b: CellValue) -> Option<Verdict> {
+    if a is .Missing || b is .Missing {
+        if op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=" { return .Some(.Missing) }
+        return .None
+    }
+    let same = false
+    let less = false
+    if a is .Number(x) && b is .Number(y) {
+        same = x == y
+        less = x < y
+    } else if a is .Words(left) && b is .Words(right) && (op == "==" || op == "!=") {
+        same = left == right
+    } else { return .None }
+    let yes = if op == "==" { same } else if op == "!=" { !same }
+        else if op == "<" { less } else if op == "<=" { less || same }
+        else if op == ">" { !less && !same } else if op == ">=" { !less }
+        else { return .None }
+    .Some(if yes { Verdict.Yes } else { Verdict.No })
+}
+
+priv fn conjunction(a: Verdict, b: Verdict) -> Verdict {
+    if a is .Missing || b is .Missing { return .Missing }
+    if a is .No || b is .No { return .No }
+    .Yes
+}
+
+/// A missing cell still has a declared kind. Validate the operands before
+/// the missing-evidence rule can bypass the comparison itself.
+priv fn typed_evidence(e: Evidence) -> bool {
+    if e.cell is .Some(_) {
+        if e.driver is .Some(_) || e.kind == "deg" { return false }
+    } else if e.selected || e.value is .Missing { return false }
+    if e.kind == "text" {
+        if e.driver is .Some(_) { return false }
+        if e.value is .Words(text) { return valid_choice(text) }
+        return e.value is .Missing
+    }
+    if e.kind != "number" && e.kind != "deg" && !known_unit(e.kind) { return false }
+    if e.value is .Number(n) { return n >= -LIMIT && n <= LIMIT }
+    e.value is .Missing
+}
+
+/// Check a detached trace without drawing or selecting another branch.
+/// Source spelling, membership in the declared vocabulary and the key
+/// of the selected row are checked separately against the live document.
+pub fn Decision.consistent(d: Decision) -> bool {
+    if d.comparisons.len() == 0 || d.comparisons.len() > MAX_CLAUSES { return false }
+    let result = Verdict.Yes
+    for p in d.comparisons {
+        if !typed_evidence(p.left) || !typed_evidence(p.right) { return false }
+        if p.left.kind == "text" && p.op != "==" && p.op != "!=" { return false }
+        if p.left.cell is .None && p.left.driver is .None &&
+           p.right.cell is .None && p.right.driver is .None { return false }
+        if p.left.kind != p.right.kind || compare_values(p.left.value, p.op, p.right.value) != .Some(p.result) {
+            return false
+        }
+        result = conjunction(result, p.result)
+    }
+    result == d.result
+}
+
+priv fn decisions_for(spec: ArtSpec, row: u64) -> Option<Vec<Decision>> {
+    let decisions: Vec<Decision> = []
+    for rule in spec.rules {
+        let d = Decision { name: rule.name.text.clone(), span: rule.name.span, statement: rule.statement, result: .Yes }
+        for clause in rule.clauses {
+            let left = evidence(spec, row, clause.left) ?? return .None
+            let right = evidence(spec, row, clause.right) ?? return .None
+            let op = clause.op.text.clone()
+            let result = compare_values(left.value, op, right.value) ?? return .None
+            d.result = conjunction(d.result, result)
+            d.comparisons.push(Comparison { left, right, op, span: clause.op.span, result })
+        }
+        decisions.push(d)
+    }
+    .Some(decisions)
+}
+
+priv fn decide(decisions: Vec<Decision>, name: Token, yes: Span, no: Span) -> Option<DecisionUse> {
+    let i = decisions.find_index(|d| d.name == name.text) ?? return .None
+    let chosen: Option<Span> = match decisions[i].result {
+        .Yes => .Some(yes)
+        .No => .Some(no)
+        .Missing => .None
+    }
+    .Some(DecisionUse { name: name.text.clone(), span: name.span, yes, no, chosen })
+}

@@ -1,0 +1,39 @@
+namespace glidecli
+
+test "inspection refuses stale decision operands and inconsistent answers" {
+    let src = "glide trial 1\r\nrows r(t min, flag oneof(\"ok\",\"no\")) {\r\n a -3 \"ok\"\r\n b 2 \"no\"\r\n}\r\n"
+    src.push("pick view from r at a\r\ntest early = view . t <= -2 min and r . a . flag == \"ok\"\r\n")
+    src.push("frame 80 80 fill paper {\r\n dot = circle (40,40) radius 4 fill ink\r\n}\r\nsay \"Time {view.t}.\"")
+    let c = glide.compose(src, glide.RowPick {})
+    assert c.ok() && c.decisions.len() == 1 && c.decisions[0].result is .Yes
+    assert art_inspection(src, c, true) is .Some(_)
+    for stale in [src.replace("-2 min", "-1 min"), src.replace("-2 min", "-2 deg"),
+                  src.replace("== \"ok\"", "== \"no\""), src.replace("r . a", "r . b"),
+                  src.replace("view . t", "else . t")] {
+        assert art_inspection(stale, c, true) is .None
+    }
+    let stale = c.clone()
+    stale.decisions[0].result = .No
+    assert art_inspection(src, stale, true) is .None
+    stale.decisions[0].comparisons[0].result = .No
+    assert art_inspection(src, stale, true) is .None
+}
+
+test "two identical answers still belong to different decisions" {
+    let s = "glide trial 1\ndrive x = 1 in 0..1 step 1\ntest a = x == 1\ntest b = x == 0\n"
+    s.push("frame 80 80 fill paper {\n dot = circle (40,40) radius 4 fill ink\n}\nsay \"Result\"\n")
+    s.push("say if a then \"Same\" else \"Other\"\nsay if b then \"Other\" else \"Same\"")
+    let c = glide.compose(s, glide.RowPick {})
+    if !c.ok() || c.words.len() != 5 { assert false; return }
+    assert c.words[2].text == "Same" && c.words[4].text == "Same"
+    let .Some(first) = c.words[2].decision else { assert false; return }
+    let .Some(second) = c.words[4].decision else { assert false; return }
+    assert first.name == "a" && first.chosen == .Some(first.yes)
+    assert second.name == "b" && second.chosen == .Some(second.no)
+    assert art_inspection(s, c, true) is .Some(_)
+    assert art_inspection(s, c, true, 1, "dot") is .Some(_)
+    let wrong = c.clone()
+    wrong.words[2].decision = c.words[4].decision.clone()
+    assert art_inspection(s, wrong, true) is .None
+    assert art_inspection(s, wrong, true, 1, "dot") is .None
+}

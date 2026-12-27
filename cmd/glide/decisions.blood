@@ -1,0 +1,167 @@
+/// Keep the exact operands and the branch selected for this revision.
+/// A named condition can have several uses, including the same reading
+/// and marks revealed by a focused inspection.
+namespace glidecli
+
+priv fn result_name(v: glide.Verdict) -> str {
+    match v {
+        .Yes => "yes"
+        .No => "no"
+        .Missing => "missing"
+    }
+}
+
+priv fn write_evidence(mut w: std.json.Writer, source: str, c: glide.Composition,
+                       e: glide.Evidence) -> bool {
+    if !trace_span(source, e.span) ||
+       !e.matches_spelling(source[e.span.start..e.span.end], c.table.name, c.pick.name) { return false }
+    let unit = if e.kind == "number" || e.kind == "text" { "" } else { e.kind.clone() }
+    w.begin_object()
+    write_span(mut w, e.span)
+    w.field_str("unit", unit)
+    if e.cell is .Some(address) {
+        if e.driver is .Some(_) || (e.selected && c.pick.key != address.key) { return false }
+        let table = c.table
+        let row = table.row(address.key) ?? return false
+        let col = table.column(address.column) ?? return false
+        if table.columns[col].kind != e.kind || col >= table.rows[row].cells.len() ||
+           table.rows[row].cells[col].value != e.value { return false }
+        w.field_str("source", if e.selected { "pick" } else { "row" })
+        w.key("cell")
+        if !write_cell_ref(mut w, table, address) { return false }
+    } else if e.driver is .Some(link) {
+        let s = c.sample ?? return false
+        if e.selected || unit != s.driver.initial.unit || link.name != s.driver.name ||
+           e.value != .Number(s.current) || link.span != e.span { return false }
+        w.field_str("source", "drive")
+        w.key("drive")
+        if !write_model_ref(mut w, source, s, link, e.span, 1) { return false }
+    } else {
+        if e.selected || e.value is .Missing { return false }
+        w.field_str("source", "literal")
+    }
+    match e.value {
+        .Missing => {
+            w.field_str("kind", "missing")
+            w.field_null("value")
+        }
+        .Number(n) => {
+            if e.kind == "text" { return false }
+            w.field_str("kind", "number")
+            w.field_str("value", glide.number_text(n))
+        }
+        .Words(text) => {
+            if e.kind != "text" || text.len > glide.MAX_CELL_TEXT { return false }
+            w.field_str("kind", "text")
+            w.field_str("value", text)
+        }
+    }
+    w.end_object()
+    true
+}
+
+priv fn write_decisions(mut w: std.json.Writer, source: str, c: glide.Composition) -> bool {
+    if c.decisions.len() == 0 { return true }
+    if c.decisions.len() > glide.MAX_TESTS { return false }
+    let names: Vec<str> = []
+    w.key("decisions")
+    w.begin_array()
+    for d in c.decisions {
+        if !trace_name(source, d.span, d.name) || !trace_span(source, d.statement) ||
+           !within_span(d.span, d.statement) || names.contains(d.name) || !d.consistent() { return false }
+        names.push(d.name.clone())
+        w.begin_object()
+        w.field_str("name", d.name)
+        write_span(mut w, d.span)
+        write_span(mut w, d.statement, "statement")
+        w.field_str("result", result_name(d.result))
+        w.key("comparisons")
+        w.begin_array()
+        let after = d.span.end
+        for p in d.comparisons {
+            if !trace_span(source, p.span) || source[p.span.start..p.span.end] != p.op ||
+               p.left.span.start < after || p.left.span.end > p.span.start ||
+               p.span.end > p.right.span.start || p.right.span.end > d.statement.end { return false }
+            after = p.right.span.end
+            w.begin_object()
+            w.field_str("operator", p.op)
+            write_span(mut w, p.span, "operator_span")
+            w.field_str("result", result_name(p.result))
+            w.key("left")
+            if !write_evidence(mut w, source, c, p.left) { return false }
+            w.key("right")
+            if !write_evidence(mut w, source, c, p.right) { return false }
+            w.end_object()
+        }
+        w.end_array()
+        w.end_object()
+    }
+    w.end_array()
+    true
+}
+
+/// Authored words belong inside the chosen quotes. The separator and
+/// missing-evidence notices come from the rule name itself.
+priv fn word_in_decision(part: glide.Words, binding: glide.DecisionUse) -> bool {
+    if part.span == binding.span {
+        return part.cell is .None && part.term is .None && (part.text == " " || binding.chosen is .None)
+    }
+    let quote = binding.chosen ?? return false
+    quote.start < part.span.start && part.span.end < quote.end
+}
+
+priv fn write_decision_use(mut w: std.json.Writer, source: str, c: glide.Composition,
+                           item: glide.DecisionUse) -> bool {
+    let i = c.decisions.find_index(|d| d.name == item.name) ?? return false
+    let d = c.decisions[i]
+    let expected: Option<glide.Span> = match d.result {
+        .Yes => .Some(item.yes)
+        .No => .Some(item.no)
+        .Missing => .None
+    }
+    if !trace_name(source, item.span, item.name) || !trace_span(source, item.yes) ||
+       !trace_span(source, item.no) || item.span.end > item.yes.start || item.yes.end > item.no.start ||
+       expected != item.chosen { return false }
+    w.key("decision")
+    w.begin_object()
+    w.field_str("name", item.name)
+    w.field_str("result", result_name(d.result))
+    write_span(mut w, item.span)
+    write_span(mut w, d.span, "definition")
+    write_span(mut w, item.yes, "then")
+    write_span(mut w, item.no, "else")
+    if item.chosen is .Some(span) { write_span(mut w, span, "chosen") }
+    else { w.field_null("chosen") }
+    w.end_object()
+    true
+}
+
+priv fn write_branches(mut w: std.json.Writer, source: str, c: glide.Composition,
+                       f: glide.ArtFrame, path: str) -> bool {
+    if f.branches.len() == 0 { return true }
+    if f.branches.len() > glide.MAX_ITEMS { return false }
+    let after = 0u64
+    w.key("branches")
+    w.begin_array()
+    for b in f.branches {
+        if b.before < after || b.before > f.marks.len() { return false }
+        after = b.before
+        if path != "" && path != b.path && !path.starts_with(b.path.concat(".")) { continue }
+        if !trace_name(source, b.span, b.path) { return false }
+        let called = f.instances.find_index(|m| m.path == b.path)
+        if b.drawn != (called is .Some(_)) { return false }
+        if called is .Some(i) {
+            let actual = b.decision.chosen ?? return false
+            if !within_span(f.instances[i].call, actual) { return false }
+        }
+        w.begin_object()
+        w.field_str("path", b.path)
+        write_span(mut w, b.span)
+        w.field_u64("before", b.before)
+        w.field_bool("drawn", b.drawn)
+        if !write_decision_use(mut w, source, c, b.decision) { return false }
+        w.end_object()
+    }
+    w.end_array()
+    true
+}

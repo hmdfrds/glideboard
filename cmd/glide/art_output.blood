@@ -149,7 +149,7 @@ priv fn write_art_shape(mut w: std.json.Writer, f: glide.ArtFrame, shape: glide.
             w.field_f64("radius", radius)
         }
         .Label { text, at, offset, size } => {
-            if text.len > glide.MAX_CELL_TEXT || text.trim() == "" || !art_size(size) ||
+            if text.len > glide.MAX_CELL_TEXT || !glide.nonblank_text(text) || !art_size(size) ||
                !art_position(mut w, "at", at) || !art_position(mut w, "offset", offset) { return false }
             if glide.art_baseline(at, offset, f.width, f.height) is .None { return false }
             w.field_str("kind", "text")
@@ -163,7 +163,7 @@ priv fn write_art_shape(mut w: std.json.Writer, f: glide.ArtFrame, shape: glide.
 /// Expansion is in parent-first order. Require a dot boundary when looking
 /// up an ancestor so a longer sibling name cannot leak into the trace.
 priv fn write_art_items(mut w: std.json.Writer, source: str, c: glide.Composition, f: glide.ArtFrame, path: str) -> bool {
-    let matches = 0u64
+    let matches = if path != "" && f.branches.find_index(|b| b.path == path && !b.drawn) is .Some(_) { 1u64 } else { 0u64 }
     let ancestor = ""
     w.key("instances")
     w.begin_array()
@@ -257,6 +257,9 @@ priv fn write_art_details(mut w: std.json.Writer, source: str, c: glide.Composit
         w.begin_object()
         w.field_str("text", part.text)
         write_span(mut w, part.span)
+        if part.decision is .Some(binding) {
+            if !word_in_decision(part, binding) || !write_decision_use(mut w, source, c, binding) { return false }
+        }
         if part.term is .Some(link) {
             if part.cell is .Some(_) { return false }
             let model = c.sample ?? return false
@@ -266,8 +269,12 @@ priv fn write_art_details(mut w: std.json.Writer, source: str, c: glide.Composit
             if !write_model_ref(mut w, source, model, link, part.span, model.terms.len()) { return false }
         }
         if part.cell is .Some(cell) {
+            // Equal readings can come from different fields. Match the
+            // written reference and its resolved text as well as the address.
+            let field = "{${c.pick.name}.${cell.column}}"
+            if cell.key != c.pick.key || source[part.span.start..part.span.end] != field { return false }
             w.key("cell")
-            if cell.key != c.pick.key || !write_cell_ref(mut w, c.table, cell) { return false }
+            if !write_cell_ref(mut w, c.table, cell, .Some(part.text.clone())) { return false }
         }
         w.end_object()
     }
@@ -288,6 +295,7 @@ priv fn art_inspection(source: str, c: glide.Composition, full: bool, frame: u64
     w.field_u64("frame_count", c.frames.len())
     w.field_u64("swatch_count", c.swatches.len())
     if c.sample is .Some(s) && !write_model(mut w, source, s, full) { return .None }
+    if full && !write_decisions(mut w, source, c) { return .None }
     if !write_art_table(mut w, source, c, full) || (full && !write_art_details(mut w, source, c)) { return .None }
     let left = glide.MAX_ITEMS
     w.key("frames")
@@ -309,6 +317,7 @@ priv fn art_inspection(source: str, c: glide.Composition, full: bool, frame: u64
         w.field_u64("mark_count", f.marks.len())
         w.field_u64("instance_count", f.instances.len())
         w.field_u64("anchor_count", f.anchors.len())
+        if full && !write_branches(mut w, source, c, f, path) { return .None }
         if full && !write_art_items(mut w, source, c, f, path) { return .None }
         w.end_object()
     }

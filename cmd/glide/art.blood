@@ -7,7 +7,8 @@ priv fn has_occurrence(c: glide.Composition, frame: u64, path: str) -> bool {
     let page = c.frames[frame - 1]
     page.instances.find_index(|item| item.path == path) is .Some(_) ||
         page.marks.find_index(|item| item.path == path) is .Some(_) ||
-        page.anchors.find_index(|item| item.path == path) is .Some(_)
+        page.anchors.find_index(|item| item.path == path) is .Some(_) ||
+        page.branches.find_index(|item| item.path == path) is .Some(_)
 }
 
 priv fn art_reading(c: glide.Composition, frame: u64, path: str) -> str {
@@ -26,6 +27,9 @@ priv fn art_reading(c: glide.Composition, frame: u64, path: str) -> str {
         }
     }
     out.push("${c.caption()}\n")
+    for d in c.decisions {
+        out.push("Test ${d.name} — ${result_name(d.result)} · line ${d.span.line}\n")
+    }
     for swatch in c.swatches {
         out.push("  ${swatch.name}  ${glide.rgb_hex(swatch.rgb)}\n")
     }
@@ -33,6 +37,11 @@ priv fn art_reading(c: glide.Composition, frame: u64, path: str) -> str {
         if frame > 0 && frame != i + 1 { continue }
         let p = c.frames[i]
         out.push("Frame ${i + 1}  •  ${p.marks.len()} marks  •  ${p.instances.len()} calls  •  ${p.anchors.len()} anchors\n")
+        for b in p.branches {
+            if path != "" && b.path != path && !path.starts_with(b.path.concat(".")) { continue }
+            let action = if b.drawn { "drawn" } else if b.decision.chosen is .None { "unavailable" } else { "omitted" }
+            out.push("  ${b.path} — $action · test ${b.decision.name}\n")
+        }
         for a in p.instances {
             if path != "" && path != a.path && !path.starts_with(a.path.concat(".")) { continue }
             out.push("  ${a.path}  ←  ${a.part}  •  definition ${a.definition.line}, call ${a.span.line}\n")
@@ -67,7 +76,9 @@ priv fn run_art(cmd: Request, bytes: [u8]) -> u8 needs { std.sys.Env, std.sys.St
         return emit(svg, false, TRIAL_SCHEMA)
     }
     if cmd.text { return emit(art_reading(c, cmd.frame, cmd.focus), true, TRIAL_SCHEMA) }
-    let source = try { std.text.from_utf8_slice(bytes)? } catch { _ => return fault("invalid_utf8", "Use UTF-8.", false, 1, TRIAL_SCHEMA) }
+    let source = try { std.text.from_utf8_slice(bytes)? } catch {
+        std.Malformed { .. } => return fault("invalid_utf8", "Use UTF-8.", false, 1, TRIAL_SCHEMA)
+    }
     let .Some(report) = art_inspection(source, c, cmd.verb == "inspect", cmd.frame, cmd.focus) else {
         return fault("invalid_output", "Check the source and the selected occurrence.", false, 1, TRIAL_SCHEMA)
     }

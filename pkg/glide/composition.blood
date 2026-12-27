@@ -40,11 +40,15 @@ pub struct ArtMark {
     terms: Vec<SampleRef> = []
     path: str, parent: str, span: Span, statement: Span, ink: ArtInk, shape: Artwork, links: Vec<ArtLink> = []
 }
+/// The same call site may be deliberately omitted, or lack evidence.
+pub struct Branch { path: str, span: Span, before: u64, decision: DecisionUse, drawn: bool }
 pub struct ArtFrame {
+    branches: Vec<Branch> = []
     width: f64, height: f64, span: Span, ground: ArtInk
     instances: Vec<ArtInstance> = [], anchors: Vec<ExposedPoint> = [], marks: Vec<ArtMark> = []
 }
 pub struct Composition {
+    decisions: Vec<Decision> = []
     sample: Option<Sample> = .None
     table: Table = Table {}, pick: RowPick = RowPick {}, initial: str = ""
     swatches: Vec<Swatch> = [], frames: Vec<ArtFrame> = [], words: Vec<Words> = []

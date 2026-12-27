@@ -16,6 +16,7 @@ pub struct Column {
     name: str, kind: str, span: Span
     kind_span: Span = Span {}, optional: bool = false, choices: Vec<Choice> = []
 }
+@derive(Eq)
 pub enum CellValue { Number(i64), Words(str), Missing }
 
 pub fn Column.accepts(c: Column, text: str) -> bool {
@@ -46,6 +47,7 @@ pub struct RowDrawing {
     plot: Option<SamplePlot> = .None
 }
 pub struct Words {
+    decision: Option<DecisionUse> = .None
     text: str, span: Span, cell: Option<CellRef> = .None
     term: Option<SampleRef> = .None
 }

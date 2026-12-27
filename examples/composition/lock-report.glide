@@ -1,0 +1,46 @@
+glide trial 1
+# River Office. A fictional register, with a stamp for one explicit test.
+rows canal(time min, level m?, gate oneof("shut","open")?) {
+  enter 0 1 "shut"
+  wait  4 4 "shut"
+  go    5 4 "open"
+}
+pick visit from canal at enter
+
+test held = canal.wait.time < canal.go.time and canal.wait.level == canal.go.level and canal.wait.gate == "shut" and canal.go.gate == "open"
+
+part socket() {
+  lip = circle (0,0) radius 37 fill ink
+  well = circle (0,0) radius 34 fill paper
+  anchor centre = (0,0)
+}
+
+part seal(tone paint) {
+  coin = circle (0,0) radius 29 fill tone
+  edge = circle (0,0) radius 23 fill paper
+  inside = circle (0,0) radius 21 fill tone
+  yard = line (-14,-4) (14,-4) stroke paper width 3
+  drop = line (0,-14) (0,9) stroke paper width 3
+  hull = quad (-12,4) (0,20) (12,4) stroke paper width 3
+}
+
+part ripple() {
+  hill = quad (-40,0) (-20,-12) (0,0) stroke teal width 3
+  dip = quad (0,0) (20,12) (40,0) stroke teal width 3
+}
+
+frame 420 240 fill paper {
+  rule = line (32,66) (388,66) stroke ink width 2
+  foot = line (32,220) (388,220) stroke ink width 2
+  ridge = line (210,84) (210,201) stroke ink width 1
+  west = ripple() at (66,39)
+  east = ripple() at (354,39)
+  left = socket() at (116,129)
+  right = socket() at (304,129)
+  answer = if held then seal(teal) at left.centre else seal(coral) at right.centre
+  title = text "Lock log" at (210,47) size 27 fill ink
+  yes = text "MATCH" at (116,199) size 20 fill ink
+  no = text "DIFFERS" at (304,199) size 20 fill ink
+}
+say "Selected visit — {visit.time}, {visit.level}, gate {visit.gate}. From wait to go, does the gate open later at the same level?"
+say if held then "Yes. The level matches and the gate changes from shut to open." else "No. The two entries do not show that change."

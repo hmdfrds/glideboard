@@ -34,51 +34,57 @@ priv fn field_index(t: Table, scope: str, name: str, span: Span, mut errors: Vec
     .Some(ix)
 }
 
-priv fn resolve_field_words(table: Table, pick: RowPick, runs: Vec<Run>, selected: u64,
-                            mut words: Vec<Words>, mut errors: Vec<Diagnostic>, require_text: bool = false, sample: Option<Sample> = .None) {
-    // Every selectable row must fit, including an unselected row with longer words.
-    let remaining = [MAX_READING for _ in table.rows]
-    let visible = [false for _ in table.rows]
+/// A trial reading has its own quoted range, including an unselected arm.
+/// The older rows format has no per-sentence requirement.
+priv struct ReadingSite { span: Span, rule: str = "", arm: str = "" }
+
+priv fn blank_reading(site: ReadingSite, key: str, mut errors: Vec<Diagnostic>) {
+    let what = if site.rule == "" { "main reading" } else { "${site.arm} reading of '${site.rule}'" }
+    let suffix = if key == "" { "" } else { " for row '$key'" }
+    report(mut errors, site.span, "empty_caption", "The $what is blank$suffix. Add words to this reading.")
+}
+
+priv fn row_words(table: Table, pick: RowPick, runs: Vec<Run>, row: u64, model: Option<Sample>,
+                  site: Option<ReadingSite>, mut errors: Vec<Diagnostic>) -> Option<Vec<Words>> {
+    let left = MAX_READING
+    let words: Vec<Words> = []
+    let nonblank = false
     for run in runs {
-        if sample is .Some(s) && run.fact != "" && !run.fact.contains(".") {
-            let word = sample_word(s, run, mut errors) ?? return
-            for i in 0..remaining.len() {
-                if word.text.len > remaining[i] {
-                    report(mut errors, run.span, "limit_reading", "Every row's reading must fit in $MAX_READING bytes.")
-                    return
-                }
-                remaining[i] -= word.text.len
-                if require_text && word.text.trim() != "" { visible[i] = true }
+        let part = if run.fact == "" { Words { text: run.text.clone(), span: run.span } }
+        else if model is .Some(s) && !run.fact.contains(".") {
+            sample_word(s, run, mut errors) ?? return .None
+        } else {
+            if row >= table.rows.len() {
+                report(mut errors, run.span, "field_scope", "Add a table and pick before referring to a field.")
+                return .None
             }
-            words.push(word)
-            continue
+            let col = field_index(table, pick.name, run.fact, run.span, mut errors) ?? return .None
+            let text = cell_text(table.columns[col], table.rows[row].cells[col])
+            Words { text, span: run.span, cell: .Some(ref_at(table, row, col)) }
         }
-        let fixed = run.fact == ""
-        let col = if fixed { 0u64 } else {
-            let .Some(index) = field_index(table, pick.name, run.fact, run.span, mut errors) else { return }
-            index
+        if part.text.len > left {
+            report(mut errors, run.span, "limit_reading", "Every row's reading must fit in $MAX_READING bytes.")
+            return .None
         }
-        let part = Words { span: run.span, text: "" }
-        for i in 0..table.rows.len() {
-            let text = if fixed { run.text.clone() } else { cell_text(table.columns[col], table.rows[i].cells[col]) }
-            if text.len > remaining[i] {
-                report(mut errors, run.span, "limit_reading", "Every row's reading must fit in $MAX_READING bytes.")
-                return
-            }
-            remaining[i] -= text.len
-            if require_text && !visible[i] && text.trim() != "" { visible[i] = true }
-            if i == selected { part.text = text }
-        }
-        if !fixed { part.cell = .Some(ref_at(table, selected, col)) }
+        left -= part.text.len
+        if site is .Some(_) && !nonblank && nonblank_text(part.text) { nonblank = true }
         words.push(part)
     }
-    if require_text {
-        for i in 0..visible.len() {
-            if !visible[i] {
-                report(mut errors, table.rows[i].span, "empty_caption", "Provide a nonblank reading for this row.")
-                return
-            }
-        }
+    if site is .Some(origin) && !nonblank {
+        let key = if row < table.rows.len() && words.find_index(|w| w.cell is .Some(_)) is .Some(_) {
+            table.rows[row].key.clone()
+        } else { "" }
+        blank_reading(origin, key, mut errors)
+        return .None
+    }
+    .Some(words)
+}
+
+priv fn resolve_field_words(table: Table, pick: RowPick, runs: Vec<Run>, selected: u64,
+                            mut words: Vec<Words>, mut errors: Vec<Diagnostic>) {
+    for i in 0..table.rows.len() {
+        let row = row_words(table, pick, runs, i, .None, .None, mut errors) ?? return
+        if i == selected { words = row }
     }
 }
 

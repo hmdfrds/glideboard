@@ -1,0 +1,87 @@
+/// A conditional call occupies one place in the frame. Its two arms
+/// may change arguments and placement. The part and the path stay fixed.
+/// An explicit "else omit" can withhold an unsupported route entirely.
+namespace glide
+
+priv fn parse_alternative(label: Token, tokens: Vec<Token>, mut at: u64,
+                          mut errors: Vec<Diagnostic>) -> Option<ArtLine> {
+    let name = take_name(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "then", mut errors) { return .None }
+    let first = take_name(tokens, mut at, mut errors) ?? return .None
+    let call = take_art_call(first, tokens, mut at, mut errors) ?? return .None
+    let yes = Span { end: tokens[at - 1].span.end, ..first.span }
+    if !expect_token(tokens, mut at, "else", mut errors) { return .None }
+    let second = take_name(tokens, mut at, mut errors) ?? return .None
+    let other: Option<ArtCall> = .None
+    if second.text != "omit" || at < tokens.len() {
+        if second.text != first.text {
+            report(mut errors, second.span, "branch_part", "Call the same part with different arguments, or use 'else omit'.")
+            return .None
+        }
+        let alternate = take_art_call(second, tokens, mut at, mut errors) ?? return .None
+        other = .Some(alternate)
+    }
+    if !finished(tokens, at, mut errors) { return .None }
+    let no = Span { end: tokens[at - 1].span.end, ..second.span }
+    let branch = Alternative { name, yes, no, other }
+    let statement = Span { end: no.end, ..label.span }
+    .Some(ArtLine { name: label.clone(), statement, shape: .Call(call), branch: .Some(branch) })
+}
+
+/// Evaluate each arm privately, passing in only its requested attachment
+/// point. Expanding the losing arm cannot publish marks or anchors.
+priv fn arm_frame(spec: ArtSpec, scope: ArtScope, item: ArtLine, call: ArtCall,
+                  prior: ArtFrame, mut labelled: bool, mut spare: u64, mut errors: Vec<Diagnostic>) -> Option<ArtFrame> {
+    let delta = ArtFrame { width: prior.width, height: prior.height, span: prior.span, ground: prior.ground.clone() }
+    let site = call.clone()
+    if site.at.object != "" {
+        // At this top-level site the anchor is already in page units.
+        let target = named_path(scope, "${site.at.object}.${site.at.anchor}")
+        let i = prior.anchors.find_index(|a| a.path == target) ?? return .None
+        delta.anchors.push(prior.anchors[i].clone())
+    }
+    if !expand_call(spec, scope, item, site, mut delta, mut labelled, mut spare, mut errors) { return .None }
+    .Some(delta)
+}
+
+priv fn extend_frame(mut frame: ArtFrame, delta: ArtFrame, attached: bool) {
+    for call in delta.instances { frame.instances.push(call.clone()) }
+    let start = if attached { 1u64 } else { 0u64 }
+    for i in start..delta.anchors.len() { frame.anchors.push(delta.anchors[i].clone()) }
+    for m in delta.marks { frame.marks.push(m.clone()) }
+}
+
+/// Both arms count against the remaining expansion allowance. Reserve
+/// the larger cost even when the condition is missing or omits the call.
+/// Only a frame can have these sites, so validation does at most twice
+/// the usual expansion work and never branches recursively.
+priv fn expand_branch(spec: ArtSpec, scope: ArtScope, item: ArtLine, call: ArtCall, branch: Alternative,
+                      decisions: Vec<Decision>, mut frame: ArtFrame, mut labelled: bool, mut left: u64,
+                      mut errors: Vec<Diagnostic>) -> bool {
+    let .Some(choice) = decide(decisions, branch.name, branch.yes, branch.no) else { return false }
+    // Both alternatives start with the same earlier layers. Reserve a
+    // label layer even when this selection emits no marks at the site.
+    let first_label = labelled
+    let second_label = labelled
+    let first = left
+    let second = left
+    let .Some(yes) = arm_frame(spec, scope, item, call, frame, mut first_label, mut first, mut errors) else { return false }
+    let before = frame.marks.len()
+    let drawn = false
+    if branch.other is .Some(alt) {
+        let .Some(no) = arm_frame(spec, scope, item, alt, frame, mut second_label, mut second, mut errors) else { return false }
+        if choice.chosen == .Some(branch.no) {
+            extend_frame(mut frame, no, alt.at.object != "")
+            drawn = true
+        }
+    }
+    if choice.chosen == .Some(branch.yes) {
+        extend_frame(mut frame, yes, call.at.object != "")
+        drawn = true
+    }
+    labelled = first_label || second_label
+    left = std.num.min(first, second)
+    frame.branches.push(Branch { path: named_path(scope, item.name.text), span: item.name.span,
+        before, decision: choice, drawn })
+    true
+}

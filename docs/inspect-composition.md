@@ -48,6 +48,8 @@ The two exhibits `kiln` and `dune` each have eight vanes. Their names, sites, le
 
 [Follow a missing value](missing.md#read-the-result) from a caption to its exact token. Optional cells and closed text choices apply only to the trial header.
 
+[Trace a decision](conditions.md#inspect-and-compare) from a mark or caption. A path can also explain an omitted call.
+
 ## Pick a model input
 
 A composition can have a [drive](inspect-models.md) as well as a named row. Use `--sample NAME VALUE` on `inspect` and `render` to evaluate the exact setting. Omit the option to read the default.

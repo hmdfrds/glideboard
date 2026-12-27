@@ -1,0 +1,243 @@
+namespace glide
+
+priv fn gates() -> str {
+    let s = "glide trial 1\n# Détail\nrows canal(t min, h m?, exit oneof(\"shut\",\"open\")?) {\n"
+    s.push(" enter 0 1 \"shut\"\n wait 4 4 \"shut\"\n go 5 4.000 \"open\"\n}\npick view from canal at enter\n")
+    s.push("test held = canal.wait.t < canal.go.t and canal.wait.h == canal.go.h and canal.wait.exit == \"shut\" and canal.go.exit == \"open\"\n")
+    s.push("test early = view.t <= 4 min\ntest tall = 3.999 m < view.h\n")
+    s.push("part pier() {\n anchor top = (80,30)\n centre = circle (80,30) radius 3 fill ink\n}\n")
+    s.push("part pin(tone paint) {\n anchor hub = (1,0)\n inch = line (0,0) (0,-10) stroke tone width 2\n}\n")
+    s.push("frame 120 60 fill paper {\n bank = pier()\n face = if held then pin(teal) at bank.top else pin(coral) turn (90) at (35,30)\n")
+    s.push(" clock = if early then pin(gold) at (12,36) else omit\n ring = circle bank.top radius 2 fill paper\n}\n")
+    s.push("say \"Viewing {view.t}.\"\nsay if held then \"A later opening at the same level.\" else \"The records differ from this claim.\"\n")
+    s.push("say if early then \"By minute four.\" else \"Later.\"\nsay if tall then \"High.\" else \"Low.\"")
+    s
+}
+
+test "direct row evidence stays fixed across reorder and pick changes" {
+    let source = "\u{feff}".concat(gates().replace("\n", "\r\n"))
+    let a = compose(source, RowPick {})
+    assert a.ok() && a.decisions.len() == 3
+    assert a.caption() == "Viewing 0 min. A later opening at the same level. By minute four. Low."
+    let d = a.decisions[0]
+    assert d.name == "held" && d.result is .Yes && d.comparisons.len() == 4
+    expect_span(source, d.span, "held")
+    let pair = d.comparisons[1]
+    expect_span(source, pair.span, "==")
+    expect_span(source, pair.left.span, "canal.wait.h")
+    let .Some(cell) = pair.right.cell else { assert false; return }
+    expect_span(source, cell.span, "4.000")
+    assert cell.key == "go" && cell.column == "h" && pair.left.kind == "m"
+    assert !pair.left.selected && !pair.right.selected && pair.result is .Yes
+    assert a.decisions[1].comparisons[0].left.selected
+    expect_span(source, a.decisions[1].comparisons[0].right.span, "4 min")
+    let page = a.frames[0]
+    assert page.marks.len() == 4 && page.anchors.len() == 3 && page.branches.len() == 2
+    let pos = page.branches[0]
+    assert pos.drawn && pos.path == "face" && pos.before == 1 && pos.decision.name == "held"
+    assert pos.decision.chosen == .Some(pos.decision.yes)
+    expect_span(source, pos.decision.yes, "pin(teal) at bank.top")
+    assert page.instances[1].links[0].path == "bank.top"
+    art_matrix_expect(page.anchors[1].position, 81.0, 30.0)
+    assert page.marks[1].path == "face.inch" && page.marks[1].ink.name == "teal"
+    let .Some(reading) = a.words[4].decision else { assert false; return }
+    assert reading.name == pos.decision.name && reading.chosen == .Some(reading.yes)
+    expect_span(source, reading.yes, "\"A later opening at the same level.\"")
+    let moved = gates().replace(" go 5 4.000 \"open\"\n", "").replace(" enter 0", " go 5 4.000 \"open\"\n enter 0")
+    let b = compose(moved, RowPick { name: "view", key: "go" })
+    assert b.ok() && b.decisions[0].result is .Yes && b.decisions[1].result is .No && b.decisions[2].result is .Yes
+    assert b.caption() == "Viewing 5 min. A later opening at the same level. Later. High."
+    assert b.frames[0].marks.len() == 3 && b.frames[0].marks[1].path == page.marks[1].path
+    let gone = b.frames[0].branches[1]
+    assert !gone.drawn && gone.decision.chosen == .Some(gone.decision.no)
+    expect_span(moved, gone.decision.no, "omit")
+}
+
+test "a refuted clause is false and any missing input withholds the conclusion" {
+    let s = gates()
+    let slow = s.replace(" go 5", " go 3")
+    let low = s.replace("5 4.000", "5 3.999")
+    let gate = s.replace("4.000 \"open\"", "4.000 \"shut\"")
+    for bad in [slow.clone(), low, gate, s.replace("4 4 \"shut\"", "4 4 \"open\"")] {
+        let a = compose(bad, RowPick {})
+        assert a.ok() && a.decisions[0].result is .No
+        assert a.frames[0].marks[1].path == "face.inch" && a.frames[0].marks[1].ink.name == "coral"
+        assert a.frames[0].instances[1].turn == 90.0 && a.caption().contains("records differ")
+        assert a.frames[0].branches[0].decision.chosen == .Some(a.frames[0].branches[0].decision.no)
+    }
+    for weak in [slow.replace("4.000", "_"), s.replace("4.000 \"open\"", "4.000 _"),
+                 s.replace("4 4 \"shut\"", "4 _ \"open\"")] {
+        let b = compose(weak, RowPick {})
+        assert b.ok() && b.decisions[0].result is .Missing && b.decisions[0].comparisons.len() == 4
+        assert b.caption().contains("Missing evidence for 'held'.") && !b.caption().contains("same level")
+        assert !b.caption().contains("records differ") && b.frames[0].branches[0].decision.chosen is .None
+        assert !b.frames[0].branches[0].drawn && b.frames[0].marks.len() == 3
+        assert b.frames[0].anchors.len() == 2 && b.frames[0].anchors[1].path == "clock.hub"
+        assert b.frames[0].instances.len() == 2 && b.frames[0].instances[1].path == "clock"
+        assert b.frames[0].marks[1].path == "clock.inch"
+    }
+    let gone = s.replace(" go 5 4.000 \"open\"\n", "")
+    refuse_composition(gone, "test_row")
+    let muted = s.replace("4.000", "_").replace("say if held then \"A later opening at the same level.\" else \"The records differ from this claim.\"", "")
+    assert compose(muted, RowPick {}).caption().contains("Missing evidence for 'held'.")
+}
+
+test "named decisions are typed and both branches must be valid" {
+    let s = gates()
+    assert compose(s, RowPick {}).ok()
+    refuse_composition(s.replace("4 min", "4 cm"), "test_unit")
+    refuse_composition(s.replace("4 min", "4"), "test_unit")
+    refuse_composition(s.replace("4 min", "4 deg"), "test_unit")
+    refuse_composition(s.replace("4 min", "4 miles"), "test_unit")
+    refuse_composition(s.replace("3.999 m < view.h", "0 == 0"), "test_source")
+    refuse_composition(s.replace("canal.wait.h", "canal.wait.bad"), "test_column")
+    refuse_composition(s.replace("canal.wait.h", "boat.wait.h"), "test_scope")
+    refuse_composition(s.replace("exit == \"shut\"", "exit == \"shutT\""), "test_choice")
+    refuse_composition(s.replace("exit == \"shut\"", "exit >= \"shut\""), "test_operator")
+    refuse_composition(s.replace("oneof(\"shut\",\"open\")", "text"), "test_choices")
+    refuse_composition(s.replace("if held", "if maybe"), "unknown_test")
+    refuse_composition(s.replace("else pin(coral)", "else pier()"), "branch_part")
+    refuse_composition(s.replace("else pin(coral)", "else pin(ink) stretch (0,1)"), "stretch_range")
+    refuse_composition(s.replace("else pin(coral)", "else pin(absent)"), "unknown_paint")
+    refuse_composition(s.replace("at (35,30)", "at (1000000,30)"), "position_range")
+    refuse_composition(s.replace("circle bank.top", "circle face.hub"), "conditional_anchor")
+    refuse_composition(s.replace("records differ", "{view.unknown}"), "unknown_column")
+    refuse_composition(s.replace("test early", "test held"), "duplicate_name")
+    refuse_composition(s.concat("\nsay if held then \"Yes\" else \"No\""), "duplicate_sentence")
+}
+
+test "compare exact grid values without treating a rounded formula as evidence" {
+    let s = "glide trial 1\ndrive length = 0.3 cm in 0.299..0.301 cm step 0.001 cm\n"
+    s.push("let measured = length/3\ntest exact = 0.300 cm == length and length != 0.299 cm\n")
+    s.push("frame 100 80 fill paper {\n dot = circle (40,50) radius 8 fill ink\n}\n")
+    s.push("say \"Grid {length}.\"\nsay if exact then \"Match at {length}.\" else \"Different.\"")
+    let c = compose(s, RowPick {})
+    assert c.ok() && c.caption() == "Grid 0.3 cm. Match at 0.3 cm."
+    assert c.decisions[0].comparisons[0].right.driver is .Some(d) && d.name == "length"
+    for n in [299i64, 301i64] {
+        let b = sample(s, RowPick {}, .Some(Setting { name: "length", value: n }))
+        assert b.ok() && b.decisions[0].result is .No && b.caption().contains("Different.")
+    }
+    refuse_composition(s.replace("== length", "== measured"), "test_input")
+}
+
+test "bound the number of tests, comparisons, uses and hidden expansion" {
+    let source = gates()
+    let eight = "view.t == 4 min"
+    for _ in 0..7 { eight.push(" and view.h > 0 m") }
+    let full = source.replace("view.t <= 4 min", eight)
+    assert compose(full, RowPick {}).ok()
+    refuse_composition(source.replace("view.t <= 4 min", eight.concat(" and view.t > 1 min")), "limit_clauses")
+    let list = ""
+    for i in 0..29 { list.push("test another$i = view.t >= 0 min\n") }
+    let limit = source.replace("part pier", list.concat("part pier"))
+    assert compose(limit, RowPick {}).ok()
+    refuse_composition(limit.replace("part pier", "test last = view.h >= 0 m\npart pier"), "limit_tests")
+    let conditional = "face = if held then pin(teal) at bank.top else pin(coral) turn (90) at (35,30)"
+    let in_part = source.replace("frame 120", "part hidden() {\n $conditional\n}\nframe 120")
+    refuse_composition(in_part, "branch_scope")
+    refuse_composition(source.replace(conditional, "repeat i in 3 {\n $conditional\n }"), "branch_scope")
+    let copies = "part batch(n count) {\n repeat i in n {\n member = pin(gold)\n }\n}\n"
+    copies.push("part many(n count) {\n repeat i in n {\n group = batch(n)\n }\n}\n")
+    let overflow = source.replace("frame 120", copies.concat("frame 120"))
+    refuse_composition(overflow.replace(conditional, "face = if held then many(1) else many(64)"), "limit_items")
+}
+
+test "an omitted label still reserves the final layer for every possible choice" {
+    let s = "glide trial 1\nrows r(h m?) {\n one 2\n}\npick view from r at one\n"
+    s.push("test held = view.h == 3 m\n")
+    s.push("part tag() {\n t = text \"Hi\" at (30,20) size 8 fill ink\n}\n")
+    s.push("part dot() {\n mark = circle (40,40) radius 2 fill ink\n}\n")
+    s.push("frame 80 80 fill paper {\n base = dot()\n tagged = if held then tag() else omit\n")
+    let end = "}\nsay \"Drawn.\"\n"
+    for variant in [s.clone(), s.replace("one 2", "one _"), s.replace("one 2", "one 3")] {
+        assert compose(variant.concat(end), RowPick {}).ok()
+        for later in ["inked = circle (40,40) radius 2 fill ink", "inked = dot()", "inked = if held then dot() else omit"] {
+            refuse_composition(variant.concat(" $later\n$end"), "label_order")
+        }
+        let second = "frame 80 80 fill paper {\n next = dot()\n"
+        assert compose(variant.concat("}\n").concat(second).concat(end), RowPick {}).ok()
+    }
+}
+
+test "reserve the largest reading even when the selected sentence is short" {
+    let main = ""
+    for _ in 0..MAX_CAPTION { main.push("a") }
+    let alt = main[1..main.len]
+    let start = "glide trial 1\ndrive x = 1 in 0..1 step 1\ntest full = x == 1\n"
+    start.push("frame 80 80 fill paper {\n dot = circle (40,40) radius 4 fill ink\n}\n")
+    start.push("say \"$main\"\nsay if full then \"Here\" else \"")
+    let edge = start.concat(alt).concat("\"")
+    let c = compose(edge, RowPick {})
+    assert c.ok() && c.caption().len == MAX_CAPTION + 5
+    let other = sample(edge, RowPick {}, .Some(Setting { name: "x", value: 0 }))
+    assert other.ok() && other.caption().len == MAX_READING
+    let over = start.concat(main).concat("\"")
+    refuse_composition(over, "limit_reading")
+    refuse_composition(over.replace("x == 1", "x == 0"), "limit_reading")
+}
+
+test "a missing text field cannot conceal an invalid comparison in a detached trace" {
+    let c = compose(gates().replace("4.000 \"open\"", "4.000 _"), RowPick {})
+    assert c.ok() && c.decisions[0].result is .Missing
+    let d = c.decisions[0].clone()
+    assert d.consistent() && d.comparisons[3].left.value is .Missing
+    d.comparisons[3].op = "<"
+    assert !d.consistent()
+    d.comparisons[3].op = "=="
+    d.comparisons[3].right.value = .Number(1)
+    assert !d.consistent()
+    d.comparisons[3].right.value = .Words("open")
+    assert d.consistent()
+    d.comparisons[3].right.value = .Missing
+    assert !d.consistent()
+    d.comparisons[3].right.value = .Words("open")
+    assert d.consistent()
+    d.comparisons[3].left.cell = .None
+    assert !d.consistent()
+}
+
+test "hidden sentences and labels need a character beyond Unicode whitespace" {
+    let s = gates()
+    for gap in [" ", "　", "   "] {
+        refuse_composition(s.replace("The records differ from this claim.", gap), "empty_caption")
+        refuse_composition(s.replace("By minute four.", gap), "empty_caption")
+        refuse_composition(s.replace("Viewing {view.t}.", gap), "empty_caption")
+        let hidden = "part tag() {\n label = text \"$gap\" at (40,40) size 8 fill ink\n}\nframe 120"
+        refuse_composition(s.replace("frame 120", hidden), "empty_label")
+    }
+    let words = ""
+    for _ in 0..300 { words.push("a") }
+    assert !valid_choice(words) && nonblank_text(words)
+    assert compose(s.replace("The records differ from this claim.", words), RowPick {}).ok()
+}
+
+test "the failed reading points to the hidden body and names the affected row" {
+    let s = "\u{feff}".concat(gates().replace("\n", "\r\n"))
+    s = s.replace("exit oneof", "info text, exit oneof")
+    s = s.replace("enter 0 1 ", "enter 0 1 \"Dry\" ")
+    s = s.replace("wait 4 4 ", "wait 4 4 \"　\" ")
+    s = s.replace("go 5 4.000 ", "go 5 4.000 \"Wet\" ")
+    s = s.replace("Later.", " {view.info} ")
+    let c = compose(s, RowPick {})
+    assert !c.ok() && c.errors[0].code == "empty_caption"
+    expect_span(s, c.errors[0].span, "\" {view.info} \"")
+    assert c.errors[0].message.contains("'wait'")
+    let blank = compose(gates().replace("Later.", ""), RowPick {})
+    assert !blank.ok() && blank.errors[0].code == "empty_caption"
+    expect_span(gates().replace("Later.", ""), blank.errors[0].span, "\"\"")
+}
+
+test "a malformed conditional reading points at the broken arm or missing token" {
+    let s = gates()
+    let bad = s.replace("\"Later.\"", "Away")
+    let c = compose(bad, RowPick {})
+    assert !c.ok() && c.errors[0].code == "say_branch"
+    expect_span(bad, c.errors[0].span, "Away")
+    let short = s.replace("\"Low.\"", "")
+    let missing = compose(short, RowPick {})
+    assert !missing.ok() && missing.errors[0].code == "say_branch"
+    assert missing.errors[0].span.start == short.len - 1
+    assert missing.errors[0].span.end == short.len - 1
+    assert compose(s.replace("\"Later.\"", "\"Away\""), RowPick {}).ok()
+}
