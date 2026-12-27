@@ -80,6 +80,11 @@ test "a comparison keeps signed code rows aligned with a highlighted unchanged l
     for zoom in [0.45f32, 0.875] {
         let d = code_at_zoom(State.both(before, after), zoom)
         let runs = d.scene.slab.v.decl.paint_texts.clone()
+        let bands = [p.mark for p in d.scene.slab.v.decl.paints if (p.mark.at.h - ROW * zoom).abs() < 0.01]
+        let tones = d.s.held.style.ink
+        assert bands.len() == 2 && bands[0].at.y < bands[1].at.y
+        assert bands[0].fill == ui.Color.from_rgb(mix(tones.page, tones.red, 0.16), 1.0)
+        assert bands[1].fill == ui.Color.from_rgb(mix(tones.page, tones.green, 0.16), 1.0)
         if zoom * 13.0 < 6.0 { assert runs.len() == 0; continue }
         assert runs.len() == 11
         code_line_at(mut d, 0, ["  ", "return", " ", "cards", ".", "find", "(", "number", ");"])
@@ -90,5 +95,20 @@ test "a comparison keeps signed code rows aligned with a highlighted unchanged l
         assert code_colour(d, 9) == ui.Color.from_rgb(d.s.held.style.ink.red, 1.0)
         assert code_colour(d, 10) == ui.Color.from_rgb(d.s.held.style.ink.green, 1.0)
         assert d.s.outs.len() == 0
+    }
+}
+
+test "rounding may hide an entire long row but can never leave a partial line" {
+    let arg = "x".repeat(256)
+    let text = FIND_CARD.replace("number", arg)
+    // Both sizes round to 6.0625. Only the second card is wide enough
+    // after the scaled margins. Leave room outside the card in this view.
+    for size in [6.032f32, 6.0625] {
+        let s = State { fit: false, cam: Cam { zoom: size / 13.0 }, ..State.of(text) }
+        let d = trial(Room { s: move s, w: 2200.0 })
+        let runs = d.scene.slab.v.decl.paint_texts
+        if size < 6.0625 { assert runs.len() == 0; continue }
+        assert runs.len() == 8 && runs[0].size_pt == 6.0625
+        find_card_line(mut d, 0, arg)
     }
 }

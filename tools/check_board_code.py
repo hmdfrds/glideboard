@@ -39,9 +39,11 @@ def capture(source, target, prefix=""):
         for report in reports:
             report["file"] = prefix + report["file"]
             report["sha256"] = image_hash(target / report["file"])
-        (target / (prefix + "layout.json")).write_bytes(
-            (json.dumps(reports, indent=2) + "\n").encode("utf-8"))
-        return reports
+        saved = target / (prefix + "layout.json")
+        saved.write_bytes((json.dumps(reports, indent=2) + "\n").encode("utf-8"))
+        persisted = json.loads(saved.read_bytes())
+        assert persisted == reports
+        return persisted
 
 
 def layout(panel):
