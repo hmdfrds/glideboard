@@ -1,6 +1,6 @@
 # From a design choice to a reviewed merge
 
-Start with the [issue and branch](../CONTRIBUTING.md#pick-one-change). Keep the decision on the issue and the results on the [pull request](../.github/PULL_REQUEST_TEMPLATE.md). Link them both ways.
+Start with the [issue and branch](../CONTRIBUTING.md#pick-one-change). Explain the question on the issue. Keep the [decision record](https://martinfowler.com/bliki/ArchitectureDecisionRecord.html) in `docs/` in the same PR as its code. Link the results on the [pull request](../.github/PULL_REQUEST_TEMPLATE.md) and cross-link the issue.
 
 ```mermaid
 flowchart LR
@@ -65,15 +65,35 @@ Use this loop for a broad review of a subsystem, a recurring problem or a review
 3. After a correction, rerun the failure and a working neighbour. For a Codex implementation, refresh all three independent reports on the revised pair. The third reviewer repeats the decisive check and a negative control. When asked for repeated review, continue until a complete round raises no new major finding in scope. If interrupted, record **Partial**. A round that skipped its planned checks cannot establish that stopping point.
 4. Publish the final scope, reviewers, revision pair, controls, new major count and remaining limits. List earlier findings still open and where they are tracked. A round with zero new major findings can still leave a merge blocked. Recheck on either commit changing.
 
+## GitHub rules for this repository
+
+[Protect main](https://github.com/hmdfrds/glideboard/rules/30628085) applies to the default branch. It blocks deletion and force pushes. Changes require a pull request with resolved review threads and a passing `GitGuardian Security Checks` result from the GitGuardian app on an up-to-date branch. The ruleset lists no bypass actors and permits a PR without a formal approval. Requiring a second account would block the current single maintainer. Revisit the count when independent approvers can review on GitHub. Record actual approvals separately from the three AI reviews and the native tests.
+
+[Create only numbered task branches](https://github.com/hmdfrds/glideboard/rules/30629202) restricts creation outside `main`. The GitHub API rejected a regular expression here, so this rule uses [GitHub's branch patterns](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#using-fnmatch-syntax) for a one to ten digit positive number, a hyphen and a description without slashes. This covers the range of GitHub's `Issue.number` integer. A matching name does not establish that the issue exists or that the branch started from the latest `main`. The rule leaves existing branches free to finish and be deleted.
+
+Run these read-only checks on the PR branch. The example name `119-github-flow` should have no creation restriction. For `records` expect a `creation` rule that blocks the name. Neither lookup creates a branch.
+
+```sh
+gh api repos/hmdfrds/glideboard/rules/branches/main
+gh api repos/hmdfrds/glideboard/rules/branches/119-github-flow
+gh api repos/hmdfrds/glideboard/rules/branches/records
+gh api repos/hmdfrds/glideboard --jq .delete_branch_on_merge
+gh pr checks --required
+```
+
+GitHub's [native rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) and [automatic deletion](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-the-automatic-deletion-of-branches) enforce the settings. A green security check cannot confirm a Blood test, a design decision or a branch's starting point. The owner checks issue scope, the current number of remote branches and their lifetime. No custom hook, script, lock or separate tracking system enforces branch policy.
+
+Before setting up a persistent branch, repository layout, merge method or release practice outside the agreed workflow, read and name its official guidance. Ask the owner first if it is unusual.
+
 ## Share one branch and one queue
 
-- The issue owner coordinates one branch, integration and the pull request. Record the owner and branch on the issue. Anyone can challenge a claim with a counterexample.
+- Run `git ls-remote --heads origin` before creating a branch. Count all sessions together. With three open task branches, finish one first. Record one owner and a `123-short-name` branch on the issue. Start at the newest `main` and integrate through one PR within a day or two.
 - A second Codex session checks the issue, open pull requests and worktrees first. Agree on files and handoff before writing. Review independently from a clean checkout of the proposed head. Leave the owner's checkout alone.
 - One coordinator schedules compiler commands and independent repeats in the [one-core queue](../HANDOFF.md#working-on-this-pc). Reviewers choose their own controls and report what they observed. Never start a competing run or restart WSL.
 
 ## Resume after an interruption
 
-Leave the pull request in draft. Mark a backup or unfinished commit **Unverified**. Preserve local changes, including ignored evidence. Record the issue, branch, base and head, toolchain, last completed step, interrupted step, blocker and next action. Keep machine details local.
+Leave the pull request in draft. Mark an unfinished commit **Unverified**. Preserve local changes, including ignored evidence. Record the issue, branch, base and head, toolchain, last completed step, interrupted step, blocker and next action. Keep machine details local.
 
 Before resuming, check `git status --short --branch`, `git worktree list --porcelain` and the live pull request. Confirm ownership and queue state. Reconcile any changed source or pending write first. Record an interrupted run as **Partial** and untouched checks as **Not run**. Repeat through the coordinator. Claim full coverage only when every required step has evidence for the same clean revision and toolchain.
 
@@ -85,13 +105,13 @@ The snapshot compares the reported PR commits (`pr_base` and `pr_head`) with the
 
 Missing data, a failed request, no checks or more than 100 latest reviews, threads or check contexts makes this snapshot incomplete. A skipped check also needs inspection. Use the PR and paginated results to resolve a hold. Check the conversation, local proof, required check names and their producers independently. Even a successful rollup can omit a check you expected. For an offline exercise run `python -B .agents/skills/glideboard-review/scripts/test_snapshot.py` from a reviewed checkout.
 
-Use the live pull request number and branch names. These read-only commands illustrate the check for [#73](https://github.com/hmdfrds/glideboard/pull/73).
+On the issue branch, run the following read-only checks. Use the actual PR number in place of the historical [#73](https://github.com/hmdfrds/glideboard/pull/73) example. Compare the names GitHub reports to the full remote listing.
 
 ```sh
 gh pr view 73 --json state,isDraft,baseRefName,baseRefOid,headRefName,headRefOid,mergeable,mergeStateStatus
 gh pr view 73 --json reviewDecision,reviewRequests,reviews,statusCheckRollup
 gh pr view 73 --comments
-git ls-remote origin refs/heads/main refs/heads/feature/46-conditional-art
+git ls-remote --heads origin
 git status --short --branch
 git rev-parse HEAD
 ```
@@ -140,4 +160,4 @@ git diff --exit-code 326fcce 5dc1c53 --
 
 Merge `5dc1c53` had base `a0d1aba` and reviewed head `326fcce` as parents. Its tree matched the head. The pull request recorded an independent repeat of 300 native tests and focused checks. No GitHub approval was submitted. Physical input and speech remained open in [#25](https://github.com/hmdfrds/glideboard/issues/25).
 
-Stop cleanup if a check fails or either parent differs. Reconcile the result and verify any changed content. Update the issue, parent checklist, diagram and labels. Check other sessions, open pull requests, worktree locks, uncommitted files and ignored evidence. Confirm each remaining local or remote task branch still points to the reviewed head. Remove only your own clean, unused worktree and verified merged task branch. Never force removal. Recheck branch and worktree lists. Follow the separate [release criteria](design/plan.md#release-recovery-and-accountability) before publishing. For an authorized paired package release, check a fresh caller against the merge commit and the reviewed hashes. Verify the new immutable tag remotely, then repeat installation by tag from an empty cache. Report a failed installation and hold adoption. A code fix needs its own reviewed revision and a new tag.
+Stop cleanup if a check fails or either parent differs. Reconcile the result and verify any changed content. Update the issue, parent checklist, diagram and labels. Check other sessions, open pull requests, worktree locks, uncommitted files and ignored evidence. GitHub may already have deleted the remote branch. Its absence alone cannot prove a merge. Confirm that any remaining branch still points to the tested head and that no one else is using it. Preserve a reused name. Remove only your own clean, unused checkout and verified merged branch. Never force removal. Prune stale remote references and recheck `git worktree list --porcelain` and `git ls-remote --heads origin`. Follow the separate [release criteria](design/plan.md#release-recovery-and-accountability) before publishing. For an authorized paired package release, check a fresh caller against the merge commit and the reviewed hashes. Verify the new immutable tag remotely, then repeat installation by tag from an empty cache. Report a failed installation and hold adoption. A code fix needs its own reviewed revision and a new tag.
