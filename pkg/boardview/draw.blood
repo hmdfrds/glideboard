@@ -126,7 +126,10 @@ priv fn size_of<M>(mut v: ui.View<M>, n: board.Node, holds: bool, held: Held) ->
         .Code => {
             let w = 60.0f32
             let all = code_rows(n)
-            for l in all { w = std.num.max(w, v.measure_text(l.0, mono(WORDS))) }
+            for (text, mark) in all {
+                let row = measure_code(mut v, text, mark, held.style.ink, mono(WORDS))
+                w = std.num.max(w, row.width)
+            }
             (w + 28.0, all.len().to_f32() * ROW + 20.0)
         }
         .Note => (NOTE, note_rows(mut v, n, held.style.code).len().to_f32() * 21.0 + 20.0)
@@ -419,12 +422,25 @@ priv fn cards(mut v: ui.View<Msg>, at: str, scene: board.Scene, shot: Shot, held
             .Code => {
                 paint(mut v, a, ui.Color.from_rgb(mix(t.page, 0x000000, if t.light() { 0.03 } else { 0.3 }), on), border, round, wide)
                 let y = a.y + 10.0 * z
-                let step = v.measure_text("0000000000", mono(WORDS)) / 10.0 * z
-                for (l, m) in code_rows(n) {
-                    let x = a.x + 14.0 * z
-                    behind(mut v, m, board.Area { x: a.x + 1.0, y, w: a.w - 2.0, h: ROW * z }, t, on)
-                    let words: Vec<(str, u32)> = if m == board.Mark.Same { code_words(l, t) } else { [(l.clone(), ink_of(m, 0, t))] }
-                    for w in words { line(mut v, w.0, x, y, a.w * 2.0, mono(WORDS * z), ui.Color.from_rgb(w.1, on)); x += step * letters(w.0) }
+                // Below six points the Windows renderer raises the size but the card still shrinks.
+                // Measure and paint the same sixteenth-point size that Blood stores in a text run.
+                let size = WORDS * z
+                let font = mono(std.f32.floor(size * 16.0 + 0.5) / 16.0)
+                let x = a.x + 14.0 * z
+                let available = a.w - 20.0 * z
+                for (text, mark) in code_rows(n) {
+                    behind(mut v, mark, board.Area { x: a.x + 1.0, y, w: a.w - 2.0, h: ROW * z }, t, on)
+                    if size >= 6.0 {
+                        let row = measure_code(mut v, text, mark, t, font)
+                        // Keep six points of the original right margin even after rounding.
+                        if row.width <= available {
+                            for k in 0..row.words.len() {
+                                let word = row.words[k]
+                                let offset = row.offsets[k]
+                                line(mut v, word.0, x + offset, y, available - offset, font, ui.Color.from_rgb(word.1, on))
+                            }
+                        }
+                    }
                     y += ROW * z
                 }
             }
@@ -499,7 +515,19 @@ priv fn inner(mut v: ui.View<Msg>, scene: board.Scene, shot: Shot, held: Held) {
     }
 }
 
-priv fn letters(text: str) -> f32 { let n = 0.0f32; for b in std.bytes.of_str(text) { if b < 128 || b >= 192 { n += 1.0 } }; n }
+/// Positions are relative to the start of a code row, including spaces and comparison signs.
+priv struct CodeLine { words: Vec<(str, u32)>, offsets: Vec<f32>, width: f32 }
+
+priv fn measure_code<M>(mut v: ui.View<M>, text: str, mark: board.Mark, t: Tones, font: ui.Font) -> CodeLine {
+    let words: Vec<(str, u32)> = if mark == board.Mark.Same { code_words(text, t) } else { [(text.clone(), ink_of(mark, 0, t))] }
+    let offsets: Vec<f32> = []
+    let width = 0.0f32
+    for word in words {
+        offsets.push(width)
+        width += v.measure_text(word.0, font)
+    }
+    CodeLine { words, offsets, width }
+}
 
 /// A picture with round corners. A function of its own, for a closure inside of a closure must not take from the outer one.
 priv fn rounded(mut v: ui.View<Msg>, image: ui.ImageId, w: f32, h: f32, radius: f32, strong: f32) {

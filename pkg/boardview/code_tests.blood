@@ -1,0 +1,94 @@
+namespace boardview
+
+priv const FIND_CARD: str = "c: |java return cards.find(number); |"
+
+priv fn code_at_zoom(initial: State, zoom: f32) -> Trial {
+    assert initial.board.bad.len() == 0
+    let s = State { fit: false, cam: Cam { x: 35.25, y: 26.5, zoom }, ..initial.clone() }
+    trial(Room { s: move s })
+}
+
+priv fn code_colour(d: Trial, at: u64) -> ui.Color {
+    let r = d.scene.slab.v.decl.paint_texts[at]
+    ui.Color.srgb(r.rgb[0], r.rgb[1], r.rgb[2], r.color_a)
+}
+
+/// Compare the submitted origins with advances at the submitted size.
+/// A paint rectangle leaves room for clipping and can extend past the next word.
+priv fn code_line_at(mut d: Trial, start: u64, words: Vec<str>) {
+    let runs = d.scene.slab.v.decl.paint_texts.clone()
+    assert start + words.len() <= runs.len()
+    let first = runs[start]
+    let x = first.x
+    for i in 0..words.len() {
+        let r = runs[start + i]
+        let word = words[i]
+        assert header_text(d, start + i) == word
+        assert r.node == first.node && r.y == first.y && r.size_pt == first.size_pt
+        assert r.color_a > 0.0 && r.size_pt >= 6.0 && (r.x - x).abs() < 0.05
+        let advance = d.scene.slab.v.measure_text(word, ui.Font.sized(r.size_pt, r.face))
+        assert advance > 0.0 && r.w + 0.05 >= advance
+        x += advance
+    }
+}
+
+priv fn find_card_line(mut d: Trial, start: u64, arg: str) {
+    code_line_at(mut d, start, ["return", " ", "cards", ".", "find", "(", arg.clone(), ");"])
+    let t = d.s.held.style.ink
+    assert code_colour(d, start) == ui.Color.from_rgb(t.accent, 1.0)
+    assert code_colour(d, start + 2) == ui.Color.from_rgb(t.ink, 1.0)
+    assert code_colour(d, start + 4) == ui.Color.from_rgb(t.cyan, 1.0)
+}
+
+test "a linked code card keeps its title and hides only the code below six points" {
+    for width in ["120", "184"] {
+        let held = Held {}
+        held.boards.insert("cards.board", State.of(FIND_CARD))
+        let s = State.of("a: Shelf { link: cards.board; width: $width }")
+        let d = trial(Room { s: move s, live: false, w: 320.0, h: 200.0, held })
+        let runs = d.scene.slab.v.decl.paint_texts
+        assert d.s.s.board.bad.len() == 0 && runs.len() > 0 && header_text(d, 0) == "Shelf"
+        if width == "120" {
+            assert runs.len() == 1
+        } else {
+            assert runs.len() == 9 && runs[1].size_pt >= 6.0 && runs[1].size_pt < 13.0
+            find_card_line(mut d, 1, "number")
+        }
+        assert d.s.outs.len() == 0
+    }
+}
+
+test "inline source keeps the space and punctuation at the six point boundary and fractional zooms" {
+    for size in [5.99f32, 6.0, 6.01, 6.1, 8.125, 11.375, 13.0, 16.25] {
+        let d = code_at_zoom(State.of(FIND_CARD), size / 13.0)
+        let runs = d.scene.slab.v.decl.paint_texts
+        if size < 6.0 { assert runs.len() == 0; continue }
+        assert runs.len() == 8 && runs[0].size_pt == std.f32.floor(size * 16.0 + 0.5) / 16.0
+        find_card_line(mut d, 0, "number")
+        d.scene.prefer(.Instant)
+        d.s.s.take(FIND_CARD.replace("number", "série"))
+        d.scene.invalidate()
+        d.show()
+        assert d.scene.slab.v.decl.paint_texts.len() == 8
+        find_card_line(mut d, 0, "série")
+    }
+}
+
+test "a comparison keeps signed code rows aligned with a highlighted unchanged line" {
+    let before = "c: |java\n  return cards.find(number);\n  old();\n|"
+    let after = before.replace("old", "fresh")
+    for zoom in [0.45f32, 0.875] {
+        let d = code_at_zoom(State.both(before, after), zoom)
+        let runs = d.scene.slab.v.decl.paint_texts.clone()
+        if zoom * 13.0 < 6.0 { assert runs.len() == 0; continue }
+        assert runs.len() == 11
+        code_line_at(mut d, 0, ["  ", "return", " ", "cards", ".", "find", "(", "number", ");"])
+        code_line_at(mut d, 9, ["− old();"])
+        code_line_at(mut d, 10, ["+ fresh();"])
+        assert runs[0].x == runs[9].x && runs[9].x == runs[10].x
+        assert runs[0].y + runs[0].size_pt <= runs[9].y && runs[9].y + runs[9].size_pt <= runs[10].y
+        assert code_colour(d, 9) == ui.Color.from_rgb(d.s.held.style.ink.red, 1.0)
+        assert code_colour(d, 10) == ui.Color.from_rgb(d.s.held.style.ink.green, 1.0)
+        assert d.s.outs.len() == 0
+    }
+}
