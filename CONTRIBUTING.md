@@ -39,6 +39,8 @@ python tools/verify.py
 
 The script checks the installed version, type-checks the workspace, runs native tests and reports missing or skipped execution. It fetches locked dependencies and builds temporary copies of the CLI, viewer and [session tool](docs/store.md). It checks JSON, source bytes, SVG geometry and contrast, observation cell references and axis directions, local occurrences, the cost of reusing a part, label placement, native PNG structure, selected pixels against the CLI geometry and refusal to replace a file. In disposable directories the session checks race two clients, interrupt an instrumented child process and reopen the store with the unmodified program. The tests use fictional inputs and leave existing sessions alone. A working native UI backend is required for the headless viewer checks. On the shared Windows machine set `BLOOD_UI_FORCE_WARP=1` inside the queue shell. A nonzero exit stops verification. Preserve the output with the revision you tested. Repeat the checks on a clean checkout when a change affects installation, packaging or build setup.
 
+For a shorter check, use `python tools/verify.py --list` to see the six groups. Follow the [repeat guide](docs/verification.md) to save local records, find missing groups and finish a check interrupted by a shutdown. Each selected group runs again from the beginning. A coverage report cannot replace review of the logs.
+
 For the print examples, add `--browser-shell PATH_TO_HEADLESS_SHELL` to include the [optional browser check](docs/inspect-composition.md#recheck-text-in-a-browser) with a local Chromium headless shell. Record whether this step ran and which fonts were available.
 
 ## Organize the GitHub work
