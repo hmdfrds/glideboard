@@ -94,11 +94,20 @@ def audit(text):
         assert parts == [SVG + "rect"] * parts.count(SVG + "rect") + [SVG + "text"] * parts.count(SVG + "text")
     for group in layer(page, "arrows"):
         assert group.tag == SVG + "g" and len(group) > 0
-        for part in group:
+        assert group[0].get("fill") == "none" and group[0].get("pathLength") is None, "missing shaft"
+        for index, part in enumerate(group):
             assert part.tag == SVG + "path"
             if part.get("fill") == "none":
-                assert part.get("stroke") and float(part.get("stroke-width")) > 0
+                assert re.fullmatch(r"#[0-9a-f]{6}", part.get("stroke", "")), "invisible shaft"
+                width = float(part.get("stroke-width", "0"))
+                assert isfinite(width) and width > 0
+                if index:
+                    assert part.get("pathLength") == "1", "duplicate shaft"
+                value = r"-?[0-9]+(?:\.[0-9]+)?"
+                point = rf"{value} {value}"
+                assert re.fullmatch(rf"M{point}(?:Q{point} {point})+", part.get("d", "")), "missing curve"
                 continue
+            assert re.fullmatch(r"#[0-9a-f]{6}", part.get("fill", "")), "invisible head"
             points = re.fullmatch(r"M([^ ]+) ([^L]+)L([^ ]+) ([^L]+)L([^ ]+) ([^Z]+)Z", part.get("d", ""))
             assert points, "head shape"
             coords = [float(v) for v in points.groups()]
@@ -152,6 +161,10 @@ def controls(text):
         "hidden word": re.sub(r'(<text [^>]*?)fill="#[0-9a-f]{6}"', r'\1fill="none"', text, count=1),
         "hidden by a label": text.replace("</text></g>", "</text>" + paper + "</g>", 1),
         "collapsed head": bad_head,
+        "invisible second shaft": re.sub(r'(<g id="arrow-2"><path [^>]*?stroke=)"#[0-9a-f]{6}"',
+                                         r'\1"none"', text, count=1),
+        "missing second shaft": re.sub(r'(<g id="arrow-2">)<path [^>]+/>', r'\1', text, count=1),
+        "missing second curve": re.sub(r'(<g id="arrow-2"><path d=)"[^"]+"', r'\1""', text, count=1),
         "occluded drawing": text.replace("</svg>", paper + "</svg>", 1),
         "unlinked title": text.replace('id="title"', 'id="other"', 1),
         "unlinked description": text.replace('id="desc"', 'id="other"', 1),
@@ -226,6 +239,25 @@ def reversal(program):
         head = layer(ET.fromstring(page), "arrows")[0][-1].get("d")
         tips.append(float(re.match(r"M(\S+) ", head).group(1)))
     assert tips[0] > tips[1], "the head did not go to the other box"
+
+
+def covered_tips(program):
+    """At 140 the cards leave only 40 points. The label hides each direction."""
+    for theme in ("light", "dark"):
+        for edge, start, end in (("a -> b", "A", "B"), ("b -> a", "B", "A")):
+            close = f"a: A {{ left: 0; top: 0 }}\nb: B {{ left: 140; top: 0 }}\n{edge}: warehouse\n"
+            args = "-", "--theme", theme
+            refused(program, 1, "Label 1 hides an arrowhead of arrow 1", *args, data=close.encode())
+            text, errors = export(program, *args, data=close.replace("140", "260").encode())
+            page = audit(text)
+            assert not errors and f'Arrow from "{start}" to "{end}": warehouse.' in sentences(page)
+            require_heads(page, [1])
+            head = layer(page, "arrows")[0][-1].get("d")
+            tip_x = float(re.match(r"M(\S+) ", head).group(1))
+            back = layer(page, "labels")[0][0]
+            left = float(back.get("x"))
+            right = left + float(back.get("width"))
+            assert (tip_x > right if end == "B" else tip_x < left), "wrong or hidden direction"
 
 
 def market(program):
@@ -313,6 +345,7 @@ def main():
     page = nursery(program)
     noticed = controls(page)
     reversal(program)
+    covered_tips(program)
     market(program)
     omissions(program)
     hostile(program)

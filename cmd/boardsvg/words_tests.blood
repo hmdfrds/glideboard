@@ -1,17 +1,22 @@
 namespace boardsvg
 
+fn reading_of(s: board.Scene, cuts: Vec<u64>) -> Reading {
+    let .Some(report) = narrate(s, cuts) else { assert false; return Reading {} }
+    report
+}
+
 test "the description names every box, what it lies in, and the way of every arrow" {
     let s = first("farm: Farm { tap: Tap }\nstock: Stock { shape: sql_table; item: text; crates: int }\nn: |md\n  Water early.\n|\nfarm.tap -> stock: fill\nstock <-> n\nn -- farm: about")
     let want: Vec<str> = [
         "Group Farm.", "Box Tap in Farm.", "Table Stock: item text, crates int.", "Note n: Water early."
         "Arrow from \"Tap\" to \"Stock\": fill.", "Arrow both ways between \"Stock\" and \"n\".", "Line between \"n\" and \"Farm\": about."
     ]
-    assert description(s, []) == std.text.join(want, "\n")
+    assert reading_of(s, []).xml == escape_xml(std.text.join(want, "\n"))
 }
 
 test "two boxes with the same words are told apart by their names in the source" {
     let s = first("a: Till\nb: Till\na -> b")
-    assert description(s, []) == "Box Till (a).\nBox Till (b).\nArrow from \"Till (a)\" to \"Till (b)\"."
+    assert reading_of(s, []).xml == "Box Till (a).\nBox Till (b).\nArrow from &quot;Till (a)&quot; to &quot;Till (b)&quot;."
 }
 
 test "what the picture leaves out is said, without a file name or an address" {
@@ -22,7 +27,7 @@ test "what the picture leaves out is said, without a file name or an address" {
         "The icon of Boat is not included.", "The link of Boat is not included.", "The picture of Quay is not included."
         "Not drawn, because one end is the other or lies in it: Arrow from \"Kiln\" to \"Kiln\": again."
     ]
-    let about = description(s, all)
+    let about = reading_of(s, []).xml
     assert !about.contains("example.com") && !about.contains("quay.png") && about.contains("again")
 }
 
@@ -31,7 +36,7 @@ test "a note that is cut says so, and one with the sign in its own words does no
     let s = first("n: |md\n  $long\n|")
     let .Some(f) = still(s, false) else { assert false; return }
     assert notes_for(s, f) == ["The note n is shortened in the picture."]
-    assert description(s, []).contains(long.trim())
+    assert reading_of(s, []).xml.contains(long.trim())
     let short = first("n: |md\n  Wait…\n|")
     let .Some(g) = still(short, false) else { assert false; return }
     assert notes_for(short, g).len() == 0
@@ -48,17 +53,17 @@ test "the title is the one of the board, and of the scene behind it" {
 fn notes_for(s: board.Scene, f: Frame) -> Vec<str> {
     let .Some(areas) = areas_of(s, f) else { assert false; return [] }
     let .Some(cuts) = checked_words(s, f, areas) else { assert false; return [] }
-    left_out(s, cuts)
+    reading_of(s, cuts).notes
 }
 
 test "a literal label can look like a disambiguated name without merging endpoints" {
     let prefix = "a: Till\nb: Till\nc: Till (a)\n"
-    let forward = description(first("${prefix}a -> c"), [])
-    let backward = description(first("${prefix}c -> a"), [])
-    assert forward.contains("Arrow from \"[1] Till\" to \"[3] Till (a)\".")
-    assert backward.contains("Arrow from \"[3] Till (a)\" to \"[1] Till\".")
-    let other = description(first("a: Till\nb: Till\nc: Dock\na -> c"), [])
-    assert other.contains("Arrow from \"Till (a)\" to \"Dock\".")
+    let forward = reading_of(first("${prefix}a -> c"), []).xml
+    let backward = reading_of(first("${prefix}c -> a"), []).xml
+    assert forward.contains("Arrow from &quot;[1] Till&quot; to &quot;[3] Till (a)&quot;.")
+    assert backward.contains("Arrow from &quot;[3] Till (a)&quot; to &quot;[1] Till&quot;.")
+    let other = reading_of(first("a: Till\nb: Till\nc: Dock\na -> c"), []).xml
+    assert other.contains("Arrow from &quot;Till (a)&quot; to &quot;Dock&quot;.")
 }
 
 test "an ellipsis on another card is never evidence of shortening a note" {
@@ -71,14 +76,30 @@ test "the description keeps a comment and the next statement on separate lines" 
     let s = first("code: |java\n  // comment\n  run();\n|")
     assert s.nodes[0].lines.len() == 2
     let whole = std.text.join(s.nodes[0].lines, "\n")
-    assert description(s, []).contains(whole)
+    assert reading_of(s, []).xml.contains(whole)
 }
 
 test "an endpoint containing direction words cannot conceal a reversal" {
     let prefix = "a: A\nb: A to A\n"
-    let x = description(first("${prefix}a -> b"), [])
-    let y = description(first("${prefix}b -> a"), [])
-    assert x.contains("Arrow from \"A\" to \"A to A\".")
-    assert y.contains("Arrow from \"A to A\" to \"A\".") && x != y
+    let x = reading_of(first("${prefix}a -> b"), []).xml
+    let y = reading_of(first("${prefix}b -> a"), []).xml
+    assert x.contains("Arrow from &quot;A&quot; to &quot;A to A&quot;.")
+    assert y.contains("Arrow from &quot;A to A&quot; to &quot;A&quot;.") && x != y
     assert endpoint("a\"b\\c") == "\"a\\\"b\\\\c\""
+}
+
+test "charge notices for XML expansion and line breaks before storing them" {
+    let r = Reading { xml: "x".repeat(MAX_SVG - 6) }
+    assert !append_line(mut r, "\"", true)
+    assert r.xml.len == MAX_SVG - 6 && r.notes.len() == 0
+    assert append_line(mut r, "&", true)
+    assert r.xml.len == MAX_SVG && r.xml.ends_with("\n&amp;")
+    assert r.notes == ["&"]
+    assert !append_line(mut r, "x") && r.xml.len == MAX_SVG
+}
+
+test "a note and an arrow may supply their own final punctuation" {
+    let s = first("a: |md\n  Open?\n|\nb: Ready!\na -> b: go.")
+    let xml = reading_of(s, []).xml
+    assert xml == "Note a: Open?\nBox Ready!\nArrow from &quot;a&quot; to &quot;Ready!&quot;: go."
 }

@@ -21,6 +21,12 @@ priv fn names_of(s: board.Scene) -> Vec<str> {
 
 priv fn plain_name(n: board.Node) -> str { if n.label != "" { n.label.clone() } else { n.id.clone() } }
 
+priv fn sentence(mut words: str) {
+    if !words.ends_with(".") && !words.ends_with("?") && !words.ends_with("!") && !words.ends_with("…") {
+        words.push(".")
+    }
+}
+
 priv fn box_line(s: board.Scene, names: Vec<str>, ix: u64) -> str {
     let n = s.nodes[ix]
     let out = match n.shape {
@@ -46,7 +52,7 @@ priv fn box_line(s: board.Scene, names: Vec<str>, ix: u64) -> str {
         out.push(std.text.join(n.lines, "\n"))
         return out
     }
-    out.push(".")
+    sentence(mut out)
     out
 }
 
@@ -62,26 +68,51 @@ priv fn arrow_line(s: board.Scene, names: Vec<str>, k: u64) -> str {
     let (a, b) = (endpoint(names[e.from]), endpoint(names[e.to]))
     let out = if e.plain { "Line between $a and $b" } else if e.back { "Arrow both ways between $a and $b" } else { "Arrow from $a to $b" }
     if e.label != "" { out.push(": ${e.label}") }
-    out.push(".")
+    sentence(mut out)
     out
 }
 
-/// What the picture leaves out. It goes into the description and to stderr. No name of
-/// a file and no address is repeated, so none gets into a published page.
-priv fn left_out(s: board.Scene, cuts: Vec<u64>) -> Vec<str> {
+/// A single long name may recur at both ends of hundreds of arrows. Charge
+/// each line at its XML size before retaining it here or in the notices.
+priv struct Reading { xml: str = "", notes: Vec<str> = [] }
+
+priv fn append_line(mut report: Reading, line: str, notice: bool = false) -> bool {
+    let piece = escape_xml(line)
+    let gap = if report.xml == "" { 0u64 } else { 1u64 }
+    if report.xml.len + gap + piece.len > MAX_SVG { return false }
+    if gap > 0 { report.xml.push("\n") }
+    report.xml.push(piece)
+    if notice { report.notes.push(line.clone()) }
+    true
+}
+
+/// Give stderr the same omissions as the description, without file names or addresses.
+priv fn narrate(s: board.Scene, cuts: Vec<u64>) -> Option<Reading> {
     let names = names_of(s)
-    let all: Vec<str> = []
+    let report = Reading {}
+    for ix in 0..s.nodes.len() {
+        if !append_line(mut report, box_line(s, names, ix)) { return .None }
+    }
+    for k in drawn(s) {
+        if !append_line(mut report, arrow_line(s, names, k)) { return .None }
+    }
     for ix in 0..s.nodes.len() {
         let n = s.nodes[ix]
-        if n.shape is .Image { all.push("The picture of ${names[ix]} is not included.") }
-        else if n.icon != "" { all.push("The icon of ${names[ix]} is not included.") }
-        if n.link != "" { all.push("The link of ${names[ix]} is not included.") }
-        if cuts.contains(ix) { all.push("The note ${names[ix]} is shortened in the picture.") }
+        if n.shape is .Image {
+            if !append_line(mut report, "The picture of ${names[ix]} is not included.", true) { return .None }
+        } else if n.icon != "" {
+            if !append_line(mut report, "The icon of ${names[ix]} is not included.", true) { return .None }
+        }
+        if n.link != "" && !append_line(mut report, "The link of ${names[ix]} is not included.", true) { return .None }
+        if cuts.contains(ix) && !append_line(mut report, "The note ${names[ix]} is shortened in the picture.", true) { return .None }
     }
     for k in 0..s.edges.len() {
-        if !routed(s, s.edges[k]) { all.push("Not drawn, because one end is the other or lies in it: ${arrow_line(s, names, k)}") }
+        if !routed(s, s.edges[k]) {
+            let line = "Not drawn, because one end is the other or lies in it: ${arrow_line(s, names, k)}"
+            if !append_line(mut report, line, true) { return .None }
+        }
     }
-    all
+    .Some(report)
 }
 
 priv fn title_of(b: board.Board, at: u64) -> str {
@@ -89,13 +120,4 @@ priv fn title_of(b: board.Board, at: u64) -> str {
     let root = b.scenes[0].label.clone()
     if at == 0 { return root }
     "$root · ${b.scenes[at].label}"
-}
-
-priv fn description(s: board.Scene, notes: Vec<str>) -> str {
-    let names = names_of(s)
-    let lines: Vec<str> = []
-    for ix in 0..s.nodes.len() { lines.push(box_line(s, names, ix)) }
-    for k in drawn(s) { lines.push(arrow_line(s, names, k)) }
-    for n in notes { lines.push(n.clone()) }
-    std.text.join(lines, "\n")
 }

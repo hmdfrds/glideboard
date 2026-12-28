@@ -14,7 +14,7 @@ Use `-` to read UTF-8 from stdin. The SVG goes to stdout and the input is never 
 
 | Exit | Meaning |
 |---|---|
-| 0 | The SVG is complete. Missing images, icons, links, hidden arrows and shortened notes have a notice on stderr and in the description. |
+| 0 | The SVG is complete. Missing images, icons, links, unrouted arrows and shortened notes have a notice on stderr and in the description. |
 | 1 | The board was refused. Nothing is on stdout. |
 | 2 | The command was not understood. |
 | 3 | Reading, painting or writing failed. |
@@ -30,11 +30,15 @@ A line that the reader cannot understand stops the export and is named by number
 
 The exporter treats labels as literal text. It never fetches images or emits active links, scripts, animation or style sheets. A label can itself spell a URL. Fonts are not embedded. For labels, the SVG requests Segoe UI Variable Text, Segoe UI, Arial and then the browser’s sans-serif font. Code requests Cascadia Mono, Consolas and then monospace. The `textLength` attribute keeps the measured line width when a font is unavailable. Glyph shapes and heights can differ.
 
-The input limits are 65,536 bytes and 1,024 separators. After reading, the selected scene may contain at most 128 boxes and 256 arrows. Its page may contain at most 4 MiB. Separators are line ends and the signs `;`, `{`, `}`, `.` and `-`.
+The input limits are 65,536 bytes and 1,024 separators. After reading, the selected scene may contain at most 128 boxes and 256 arrows. Its page may contain at most 4 MiB. The command counts each line after XML escaping, including repeated endpoint names, before saving it in the description. Separators are line ends and the signs `;`, `{`, `}`, `.` and `-`.
 
 ## Read the drawing
 
 The title gives the board and chosen scene. The reader uses `Now` for an untitled board too. The description follows the boxes and their contents, then the relations. Two boxes labelled `Till` get their source names, such as `Till (a)`. If an author also named a third box `Till (a)`, the description numbers the whole list. Quoted arrow endpoints keep a label such as `A to A` distinct from the direction word. A line of code keeps its line ending so that a comment cannot swallow the next statement.
+
+If a single opaque card or caption background covers all three corners of an arrowhead, the command refuses the picture. Try moving the cards apart or shortening the label. For example, two cards 100 points wide with left edges at 0 and 140 leave only 40 points for the word `warehouse` and the arrow. Moving the second card to 260 clears the head. A warning alone could be missed by a person receiving just the picture.
+
+The check uses the rounded corners in the emitted geometry. It cannot guarantee a clear route. Overlapping shapes can hide parts of a path together and low contrast can obscure a line. See [#96](https://github.com/hmdfrds/glideboard/issues/96) for native routing.
 
 Reversing an arrow in an automatically arranged board can change its ranks. Pin the positions to compare just the direction. The [nursery](../examples/boards/nursery.board) uses three pinned cards. The [market](../examples/boards/market.board) includes groups, columns, code, a note and two separate sales.
 
@@ -74,6 +78,6 @@ Run the following with a local Chromium headless shell. The [print verification 
 python tools/check_board_pictures.py ./boardsvg.exe PATH_TO_HEADLESS_SHELL
 ```
 
-A separate window host paints the nursery and market at 1× and 2× in Light and Dark. It saves a PNG and reports the settled geometry for each. Align the first outline once, then compare rectangle bounds, text origins, advances, baselines and arrow tips within 0.02 points for rounding. A shifted box, deleted label or missing head must fail. A browser selects the SVG text and checks for visible ink in both images around words of at least three letters. A blank canvas must fail the ink requirement.
+A separate window host paints the nursery and market at 1× and 2× in Light and Dark. It saves a PNG and reports the settled geometry for each. Align the first outline once, then compare rectangle bounds, text origins, advances, baselines and arrow tips within 0.02 points for rounding. A shifted box, deleted label or missing head must fail. A browser selects the SVG text and checks for visible ink in both images around words with at least two consecutive ASCII letters. A blank canvas must fail the ink requirement.
 
 These checks allow font rasterization to vary. They do not prove identical pixels, a reader's understanding or assistive technology support.

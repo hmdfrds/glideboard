@@ -78,3 +78,31 @@ test "a border thicker than the box cannot make negative SVG dimensions" {
     let normal = ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 20.0, 12.0), ..tiny }
     assert rect_svg(p, normal) is .Some(_)
 }
+
+test "a wholly hidden head refuses either direction and both heads are checked" {
+    let near = "a: A { left: 0; top: 0 }\nb: B { left: 140; top: 0 }\n"
+    for dark in [false, true] {
+        for relation in ["a -> b", "b -> a", "a <-> b"] {
+            let added = "$relation: warehouse"
+            let hidden = drawing("$near$added", dark)
+            assert hidden.text == "" && hidden.why.contains("Label 1 hides an arrowhead of arrow 1")
+            let space = near.replace("140", "260")
+            let open = drawing("$space$added", dark)
+            assert open.why == "" && open.text.contains("warehouse")
+        }
+    }
+}
+
+test "the corner of a rounded label is clear until it covers the whole tip" {
+    let p = Page { x: 0.0, y: 0.0, w: 20, h: 12 }
+    let pill = ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 20.0, 12.0), radius: 6.0, fill: ui.Color.from_rgb(0xabcdef, 1.0) }
+    let tip = Tip { a: Dot { x: 12.5, y: 6.0 }, b: Dot { x: 2.5, y: 1.2 }, c: Dot { x: 2.5, y: 10.8 }, rgb: 0 }
+    assert covers(p, pill, tip)
+    let side = Tip { b: Dot { x: 2.3, y: 1.2 }, c: Dot { x: 2.3, y: 10.8 }, ..tip }
+    assert !covers(p, pill, side)
+    let bare = ui.PaintRect { fill: ui.Color.from_rgb(0xabcdef, 0.0), ..pill }
+    assert !covers(p, bare, tip)
+    let both = Arrow { edge: 2, tips: [side, tip] }
+    assert hidden_head(p, Frame { cards: [pill] }, [both], []) is .Some(_)
+    assert hidden_head(p, Frame { groups: [pill] }, [both], []) is .None
+}

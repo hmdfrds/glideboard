@@ -74,19 +74,70 @@ priv fn shade(c: ui.Color) -> Option<str> {
     .Some(hex(packed(c.r, c.g, c.b)))
 }
 
-/// The engine draws an outline inside of the box and SVG draws it on the edge.
+/// SVG centres the stroke on the edge. The painter keeps it inside the box.
+/// Use exactly the same inset and radius for output and the coverage check.
+priv fn outline(p: Page, m: ui.PaintRect) -> (ui.Rect, f32) {
+    let b = m.border_w
+    let at = ui.Rect.new(m.at.x - p.x + b / 2.0, m.at.y - p.y + b / 2.0, m.at.w - b, m.at.h - b)
+    let round = std.num.max(std.num.min(m.radius, std.num.min(m.at.w, m.at.h) / 2.0) - b / 2.0, 0.0)
+    (at, round)
+}
+
 priv fn rect_svg(p: Page, m: ui.PaintRect) -> Option<str> {
     let fill = shade(m.fill) ?? return .None
     let b = m.border_w
-    if !(b >= 0.0 && m.at.w - b >= 0.01 && m.at.h - b >= 0.01) { return .None }
-    let round = std.num.max(std.num.min(m.radius, std.num.min(m.at.w, m.at.h) / 2.0) - b / 2.0, 0.0)
-    let out = "<rect x=\"${num(m.at.x - p.x + b / 2.0)}\" y=\"${num(m.at.y - p.y + b / 2.0)}\" width=\"${num(m.at.w - b)}\" height=\"${num(m.at.h - b)}\" rx=\"${num(round)}\" fill=\"$fill\""
+    let (a, round) = outline(p, m)
+    if !(b >= 0.0 && a.w >= 0.01 && a.h >= 0.01) { return .None }
+    let out = "<rect x=\"${num(a.x)}\" y=\"${num(a.y)}\" width=\"${num(a.w)}\" height=\"${num(a.h)}\" rx=\"${num(round)}\" fill=\"$fill\""
     if b > 0.0 {
         let line = shade(m.border_color) ?? return .None
         out.push(" stroke=\"$line\" stroke-width=\"${num(b)}\"")
     }
     out.push("/>")
     .Some(out)
+}
+
+/// Compare in emitted hundredths. Multiplying a widened f32 by 100 is exact,
+/// and push_f64_trimmed in num rounds a halfway value away from zero.
+priv fn hundredths(x: f32) -> f64 {
+    let distance = std.f64.floor(x.to_f64().abs() * 100.0 + 0.5)
+    if x < 0.0 { -distance } else { distance }
+}
+
+/// A rounded rectangle is convex. A single opaque fill covering all three
+/// vertices hides the whole head, even if the arrow belongs to another label.
+priv fn covers(p: Page, m: ui.PaintRect, tip: Tip) -> bool {
+    if m.fill.a < 0.999 { return false }
+    let (a, round) = outline(p, m)
+    let (x, y) = (hundredths(a.x), hundredths(a.y))
+    let (w, h) = (hundredths(a.w), hundredths(a.h))
+    let r = std.num.min(hundredths(round), std.num.min(w, h) / 2.0)
+    for v in [tip.a, tip.b, tip.c] {
+        let u = hundredths(v.x - p.x) - x
+        let z = hundredths(v.y - p.y) - y
+        let dx = std.num.max(0.0, std.num.max(r - u, u - (w - r)))
+        let dy = std.num.max(0.0, std.num.max(r - z, z - (h - r)))
+        if dx * dx + dy * dy > r * r { return false }
+    }
+    true
+}
+
+priv fn hidden_head(p: Page, f: Frame, arrows: Vec<Arrow>, said: Vec<u64>) -> Option<str> {
+    for a in arrows {
+        for tip in a.tips {
+            for k in 0..f.pills.len() {
+                if covers(p, f.pills[k], tip) {
+                    return .Some("Label ${said[k] + 1} hides an arrowhead of arrow ${a.edge + 1}. Move the boxes apart or shorten the label.")
+                }
+            }
+            for m in f.cards {
+                if covers(p, m, tip) {
+                    return .Some("A card hides an arrowhead of arrow ${a.edge + 1}. Move the cards apart.")
+                }
+            }
+        }
+    }
+    .None
 }
 
 priv fn weight_of(face: u8) -> str {
@@ -179,15 +230,16 @@ priv fn page_svg(s: board.Scene, f: Frame, title: str, dark: bool) -> Export {
     let arrows = arrows_of(s, f, areas) ?? return refused("An arrow does not match the painted scene.")
     let said = worded(s, f) ?? return refused("The words of an arrow are missing from the painted scene.")
     let cuts = checked_words(s, f, areas) ?? return refused("A label or line does not match its box. Check the text and the available width.")
-    let notes = left_out(s, cuts)
-    let about = description(s, notes)
-    if !writable(title) || !writable(about) || !all_writable(f.names) || !all_writable(f.faces) || !all_writable(f.said) {
+    let p = page_of(f) ?? return refused("The scene has no boxes.")
+    if hidden_head(p, f, arrows, said) is .Some(reason) { return refused(reason) }
+    let too_large = "The page is larger than 4 MiB."
+    let reading = narrate(s, cuts) ?? return refused(too_large)
+    if !writable(title) || !writable(reading.xml) || !all_writable(f.names) || !all_writable(f.faces) || !all_writable(f.said) {
         return refused("The scene has a control character.")
     }
-    let p = page_of(f) ?? return refused("The scene has no boxes.")
     let unknown = "The painted scene has an unsupported size or a partly transparent colour."
     let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${p.w}\" height=\"${p.h}\" viewBox=\"0 0 ${p.w} ${p.h}\" role=\"img\" aria-labelledby=\"title\" aria-describedby=\"desc\" font-family=\"Segoe UI Variable Text, Segoe UI, Arial, sans-serif\">\n"
-    out.push("<title id=\"title\">${escape_xml(title)}</title>\n<desc id=\"desc\">${escape_xml(about)}</desc>\n")
+    out.push("<title id=\"title\">${escape_xml(title)}</title>\n<desc id=\"desc\">${reading.xml}</desc>\n")
     out.push("<rect width=\"${p.w}\" height=\"${p.h}\" fill=\"${hex(style_of(dark).ink.page)}\"/>\n")
     // The order of the painter: boxes, over them the arrows, the cards, the words of the arrows.
     out.push(layer(p, "groups", f.groups, f.names) ?? return refused(unknown))
@@ -201,6 +253,6 @@ priv fn page_svg(s: board.Scene, f: Frame, title: str, dark: bool) -> Export {
         out.push("<g id=\"label-${said[k] + 1}\">$pill${text_svg(p, f.said[k])}</g>\n")
     }
     out.push("</g>\n</svg>\n")
-    if out.len > MAX_SVG { return refused("The page is larger than 4 MiB.") }
-    Export { text: out, notes }
+    if out.len > MAX_SVG { return refused(too_large) }
+    Export { text: out, notes: reading.notes }
 }
