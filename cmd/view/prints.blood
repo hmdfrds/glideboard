@@ -24,7 +24,7 @@ priv fn print_room(f: glide.ArtFrame, tile: glide.ArtTile) -> bool {
     let r = tile.bounds
     if n == 0 || n >= ui.canvas.CTX_STROKES || tile.labels.len() > n || tile.colours.len() != n ||
        tile.ground > 0xffffffu32 || !paint_size(f.width) || !paint_size(f.height) || !k.is_finite() || k <= 0.0 ||
-       r.width != f.width * k || r.height != f.height * k || r.width < 1.0 || r.height < 1.0 ||
+       r.width < 1.0 || r.height < 1.0 ||
        r.width > 262144.0 || r.height > 262144.0 { return false }
     let first = n - tile.labels.len()
     for i in 0..n {
@@ -43,6 +43,8 @@ priv fn print_room(f: glide.ArtFrame, tile: glide.ArtTile) -> bool {
             .Label { .. } => if i < first { return false }
         }
     }
+    // The shared check recomputes the strip scale and both bounds,
+    // including a decimal extent of exactly one display point.
     glide.art_labels_match(f, tile)
 }
 

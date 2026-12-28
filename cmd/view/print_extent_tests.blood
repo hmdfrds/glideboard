@@ -1,0 +1,64 @@
+namespace glideview
+
+priv fn reject_print_extent(f: glide.ArtFrame, tile: glide.ArtTile) {
+    assert !print_room(f, tile)
+    let v = ui.View.empty<Msg>(272.0, 540.0)
+    print_tile(mut v, "bad", f, tile, "")
+    v.finish_build()
+    assert v.decl.canvases.len() == 0 && v.decl.strokes.len() == 0
+}
+
+priv fn check_print_extent(frame: str, ends: str, w: f64, h: f64) {
+    let source = "glide trial 1\nframe $frame fill paper {\n"
+    source.push(" axis = line $ends stroke ink width 24.5\n}\nsay \"One line.\"")
+    let c = glide.compose(source, glide.RowPick {})
+    assert c.ok()
+    let f = c.frames[0]
+    let v = ui.View.empty<Msg>(272.0, 540.0)
+    let .Some(plan) = print_plan(mut v, c, false, 272.0) else { assert false; return }
+    let tile = plan.frames[0]
+    assert tile.bounds.width == w && tile.bounds.height == h && print_room(f, tile)
+    print_tile(mut v, "tile", f, tile, c.caption())
+    v.finish_build()
+    assert v.decl.canvases.len() == 1 && v.decl.canvases[0].dropped == 0
+    assert v.decl.strokes.len() == 2 && v.decl.canvas_clip.len() == 2
+    for clip in v.decl.canvas_clip { assert clip == ui.Rect.new(0.0, 0.0, w.to_f32(), h.to_f32()) }
+    let a = std.simd.f32x4.to_array(v.decl.strokes[1].ctrl)
+    let b = std.simd.f32x4.to_array(v.decl.strokes[1].end_w)
+    // The stroke record stores the half-width. The projected line is half a point wide.
+    assert b[2] * 2.0 == 0.5
+    if h == 1.0 { assert a[1] == 0.5 && b[1] == 0.5 }
+    else { assert a[0] == 0.5 && b[0] == 0.5 }
+
+    // The old floating product is exactly one binary step below one.
+    let one = 1.0f64
+    let raw = 49.0 * tile.factor
+    assert raw.to_bits() + 1 == one.to_bits()
+    let bad = tile.clone()
+    if h == 1.0 { bad.bounds.height = raw } else { bad.bounds.width = raw }
+    reject_print_extent(f, bad)
+    let above = std.f64.from_bits(one.to_bits() + 1)
+    if h == 1.0 { bad.bounds.height = above } else { bad.bounds.width = above }
+    reject_print_extent(f, bad)
+
+    // Internally proportional bounds still have to respect the strip and height cap.
+    bad = tile.clone()
+    bad.factor *= 2.0
+    bad.bounds.width = f.width * bad.factor
+    bad.bounds.height = f.height * bad.factor
+    reject_print_extent(f, bad)
+    bad = tile.clone()
+    bad.strip_width = if h == 1.0 { 273u64 } else { 271u64 }
+    reject_print_extent(f, bad)
+    bad = tile.clone()
+    bad.columns = 2
+    reject_print_extent(f, bad)
+    let thinner = f.clone()
+    if h == 1.0 { thinner.height = 48.999 } else { thinner.width = 48.999 }
+    reject_print_extent(thinner, tile)
+}
+
+test "a one-point print keeps its centre line at the strip and height limits" {
+    check_print_extent("13328 49", "(0,24.5) (13328,24.5)", 272.0, 1.0)
+    check_print_extent("49 26460", "(24.5,0) (24.5,26460)", 1.0, 540.0)
+}

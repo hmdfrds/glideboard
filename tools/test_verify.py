@@ -29,7 +29,7 @@ REQUIRED = {
     "observations": [("check_rows", CLI), ("check_rows_svg", CLI), ("check_rows_view", VIEW, CLI),
                      ("check_choices", CLI), ("check_choices_view", VIEW, CLI)],
     "print": [("check_composition", CLI), ("check_reuse", CLI), ("check_art_svg", CLI),
-              ("check_print_view", VIEW, CLI), ("check_label_edges", VIEW, CLI),
+              ("check_print_view", VIEW, CLI), ("check_label_edges", VIEW, CLI), ("check_frame_edges", VIEW, CLI),
               ("check_weave", CLI), ("check_weave_view", VIEW),
               ("check_order", "glideorder.main")],
     "models": [("check_sampling", CLI), ("check_mechanism", CLI), ("check_sampling_view", VIEW, CLI),

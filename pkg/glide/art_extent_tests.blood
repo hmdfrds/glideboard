@@ -1,0 +1,131 @@
+namespace glide
+
+/// The long side projects at 1/49 in a 272-point slot or at the 540-point height cap.
+priv fn thin_prints(short: str, vertical: bool, count: u64 = 1) -> Composition {
+    let source = "glide trial 1\n"
+    let frame = if vertical { "$short 26460" } else { "13328 $short" }
+    let ends = if vertical { "(24.5,49) (24.5,26411)" } else { "(49,24.5) (13279,24.5)" }
+    for i in 0..count {
+        source.push("frame $frame fill paper {\n rule$i = line $ends stroke ink width 48\n}\n")
+    }
+    source.push("say \"Printer's rules.\"")
+    compose(source, RowPick {})
+}
+
+test "one point is inclusive on either axis and adjacent thousandths remain distinct" {
+    for vertical in [false, true] {
+        for short in ["48.999", "49", "49.001"] {
+            let c = thin_prints(short, vertical)
+            assert c.ok() && c.frames.len() == 1
+            for dark in [false, true] {
+                let plan = art_layout(c, dark, 272)
+                let page = art_svg(c, dark, 320)
+                if short == "48.999" {
+                    assert plan is .None && page is .None
+                    continue
+                }
+                let .Some(layout) = plan else { assert false; return }
+                assert page is .Some(svg) && svg.contains("data-path=\"rule0\"")
+                let box = layout.frames[0].bounds
+                if vertical { assert box.height == 540.0 }
+                else { assert box.width == 272.0 }
+                let side = if vertical { box.width } else { box.height }
+                if short == "49" { assert side == 1.0 }
+                else { assert (side - 49001.0 / 49000.0).abs() < 0.000000000000001 }
+            }
+        }
+    }
+}
+
+test "five one-point rules fit across and a thinner rule needs a single column" {
+    // Five 272-point slots and four 16-point gaps occupy 1424 points.
+    for short in ["48.999", "49", "49.001"] {
+        let c = thin_prints(short, false, 5)
+        assert c.ok() && c.frames.len() == 5
+        let .Some(layout) = art_layout(c, false, 1424) else { assert false; return }
+        let .Some(svg) = art_svg(c, false, 1472) else { assert false; return }
+        assert layout.frames.len() == 5
+        for i in 0..5u64 {
+            assert svg.contains("data-path=\"rule$i\"")
+            let box = layout.frames[i].bounds
+            if short != "48.999" {
+                assert box.width == 272.0 && box.height >= 1.0
+                if short == "49" { assert box.height == 1.0 && layout.height == 1 }
+                else { assert box.height > 1.0 && layout.height == 2 }
+                assert box.left == i.to_f64() * 288.0 && box.top == 0.0
+            } else {
+                assert box.width == 1424.0 && box.height > 5.0 && box.left == 0.0
+                if i > 0 { assert box.top > layout.frames[i - 1].bounds.top }
+            }
+        }
+    }
+}
+
+test "a failed strip rechecks earlier labels at the new scale" {
+    for short in ["48.999", "49"] {
+        let source = "glide trial 1\nframe 272 100 fill paper {\n letter = text \"H\" at (136,55) size 25 fill ink\n}\n"
+        for i in 0..3u64 {
+            source.push("frame 272 100 fill paper {\n dot$i = circle (50,50) radius 25 fill ink\n}\n")
+        }
+        source.push("frame 13328 $short fill paper {\n edge = line (0,24) (13328,24) stroke ink width 16\n}\n")
+        source.push("say \"A label followed by a rule.\"")
+        let c = compose(source, RowPick {})
+        assert c.ok() && c.frames.len() == 5
+        let plan = art_layout(c, false, 1424)
+        if short == "49" {
+            let .Some(layout) = plan else { assert false; return }
+            assert layout.frames[0].labels[0].size == 25.0
+            assert layout.frames[4].bounds.height == 1.0
+            assert art_svg(c, false, 1472) is .Some(svg) && svg.contains("data-path=\"letter\"")
+        } else {
+            // A single column would enlarge H to 25 * 1424 / 272, above 128.
+            assert plan is .None && art_svg(c, false, 1472) is .None
+        }
+    }
+}
+
+test "a fractional slot keeps the last thousandth distinct from equality" {
+    // Three columns at width 913 leave (913 - 32) / 3 for each frame.
+    // The last pair straddles one point by less than a billionth.
+    for frame in ["881 3", "29366.666 100", "29366.667 100", "998466.666 3400", "998466.667 3400"] {
+        let source = "glide trial 1\n"
+        for i in 0..3u64 {
+            source.push("frame $frame fill paper {\n edge$i = line (1,1) (880,1) stroke ink width 1\n}\n")
+        }
+        source.push("say \"Three rules.\"")
+        let c = compose(source, RowPick {})
+        assert c.ok() && c.frames.len() == 3
+        let .Some(layout) = art_layout(c, false, 913) else { assert false; return }
+        let .Some(svg) = art_svg(c, false, 961) else { assert false; return }
+        assert layout.frames.len() == 3
+        for i in 0..3u64 {
+            let tile = layout.frames[i]
+            assert art_labels_match(c.frames[i], tile)
+            assert svg.contains("data-path=\"edge$i\"")
+            if frame == "29366.667 100" || frame == "998466.667 3400" {
+                assert tile.columns == 1 && tile.bounds.height > 3.0
+                if i > 0 { assert tile.bounds.top > layout.frames[i - 1].bounds.top }
+            } else {
+                assert tile.columns == 3 && tile.bounds.top == 0.0
+                assert (tile.bounds.width - 881.0 / 3.0).abs() < 0.000000000001
+                if frame == "881 3" { assert tile.bounds.height == 1.0 }
+                else { assert tile.bounds.height > 1.0 }
+            }
+        }
+    }
+}
+
+test "detached unlabelled geometry retains its own precision" {
+    let c = compose("glide trial 1\nframe 272 1 fill paper {\n line1 = line (0,0.5) (272,0.5) stroke ink width 1\n}\nsay \"Rule.\"", RowPick {})
+    assert c.ok()
+    c.frames[0].height = 1.0001
+    let .Some(plan) = art_layout(c, false, 272) else { assert false; return }
+    assert plan.frames[0].bounds.height == 1.0001
+    assert art_labels_match(c.frames[0], plan.frames[0])
+    c.frames[0].height = 0.9999
+    assert art_layout(c, false, 272) is .None
+    assert !art_labels_match(c.frames[0], plan.frames[0])
+    let small = plan.frames[0].clone()
+    small.bounds.height = 0.9999
+    assert !art_labels_match(c.frames[0], small)
+}
