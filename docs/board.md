@@ -117,10 +117,12 @@ This board has one scene besides the first view. In it the card `pipeline.steps`
 | Place | Reading of `steps` |
 |---|---|
 | Outside of every card, with brackets | Each entry in the brackets is a scene |
+| Outside of every card, without brackets | Left out without a report |
 | In a card | A card, as `pipeline.steps` above |
 | In a table | A column |
 | In the brackets of an arrow | Left out, like other unknown words there |
-| Directly in a scene | Left out. With brackets it is also reported |
+| At the start of a line directly in a scene | Left out. With brackets it is also reported |
+| At an end of an arrow, as in `a -> steps` | A card. D2 refuses this outside of every card |
 
 Write the brackets: `steps: { later: { … } }`. The dotted form `steps.later` makes cards here ([#155](https://github.com/hmdfrds/glideboard/issues/155)).
 
