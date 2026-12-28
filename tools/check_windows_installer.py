@@ -58,6 +58,8 @@ class Reply(BaseHTTPRequestHandler):
 
 
 def compare(server, target):
+    requests = {}
+
     def local(args, **kwargs):
         assert args[:4] == [installer.CURL, "--disable", "--proto", "=https"]
         assert args[-1] == installer.URL and kwargs["timeout"] == 40
@@ -103,6 +105,8 @@ def compare(server, target):
             assert server.seen == expected and runs.call_count == 1, (name, server.seen)
             runs.reset_mock()
             assert not list(target.parent.iterdir())
+            assert name not in requests, name
+            requests[name] = len(server.seen)
             elapsed = monotonic() - start
             code, status = server.result
             assert status == str(expected[-1]).encode("ascii")
@@ -111,6 +115,17 @@ def compare(server, target):
             if name == "truncated":
                 assert code == 18, code
             print(f"Installer {name} {server.seen} curl {code} in {elapsed:.3f}s")
+
+    return requests
+
+
+def complete(requests):
+    """Check the work observed by the server independently of the case list."""
+    once = {"first", "once", "missing", "redirect", "copy", "range", "empty", "truncated", "wrong", "delay"}
+    twice = {"recover", "unavailable", "timeout", "recover wrong"}
+    return (requests.keys() == once | twice and
+            all(requests[name] == 1 for name in once) and
+            all(requests[name] == 2 for name in twice))
 
 
 def check_files(target):
@@ -140,9 +155,13 @@ if __name__ == "__main__":
         worker.start()
         try:
             target = Path(folder) / "sample.txt"
-            compare(server, target)
+            counts = compare(server, target)
             check_files(target)
         finally:
             server.shutdown()
             worker.join()
-    print("PASS  Windows installer transport, fresh bytes and digest refusal.")
+    assert complete(counts), counts
+    # Other cases can still pass when the recovery test disappears.
+    assert not complete({key: n for key, n in counts.items() if key != "recover"})
+    print(f"PASS  Windows installer transport, {len(counts)} cases and {sum(counts.values())} requests, "
+          "fresh bytes and digest refusal.")

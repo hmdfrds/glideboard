@@ -54,7 +54,7 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           python -B tools/check_windows_installer.py | Tee-Object -Variable checks
-          if (@($checks)[-1] -cne 'PASS  Windows installer transport, fresh bytes and digest refusal.') {
+          if (@($checks)[-1] -cne 'PASS  Windows installer transport, 14 cases and 18 requests, fresh bytes and digest refusal.') {
             throw 'Missing installer comparison.'
           }
 
