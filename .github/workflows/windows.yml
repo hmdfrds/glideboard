@@ -95,10 +95,11 @@ jobs:
               throw "No completion message from $($args[0])."
             }
           }
-          Invoke-GlideClient 'Independent board consumer' tools/check_consumer.py 2149dd3da1d58879aa2f4f47858b3ec0e36a4e09 --version 0.1.1 --tag --compare-v010 --hashes `
+          Invoke-GlideClient 'Independent board consumer' tools/check_consumer.py 2149dd3da1d58879aa2f4f47858b3ec0e36a4e09 --version 0.1.1 --tag --windows-2022 --hashes `
             blake3:2adc8f7d54c95a2a0725e20c653056cc2d41c729774081ce5e5acc0fb201b05b `
             blake3:7df230b3231ec4879b7e9e07e68e38075ae6fad0eddc85a3f5cb51fe2faeac48
           blood pkg fetch
+          git diff --exit-code HEAD -- package.lock
           Invoke-GlideClient 'Market table headings' tools/check_board_headers.py "$env:RUNNER_TEMP\headers"
           Invoke-GlideClient 'Linked code' tools/check_board_code.py "$env:RUNNER_TEMP\code"
           Invoke-GlideClient '132 signs' tools/check_board_signs.py "$env:RUNNER_TEMP\signs"

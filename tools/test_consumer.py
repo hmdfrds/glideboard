@@ -1,10 +1,12 @@
-"""Negative controls for the two direct dependencies of the board caller."""
+"""Negative controls for the dependencies and captures of the board caller."""
 
 import contextlib
+import hashlib
 import io
 import unittest
+from unittest.mock import patch
 
-from check_consumer import REPO, VERSION, check_lock
+from check_consumer import REPO, ROOT, VERSION, WINDOWS_2022, check_capture, check_lock
 
 COMMIT = "1" * 40
 HASHES = ("blake3:" + "a" * 64, "blake3:" + "b" * 64)
@@ -54,6 +56,28 @@ class BoardPins(unittest.TestCase):
             for broken in (entry, entry + other + entry):
                 with self.assertRaises(SystemExit):
                     self.inspect(broken)
+
+
+class BoardCaptures(unittest.TestCase):
+    def test_desktop_and_hosted_references_are_separate(self):
+        pictures = ROOT / "docs" / "design" / "pictures"
+        for theme in ("light", "dark"):
+            png = (pictures / f"board-{theme}.png").read_bytes()
+            with self.subTest(theme=theme), contextlib.redirect_stdout(io.StringIO()):
+                check_capture(theme, png, False)
+                with self.assertRaises(SystemExit):
+                    check_capture(theme, png, True)
+                with self.assertRaises(SystemExit):
+                    check_capture(theme, png[:-1], False)
+
+    def test_hosted_reference_covers_every_byte_and_the_selected_theme(self):
+        digest = hashlib.sha256(b"sample").hexdigest()
+        with patch.dict(WINDOWS_2022, light=digest), contextlib.redirect_stdout(io.StringIO()):
+            check_capture("light", b"sample", True)
+            with self.assertRaises(SystemExit):
+                check_capture("light", b"Sample", True)
+            with self.assertRaises(SystemExit):
+                check_capture("dark", b"sample", True)
 
 
 if __name__ == "__main__":
