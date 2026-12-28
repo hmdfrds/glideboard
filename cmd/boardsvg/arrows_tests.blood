@@ -57,3 +57,18 @@ test "a tip touching its box still needs its full triangular base and the correc
         assert arrows_of(s, Frame { strokes: f.strokes.clone(), tips }, areas) is .None
     }
 }
+
+test "a scene whose arrows need more than one canvas is exported whole" {
+    let row = "a -> m: { style.stroke: red }\na -> l: { style.stroke: green }\nb -> m: { style.stroke: blue }\na -> b -> c -> d -> e -> f -> g -> h -> i -> j -> k -> l -> m"
+    let s = first(row)
+    let .Some(f) = still(s, false) else { assert false; return }
+    // Before #151 the painter kept 308 of them and dropped 20, and the export was refused.
+    assert f.strokes.len() == 328 && f.tips.len() == 15
+    assert drawing(row, false).why == ""
+    // Lines and tips are painted apart, and each tip keeps the colour of its own line.
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    let .Some(all) = arrows_of(s, f, areas) else { assert false; return }
+    for a in all { assert a.tips.len() == 1 && a.tips[0].rgb == a.path[0].rgb }
+    let inks = [a.tips[0].rgb for a in all]
+    assert inks[0] != inks[1] && inks[1] != inks[2] && inks[0] != inks[2]
+}
