@@ -1,0 +1,90 @@
+/// Say the scene in words: every box, what it lies in, and the direction of every arrow.
+/// One sentence a line, so a change of one arrow changes one line. Tests in words_tests.blood.
+namespace boardsvg
+
+/// The name a reader sees. Two boxes that look the same also get the name from the source.
+priv fn name_of(s: board.Scene, ix: u64) -> str {
+    let own = plain_name(s.nodes[ix])
+    for k in 0..s.nodes.len() {
+        if k != ix && plain_name(s.nodes[k]) == own { return "$own (${s.nodes[ix].id})" }
+    }
+    own
+}
+
+priv fn plain_name(n: board.Node) -> str { if n.label != "" { n.label.clone() } else { n.id.clone() } }
+
+priv fn box_line(s: board.Scene, ix: u64) -> str {
+    let n = s.nodes[ix]
+    let out = match n.shape {
+        .Table => "Table "
+        .Image => "Picture "
+        .Note => "Note "
+        .Code => "Code "
+        _ => if holds(s, ix) { "Group " } else { "Box " }
+    }
+    out.push(name_of(s, ix))
+    if n.up is .Some(up) { out.push(" in ${name_of(s, up)}") }
+    if n.shape is .Table && n.columns.len() > 0 {
+        out.push(": ")
+        for k in 0..n.columns.len() {
+            if k > 0 { out.push(", ") }
+            out.push(n.columns[k].0)
+            if n.columns[k].1 != "" { out.push(" ${n.columns[k].1}") }
+        }
+    }
+    if n.shape is .Note || n.shape is .Code { out.push(": ${board.note(n)}") }
+    out.push(".")
+    out
+}
+
+priv fn arrow_line(s: board.Scene, k: u64) -> str {
+    let e = s.edges[k]
+    let (a, b) = (name_of(s, e.from), name_of(s, e.to))
+    let out = if e.plain { "Line between $a and $b" } else if e.back { "Arrow both ways between $a and $b" } else { "Arrow from $a to $b" }
+    if e.label != "" { out.push(": ${e.label}") }
+    out.push(".")
+    out
+}
+
+/// What the picture leaves out. It goes into the description and to stderr. No name of
+/// a file and no address is repeated, so none gets into a published page.
+priv fn left_out(s: board.Scene, f: Frame) -> Vec<str> {
+    let all: Vec<str> = []
+    for ix in 0..s.nodes.len() {
+        let n = s.nodes[ix]
+        if n.shape is .Image { all.push("The picture of ${name_of(s, ix)} is not included.") }
+        else if n.icon != "" { all.push("The icon of ${name_of(s, ix)} is not included.") }
+        if n.link != "" { all.push("The link of ${name_of(s, ix)} is not included.") }
+        if n.shape is .Note && !holds(s, ix) && shortened(f, board.note(n)) { all.push("The note ${name_of(s, ix)} is shortened in the picture.") }
+    }
+    for k in 0..s.edges.len() {
+        if !routed(s, s.edges[k]) { all.push("Not drawn, because one end is the other or lies in it: ${arrow_line(s, k)}") }
+    }
+    all
+}
+
+/// The painter ends a line that it cuts with "…". A note that has the sign itself is not cut there.
+priv fn shortened(f: Frame, note: str) -> bool {
+    let sign = "…"
+    for r in f.faces {
+        if !r.text.ends_with(sign) || note.contains(r.text) { continue }
+        let kept = r.text[0..r.text.len - sign.len].trim().clone()
+        if kept != "" && note.contains(kept) { return true }
+    }
+    false
+}
+
+priv fn title_of(b: board.Board, at: u64) -> str {
+    // "Now" is the reader's own name for a first scene without a title.
+    let root = if b.scenes[0].label == "Now" { "Board" } else { b.scenes[0].label.clone() }
+    if at == 0 { return root }
+    "$root · ${b.scenes[at].label}"
+}
+
+priv fn description(s: board.Scene, notes: Vec<str>) -> str {
+    let lines: Vec<str> = []
+    for ix in 0..s.nodes.len() { lines.push(box_line(s, ix)) }
+    for k in drawn(s) { lines.push(arrow_line(s, k)) }
+    for n in notes { lines.push(n.clone()) }
+    std.text.join(lines, "\n")
+}

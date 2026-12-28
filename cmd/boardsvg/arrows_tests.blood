@@ -1,0 +1,40 @@
+namespace boardsvg
+
+test "every kind of arrow is found again with its heads, its light and its dashes" {
+    let s = first("a: One\nb: Two\nc: Three\nd: Four\ne: Five\na -> b\nb <-> c: both\nc -- d: plain\nd -> e: runs { style.animated: true; style.stroke-dash: 3 }\ne <- a")
+    let .Some(f) = still(s, false) else { assert false; return }
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    let .Some(all) = arrows_of(s, f, areas) else { assert false; return }
+    assert [a.edge for a in all] == [0u64, 1, 2, 3, 4]
+    assert [a.tips.len() for a in all] == [1u64, 2, 0, 1, 1]
+    assert [a.lights.len() > 0 for a in all] == [false, false, false, true, false]
+    assert [a.path[0].period > 0.0 for a in all] == [false, false, false, true, false]
+    let .Some(said) = worded(s, f) else { assert false; return }
+    assert said == [1u64, 2, 3]
+}
+
+test "an arrow on the wrong way, a missing piece and a missing head are noticed" {
+    let s = first("a: One\nb: Two\nc: Three\na -> b\nb -> c")
+    let .Some(f) = still(s, false) else { assert false; return }
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    assert arrows_of(s, f, areas) is .Some(_)
+    // The picture of a -> b under a board that says b -> a.
+    let turned = s.clone()
+    turned.edges[0].from = 1
+    turned.edges[0].to = 0
+    assert arrows_of(turned, f, areas) is .None
+    let cut = f.strokes.clone()
+    cut.truncate(cut.len() - 1)
+    assert arrows_of(s, Frame { strokes: cut, tips: f.tips.clone() }, areas) is .None
+    assert arrows_of(s, Frame { strokes: f.strokes.clone(), tips: [f.tips[0]] }, areas) is .None
+    assert arrows_of(s, Frame { strokes: f.strokes.clone(), tips: [f.tips[1], f.tips[0]] }, areas) is .None
+}
+
+test "an arrow from a box to itself or to what lies in it has no route" {
+    let s = first("farm: Farm { bed: Bed; tap: Tap }\nkiln: Kiln\nkiln -> kiln: again\nfarm -> farm.bed: water\nfarm.tap -> farm.bed: drip")
+    assert drawn(s) == [2u64]
+    let .Some(f) = still(s, false) else { assert false; return }
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    let .Some(all) = arrows_of(s, f, areas) else { assert false; return }
+    assert all.len() == 1 && all[0].edge == 2
+}

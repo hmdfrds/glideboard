@@ -1,0 +1,205 @@
+/// Write the painted frame as SVG: rectangles, curves, heads and real text. There is no
+/// script, address, animation or style sheet, and no source text is taken as markup.
+/// Tests in svg_tests.blood.
+namespace boardsvg
+
+priv const MARGIN: f32 = 16.0
+/// The same bound as the export of a drawing, `SVG_BYTES` in pkg/glide/svg.blood.
+priv const MAX_SVG: u64 = 4194304
+
+/// Either `text` is a whole page, or `why` says what stopped it.
+priv struct Export { text: str = "", why: str = "", notes: Vec<str> = [] }
+
+/// `x` and `y` are taken off every place, so the page starts at zero.
+@derive(Copy)
+priv struct Page { x: f32, y: f32, w: u64, h: u64 }
+
+/// A copy of the private helper in pkg/glide/svg.blood, for these two packages share nothing.
+priv fn escape_xml(text: str) -> str {
+    let out = ""
+    let at = 0u64
+    while at < text.len {
+        let ch = std.text.decode_char(text, at)
+        match ch.c {
+            38 => out.push("&amp;")
+            60 => out.push("&lt;")
+            62 => out.push("&gt;")
+            34 => out.push("&quot;")
+            39 => out.push("&apos;")
+            _ => out.push_char(ch.c)
+        }
+        at += ch.len
+    }
+    out
+}
+
+/// The rule for captions of a drawing (`caption_control` in pkg/glide/caption.blood): XML cannot
+/// hold most control characters, and signs that turn the direction of text can make it say
+/// something else than its source. Tabs and new lines may stand in code.
+priv fn writable(text: str) -> bool {
+    let at = 0u64
+    while at < text.len {
+        let ch = std.text.decode_char(text, at)
+        let c = ch.c
+        if (c < 0x20 && c != 9 && c != 10) || (c >= 0x7f && c <= 0x9f) || c == 0x061c || c == 0x200e || c == 0x200f ||
+           (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c == 0xfeff || c == 0xfffe || c == 0xffff { return false }
+        at += ch.len
+    }
+    true
+}
+
+priv fn hex(rgb: u32) -> str {
+    let digits = "0123456789abcdef"
+    let out = "#"
+    for shift in [20u32, 16, 12, 8, 4, 0] {
+        let at = ((rgb >> shift) & 15).to_u64()
+        out.push(digits[at..at + 1])
+    }
+    out
+}
+
+/// Two decimals are a hundredth of a point.
+priv fn num(x: f32) -> str {
+    let out = ""
+    std.text.push_f64_trimmed(mut out, x.to_f64(), 2u8)
+    if out == "-0" { "0" } else { out }
+}
+
+priv fn spot(p: Page, d: Dot) -> str { "${num(d.x - p.x)} ${num(d.y - p.y)}" }
+
+/// A hex colour, "none" for a clear one. A half clear one is not part of a still board.
+priv fn shade(c: ui.Color) -> Option<str> {
+    if c.a <= 0.0 { return .Some("none") }
+    if c.a < 0.999 { return .None }
+    .Some(hex(packed(c.r, c.g, c.b)))
+}
+
+/// The engine draws an outline inside of the box and SVG draws it on the edge.
+priv fn rect_svg(p: Page, m: ui.PaintRect) -> Option<str> {
+    let fill = shade(m.fill) ?? return .None
+    let b = m.border_w
+    let round = std.num.max(std.num.min(m.radius, std.num.min(m.at.w, m.at.h) / 2.0) - b / 2.0, 0.0)
+    let out = "<rect x=\"${num(m.at.x - p.x + b / 2.0)}\" y=\"${num(m.at.y - p.y + b / 2.0)}\" width=\"${num(m.at.w - b)}\" height=\"${num(m.at.h - b)}\" rx=\"${num(round)}\" fill=\"$fill\""
+    if b > 0.0 {
+        let line = shade(m.border_color) ?? return .None
+        out.push(" stroke=\"$line\" stroke-width=\"${num(b)}\"")
+    }
+    out.push("/>")
+    .Some(out)
+}
+
+priv fn weight_of(face: u8) -> str {
+    if face == ui.FACE_MEDIUM { "500" } else if face == ui.FACE_SEMIBOLD { "600" } else if face == ui.FACE_BOLD { "700" } else { "400" }
+}
+
+/// `textLength` keeps a line as wide as the box was made for, also in another font.
+priv fn text_svg(p: Page, r: Run) -> str {
+    let (x, anchor) = if r.align == 1 { (r.x + r.w / 2.0, "middle") } else if r.align == 2 { (r.x + r.w, "end") } else { (r.x, "start") }
+    let out = "<text x=\"${num(x - p.x)}\" y=\"${num(r.y - p.y + r.h / 2.0 + r.rise)}\" font-size=\"${num(r.size)}\" font-weight=\"${weight_of(r.face)}\" text-anchor=\"$anchor\" textLength=\"${num(r.advance)}\" fill=\"${hex(r.rgb)}\""
+    if r.face == ui.FACE_MONO { out.push(" font-family=\"Cascadia Mono, Consolas, monospace\"") }
+    out.push(" xml:space=\"preserve\">${escape_xml(r.text)}</text>")
+    out
+}
+
+priv fn curve_svg(p: Page, path: Vec<Stroke>) -> str {
+    let out = "M${spot(p, path[0].a)}"
+    for q in path { out.push("Q${spot(p, q.b)} ${spot(p, q.c)}") }
+    out
+}
+
+/// One arrow is one line of the file, with its number in the source as its name.
+priv fn arrow_svg(p: Page, a: Arrow) -> str {
+    let q = a.path[0]
+    let out = "<g id=\"arrow-${a.edge + 1}\"><path d=\"${curve_svg(p, a.path)}\" fill=\"none\" stroke=\"${hex(q.rgb)}\" stroke-width=\"${num(q.wide)}\""
+    if q.period > 0.0 { out.push(" stroke-dasharray=\"${num(q.period * q.duty)} ${num(q.period * (1.0 - q.duty))}\"") }
+    else { out.push(" stroke-linecap=\"round\"") }
+    out.push("/>")
+    for l in a.lights {
+        // With a length of 1 the dash is the visible part, moved to where it begins.
+        out.push("<path d=\"${curve_svg(p, [l])}\" pathLength=\"1\" fill=\"none\" stroke=\"${hex(l.rgb)}\" stroke-width=\"${num(l.wide)}\"")
+        if l.from > 0.0 || l.to < 1.0 { out.push(" stroke-dasharray=\"${num(l.to - l.from)} 1\" stroke-dashoffset=\"${num(-l.from)}\"") }
+        out.push("/>")
+    }
+    for t in a.tips { out.push("<path d=\"M${spot(p, t.a)}L${spot(p, t.b)}L${spot(p, t.c)}Z\" fill=\"${hex(t.rgb)}\"/>") }
+    out.push("</g>\n")
+    out
+}
+
+/// The painted board with free space around it.
+priv fn page_of(f: Frame) -> Option<Page> {
+    let (left, top, right, bottom) = (ROOM, ROOM, 0.0f32, 0.0f32)
+    let places = [m.at for m in f.groups]
+    for m in f.cards { places.push(m.at) }
+    for m in f.pills { places.push(m.at) }
+    for a in places {
+        left = std.num.min(left, a.x)
+        top = std.num.min(top, a.y)
+        right = std.num.max(right, a.x + a.w)
+        bottom = std.num.max(bottom, a.y + a.h)
+    }
+    // A curve stays between its points, also the one that pulls it.
+    for q in f.strokes {
+        for d in [q.a, q.b, q.c] {
+            left = std.num.min(left, d.x)
+            top = std.num.min(top, d.y)
+            right = std.num.max(right, d.x)
+            bottom = std.num.max(bottom, d.y)
+        }
+    }
+    if right <= left || bottom <= top { return .None }
+    let w = -std.f32.floor(-(right - left + MARGIN * 2.0))
+    let h = -std.f32.floor(-(bottom - top + MARGIN * 2.0))
+    .Some(Page { x: left - MARGIN, y: top - MARGIN, w: w.to_u64(), h: h.to_u64() })
+}
+
+priv fn layer(p: Page, name: str, marks: Vec<ui.PaintRect>, runs: Vec<Run>) -> Option<str> {
+    let out = "<g id=\"$name\">\n"
+    for m in marks {
+        out.push(rect_svg(p, m) ?? return .None)
+        out.push("\n")
+    }
+    for r in runs {
+        out.push(text_svg(p, r))
+        out.push("\n")
+    }
+    out.push("</g>\n")
+    .Some(out)
+}
+
+priv fn all_writable(runs: Vec<Run>) -> bool { runs.all(|r| writable(r.text)) }
+
+priv fn refused(why: str) -> Export { Export { why: why.clone() } }
+
+/// The page for one scene from what was painted of it. Anything that cannot be matched to
+/// the scene refuses the whole page, because a picture with a part missing looks finished.
+priv fn page_svg(s: board.Scene, f: Frame, title: str, dark: bool) -> Export {
+    if !full_size(f) { return refused("The scene is too large for one page.") }
+    let areas = areas_of(s, f) ?? return refused("A box is missing from the painted scene.")
+    let arrows = arrows_of(s, f, areas) ?? return refused("An arrow does not match the painted scene.")
+    let said = worded(s, f) ?? return refused("The words of an arrow are missing from the painted scene.")
+    if !text_complete(s, f) { return refused("A text does not fit into its box. Give the box more width or shorten the text.") }
+    let notes = left_out(s, f)
+    let about = description(s, notes)
+    if !writable(title) || !writable(about) || !all_writable(f.names) || !all_writable(f.faces) || !all_writable(f.said) {
+        return refused("The scene has a control character.")
+    }
+    let p = page_of(f) ?? return refused("The scene has no boxes.")
+    let unknown = "The painted scene has a colour that is partly clear."
+    let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${p.w}\" height=\"${p.h}\" viewBox=\"0 0 ${p.w} ${p.h}\" role=\"img\" aria-labelledby=\"title\" aria-describedby=\"desc\" font-family=\"Segoe UI, Arial, sans-serif\">\n"
+    out.push("<title id=\"title\">${escape_xml(title)}</title>\n<desc id=\"desc\">${escape_xml(about)}</desc>\n")
+    out.push("<rect width=\"${p.w}\" height=\"${p.h}\" fill=\"${hex(style_of(dark).ink.page)}\"/>\n")
+    // The order of the painter: boxes, over them the arrows, the cards, the words of the arrows.
+    out.push(layer(p, "groups", f.groups, f.names) ?? return refused(unknown))
+    out.push("<g id=\"arrows\">\n")
+    for a in arrows { out.push(arrow_svg(p, a)) }
+    out.push("</g>\n")
+    out.push(layer(p, "cards", f.cards, f.faces) ?? return refused(unknown))
+    out.push("<g id=\"labels\">\n")
+    for k in 0..said.len() {
+        let pill = rect_svg(p, f.pills[k]) ?? return refused(unknown)
+        out.push("<g id=\"label-${said[k] + 1}\">$pill${text_svg(p, f.said[k])}</g>\n")
+    }
+    out.push("</g>\n</svg>\n")
+    if out.len > MAX_SVG { return refused("The page is larger than 4 MiB.") }
+    Export { text: out, notes }
+}

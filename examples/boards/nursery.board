@@ -1,0 +1,13 @@
+title: Seed to shoot
+seed: Seed { style.fill: green; left: 0; top: 40 }
+tray: Nursery tray { left: 260; top: 40 }
+leaf: First leaf { style.fill: yellow; left: 540; top: 40 }
+seed -> tray: plant
+tray -> leaf: grow
+scenarios: {
+  later: Later {
+    leaf.style.fill: green
+    shoot: Young shoot { left: 800; top: 40 }
+    leaf -> shoot
+  }
+}

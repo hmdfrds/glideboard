@@ -1,0 +1,72 @@
+namespace boardsvg
+
+fn drawing(text: str, dark: bool) -> Export {
+    let s = first(text)
+    let .Some(f) = still(s, dark) else { return refused("no frame") }
+    page_svg(s, f, "Board", dark)
+}
+
+/// Cards that stand by hand, so turning an arrow cannot move them.
+const FIXED: str = "a: Seed { left: 0; top: 40 }\nb: Tray { left: 260; top: 40 }\nc: Leaf { left: 540; top: 40 }\n"
+
+test "turning one arrow changes that arrow, its words and its sentence, and nothing else" {
+    for dark in [false, true] {
+        let a = drawing("${FIXED}a -> b: plant\nb -> c: grow", dark)
+        let b = drawing("${FIXED}b -> a: plant\nb -> c: grow", dark)
+        assert a.why == "" && b.why == "" && a.text != b.text
+        let (x, y) = ([l.clone() for l in a.text.split("\n")], [l.clone() for l in b.text.split("\n")])
+        assert x.len() == y.len()
+        let changed = [k for k in 0..x.len() if x[k] != y[k]]
+        for k in changed {
+            assert x[k].starts_with("<g id=\"arrow-1\">") || x[k].starts_with("<g id=\"label-1\">") || x[k].contains("Arrow from Seed to Tray: plant.")
+        }
+        assert changed.any(|k| x[k].starts_with("<g id=\"arrow-1\">"))
+        assert changed.any(|k| y[k].contains("Arrow from Tray to Seed: plant."))
+    }
+}
+
+test "words of the board are text and never markup" {
+    let e = drawing("a: \"<script>alert('x')</script> & more\"\nb: x\" onload=\"y\na -> b: \"</text><g>\"", false)
+    assert e.why == ""
+    assert e.text.contains("x&quot; onload=&quot;y")
+    assert !e.text.contains("<script") && !e.text.contains("</text><g>") && e.text.contains("&lt;script&gt;")
+    for part in ["href", "<style", "<animate", "<image", "<foreignObject", "url("] { assert !e.text.contains(part) }
+}
+
+test "a control character refuses the page" {
+    assert !writable("a\u{202e}b") && !writable("a\u{1}b") && !writable("a\u{85}b") && writable("tab\tand line\nand ü 水")
+    assert drawing("a: One\u{7}", false).why != "" && drawing("a: One\u{7}", false).text == ""
+}
+
+test "a painted scene that does not match refuses the page" {
+    let s = first("${FIXED}a -> b: plant\nb -> c: grow")
+    let .Some(f) = still(s, false) else { assert false; return }
+    assert page_svg(s, f, "Board", false).why == ""
+    let more = s.clone()
+    more.nodes.push(board.Node { id: "d", label: "Lost", up: .None })
+    let e = page_svg(more, f, "Board", false)
+    assert e.text == "" && e.why.contains("box")
+    let quiet = s.clone()
+    quiet.edges[0].label = "other"
+    assert page_svg(quiet, f, "Board", false).why.contains("words")
+}
+
+test "a light keeps its place on the curve, and a clear colour is refused" {
+    let p = Page { x: 0.0, y: 0.0, w: 1, h: 1 }
+    let q = Stroke { a: Dot {}, b: Dot { x: 5.0 }, c: Dot { x: 10.0 }, wide: 1.6, from: 0.0, to: 1.0, period: 0.0, duty: 0.5, rgb: 0x102030 }
+    let out = arrow_svg(p, Arrow { edge: 0, path: [q], lights: [Stroke { wide: 4.0, from: 0.42, to: 0.58, ..q }] })
+    assert out.contains("M0 0Q5 0 10 0") && out.contains("stroke=\"#102030\"")
+    assert out.contains("pathLength=\"1\"") && out.contains("stroke-dasharray=\"0.16 1\" stroke-dashoffset=\"-0.42\"")
+    let half = ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 4.0, 4.0), fill: ui.Color.from_rgb(0xffffff, 0.5) }
+    assert rect_svg(p, half) is .None
+}
+
+test "the page is as large as what is on it, with free space around" {
+    let s = first("a: Seed { left: 0; top: 40 }\nb: Tray { left: 260; top: 40 }")
+    let .Some(f) = still(s, false) else { assert false; return }
+    let .Some(p) = page_of(f) else { assert false; return }
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    assert (areas[0].x - p.x - MARGIN).abs() < 0.01 && (areas[0].y - p.y - MARGIN).abs() < 0.01
+    let right = areas[1].x + areas[1].w - p.x + MARGIN
+    assert p.w.to_f32() >= right && p.w.to_f32() < right + 1.0
+}

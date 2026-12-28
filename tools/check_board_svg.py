@@ -1,0 +1,245 @@
+"""Check the SVG export of a board through the built program (#111, docs/board-svg.md).
+
+Each rule of `audit` is also run on a page that breaks it, so a rule that catches
+nothing fails here. Pixels are not compared. That needs a browser and is a step in the guide.
+"""
+
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+if not __debug__:
+    raise SystemExit("This check requires Python assertions. Remove -O and PYTHONOPTIMIZE.")
+
+ROOT = Path(__file__).resolve().parents[1]
+BOARDS = ROOT / "examples" / "boards"
+SVG = "{http://www.w3.org/2000/svg}"
+SPACE = "{http://www.w3.org/XML/1998/namespace}space"
+# The whole vocabulary of cmd/boardsvg/svg.blood. Anything else is refused, so a script,
+# an address, an event handler or a style sheet needs no rule of its own.
+ALLOWED = {
+    "svg": {"width", "height", "viewBox", "role", "aria-labelledby", "aria-describedby", "font-family"},
+    "title": {"id"}, "desc": {"id"}, "g": {"id"},
+    "rect": {"x", "y", "width", "height", "rx", "fill", "stroke", "stroke-width"},
+    "path": {"d", "fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "pathLength"},
+    "text": {"x", "y", "font-size", "font-weight", "font-family", "text-anchor", "textLength", "fill", SPACE},
+}
+FAMILIES = {"Segoe UI, Arial, sans-serif", "Cascadia Mono, Consolas, monospace"}
+PINNED = ("seed: Seed {{ left: 0; top: 40 }}\ntray: Tray {{ left: 260; top: 40 }}\n"
+          "leaf: Leaf {{ left: 540; top: 40 }}\n{}: plant\ntray -> leaf: grow\n")
+
+
+def run(program, *arguments, data=b""):
+    return subprocess.run([program, *arguments], input=data, capture_output=True, timeout=60)
+
+
+def export(program, *arguments, data=b""):
+    done = run(program, *arguments, data=data)
+    assert done.returncode == 0, (arguments, done.returncode, done.stderr[:400])
+    return done.stdout.decode("utf-8"), done.stderr.decode("utf-8")
+
+
+def refused(program, status, words, *arguments, data=b""):
+    """A refusal says why and writes no part of a picture."""
+    done = run(program, *arguments, data=data)
+    assert done.returncode == status and not done.stdout, (arguments, done.returncode, done.stdout[:80])
+    assert words in done.stderr.decode("utf-8"), (words, done.stderr[:400])
+
+
+def layer(page, name):
+    found = [g for g in page.findall(SVG + "g") if g.get("id") == name]
+    assert len(found) == 1, ("layer", name)
+    return found[0]
+
+
+def audit(text):
+    """The rules for every page. Returns its root."""
+    assert not re.search(r"<[!?]", text), "a declaration, comment or instruction"
+    page = ET.fromstring(text)
+    assert page.tag == SVG + "svg"
+    ids = [e.get("id") for e in page.iter() if e.get("id") is not None]
+    assert len(ids) == len(set(ids)), "an id is used twice"
+    for e in page.iter():
+        name = e.tag.removeprefix(SVG)
+        assert name in ALLOWED and e.tag.startswith(SVG), ("element", e.tag)
+        assert not set(e.attrib) - ALLOWED[name], ("attribute", name, e.attrib)
+        assert e.get("font-family", "Segoe UI, Arial, sans-serif") in FAMILIES, "font"
+        for key in ("fill", "stroke"):
+            assert re.fullmatch(r"none|#[0-9a-f]{6}", e.get(key, "none")), ("colour", e.get(key))
+    wide, high = float(page.get("width")), float(page.get("height"))
+    assert page.get("viewBox") == f"0 0 {page.get('width')} {page.get('height')}" and wide > 0 and high > 0
+    assert page.get("role") == "img" and page.get("aria-labelledby") == "title" and page.get("aria-describedby") == "desc"
+    assert page[0].tag == SVG + "title" and page[0].text and page[1].tag == SVG + "desc" and page[1].text
+    assert [g.get("id") for g in page.findall(SVG + "g")] == ["groups", "arrows", "cards", "labels"]
+    for r in page.iter(SVG + "rect"):
+        x, y, w, h = (float(r.get(k, "0")) for k in ("x", "y", "width", "height"))
+        assert w > 0 and h > 0 and x >= 0 and y >= 0 and x + w <= wide + 0.01 and y + h <= high + 0.01, "a box over the edge"
+    for t in page.iter(SVG + "text"):
+        x, y, long = (float(t.get(k)) for k in ("x", "y", "textLength"))
+        left = x - long * {"start": 0, "middle": 0.5, "end": 1}[t.get("text-anchor")]
+        # A text may be one point wider than its room, as in the window.
+        assert t.text and left >= -1 and left + long <= wide + 1 and 0 < y < high, ("text over the edge", t.text)
+    return page
+
+
+def sentences(page):
+    return page[1].text.split("\n")
+
+
+def arrows(page):
+    return [g.get("id") for g in layer(page, "arrows")]
+
+
+def words(page):
+    return [t.text for t in page.iter(SVG + "text")]
+
+
+def controls(text):
+    """Break one good page in every way that `audit` has to notice."""
+    box = re.search(r'<rect x="[^"]*" y="[^"]*" width="', text).group()
+    broken = {
+        "script": text.replace("</desc>", "</desc><script>1</script>", 1),
+        "handler": text.replace(box, box.replace("<rect", '<rect onload="1"'), 1),
+        "address": text.replace(box, box.replace("<rect", '<rect href="https://example.com"'), 1),
+        "animation": text.replace("</svg>", "<animate/></svg>"),
+        "remote paint": re.sub(r'fill="#[0-9a-f]{6}"', 'fill="url(https://example.com)"', text, count=1),
+        "entity": "<!DOCTYPE svg>" + text,
+        "twin id": text.replace('id="cards"', 'id="arrows"', 1),
+        "no description": re.sub(r"<desc id=\"desc\">.*?</desc>", '<desc id="desc"></desc>', text, flags=re.S),
+        "lost layer": re.sub(r'<g id="labels">.*</g>\n</svg>', "</svg>", text, flags=re.S),
+        "box outside": text.replace(box, '<rect x="99999" y="0" width="', 1),
+        "text outside": re.sub(r'<text x="[^"]*"', '<text x="99999"', text, count=1),
+        "cut short": text[:-8],
+    }
+    for name, page in broken.items():
+        assert page != text, ("control changed nothing", name)
+        try:
+            audit(page)
+        except (AssertionError, ET.ParseError):
+            continue
+        raise AssertionError(f"The check does not notice: {name}")
+    return len(broken)
+
+
+def nursery(program):
+    path = str(BOARDS / "nursery.board")
+    seen = []
+    for theme in ("light", "dark"):
+        text, notes = export(program, path, "--theme", theme)
+        assert notes == "" and export(program, path, "--theme", theme)[0] == text, "not repeatable"
+        page = audit(text)
+        assert page[0].text == "Seed to shoot"
+        assert sentences(page) == ["Box Seed.", "Box Nursery tray.", "Box First leaf.",
+                                   "Arrow from Seed to Nursery tray: plant.", "Arrow from Nursery tray to First leaf: grow."]
+        assert arrows(page) == ["arrow-1", "arrow-2"]
+        assert words(page) == ["Seed", "Nursery tray", "First leaf", "plant", "grow"]
+        # The places written in the source, on the page at full size.
+        cards = [r for r in layer(page, "cards").findall(SVG + "rect") if r.get("stroke")]
+        assert len(cards) == 3
+        x, y = ([float(r.get(k)) for r in cards] for k in ("x", "y"))
+        assert abs(x[1] - x[0] - 260) < 0.02 and abs(x[2] - x[0] - 540) < 0.02 and max(y) - min(y) < 0.02
+        seen.append((text, re.sub(r"#[0-9a-f]{6}", "#", text)))
+    assert seen[0][0] != seen[1][0] and seen[0][1] == seen[1][1], "the theme may change colours only"
+    later, _ = export(program, path, "--scene", "later")
+    page = audit(later)
+    assert page[0].text == "Seed to shoot · Later"
+    assert "Box Young shoot." in sentences(page) and sentences(page)[-1] == "Arrow from First leaf to Young shoot."
+    assert arrows(page) == ["arrow-1", "arrow-2", "arrow-3"]
+    refused(program, 1, "Scenes: later", path, "--scene", "sooner")
+    return seen[0][0]
+
+
+def reversal(program):
+    """Turn one arrow. Only its own line, its words and its sentence may change."""
+    pages = [export(program, "-", data=PINNED.format(way).encode())[0] for way in ("seed -> tray", "tray -> seed")]
+    for page in pages:
+        audit(page)
+    before, after = (page.splitlines() for page in pages)
+    assert len(before) == len(after)
+    changed = [(a, b) for a, b in zip(before, after) if a != b]
+    for a, _ in changed:
+        assert a.startswith(('<g id="arrow-1">', '<g id="label-1">')) or "Arrow from Seed to Tray: plant." in a, a
+    assert any(a.startswith('<g id="arrow-1">') for a, _ in changed)
+    assert any("Arrow from Tray to Seed: plant." in b for _, b in changed)
+    # The head of an arrow is its last path, and the first point there is the tip.
+    tips = []
+    for page in pages:
+        head = layer(ET.fromstring(page), "arrows")[0][-1].get("d")
+        tips.append(float(re.match(r"M(\S+) ", head).group(1)))
+    assert tips[0] > tips[1], "the head did not go to the other box"
+
+
+def market(program):
+    path = str(BOARDS / "market.board")
+    for theme in ("light", "dark"):
+        text, notes = export(program, path, "--theme", theme)
+        page = audit(text)
+        assert notes == "", notes
+        said = sentences(page)
+        for want in ("Group Harbour.", "Box Fishing boat in Harbour.", "Group Market hall.", "Box Till in Market hall.",
+                     "Table Stock: item text, crates int, landed date.", "Box Market keeper.",
+                     "Arrow from Ice house to Scales: cart.", "Arrow both ways between Stock and Market keeper: check.",
+                     "Line between rule and Market keeper.", "Arrow from Market keeper to count: runs."):
+            assert want in said, (want, said)
+        assert arrows(page) == [f"arrow-{k}" for k in range(1, 11)]
+        assert [g.get("id") for g in layer(page, "labels")] == [f"label-{k}" for k in (1, 2, 3, 4, 5, 6, 7, 8, 10)]
+        shown = words(page)
+        for want in ("Harbour", "Quay", "Market hall", "Bread stall", "Stock", "crates", "date", "Market keeper"):
+            assert want in shown, want
+        assert '"ice <now> & soon"' in "".join(shown), "code has to stay as it was written"
+
+
+def omissions(program):
+    source = b"a: Boat { icon: star; link: https://example.com/private }\nb: Quay\na -> b\nb -> b: again\n"
+    text, notes = export(program, "-", data=source)
+    said = sentences(audit(text))
+    for want in ("The icon of Boat is not included.", "The link of Boat is not included.",
+                 "Not drawn, because one end is the other or lies in it: Arrow from Quay to Quay: again."):
+        assert want in said and want in notes.splitlines(), want
+    assert "example.com" not in text and arrows(ET.fromstring(text)) == ["arrow-1"]
+
+
+def hostile(program):
+    text, _ = export(program, "-", data=b'a: "<script>alert(1)</script> & more"\nb: "]]> &lt;"\na -> b\n')
+    assert "<script>alert(1)</script> & more" in words(audit(text)) and "]]> &lt;" in words(ET.fromstring(text))
+    assert "<script" not in text
+
+
+def refusals(program):
+    refused(program, 1, "Line 2:", "-", data=b"a: One\nb: {{{\n")
+    refused(program, 1, "no boxes", "-", data=b"# nothing\n")
+    refused(program, 1, "UTF-8", "-", data=b"a: \xff\n")
+    refused(program, 1, "control character", "-", data="a: One\u202e two\n".encode())
+    refused(program, 1, "separators", "-", data=b"a;" * 1025)
+    refused(program, 3, "Expected a board", "-", data=b"#" * 65537)
+    refused(program, 2, "boardsvg FILE.board", "x.glide")
+    refused(program, 2, "boardsvg FILE.board", "-", "--theme", "auto")
+    with tempfile.TemporaryDirectory(prefix="board-svg-") as folder:
+        refused(program, 3, "Expected a board", str(Path(folder) / "none.board"))
+        path = Path(folder) / "two words.board"
+        source = b"a: One\r\nb: Two\r\na -> b\r\n"
+        path.write_bytes(source)
+        from_file, _ = export(program, str(path))
+        assert from_file == export(program, "-", data=source.replace(b"\r\n", b"\n"))[0], "line ends change the page"
+        assert path.read_bytes() == source and len(list(Path(folder).iterdir())) == 1, "the input was touched"
+
+
+def main():
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: check_board_svg.py BOARDSVG")
+    program = sys.argv[1]
+    page = nursery(program)
+    noticed = controls(page)
+    reversal(program)
+    market(program)
+    omissions(program)
+    hostile(program)
+    refusals(program)
+    print(f"PASS  Board SVG in both themes, one turned arrow, omissions, refusals and {noticed} broken pages")
+
+
+if __name__ == "__main__":
+    main()

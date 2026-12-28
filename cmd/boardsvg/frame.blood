@@ -1,0 +1,228 @@
+/// Run the board's own painter off screen and keep what it painted. Nothing here
+/// measures, places or colours a box, so the export cannot drift from the window.
+/// Reads Decl of Blood 0.0.21 as tools/board_code/capture.blood does.
+/// Tests in frame_tests.blood.
+namespace boardsvg
+
+/// The room is far larger than a board, so the painter keeps it at full size.
+/// At full size no group with a card in it closes (`open_ones` in draw.blood).
+priv const ROOM: f32 = 8192.0
+/// The painter's free space on each side of a board, `AIR` in draw.blood.
+priv const EDGE: f32 = 16.0
+
+priv struct Sheet { state: boardview.State, held: boardview.Held }
+
+@derive(Copy, Eq)
+priv struct Dot { x: f32 = 0.0, y: f32 = 0.0 }
+
+/// One line of text in its box. `advance` and `rise` come from the font (`measure`).
+priv struct Run {
+    text: str, x: f32, y: f32, w: f32, h: f32, size: f32, face: u8, align: u8, rgb: u32
+    advance: f32 = 0.0
+    /// How far the baseline lies below the middle of the box.
+    rise: f32 = 0.0
+}
+
+/// One quadratic piece of an arrow. `from` and `to` are the visible part of its length.
+@derive(Copy)
+priv struct Stroke { a: Dot, b: Dot, c: Dot, wide: f32, from: f32, to: f32, period: f32, duty: f32, rgb: u32 }
+
+/// An arrow head. `a` is its point.
+@derive(Copy)
+priv struct Tip { a: Dot, b: Dot, c: Dot, rgb: u32 }
+
+/// Everything painted, in painting order. `groups` and `names` belong to boxes that hold
+/// others, `cards` and `faces` to the other boxes, `pills` and `said` to the words of arrows.
+priv struct Frame {
+    groups: Vec<ui.PaintRect> = [], names: Vec<Run> = []
+    cards: Vec<ui.PaintRect> = [], faces: Vec<Run> = []
+    pills: Vec<ui.PaintRect> = [], said: Vec<Run> = []
+    strokes: Vec<Stroke> = [], tips: Vec<Tip> = []
+}
+
+priv fn style_of(dark: bool) -> boardview.Style {
+    let style = if dark { boardview.DARK.style() } else { boardview.LIGHT.style() }
+    // The lights on a flowing arrow stand still in the middle of it.
+    style.calm = true
+    style
+}
+
+/// Only the chosen scene, so there is no bar with the names of the others.
+priv fn sheet_of(scene: board.Scene, dark: bool) -> Sheet {
+    let state = boardview.State.of("")
+    state.board = board.Board { scenes: [scene.clone()] }
+    Sheet { state, held: boardview.Held { style: style_of(dark) } }
+}
+
+priv fn draw_sheet(s: Sheet, mut v: ui.View<boardview.Msg>) {
+    boardview.small(mut v, s.state, ROOM, ROOM, s.held)
+}
+
+priv fn packed(r: f32, g: f32, b: f32) -> u32 {
+    (ui.linear_to_srgb_u8(r).to_u32() << 16) | (ui.linear_to_srgb_u8(g).to_u32() << 8) | ui.linear_to_srgb_u8(b).to_u32()
+}
+
+/// The engine keeps strokes and heads as premultiplied half floats. A still board
+/// is opaque, so an ink that is not means that this is some other drawing.
+priv fn half_ink(ink: simd<f16, 4>) -> Option<u32> {
+    let c = std.simd.f16x4.to_array(ink)
+    if c[3u64].to_f32() < 0.999 { return .None }
+    .Some(packed(c[0u64].to_f32(), c[1u64].to_f32(), c[2u64].to_f32()))
+}
+
+priv fn stroke_of(st: ui.engine.StrokeInst) -> Option<Stroke> {
+    let p = std.simd.f32x4.to_array(st.ctrl)
+    let q = std.simd.f32x4.to_array(st.end_w)
+    let arc = std.simd.f16x4.to_array(st.arc)
+    let meta = std.simd.u32x4.to_array(st.meta)
+    if meta[3u64] != ui.engine.STROKE_BEZIER { return .None }
+    let rgb = half_ink(st.ink) ?? return .None
+    let dashed = (meta[2u64] & ui.CAP_DASH) != 0
+    .Some(Stroke {
+        a: Dot { x: p[0u64], y: p[1u64] }, b: Dot { x: p[2u64], y: p[3u64] }, c: Dot { x: q[0u64], y: q[1u64] }
+        wide: q[2u64] * 2.0, from: arc[0u64].to_f32(), to: arc[1u64].to_f32()
+        period: if dashed { arc[3u64].to_f32() } else { 0.0 }, duty: meta[1u64].to_f32() / 255.0, rgb
+    })
+}
+
+priv fn tip_of(t: ui.engine.TriInst) -> Option<Tip> {
+    let a = std.simd.f32x2.to_array(t.a)
+    let b = std.simd.f32x2.to_array(t.b)
+    let c = std.simd.f32x2.to_array(t.c)
+    let rgb = half_ink(t.ink_a) ?? return .None
+    .Some(Tip { a: Dot { x: a[0u64], y: a[1u64] }, b: Dot { x: b[0u64], y: b[1u64] }, c: Dot { x: c[0u64], y: c[1u64] }, rgb })
+}
+
+/// The painted frame, or none when the painter did something this export does not know.
+/// All layers fill the same ground, so their local places share one origin.
+priv fn frame_of(d: ui.engine.Decl) -> Option<Frame> {
+    let ground = ui.key("board").child("ground")
+    let boxes = d.find(ground.child("boxes")) ?? return .None
+    let cards = d.find(ground.child("cards")) ?? return .None
+    let words = d.find(ground.child("words")) ?? return .None
+    // A canvas drops what is over its capacity. The window would show a gap there.
+    for c in d.canvases { if c.dropped != 0 { return .None } }
+    let f = Frame {}
+    for p in d.paints {
+        if p.node == boxes { f.groups.push(p.mark) }
+        else if p.node == cards { f.cards.push(p.mark) }
+        else if p.node == words { f.pills.push(p.mark) }
+        else { return .None }
+    }
+    let bytes = d.bytes.view_of()
+    for t in d.paint_texts {
+        let at = t.byte_off.to_u64()
+        let run = Run {
+            text: std.text.from_utf8_lossy(bytes[at..at + t.byte_len.to_u64()])
+            x: t.x, y: t.y, w: t.w, h: t.h, size: t.size_pt, face: t.face, align: t.align
+            rgb: (t.rgb[0u64].to_u32() << 16) | (t.rgb[1u64].to_u32() << 8) | t.rgb[2u64].to_u32()
+        }
+        if t.color_a < 0.999 { return .None }
+        if t.node == boxes { f.names.push(move run) }
+        else if t.node == cards { f.faces.push(move run) }
+        else if t.node == words { f.said.push(move run) }
+        else { return .None }
+    }
+    for st in d.strokes { f.strokes.push(stroke_of(st) ?? return .None) }
+    for t in d.tris { f.tips.push(tip_of(t.tri) ?? return .None) }
+    .Some(f)
+}
+
+/// The width of each line and the place of its baseline, from the font that painted it.
+/// The shell centres ascent and descent in the box (`emit_line` in Blood's text_win.c).
+priv fn measure(mut runs: Vec<Run>, window: ui.Window) -> bool needs { ui.WindowHost } {
+    for i in 0..runs.len() {
+        let (size, face) = (runs[i].size, runs[i].face)
+        let font = window.font_metrics(size, face) ?? return false
+        let advance = window.measure_text(runs[i].text, size, face, "")
+        if !(advance > 0.0) { return false }
+        runs[i].advance = advance
+        runs[i].rise = (font.ascent - font.descent) / 2.0
+    }
+    true
+}
+
+priv fn paint_frame(scene: board.Scene, dark: bool) -> Option<Frame> needs { ui.WindowHost } {
+    // Only the fonts of the window are used. Nothing is presented.
+    let window = ui.Window.open(64.0, 64.0, "Board export", if dark { .Dark } else { .Light }, .Headless { scale: .Scale1x })
+    if !window.is_open() { return .None }
+    defer window.close()
+    let sheet = sheet_of(scene, dark)
+    let ui_scene = ui.Scene.new<boardview.Msg>(ROOM, ROOM)
+    ui_scene.prefer(.Instant)
+    // The first pass may still use a fallback width for text it has not measured.
+    for _ in 0..2u64 {
+        ui_scene.invalidate()
+        let _ = ui_scene.step_host_with(sheet, mut window, draw_sheet)
+    }
+    let f = frame_of(ui_scene.slab.v.decl) ?? return .None
+    if !measure(mut f.names, window) || !measure(mut f.faces, window) || !measure(mut f.said, window) { return .None }
+    .Some(f)
+}
+
+priv fn holds(s: board.Scene, ix: u64) -> bool { s.nodes.any(|n| n.up == .Some(ix)) }
+
+/// Where each box of the scene was painted. None when a box is missing or one is left
+/// over, which is how the export notices a box that the painter closed or skipped.
+/// Each box has one outline, and a table a second one for its title.
+priv fn areas_of(s: board.Scene, f: Frame) -> Option<Vec<ui.Rect>> {
+    let groups = [p.at for p in f.groups if p.border_w > 0.0]
+    let cards = [p.at for p in f.cards if p.border_w > 0.0]
+    let (g, c) = (0u64, 0u64)
+    let all: Vec<ui.Rect> = []
+    for ix in 0..s.nodes.len() {
+        if holds(s, ix) {
+            if g == groups.len() { return .None }
+            all.push(groups[g])
+            g += 1
+            continue
+        }
+        if c == cards.len() { return .None }
+        let at = cards[c]
+        all.push(at)
+        c += 1
+        if s.nodes[ix].shape is .Table {
+            if c == cards.len() || cards[c].x != at.x || cards[c].y != at.y || cards[c].w != at.w { return .None }
+            c += 1
+        }
+    }
+    if g != groups.len() || c != cards.len() { return .None }
+    .Some(all)
+}
+
+/// Too large for the room, the painter shrinks a board until it touches the free space.
+/// An arrow around the outside can do the same, and is then thinner than its 1.6 points.
+priv fn full_size(f: Frame) -> bool {
+    for q in f.strokes { if q.wide < 1.59 { return false } }
+    for p in f.groups { if p.at.x + p.at.w > ROOM - EDGE - 1.0 || p.at.y + p.at.h > ROOM - EDGE - 1.0 { return false } }
+    for p in f.cards { if p.at.x + p.at.w > ROOM - EDGE - 1.0 || p.at.y + p.at.h > ROOM - EDGE - 1.0 { return false } }
+    true
+}
+
+priv fn shows(runs: Vec<Run>, text: str) -> bool { text == "" || runs.any(|r| r.text == text) }
+
+/// The shell shortens a line that is over a point wider than its box (`emit_line` in text_win.c).
+priv fn in_room(runs: Vec<Run>) -> bool { runs.all(|r| r.advance <= r.w + 1.0) }
+
+/// Every name, column and line of code is in the picture, and none is wider than its room.
+/// The shell would shorten such a line, and the SVG would run over the edge.
+priv fn text_complete(s: board.Scene, f: Frame) -> bool {
+    if !in_room(f.names) || !in_room(f.faces) || !in_room(f.said) { return false }
+    let code = ""
+    for r in f.faces { code.push(r.text) }
+    for ix in 0..s.nodes.len() {
+        let n = s.nodes[ix]
+        if holds(s, ix) { if !shows(f.names, n.label) { return false }; continue }
+        match n.shape {
+            .Code => for l in n.lines { if l.trim() != "" && !code.contains(l) { return false } }
+            .Table => {
+                if !shows(f.faces, n.label) { return false }
+                for c in n.columns { if !shows(f.faces, c.0) || !shows(f.faces, c.1) { return false } }
+            }
+            // A long note is shortened on purpose. words.blood says so.
+            .Note => {}
+            _ => if !shows(f.faces, n.label) { return false }
+        }
+    }
+    true
+}

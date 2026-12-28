@@ -1,0 +1,44 @@
+namespace boardsvg
+
+test "the description names every box, what it lies in, and the way of every arrow" {
+    let s = first("farm: Farm { tap: Tap }\nstock: Stock { shape: sql_table; item: text; crates: int }\nn: |md\n  Water early.\n|\nfarm.tap -> stock: fill\nstock <-> n\nn -- farm: about")
+    let want = [
+        "Group Farm.", "Box Tap in Farm.", "Table Stock: item text, crates int.", "Note n: Water early."
+        "Arrow from Tap to Stock: fill.", "Arrow both ways between Stock and n.", "Line between n and Farm: about."
+    ]
+    assert description(s, []) == std.text.join(want, "\n")
+}
+
+test "two boxes with the same words are told apart by their names in the source" {
+    let s = first("a: Till\nb: Till\na -> b")
+    assert description(s, []) == "Box Till (a).\nBox Till (b).\nArrow from Till (a) to Till (b)."
+}
+
+test "what the picture leaves out is said, without a file name or an address" {
+    let s = first("a: Boat { icon: star; link: https://example.com/boat }\np: Quay { shape: image; icon: private/quay.png }\nk: Kiln\nk -> k: again")
+    let .Some(f) = still(s, false) else { assert false; return }
+    let all = left_out(s, f)
+    assert all == [
+        "The icon of Boat is not included.", "The link of Boat is not included.", "The picture of Quay is not included."
+        "Not drawn, because one end is the other or lies in it: Arrow from Kiln to Kiln: again."
+    ]
+    let about = description(s, all)
+    assert !about.contains("example.com") && !about.contains("quay.png") && about.contains("again")
+}
+
+test "a note that is cut says so, and one with the sign in its own words does not" {
+    let long = "tide ".repeat(120)
+    let s = first("n: |md\n  $long\n|")
+    let .Some(f) = still(s, false) else { assert false; return }
+    assert left_out(s, f) == ["The note n is shortened in the picture."]
+    assert description(s, []).contains(long.trim())
+    let short = first("n: |md\n  Wait…\n|")
+    let .Some(g) = still(short, false) else { assert false; return }
+    assert left_out(short, g).len() == 0
+}
+
+test "the title is the one of the board, and of the scene behind it" {
+    let b = board.read("title: Tides\na\nscenarios: { late: Late { b } }")
+    assert title_of(b, 0) == "Tides" && title_of(b, 1) == "Tides · Late"
+    assert title_of(board.read("a"), 0) == "Board"
+}

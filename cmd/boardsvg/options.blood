@@ -1,0 +1,66 @@
+/// Parse the whole request and bound the source before the board reader sees it.
+/// Tests in options_tests.blood.
+namespace boardsvg
+
+priv struct Request { path: str, scene: str = "", dark: bool = false }
+
+/// The limits of the bounded reader planned in #54. Use that reader here once it lands.
+priv const MAX_BYTES: u64 = 65536
+priv const MAX_MARKS: u64 = 1024
+priv const MAX_BOXES: u64 = 128
+priv const MAX_ARROWS: u64 = 256
+
+priv fn usage() -> str {
+    let help = "boardsvg FILE.board [--scene NAME] [--theme light|dark]\n\n"
+    help.push("Write one scene of a board to stdout as SVG with selectable text and a description.\n")
+    help.push("Use - for UTF-8 on stdin. Without --scene the first scene is drawn. The default theme is light.\n")
+    help.push("A line that cannot be read stops the export. What the drawing leaves out is named on stderr.\n")
+    help.push("Exit 0 drawn, 1 refused, 2 usage, 3 input or output.\n")
+    help
+}
+
+priv fn options(args: Vec<str>) -> Option<Request> {
+    if args.len() == 0 { return .None }
+    let path = args[0]
+    if path != "-" && (!path.ends_with(".board") || path.starts_with("--")) { return .None }
+    let cmd = Request { path: path.clone() }
+    let seen: Vec<str> = []
+    let i = 1u64
+    while i < args.len() {
+        let flag = args[i]
+        if seen.contains(flag) || i + 1 == args.len() { return .None }
+        seen.push(flag.clone())
+        let value = args[i + 1]
+        match flag {
+            "--scene" => {
+                if value == "" || value.starts_with("--") { return .None }
+                cmd.scene = value.clone()
+            }
+            "--theme" => {
+                if value != "light" && value != "dark" { return .None }
+                cmd.dark = value == "dark"
+            }
+            _ => return .None
+        }
+        i += 2
+    }
+    .Some(cmd)
+}
+
+/// Every scene copies the first one while it is read, so a small file can grow
+/// into a large board (#54). Counting separators bounds the statements beforehand.
+priv fn source_fits(text: str) -> bool {
+    if text.len > MAX_BYTES { return false }
+    let marks = 0u64
+    for b in std.bytes.of_str(text) {
+        if b == 10 || b == ';' || b == '{' || b == '}' || b == '.' || b == '-' { marks += 1 }
+    }
+    marks <= MAX_MARKS
+}
+
+/// The scene with this name. Two scenes with one name do not say which is meant.
+priv fn scene_at(b: board.Board, name: str) -> Option<u64> {
+    if name == "" { return if b.scenes.len() > 0 { .Some(0) } else { .None } }
+    let found = [k for k in 1..b.scenes.len() if b.scenes[k].name == name]
+    if found.len() == 1 { .Some(found[0]) } else { .None }
+}
