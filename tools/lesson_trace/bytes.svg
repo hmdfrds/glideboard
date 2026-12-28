@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="236" viewBox="0 0 400 236"
+     role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Byte order</title>
+  <desc id="desc">At decimal address 640, 0x12345678 starts with 0x78 in little endian and 0x12 in big endian. At addresses 641, 642 and 643, the remaining bytes are 56, 34, 12 in little endian and 34, 56, 78 in big endian.</desc>
+  <rect width="400" height="236" fill="#FAF9F4"/>
+  <g fill="none" stroke="#152F38" stroke-linecap="butt">
+    <path id="rule" d="M14 47 H386" stroke-width="1"/>
+    <path id="shaft" d="M127 88 H384" stroke-width="1.5"/>
+    <path id="upper" d="M377 83 L385 88.5" stroke-width="1.5"/>
+    <path id="lower" d="M377 93 L385 87.5" stroke-width="1.5"/>
+  </g>
+  <g fill="none" stroke-width="2">
+    <rect id="littleBox0" x="128" y="103" width="56" height="50" stroke="#A13F31"/>
+    <rect id="littleBox1" x="195" y="103" width="56" height="50" stroke="#152F38"/>
+    <rect id="littleBox2" x="262" y="103" width="56" height="50" stroke="#152F38"/>
+    <rect id="littleBox3" x="329" y="103" width="56" height="50" stroke="#006967"/>
+    <rect id="bigBox0" x="128" y="169" width="56" height="50" stroke="#006967"/>
+    <rect id="bigBox1" x="195" y="169" width="56" height="50" stroke="#152F38"/>
+    <rect id="bigBox2" x="262" y="169" width="56" height="50" stroke="#152F38"/>
+    <rect id="bigBox3" x="329" y="169" width="56" height="50" stroke="#A13F31"/>
+  </g>
+  <g text-anchor="middle">
+    <text id="heading" x="95" y="32" font-size="23" fill="#152F38">Byte order</text>
+    <text id="number" x="301" y="32" font-size="23" fill="#152F38">0x12345678</text>
+    <text id="address" x="64" y="74" font-size="16" fill="#152F38">Address</text>
+    <text id="address0" x="156" y="74" font-size="17" fill="#152F38">640</text>
+    <text id="address1" x="223" y="74" font-size="17" fill="#152F38">641</text>
+    <text id="address2" x="290" y="74" font-size="17" fill="#152F38">642</text>
+    <text id="address3" x="357" y="74" font-size="17" fill="#152F38">643</text>
+
+    <text id="littleLabel" x="64" y="133" font-size="14" fill="#152F38">Little endian</text>
+    <text id="little0" x="156" y="136" font-size="24" fill="#A13F31">78</text>
+    <text id="little1" x="223" y="136" font-size="24" fill="#152F38">56</text>
+    <text id="little2" x="290" y="136" font-size="24" fill="#152F38">34</text>
+    <text id="little3" x="357" y="136" font-size="24" fill="#006967">12</text>
+
+    <text id="bigLabel" x="64" y="199" font-size="14" fill="#152F38">Big endian</text>
+    <text id="big0" x="156" y="202" font-size="24" fill="#006967">12</text>
+    <text id="big1" x="223" y="202" font-size="24" fill="#152F38">34</text>
+    <text id="big2" x="290" y="202" font-size="24" fill="#152F38">56</text>
+    <text id="big3" x="357" y="202" font-size="24" fill="#A13F31">78</text>
+  </g>
+</svg>

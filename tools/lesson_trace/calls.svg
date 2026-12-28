@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="236" viewBox="0 0 400 236" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Function frames and return values</title>
+  <desc id="desc">main@912 calls pack@896, which calls seal@880. The frames are 16 bytes apart. seal returns 3. pack adds 1 and returns 4. main doubles the result and returns 8.</desc>
+  <rect width="400" height="236" fill="#FAF9F4"/>
+  <g fill="none" stroke-linecap="butt">
+    <path d="M9 38 V194 M115 38 V194 M147 38 V194 M253 38 V194 M285 38 V194 M391 38 V194" stroke="#152F38" stroke-width="1.5"/>
+    <path d="M8 38 H116 M146 38 H254 M284 38 H392" stroke="#006967" stroke-width="4"/>
+    <path d="M22 111 H102 M160 111 H240 M298 111 H378" stroke="#152F38" stroke-width="1"/>
+    <path d="M8 194 H116 M146 194 H254 M284 194 H392" stroke="#A13F31" stroke-width="4"/>
+    <path d="M120 64 H142 M135 58 L142 64 M135 70 L142 64 M258 64 H280 M273 58 L280 64 M273 70 L280 64" stroke="#006967" stroke-width="2.5"/>
+    <path d="M142 165 H120 M127 159 L120 165 M127 171 L120 165 M280 165 H258 M265 159 L258 165 M265 171 L258 165" stroke="#A13F31" stroke-width="2.5"/>
+  </g>
+  <g text-anchor="middle">
+    <text id="callOrder" x="200" y="23" font-size="16" fill="#006967">Call order</text>
+    <text id="mainName" x="62" y="70" font-size="19" fill="#152F38">main</text>
+    <text id="packName" x="200" y="70" font-size="19" fill="#152F38">pack</text>
+    <text id="sealName" x="338" y="70" font-size="19" fill="#152F38">seal</text>
+    <text id="mainAddress" x="62" y="96" font-size="14" fill="#152F38">@912</text>
+    <text id="packAddress" x="200" y="96" font-size="14" fill="#152F38">@896</text>
+    <text id="sealAddress" x="338" y="96" font-size="14" fill="#152F38">@880</text>
+    <text id="sealStep" x="338" y="138" font-size="14" fill="#152F38">start</text>
+    <text id="packStep" x="200" y="138" font-size="14" fill="#152F38">add 1</text>
+    <text id="mainStep" x="62" y="138" font-size="14" fill="#152F38">double</text>
+    <text id="sealResult" x="338" y="177" font-size="24" fill="#A13F31">3</text>
+    <text id="packResult" x="200" y="177" font-size="24" fill="#A13F31">4</text>
+    <text id="mainResult" x="62" y="177" font-size="24" fill="#A13F31">8</text>
+    <text id="returnOrder" x="200" y="226" font-size="16" fill="#A13F31">Return order</text>
+  </g>
+</svg>
