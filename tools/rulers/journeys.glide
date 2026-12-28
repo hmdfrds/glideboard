@@ -1,0 +1,22 @@
+glide rows 1
+rows journeys(river min, park min, note text) {
+  dusk 18 12 "Market"
+  noon 17 12 "Market"
+  dawn 12 12 "Cafe"
+  close 18 17.999 "Shops"
+}
+pick pair from journeys at dusk
+
+frame 360 180 {
+  length = scale 0..24 min to 30..150
+  riverBar = rect (30,18) (length(pair.river),36) fill teal
+  parkBar = rect (30,54) (length(pair.park),72) fill ink
+}
+frame 240 120 {
+  horiz = scale 0..24 min to 20..220
+  vert = scale 0..24 min to 110..48
+  each r in journeys {
+    visit = circle (horiz(r.river),vert(r.park)) radius 3 fill ink select pair
+  }
+}
+say "{pair.note}. River {pair.river}. Park {pair.park}."
