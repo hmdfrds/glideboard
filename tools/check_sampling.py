@@ -281,6 +281,20 @@ def verify(cli, folder):
         assert abs(point["x"] - x) < .001
         assert abs(point["y"] - (22 + (54**2 - (x - 72)**2)**.5)) < .001
 
+    # Exercise the shipped drawing as well as the small library fixture.
+    kite = (EXAMPLES / "kite.glide").read_bytes()
+    assert run(kite, "check")["sample"]["current"] == 42
+    for value, x in ((38, 25), (42, 145), (46, 265)):
+        args = ("--pick", "view", "park", "--sample", "ribbon", str(value))
+        picture = run(kite, "inspect", *args)
+        assert list(trace(kite, picture)) == ["ribbon", "ribbonX"]
+        assert picture["pick"]["key"] == "park" and picture["sample"]["current"] == value
+        dot, = [m for m in picture["frames"][0]["marks"] if m["path"] == "marker.dot"]
+        assert dot["centre"] == {"x": x, "y": 218}
+        assert picture["caption"] == f"Kite height · lower bound 38 m · upper bound 45 m. Ribbon at {value} m."
+    assert kite.count(b"yard 38 46") == 1
+    run(kite.replace(b"yard 38 46", b"yard 47 46"), "check", error="reversed_interval")
+
     crank = source("crank")
     summary = run(crank, "check")
     assert summary["sample"]["current"] == 90 and "terms" not in summary["sample"]
@@ -376,7 +390,7 @@ def verify(cli, folder):
                         ("reach", ("rod", "height", "height")), ("rod", "declaration"),
                         ("block.centre", "shoe"), ("dawn", "note"), ("pin", "call"), ("caption", "{angle}")}
     print(f"PASS  {calls} model commands, ordered links and {len(rejected)} corruptions, "
-          "pin, driver, operand order, repeated operand, declaration, anchor, cell, call and caption, eight printed poses")
+          "pin, driver, operand order, repeated operand, declaration, anchor, cell, call and caption, three kite positions and eight printed poses")
 
 
 if __name__ == "__main__":

@@ -131,3 +131,52 @@ test "an unused definition checks the field type independently of table order" {
         refuse_composition(source.replace("dial = wheel(2)", "dial = spare()"), "count_range")
     }
 }
+
+test "equal repeat counts from a padded number and a field keep different origins" {
+    let direct = count_series().replace("dial = wheel(here . count) at (25,25)",
+        "repeat i in 2 {\n  dial = wheel(+0004.000) at (25,25)\n }")
+    for (arg, written, from_cell) in [("+0004.000", "+0004.000", false), ("here . count", "4", true)] {
+        let s = direct.replace("+0004.000", arg)
+        let c = compose(s, RowPick {})
+        assert c.ok() && c.frames[0].marks.len() == 8 && c.frames[0].instances.len() == 10
+        let calls = c.frames[0].instances
+        for i in 0..2u64 {
+            let outer = calls[5 * i]
+            assert outer.index == .Some(i)
+            let a = outer.arguments[0]
+            assert a.value is .Count(n) && n == 4
+            expect_span(s, a.argument, arg)
+            expect_span(s, a.origin, written)
+            if from_cell {
+                let .Some(cell) = a.cell else { assert false; return }
+                assert cell.key == "a" && cell.column == "count" && cell.span == a.origin
+            } else { assert a.cell is .None && a.argument == a.origin }
+            for k in 0..5u64 {
+                let uses = calls[5 * i + k].uses
+                if from_cell { assert uses.len() == 1 && uses[0].span == a.origin }
+                else { assert uses.len() == 0 }
+            }
+        }
+        let changed = compose(s, RowPick { name: "here", key: "b" })
+        assert changed.ok() && changed.caption() == "6 vanes. High."
+        let expected = if from_cell { 12u64 } else { 8u64 }
+        assert changed.frames[0].marks.len() == expected
+    }
+}
+
+test "padded operands retain the first relevant error and exact operand span" {
+    let source = count_series()
+    for (before, after, code, spelling) in [
+        ("360*j/n", "360*j/+000.000", "count_range", "+000.000"),
+        ("in n {", "in +0001.001 {", "count_range", "+0001.001"),
+        ("vane(moss)", "vane(0004.000)", "unknown_paint", "0004.000"),
+        ("vane(moss)", "vane(0004.000, ink)", "argument_count", "vane"),
+        ("vane(moss)", "missing(0)", "unknown_part", "missing")
+    ] {
+        let s = source.replace(before, after)
+        let c = compose(s, RowPick {})
+        assert !c.ok() && c.frames.len() == 0 && c.words.len() == 0
+        assert c.errors.len() > 0 && c.errors[0].code == code
+        expect_span(s, c.errors[0].span, spelling)
+    }
+}

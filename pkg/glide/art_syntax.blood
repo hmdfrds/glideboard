@@ -9,9 +9,10 @@ pub const MAX_REPEAT: u64 = 64
 pub const MAX_ART_DEPTH: u64 = 12
 pub const MAX_ART_FRAMES: u64 = 8
 
-/// The span of a field includes both names. An ordinary name or a number
-/// keeps its original token. No expressions are evaluated by the parser.
-priv struct ArtArg { text: str, span: Span }
+/// Parse a number once. The span retains its exact spelling or the whole
+/// field reference, including any spaces around the dot.
+priv enum ArtOperand { Number(i64), Reference(str) }
+priv struct ArtArg { value: ArtOperand, span: Span }
 priv struct ArtParam { name: Token, kind: Token }
 priv struct ArtPoint {
     horizontal: Option<SampleRef> = .None, vertical: Option<SampleRef> = .None
@@ -48,6 +49,7 @@ priv struct ArtPage { width: i64, height: i64, ground: Token, span: Span, body: 
 
 pub struct Swatch { name: str, rgb: u32, span: Span, value: Span }
 priv struct ArtSpec {
+    range_rule: Option<RangeRule> = .None
     rules: Vec<Rule> = [], sentences: Vec<Sentence> = []
     sample: Option<Sample> = .None
     table: Table = Table {}, pick: RowPick = RowPick {}

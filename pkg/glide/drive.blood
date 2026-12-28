@@ -9,6 +9,7 @@ pub const MAX_SAMPLES: u64 = 512
 
 /// A term use points at the occurrence in a formula, point or caption.
 /// Following its name to the declaration gives the next source dependency.
+@derive(Eq)
 pub struct SampleRef { name: str, span: Span }
 pub struct SampleTerm {
     name: str, span: Span, statement: Span, value: f64, unit: str

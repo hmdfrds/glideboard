@@ -1,0 +1,305 @@
+namespace glide
+
+priv fn ribbon_question(goal: Goal = .Change) -> Question {
+    Question { name: "coverage", goal, generation: 1 }
+}
+
+priv fn table_for(source: str, q: Question, limit: u64 = MAX_CANDIDATES) -> Option<AnswerTable> {
+    let .Complete(answer) = compare(source, q, limit) else { return .None }
+    answer.read(source, q)
+}
+
+priv fn withheld(result: ComparisonResult, code: str, checked: u64) {
+    let .Incomplete(u) = result else { assert false; return }
+    assert u.reason == code && u.checked == checked
+}
+
+test "all ten settings return the nearest ties for each goal, including distance zero" {
+    let s = kite_record()
+    let from = [38000i64, 39000, 40000, 41000, 42000, 43000, 44000, 45000, 46000, 47000]
+    let changed = [39000i64, 38000, 38000, 38000, 38000, 46000, 46000, 46000, 45000, 45000]
+    let changed_steps = [1u64, 1, 2, 3, 4, 3, 2, 1, 1, 2]
+    let none_steps = [8u64, 7, 6, 5, 4, 3, 2, 1, 0, 0]
+    let absent = [46000i64, 46000, 46000, 46000, 46000, 46000, 46000, 46000, 46000, 47000]
+    let classes = [Extent.All, Extent.Some, Extent.Some, Extent.Some, Extent.Some,
+                   Extent.Some, Extent.Some, Extent.Some, Extent.None, Extent.None]
+    for i in 0..from.len() {
+        let q = ribbon_question()
+        q.setting = .Some(Setting { name: "ribbon", value: from[i] })
+        let .Some(answer) = table_for(s, q) else { assert false; return }
+        assert answer.current == from[i] && answer.rows.len() == 10 && answer.pick.key == "park"
+        assert answer.classification.result == classes[i]
+        for j in 0..from.len() {
+            let row = answer.rows[j]
+            assert row.value == from[j] && row.result == classes[j]
+            assert row.matches == (classes[j] != classes[i])
+            assert row.distance == (if j >= i { j - i } else { i - j })
+        }
+        assert answer.distance == .Some(changed_steps[i])
+        if i == 4 { assert answer.nearest == [38000i64, 46000] }
+        else { assert answer.nearest == [changed[i]] }
+        q.goal = .All
+        let .Some(all) = table_for(s, q) else { assert false; return }
+        assert all.nearest == [38000i64] && all.distance == .Some(i)
+        q.goal = .None
+        let .Some(none) = table_for(s, q) else { assert false; return }
+        assert none.nearest == [absent[i]]
+        for j in 0..from.len() {
+            assert all.rows[j].matches == (j == 0)
+            assert none.rows[j].matches == (j >= 8)
+        }
+        assert none.distance == .Some(none_steps[i])
+    }
+}
+
+test "a second interval, a complete absence and signed fractional settings" {
+    let q = ribbon_question()
+    q.pick = RowPick { name: "view", key: "yard" }
+    let .Some(a) = table_for(kite_record(), q) else { assert false; return }
+    assert a.nearest == [38000i64] && a.rows[8].result == .Some && a.rows[9].result == .None
+    let .Some(b) = table_for(kite_record().replace("38 46", "37 47"), q) else { assert false; return }
+    assert b.nearest.len() == 0 && b.distance is .None && b.rows.len() == 10
+    let signed = kite_record().replace("38 46", "-0.25 0.249").replace("42 m in 38..47 m step 1", "0 m in -0.5..0.5 m step 0.25")
+    let .Some(c) = table_for(signed, q) else { assert false; return }
+    assert c.nearest == [-250i64, 250] && c.distance == .Some(1) && c.rows.len() == 5
+}
+
+test "interrupt, end early, or fail the last drawing after finding a likely answer" {
+    let s = kite_record()
+    let q = ribbon_question()
+    withheld(compare(s, q, 0), "exhausted", 0)
+    withheld(compare(s, q, 9), "exhausted", 9)
+    let g = GridSearch.start(s, q)
+    for k in 0..9 { assert g.advance(s, q) }
+    g.cancel()
+    assert !g.advance(s, q)
+    withheld(g.finish(s, q), "interrupted", 9)
+    let bad = s.replace("classify", "let reach = sqrt(46 - ribbon/1 m)\nclassify")
+    let .Incomplete(f) = compare(bad, q) else { assert false; return }
+    assert f.reason == "invalid_pose" && f.checked == 9 && f.failed == .Some(47000) && f.unit == "m"
+    assert f.errors.len() > 0 && f.errors[0].code == "sqrt_domain"
+    let failed = GridSearch.start(bad, q)
+    while failed.advance(bad, q) {}
+    let .Incomplete(stale) = failed.finish(s, q) else { assert false; return }
+    assert stale.reason == "stale_request" && stale.checked == 9
+    assert stale.failed is .None && stale.unit == "" && stale.errors.len() == 0
+    q.pick = RowPick { name: "view", key: "fog" }
+    withheld(compare(s, q), "missing_evidence", 0)
+}
+
+test "a changed request invalidates pending and complete work even if the old view returns" {
+    let s = kite_record()
+    let q = ribbon_question()
+    let changed = ribbon_question(.None)
+    let row = ribbon_question()
+    row.pick = RowPick { name: "view", key: "yard" }
+    let next = ribbon_question()
+    next.generation = 3
+    let input = ribbon_question()
+    input.setting = .Some(Setting { name: "ribbon", value: 43000 })
+    for other in [changed, row, next, input] {
+        let job = GridSearch.start(s, q)
+        assert job.advance(s, q)
+        assert !job.advance(s, other)
+        withheld(job.finish(s, q), "stale_request", 1)
+    }
+    let done = GridSearch.start(s, q)
+    while done.advance(s, q) {}
+    withheld(done.finish(s.concat("\n"), q), "stale_request", 10)
+}
+
+test "either direction can make equality impossible, including the last pose" {
+    let source = kite_record().replace("42 m in 38..47", "0 m in -1..1").replace("view.low .. view.high >=", "0 m .. 0 m ==")
+    for goal in [Goal.Change, Goal.None] {
+        let q = ribbon_question(goal)
+        withheld(compare(source, q, 2), "exhausted", 2)
+        let .Some(a) = table_for(source, q, 3) else { assert false; return }
+        assert a.nearest == [-1000i64, 1000] && a.distance == .Some(1)
+        assert a.rows[0].result == .None && a.rows[1].result == .All && a.rows[2].result == .None
+    }
+}
+
+test "enforce comparison and row limits separately from the model grid" {
+    let q = ribbon_question()
+    let s = kite_record()
+    assert compose(s, RowPick {}).ok()
+    let pair = s.replace(" fog _ 45\n", "")
+    let .Some(full) = table_for(pair.replace("38..47", "0..63"), q) else { assert false; return }
+    assert full.rows.len() == MAX_CANDIDATES && full.rows.len() * 2 == MAX_COMPARE_ROWS
+    // With two rows a missing setting limit would be masked by the row limit.
+    let single = pair.replace(" yard 38 46\n", "")
+    let .Some(only) = table_for(single.replace("38..47", "0..63"), q) else { assert false; return }
+    assert only.rows.len() == 64
+    withheld(compare(single.replace("38..47", "0..64"), q), "comparison_limit", 0)
+    withheld(compare(s.replace("38..47", "0..42"), q), "comparison_limit", 0)
+    let large = s.concat("\n#").concat("x".repeat(210000))
+    withheld(compare(large, q), "comparison_limit", 0)
+    q.setting = .Some(Setting { name: "ribbon", value: 42499 })
+    withheld(compare(s, q), "invalid_start", 0)
+    q = ribbon_question()
+    q.name = "something_else"
+    withheld(compare(s, q), "unknown_classification", 0)
+    q.generation = 0
+    withheld(compare(s, q), "invalid_request", 0)
+}
+
+priv fn fail_in_yard(source: str, last: str) -> str {
+    let prefix = "test early = ribbon < $last m\ntest spare = view.high != 46 m\n"
+    prefix.push("part bead() {\n dot = circle (0,0) radius 2 fill ink\n}\nframe 100")
+    let base = source.replace("frame 100", prefix)
+    base.replace("dot = circle (45,50) radius 4 fill ink",
+            "a = if early then bead() at (15,15) else omit\n b = if spare then bead() at (35,35) else omit")
+}
+
+test "an empty frame in a different row on the final setting invalidates both ties" {
+    let s = fail_in_yard(kite_record(), "47")
+    let q = ribbon_question()
+    let .Incomplete(problem) = compare(s, q) else { assert false; return }
+    assert problem.reason == "invalid_pose" && problem.checked == 9 && problem.failed == .Some(47000)
+    assert problem.errors.len() > 0 && problem.errors[0].code == "empty_frame"
+    let .Some(a) = table_for(s.replace("ribbon < 47", "ribbon <= 47"), q) else { assert false; return }
+    assert a.rows.len() == 10 && a.nearest == [38000i64, 46000] && a.distance == .Some(4)
+}
+
+test "a completed search binds the source and active request even when the starting value agrees" {
+    let s = kite_record()
+    let q = ribbon_question()
+    let .Complete(answer) = compare(s, q) else { assert false; return }
+    let .Some(copy) = answer.read(s, q) else { assert false; return }
+    assert copy.nearest == [38000i64, 46000] && copy.classification.consistent(compose(s, RowPick {}))
+    copy.nearest[1] = 47000
+    copy.rows[0].result = .Missing
+    copy.question.generation = 2
+    let .Some(clean) = answer.read(s, q) else { assert false; return }
+    assert clean.nearest == [38000i64, 46000] && clean.rows[0].result == .All && clean.question.generation == 1
+
+    let c = compose(s, RowPick {})
+    assert answer.for_picture(s, q, c) is .Some(_)
+    let changed_grid = compose(s.replace("38..47", "39..48"), RowPick {})
+    assert clean.classification.consistent(changed_grid)
+    assert answer.for_picture(s, q, changed_grid) is .None
+    let same_value = sample(s, RowPick {}, .Some(Setting { name: "ribbon", value: 42000 }))
+    assert clean.classification.consistent(same_value)
+    assert answer.for_picture(s, q, same_value) is .None
+    let other = compose(s, RowPick { name: "view", key: "yard" })
+    assert answer.for_picture(s, q, other) is .None
+
+    let bad = s.replace("classify", "let reach = sqrt(46 - ribbon/1 m)\nclassify")
+    assert compose(bad, RowPick {}).ok() && answer.read(bad, q) is .None
+    withheld(compare(bad, q), "invalid_pose", 9)
+    let later = q.clone()
+    later.generation = 3
+    let chosen = q.clone()
+    chosen.pick = RowPick { name: "view", key: "park" }
+    let fixed = q.clone()
+    fixed.setting = .Some(Setting { name: "ribbon", value: 42000 })
+    for other in [later, ribbon_question(.All), chosen, fixed] {
+        assert answer.read(s, other) is .None
+    }
+}
+
+test "an equal starting pose can come from another model that breaks at the final setting" {
+    let safe = kite_record().replace("classify", "let reach = sqrt(4 - (42 - ribbon/1 m))\nclassify")
+    let other = safe.replace("4 - (", "4 + (")
+    let q = ribbon_question()
+    let .Complete(answer) = compare(safe, q) else { assert false; return }
+    let picture = compose(safe, RowPick {})
+    let different = compose(other, RowPick {})
+    assert picture.ok() && different.ok() && picture.caption() == different.caption()
+    assert picture.classification() == different.classification()
+    let .Some(here) = answer.for_picture(safe, q, picture) else { assert false; return }
+    assert here.nearest == [38000i64, 46000] && here.classification.consistent(different)
+    assert answer.for_picture(safe, q, different) is .None
+    assert answer.for_picture(other, q, picture) is .None
+    let .Incomplete(failure) = compare(other, q) else { assert false; return }
+    assert failure.reason == "invalid_pose" && failure.checked == 9 && failure.failed == .Some(47000)
+    assert failure.errors.len() > 0 && failure.errors[0].code == "sqrt_domain"
+}
+
+test "a signed offset grid keeps both nearest results at exactly two steps" {
+    let s = kite_record().replace("38 45.000", "-0.125 0.375")
+    let grid = s.replace("42 m in 38..47 m step 1 m", "0.125 m in -0.625..0.875 m step 0.25 m")
+    let distances = [3u64, 2, 1, 0, 1, 2, 3]
+    for op in ["!=", "=="] {
+        let source = grid.replace(">=", op)
+        let outer = if op == "!=" { Extent.All } else { Extent.None }
+        let q = ribbon_question()
+        for goal in [Goal.Change, Goal.All, Goal.None] {
+            q.goal = goal
+            let .Complete(done) = compare(source, q) else { assert false; return }
+            let .Some(a) = done.read(source, q) else { assert false; return }
+            assert a.rows.len() == 7 && a.classification.result == .Some
+            for i in 0..a.rows.len() {
+                assert a.rows[i].distance == distances[i]
+                assert a.rows[i].result == (if distances[i] > 1 { outer } else { Extent.Some })
+            }
+            if (goal == .All && op == "==") || (goal == .None && op == "!=") {
+                assert a.nearest.len() == 0 && a.distance is .None
+            } else {
+                assert a.nearest == [-375i64, 625] && a.distance == .Some(2)
+            }
+        }
+        let job = GridSearch.start(source, q)
+        for i in 0..7 { assert job.advance(source, q) == (i < 6) }
+        job.cancel()
+        withheld(job.finish(source, q), "interrupted", 7)
+        let job2 = GridSearch.start(source, q)
+        while job2.advance(source, q) {}
+        let newer = q.clone()
+        newer.generation = 3
+        withheld(job2.finish(source, newer), "stale_request", 7)
+        withheld(job2.finish(source, q), "stale_request", 7)
+    }
+}
+
+test "a padded count keeps its source span without carrying all the digits into each setting" {
+    let original = "000000004.000"
+    let input = scan_art(original)
+    let errors: Vec<Diagnostic> = []
+    let at = 0u64
+    let .Some(arg) = art_arg(input.lines[0].tokens, mut at, mut errors) else { assert false; return }
+    assert errors.len() == 0 && at == 1 && arg.value is .Number(4000)
+    expect_span(original, arg.span, original)
+    let body = "part bead() {\n dot = circle (0,6) radius 1 fill ink\n}\nframe 100"
+    let model = kite_record().replace("frame 100", body)
+    let source = model.replace("dot = circle (45,50) radius 4 fill ink",
+        "repeat i in 4 {\n d = bead() turn (360*i/4) at (45,40)\n }")
+    let padded = source.replace("360*i/4", "360*i/000000004.000")
+    let a = compose(source, RowPick {})
+    let b = compose(padded, RowPick {})
+    assert a.ok() && b.ok() && a.frames[0].instances.len() == 4 && b.frames[0].instances.len() == 4
+    for i in 0..4 {
+        assert a.frames[0].instances[i].turn == b.frames[0].instances[i].turn
+    }
+    let .Some(check) = table_for(padded, ribbon_question()) else { assert false; return }
+    assert check.nearest == [38000i64, 46000]
+}
+
+test "a literal interval shared by two selections does not make their pictures interchangeable" {
+    let source = kite_record().replace("view.low .. view.high", "38 m .. 45 m")
+    let q = ribbon_question()
+    let .Complete(answer) = compare(source, q) else { assert false; return }
+    let park = compose(source, RowPick {})
+    let yard = compose(source, RowPick { name: "view", key: "yard" })
+    let .Some(result) = answer.for_picture(source, q, park) else { assert false; return }
+    assert result.nearest == [38000i64, 46000] && result.classification.consistent(yard)
+    assert park.caption() != yard.caption()
+    assert answer.for_picture(source, q, yard) is .None
+}
+
+test "the last unselected pose is checked even at both exact work limits" {
+    let pair = kite_record().replace(" fog _ 45\n", "").replace("38..47", "0..63")
+    let s = fail_in_yard(pair, "63")
+    let q = ribbon_question()
+    s.push("\n#")
+    let padding = 32768 - s.len
+    s.push("x".repeat(padding))
+    assert s.len * MAX_CANDIDATES == MAX_COMPARE_BYTES
+    let .Incomplete(problem) = compare(s, q) else { assert false; return }
+    assert problem.reason == "invalid_pose" && problem.checked == 63 && problem.failed == .Some(63000)
+    assert problem.errors.len() > 0 && problem.errors[0].code == "empty_frame"
+    withheld(compare(s.concat("x"), q), "comparison_limit", 0)
+    let fixed = s.replace("ribbon < 63", "ribbon < 64")
+    let .Some(a) = table_for(fixed, q) else { assert false; return }
+    assert a.rows.len() == 64 && a.nearest == [38000i64, 46000]
+}

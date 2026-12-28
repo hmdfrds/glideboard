@@ -5,8 +5,8 @@ namespace glide
 priv fn art_arg(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<ArtArg> {
     let span = cursor_span(tokens, at)
     if at < tokens.len() && tokens[at].kind == .Number {
-        let _ = take_number(tokens, mut at, mut errors) ?? return .None
-        return .Some(ArtArg { text: tokens[at - 1].text.clone(), span })
+        let n = take_number(tokens, mut at, mut errors) ?? return .None
+        return .Some(ArtArg { value: .Number(n), span })
     }
     if at >= tokens.len() || tokens[at].kind != .Name {
         report(mut errors, span, "art_argument", "Expected a decimal, a name or a row field.")
@@ -21,7 +21,7 @@ priv fn art_arg(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) ->
         text.push(field.text)
         span.end = field.span.end
     }
-    .Some(ArtArg { text, span })
+    .Some(ArtArg { value: .Reference(text), span })
 }
 
 priv fn take_art_pair(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<ArtPoint> {

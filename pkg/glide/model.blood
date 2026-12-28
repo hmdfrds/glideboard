@@ -27,9 +27,13 @@ priv fn report(mut errors: Vec<Diagnostic>, span: Span, code: str, message: str)
 pub const ONE: i64 = 1000
 pub const LIMIT: i64 = 1000000000
 
+@derive(Eq)
 pub struct Quantity { value: i64, unit: str = "", span: Span }
+@derive(Eq)
 pub struct Interval { low: i64, high: i64, unit: str = "", span: Span }
+@derive(Eq)
 pub struct Grid { domain: Interval, step: Quantity }
+@derive(Eq)
 pub struct Fact { name: str, span: Span, initial: Quantity, grid: Option<Grid> = .None }
 pub struct Scene { name: str, span: Span, target: str, amount: Quantity }
 
