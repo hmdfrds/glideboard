@@ -59,7 +59,11 @@ pub fn read(text: str) -> Board {
                 Within.Root
             }
             .Style => { let up = stack[stack.len() - 2].clone(); b.scenes[now].style(up, p.head, p.value); Within.Skip }
-            _ => if p.head == "scenarios" || p.head == "steps" { Within.Scenes } else if p.head == "style" { Within.Style } else { b.scenes[now].take(here, p, mut b.bad) }
+            // Only outside of every card these two words begin scenes. In a card they are names like any other, as in D2 (v0.12.0,
+            // d2compiler/nested_board_names_test.go). Scenes there would leave the number of the open card behind and could stop the program (#147).
+            _ => if here is .Root && (p.head == "scenarios" || p.head == "steps") {
+                if deep == 0 { Within.Scenes } else { if p.opens { b.bad.push((p.line, "a scene cannot hold \"${p.head}\"")) }; Within.Skip }
+            } else if p.head == "style" { Within.Style } else { b.scenes[now].take(here, p, mut b.bad) }
         }
         if here is .Root && p.head == "title" && deep == 0 { title = p.value.clone() }
         if p.opens { stack.push(next) }

@@ -99,6 +99,33 @@ Names and words can use any letters. `Größe -> Töpfe` joins two cards. The re
 
 To find an arrow, the reader looks at each byte and cuts the text only at `<` or `-`, where one can begin. In UTF-8 these two bytes are never part of another letter. A search for each arrow sign on its own would walk the text four times and need a rule for which sign comes first. Reconsider this if an arrow sign outside ASCII is added.
 
+## Where scenes begin
+
+`scenarios` and `steps` begin scenes only outside of every card. In a card they are names like any other.
+
+```text
+pipeline: {
+  steps: Check { retry }
+}
+steps: {
+  later: { pipeline.steps: Release }
+}
+```
+
+| Place | Reading of `steps` |
+|---|---|
+| Outside of every card | Its groups are the scenes |
+| In a card | A card. Above, `pipeline.steps` with `retry` in it |
+| In a table | A column |
+| In the brackets of an arrow | Left out, like other unknown words there |
+| Directly in a scene | Left out. With brackets behind it, it is also reported |
+
+[D2 0.12.0](https://github.com/terrastruct/d2/blob/v0.12.0/d2compiler/nested_board_names_test.go) reads the words in a card the same way. It also has scenes in scenes. This reader starts every scene from the first one, so it cannot show them and says so.
+
+Two other ways were compared for [#147](https://github.com/hmdfrds/glideboard/issues/147). Reporting the words in a card would refuse text that D2 accepts. Reading them as scenes of the whole board was the old way. There a scene could take a card away while a later card was still open, and the program could stop. Reconsider this if a scene has to start from another scene.
+
+While a card above the scenes has no closing bracket, the scenes lie in that card and are read as cards. The missing bracket is reported.
+
 ## Text behind a block
 
 A block is one value: a note in `|md`, or code such as `|js`. A longer block ends at the first line that begins with a bar. The rest of that line is read like any other text of a board. Both trays below end before Leaf, so Leaf stands outside.
