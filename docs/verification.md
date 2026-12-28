@@ -29,6 +29,18 @@ Record the run link, attempt, base, head and tested merge in the PR. Check the l
 
 Repeat historical comparisons with the relevant old source when a change needs them. Physical input, assistive technology and participant trials still need their own evidence.
 
+### When the installer host is busy
+
+The board job received HTTP 503 while fetching the installer in [#154](https://github.com/hmdfrds/glideboard/actions/runs/52355393425/job/161933404667), [#168](https://github.com/hmdfrds/glideboard/actions/runs/52386924689/job/162041426448) and [#169](https://github.com/hmdfrds/glideboard/actions/runs/52389984673/job/162051784620). The other Windows job succeeded each time. The steps overlapped even when [both succeeded](https://github.com/hmdfrds/glideboard/actions/runs/52386033899/attempts/1). A [job rerun](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) also repeats checkout and the review tests.
+
+The [Windows download helper](../tools/windows_installer.py) gives [curl](https://curl.se/docs/manpage.html#--retry) one retry for transient errors such as timeouts and 503. A brief outage can then clear without repeating setup. Check repeated failures before increasing the count. A 404 stops immediately. [PowerShell’s retry option](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/invoke-webrequest?view=powershell-7.5#-maximumretrycount) would also retry 404. Each transfer has 15 seconds including up to 5 to connect. The [20-second retry window](https://curl.se/docs/manpage.html#--retry-max-time) limits when a retry starts. It can finish after that window closes. A separate [process timeout](https://docs.python.org/3/library/subprocess.html#subprocess.run) stops curl after 40 seconds, including retry delays.
+
+Use HTTPS without redirects. Require exit zero, HTTP 200 and a fresh file matching the pinned SHA-256. In the [first comparison](https://github.com/hmdfrds/glideboard/actions/runs/52395533922/job/162070640218), curl 8.21.0 exited with code zero for HTTP 429 with `Retry-After: 120`. The helper rejected the status after one request. PowerShell runs the verified script once. The installer’s [checksum list and ZIP](https://github.com/anomalyco/blood/blob/427981f4d5a53da52eaa1f70b75170bd23c2de46/tools/install/install.ps1#L2069-L2129) keep their separate checks. The retry cannot repeat those downloads, the install, compilation or tests.
+
+The board job [exercises curl](../tools/check_windows_installer.py) on loopback with inert text over HTTP. Compare 503 then 200 with and without retries. Reject a short response even if all the expected bytes arrived. Only the simulated stall shortens the transfer limit to one second. Count the requests seen by the server. All 14 cases and 18 requests must be present. Dropping the recovery case must fail the comparison.
+
+If a transient download error persists, rerun just that job. Keep the failure record. For an independent repeat, rerun all jobs. Compare each [job’s `started_at`](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt) with the [attempt’s `run_started_at`](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run-attempt), then check the merge, parents and logs. In [#169’s second attempt](https://github.com/hmdfrds/glideboard/actions/runs/52389984673/attempts/2) all three jobs had new IDs. Only the board job started after the rerun began.
+
 ## Compare the Linux and Windows CLI
 
 The [pull request workflow](../.github/workflows/windows.yml) runs **Linux CLI exports** alongside both Windows jobs. It builds only `glide` on the [standard Ubuntu 24.04 runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). The job verifies the archive before extracting it, checks the compiler version, fetches dependencies and builds offline from the committed lock. Read the [linker identity](https://lld.llvm.org/#using-lld) from the resulting binary. An installed linker can go unused.
@@ -59,7 +71,7 @@ Run the examples from the checkout root. `--list` and `--coverage` never invoke 
 | `author` | Agent and human commands, discovery, SVG, [CLI comparisons](#compare-the-linux-and-windows-cli), viewer, [board SVG](board-svg.md#check-it) |
 | `observations` | Typed tables, selected cells, missing data, choices and [ruler and paint comparisons](rulers.md#repeat-the-study) |
 | `print` | Composition, [frame and label boundaries](label-edges.md), [four computing diagrams and their program output](design/lesson-drawings.md), [five drawing edits](atlas.md#repeat-the-comparison), repeated artwork, fixed paint and drawing order |
-| `models` | Sampling, moving parts, conditions and linked explanations |
+| `models` | Sampling, moving parts, [nearest settings](compare-settings.md), conditions and linked explanations |
 | `store` | Glide 1 private sessions, conflicts and recovery |
 
 Each run checks the Blood version, fetches locked dependencies, type-checks the workspace and builds only the programs it needs. Groups in one run share temporary binaries. Use `--offline` if all locked dependencies are cached. Include `print` to use `--browser-shell PATH` for [composition prints](inspect-composition.md#recheck-text-in-a-browser), [observation outlines](read-observations.md) and [board pictures](board-svg.md#check-it). With this option the print record requires all three browser checks.

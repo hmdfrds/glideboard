@@ -1,0 +1,197 @@
+namespace glidecli
+
+priv fn ribbon_source() -> str {
+    let src = "glide trial 1\nrows sky(lo m?) {\n park 38\n fog _\n}\npick view from sky at park\n"
+    src.push("drive h = 42 m in 38..47 m step 1 m\nlet reach = sqrt(9 - (h/1 m - 42) * 1)\n")
+    src.push("classify high = view.lo .. 45 m >= h\n")
+    src.push("frame 80 80 fill paper {\n dot = circle (40,40) radius 4 fill ink\n}\nsay \"Ribbon {h}.\"")
+    src
+}
+
+priv fn ribbon_query(req: glide.Question, a: glide.Answer) -> Option<Query> {
+    .Some(Query { request: req.clone(), answer: a.clone() })
+}
+
+priv fn refuse_ribbon(src: str, c: glide.Composition, query: Option<Query> = .None) {
+    assert art_inspection(src, c, true, 0, "", query) is .None
+    assert art_reading(src, c, 0, "", query) is .None
+}
+
+test "ordinary output distinguishes missing evidence from a corrupted classification" {
+    let src = ribbon_source()
+    let c = glide.compose(src, glide.RowPick {})
+    let .Some(q) = c.classification() else { assert false; return }
+    let .Some(raw) = art_inspection(src, c, true) else { assert false; return }
+    let result = std.json.Value.parse(raw)?
+    assert result.get("classification")?.get("result")?.as_str() == .Some("some")
+    assert result.get_view("comparison") is .None
+    assert art_reading(src, c, 0, "") is .Some(text) && text.contains("Some values qualify.")
+    assert glide.art_svg(c, false, 640) is .Some(_)
+    // A caller can edit a copy, never the original reading on the picture.
+    let changed = q.clone()
+    changed.result = .All
+    assert !trace_classification(src, c, changed)
+    assert c.classification() == .Some(q.clone())
+    let bad = c.clone()
+    bad.pick.key = "fog"
+    refuse_ribbon(src, bad)
+    assert glide.art_svg(bad, false, 640) is .None
+    bad = c.clone()
+    bad.sample = glide.sample(src, glide.RowPick {}, .Some(glide.Setting { name: "h", value: 43000 })).sample.clone()
+    refuse_ribbon(src, bad)
+    assert glide.art_svg(bad, false, 640) is .None
+    let fog = glide.compose(src, glide.RowPick { name: "view", key: "fog" })
+    assert art_inspection(src, fog, true) is .Some(json) && json.contains("\"result\":\"missing\"")
+    assert art_reading(src, fog, 0, "") is .Some(words) && words.contains("Missing evidence.")
+    assert glide.art_svg(fog, false, 640) is .Some(svg) && svg.contains("Missing evidence.")
+}
+
+test "the printed rows and exact JSON ties come from the completed search" {
+    let src = ribbon_source()
+    let c = glide.compose(src, glide.RowPick {})
+    let req = glide.Question { name: "high", goal: .Change, generation: 1 }
+    let .Complete(a) = glide.compare(src, req) else { assert false; return }
+    let .Some(copy) = a.read(src, req) else { assert false; return }
+    assert copy.nearest == [38000i64, 46000] && copy.distance == .Some(4) && copy.rows.len() == 10
+    // The last setting also matches. Swapping it into the tie preserves the count.
+    copy.current = 47000
+    copy.nearest[1] = 47000
+    copy.distance = .Some(3)
+    copy.rows[8].matches = false
+    copy.rows.truncate(9)
+
+    let query = ribbon_query(req, a)
+    let .Some(raw) = art_inspection(src, c, true, 0, "", query) else { assert false; return }
+    let result = std.json.Value.parse(raw)?
+    assert result.get("ok")?.as_bool() == .Some(true) && result.get("schema")?.as_str() == .Some("glide-trial/1")
+    let table = result.get("comparison")?
+    assert table.get("goal")?.as_str() == .Some("change") && table.get("current")?.as_str() == .Some("42")
+    assert table.get("drive")?.as_str() == .Some("h") && table.get("unit")?.as_str() == .Some("m")
+    assert table.get("complete")?.as_bool() == .Some(true) && table.get("checked")?.as_u64() == .Some(10)
+    assert table.get("nearest")?.encode() == "[\"38\",\"46\"]" && table.get("distance")?.as_u64() == .Some(4)
+    let rows = table.get("rows")?
+    assert rows.len() == 10 && rows.at(8)?.get("matches")?.as_bool() == .Some(true)
+    assert rows.at(9)?.get("value")?.as_str() == .Some("47") && rows.at(9)?.get("distance")?.as_u64() == .Some(5)
+    assert rows.at(9)?.get("matches")?.as_bool() == .Some(true)
+
+    let .Some(text) = art_reading(src, c, 0, "", query) else { assert false; return }
+    assert text.contains("Nearest 38 m and 46 m · 4 steps. Checked all 10 settings.")
+    assert text.contains("38 m · all · 4 steps · Best") && text.contains("42 m · some · 0 steps · No")
+    assert text.contains("46 m · none · 4 steps · Best") && text.contains("47 m · none · 5 steps · Yes")
+    let .Some(lines) = a.transcript(src, req, c) else { assert false; return }
+    assert text.contains(lines) && lines.contains("47 m · none · 5 steps · Yes\n")
+}
+
+test "reject an earlier statement even when the current classification still reads some" {
+    let src = ribbon_source()
+    let c = glide.compose(src, glide.RowPick {})
+    let req = glide.Question { name: "high", goal: .Change, generation: 1 }
+    let .Complete(a) = glide.compare(src, req) else { assert false; return }
+    let other = src.replace(">=", "<=")
+    let fresh = glide.compose(other, glide.RowPick {})
+    assert fresh.classification() is .Some(q) && q.result == .Some
+    assert art_inspection(other, fresh, true) is .Some(_)
+    assert art_reading(other, fresh, 0, "") is .Some(text) && text.contains("<= 42 m")
+    refuse_ribbon(other, c)
+    let next = src.replace("45 m", "46 m")
+    let moved = glide.compose(next, glide.RowPick {})
+    assert moved.classification() is .Some(r) && r.result == .Some
+    refuse_ribbon(next, c)
+    refuse_ribbon(next, moved, ribbon_query(req, a))
+    refuse_ribbon(next, c, ribbon_query(req, a))
+    let .Complete(updated) = glide.compare(next, req) else { assert false; return }
+    let query = ribbon_query(req, updated)
+    assert art_inspection(next, moved, true, 0, "", query) is .Some(raw) && raw.contains("\"nearest\":[\"38\"]")
+    assert art_reading(next, moved, 0, "", query) is .Some(words) && words.contains("Nearest 38 m · 4 steps.")
+}
+
+test "a change to the final pose leaves the same current picture but blocks the old answer" {
+    let src = ribbon_source()
+    let req = glide.Question { name: "high", goal: .Change, generation: 1 }
+    let .Complete(a) = glide.compare(src, req) else { assert false; return }
+    // At 42 both expressions give 3. At 47 the new radicand is -1.
+    let next = src.replace("* 1)", "* 2)")
+    let before = glide.compose(src, glide.RowPick {})
+    let after = glide.compose(next, glide.RowPick {})
+    assert before.ok() && after.ok() && before.classification() == after.classification()
+    let .Some(page) = glide.art_svg(before, false, 640) else { assert false; return }
+    assert glide.art_svg(after, false, 640) == .Some(page)
+    assert art_inspection(next, after, true) is .Some(_) && art_reading(next, after, 0, "") is .Some(_)
+    let .Incomplete(problem) = glide.compare(next, req) else { assert false; return }
+    assert problem.reason == "invalid_pose" && problem.checked == 9 && problem.failed == .Some(47000)
+    assert problem.errors.len() > 0 && problem.errors[0].code == "sqrt_domain"
+    assert a.transcript(src, req, before) is .Some(_)
+    assert a.transcript(next, req, after) is .None
+    assert a.transcript(src, req, after) is .None
+    refuse_ribbon(next, after, ribbon_query(req, a))
+    refuse_ribbon(src, after, ribbon_query(req, a))
+    refuse_ribbon(next, before)
+    refuse_ribbon(src, after)
+}
+
+test "the current generation and goal must accompany the same source bytes" {
+    let src = ribbon_source()
+    let c = glide.compose(src, glide.RowPick {})
+    let req = glide.Question { name: "high", goal: .Change, generation: 1 }
+    let .Complete(a) = glide.compare(src, req) else { assert false; return }
+    let later = req.clone()
+    later.generation = 3
+    let other = req.clone()
+    other.goal = .All
+    let impossible = req.clone()
+    impossible.goal = .None
+    refuse_ribbon(src, c, ribbon_query(impossible, a))
+    refuse_ribbon(src, c, ribbon_query(later, a))
+    assert a.transcript(src, later, c) is .None && a.transcript(src, other, c) is .None
+    refuse_ribbon(src, c, ribbon_query(other, a))
+    let explicit = glide.sample(src, glide.RowPick {}, .Some(glide.Setting { name: "h", value: 42000 }))
+    assert explicit.ok() && explicit.classification() == c.classification()
+    refuse_ribbon(src, explicit, ribbon_query(req, a))
+    let .Complete(fresh) = glide.compare(src, other) else { assert false; return }
+    let query = ribbon_query(other, fresh)
+    assert art_inspection(src, c, true, 0, "", query) is .Some(json) && json.contains("\"goal\":\"all\"")
+    assert art_reading(src, c, 0, "", query) is .Some(text) && text.contains("Find where all qualify.")
+}
+
+test "a complete grid with no match reports an empty list and no distance in both readings" {
+    let src = ribbon_source().replace("park 38", "park 37").replace("45 m", "47 m")
+    let c = glide.compose(src, glide.RowPick {})
+    let req = glide.Question { name: "high", goal: .Change, generation: 1 }
+    let .Complete(a) = glide.compare(src, req) else { assert false; return }
+    let query = ribbon_query(req, a)
+    let .Some(raw) = art_inspection(src, c, true, 0, "", query) else { assert false; return }
+    let table = std.json.Value.parse(raw)?.get("comparison")?
+    assert table.get("complete")?.as_bool() == .Some(true) && table.get("rows")?.len() == 10
+    assert table.get("nearest")?.encode() == "[]" && table.get("distance")?.encode() == "null"
+    let .Some(text) = art_reading(src, c, 0, "", query) else { assert false; return }
+    assert text.contains("No setting matches. Checked all 10 settings.") && !text.contains("Nearest ")
+}
+
+test "ordinary reading pairs the initial selection and grid with their original bytes" {
+    let src = ribbon_source().replace(" fog _", " yard 39")
+    let c = glide.compose(src, glide.RowPick {})
+    let chosen = src.replace("at park", "at yard")
+    let grid = src.replace("38..47", "39..48")
+    for next in [chosen, grid] {
+        let fresh = glide.compose(next, glide.RowPick {})
+        assert c.ok() && fresh.ok()
+        assert art_inspection(next, fresh, true) is .Some(_)
+        assert art_reading(next, fresh, 0, "") is .Some(_)
+        refuse_ribbon(next, c)
+        refuse_ribbon(src, fresh)
+    }
+    assert art_inspection(src, c, true) is .Some(_)
+}
+
+test "a fixed operand names the same table in text, inspection and print" {
+    let src = ribbon_source().replace("view.lo", "sky.park.lo")
+    let req = glide.Question { name: "high", goal: .Change, generation: 1 }
+    let .Complete(a) = glide.compare(src, req) else { assert false; return }
+    let c = glide.compose(src, glide.RowPick {})
+    let query = ribbon_query(req, a)
+    assert a.transcript(src, req, c) is .Some(_) && glide.art_svg(c, false, 640) is .Some(_)
+    assert art_inspection(src, c, true, 0, "", query) is .Some(_)
+    c.table.name = "sea"
+    assert a.transcript(src, req, c) is .None && glide.art_svg(c, false, 640) is .None
+    refuse_ribbon(src, c, query)
+}

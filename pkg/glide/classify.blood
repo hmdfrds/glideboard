@@ -144,7 +144,8 @@ pub fn Classification.consistent(q: Classification, c: Composition) -> bool {
        !correct_class(q) { return false }
     let origin = c.origin ?? return false
     let s = c.sample ?? return false
-    if origin.statement != q || origin.pick != c.pick || origin.initial != c.initial ||
+    if origin.statement != q || origin.table_name != c.table.name ||
+       origin.pick != c.pick || origin.initial != c.initial ||
        origin.driver != s.driver || origin.temporary != s.temporary || sample_reading(s) is .None { return false }
     let driver = q.input.driver ?? return false
     let kind = if s.driver.initial.unit == "" { "number" } else { s.driver.initial.unit.clone() }

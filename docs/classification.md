@@ -1,6 +1,6 @@
 # How far would the ribbon have to move?
 
-The Blood library evaluates the classification and the comparison. The current CLI validates the source and can render the drawing. Its caption gives the inputs. Do not infer the answer from that caption. [CLI and printed results](https://github.com/hmdfrds/glideboard/issues/50) and [viewer controls](https://github.com/hmdfrds/glideboard/issues/51) have separate checks.
+The Blood library evaluates each setting. Use the [command and print guide](compare-settings.md) to ask a question and see all the answers. The [viewer controls](https://github.com/hmdfrds/glideboard/issues/51) are a separate step.
 
 A kite is somewhere between 38 and 45 metres above a park. A ribbon marks 42 metres. Could the kite be at or above the ribbon? Yes. Must it be? No.
 
