@@ -1,0 +1,123 @@
+/// Say the scene in words: every box, what it lies in, and the direction of every arrow.
+/// One line per arrow. Code keeps its own line breaks. Tests in words_tests.blood.
+namespace boardsvg
+
+/// Qualify repeated labels by source ID. A literal label may already contain
+/// that suffix. Number the entire list in that rare case to keep it unique.
+priv fn names_of(s: board.Scene) -> Vec<str> {
+    let labels = [plain_name(n) for n in s.nodes]
+    let names: Vec<str> = []
+    for i in 0..labels.len() {
+        let repeated = false
+        for k in 0..labels.len() {
+            if k != i && labels[k] == labels[i] { repeated = true; break }
+        }
+        let name = if repeated { "${labels[i]} (${s.nodes[i].id})" } else { labels[i].clone() }
+        if names.contains(name) { return ["[${k + 1}] ${labels[k]}" for k in 0..labels.len()] }
+        names.push(move name)
+    }
+    names
+}
+
+priv fn plain_name(n: board.Node) -> str { if n.label != "" { n.label.clone() } else { n.id.clone() } }
+
+priv fn sentence(mut words: str) {
+    if !words.ends_with(".") && !words.ends_with("?") && !words.ends_with("!") && !words.ends_with("…") {
+        words.push(".")
+    }
+}
+
+priv fn box_line(s: board.Scene, names: Vec<str>, ix: u64) -> str {
+    let n = s.nodes[ix]
+    let out = match n.shape {
+        .Table => "Table "
+        .Image => "Picture "
+        .Note => "Note "
+        .Code => "Code "
+        _ => if holds(s, ix) { "Group " } else { "Box " }
+    }
+    out.push(names[ix])
+    if n.up is .Some(up) { out.push(" in ${names[up]}") }
+    if n.shape is .Table && n.columns.len() > 0 {
+        out.push(": ")
+        for k in 0..n.columns.len() {
+            if k > 0 { out.push(", ") }
+            out.push(n.columns[k].0)
+            if n.columns[k].1 != "" { out.push(" ${n.columns[k].1}") }
+        }
+    }
+    if n.shape is .Note { out.push(": ${board.note(n)}") }
+    if n.shape is .Code {
+        out.push(":\n")
+        out.push(std.text.join(n.lines, "\n"))
+        return out
+    }
+    sentence(mut out)
+    out
+}
+
+/// Keep an authored "to" or "and" inside its own endpoint. Escape punctuation
+/// before XML encoding so a name cannot supply the closing quotation mark.
+priv fn endpoint(name: str) -> str {
+    let escaped = name.replace("\\", "\\\\").replace("\"", "\\\"")
+    "\"$escaped\""
+}
+
+priv fn arrow_line(s: board.Scene, names: Vec<str>, k: u64) -> str {
+    let e = s.edges[k]
+    let (a, b) = (endpoint(names[e.from]), endpoint(names[e.to]))
+    let out = if e.plain { "Line between $a and $b" } else if e.back { "Arrow both ways between $a and $b" } else { "Arrow from $a to $b" }
+    if e.label != "" { out.push(": ${e.label}") }
+    sentence(mut out)
+    out
+}
+
+/// A single long name may recur at both ends of hundreds of arrows. Charge
+/// each line at its XML size before retaining it here or in the notices.
+priv struct Reading { xml: str = "", notes: Vec<str> = [] }
+
+priv fn append_line(mut report: Reading, line: str, notice: bool = false) -> bool {
+    let piece = escape_xml(line)
+    let gap = if report.xml == "" { 0u64 } else { 1u64 }
+    if report.xml.len + gap + piece.len > MAX_SVG { return false }
+    if gap > 0 { report.xml.push("\n") }
+    report.xml.push(piece)
+    if notice { report.notes.push(line.clone()) }
+    true
+}
+
+/// Give stderr the same omissions as the description, without file names or addresses.
+priv fn narrate(s: board.Scene, cuts: Vec<u64>) -> Option<Reading> {
+    let names = names_of(s)
+    let report = Reading {}
+    for ix in 0..s.nodes.len() {
+        if !append_line(mut report, box_line(s, names, ix)) { return .None }
+    }
+    for k in drawn(s) {
+        if !append_line(mut report, arrow_line(s, names, k)) { return .None }
+    }
+    for ix in 0..s.nodes.len() {
+        let n = s.nodes[ix]
+        if n.shape is .Image {
+            if !append_line(mut report, "The picture of ${names[ix]} is not included.", true) { return .None }
+        } else if n.icon != "" {
+            if !append_line(mut report, "The icon of ${names[ix]} is not included.", true) { return .None }
+        }
+        if n.link != "" && !append_line(mut report, "The link of ${names[ix]} is not included.", true) { return .None }
+        if cuts.contains(ix) && !append_line(mut report, "The note ${names[ix]} is shortened in the picture.", true) { return .None }
+    }
+    for k in 0..s.edges.len() {
+        if !routed(s, s.edges[k]) {
+            let line = "Not drawn, because one end is the other or lies in it: ${arrow_line(s, names, k)}"
+            if !append_line(mut report, line, true) { return .None }
+        }
+    }
+    .Some(report)
+}
+
+priv fn title_of(b: board.Board, at: u64) -> str {
+    // The reader gives an untitled board the same name as an explicit "Now".
+    let root = b.scenes[0].label.clone()
+    if at == 0 { return root }
+    "$root · ${b.scenes[at].label}"
+}

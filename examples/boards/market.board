@@ -1,0 +1,33 @@
+title: Harbour market
+harbour: Harbour {
+  boat: Fishing boat
+  quay: Quay
+  ice: Ice house { shape: cylinder }
+  boat -> quay: unload
+  quay -> ice: chill
+}
+market: Market hall {
+  style.fill: blue
+  scales: Scales
+  stall: Fish stall
+  baker: Bread stall
+  till: Till
+  scales -> stall: weigh
+  stall -> till: sell
+  baker -> till: sell
+}
+stock: Stock { shape: sql_table; item: text; crates: int; landed: date }
+keeper: Market keeper { shape: person; style.fill: orange }
+rule: |md
+  Fish without ice goes back to the quay before noon.
+|
+count: |java
+  if (crates < 3) {
+    order("ice <now> & soon");
+  }
+|
+harbour.ice -> market.scales: cart { style.animated: true }
+market.till -> stock: count
+stock <-> keeper: check
+rule -- keeper
+keeper -> count: runs { style.stroke-dash: 3; style.stroke: red }

@@ -1,0 +1,109 @@
+
+
+/// An independent native capture for the two fictional boards. The JSON records
+/// use the window coordinates of the painter before it presents the picture.
+namespace svgproof
+
+priv struct Host { state: boardview.State, style: boardview.Style, w: f32, h: f32 }
+
+priv fn draw(s: Host, mut v: ui.View<boardview.Msg>) {
+    boardview.small(mut v, s.state, s.w, s.h, boardview.Held { style: s.style })
+}
+
+priv fn bounds(mut w: std.json.Writer, x: f32, y: f32, width: f32, height: f32) {
+    w.field_f64("x", x.to_f64())
+    w.field_f64("y", y.to_f64())
+    w.field_f64("w", width.to_f64())
+    w.field_f64("h", height.to_f64())
+}
+
+priv fn report(view: ui.Scene<boardview.Msg>, window: ui.Window, file: str, scale: u64) -> Option<str> needs { ui.WindowHost } {
+    let d = view.slab.v.decl
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("png", file)
+    w.field_u64("scale", scale)
+    w.field_u64("width", window.pixel_size().w.to_u64())
+    w.field_u64("height", window.pixel_size().h.to_u64())
+    w.key("rectangles")
+    w.begin_array()
+    for paint in d.paints {
+        let node = view.slab.shown.presented[paint.node.to_u64()]
+        let a = paint.mark.at
+        w.begin_object()
+        bounds(mut w, node.x + a.x, node.y + a.y, a.w, a.h)
+        w.field_f64("border", paint.mark.border_w.to_f64())
+        w.end_object()
+    }
+    w.end_array()
+    w.key("runs")
+    w.begin_array()
+    let bytes = d.bytes.view_of()
+    for r in d.paint_texts {
+        let node = view.slab.shown.presented[r.node.to_u64()]
+        let start = r.byte_off.to_u64()
+        let text = std.text.from_utf8_lossy(bytes[start..start + r.byte_len.to_u64()])
+        let wide = window.measure_text(text, r.size_pt, r.face, "")
+        let font = window.font_metrics(r.size_pt, r.face) ?? return .None
+        let x = if r.align == 1 { r.x + (r.w - wide) * 0.5 } else if r.align == 2 { r.x + r.w - wide } else { r.x }
+        w.begin_object()
+        w.field_str("text", text)
+        w.field_u64("face", r.face.to_u64())
+        w.field_f64("size", r.size_pt.to_f64())
+        w.field_f64("scale", r.scale.to_f64())
+        bounds(mut w, node.x + x, node.y + r.y, wide, r.h)
+        w.field_f64("baseline", (node.y + r.y + (r.h + font.ascent - font.descent) * 0.5).to_f64())
+        w.end_object()
+    }
+    w.end_array()
+    w.key("heads")
+    w.begin_array()
+    for t in d.tris {
+        let v = std.simd.f32x2.to_array(t.tri.a)
+        w.begin_object()
+        w.field_f64("x", v[0u64].to_f64())
+        w.field_f64("y", v[1u64].to_f64())
+        w.end_object()
+    }
+    w.end_array()
+    w.end_object()
+    .Some(w.finish().concat("\n"))
+}
+
+priv fn capture(state: boardview.State, w: f32, h: f32, dark: bool, scale: u64, file: str) -> bool needs { ui.WindowHost, std.sys.Stdio } {
+    let style = if dark { boardview.DARK.style() } else { boardview.LIGHT.style() }
+    style.calm = true
+    let s = Host { state: state.clone(), style, w, h }
+    let backing = if scale == 1 { ui.BackingScale.Scale1x } else { ui.BackingScale.Retina2x }
+    let window = ui.Window.open(w, h, "Board picture", if dark { .Dark } else { .Light }, .Headless { scale: backing })
+    if !window.is_open() { return false }
+    defer window.close()
+    let scene = ui.Scene.new<boardview.Msg>(w, h)
+    scene.prefer(.Instant)
+    let _ = scene.step_host_with(s, mut window, draw)
+    scene.invalidate()
+    let kind = scene.step_host_with(s, mut window, draw)
+    let .Some(summary) = report(scene, window, file, scale) else { return false }
+    let _ = window.present(mut scene, kind, false)
+    if !window.screenshot(file) { return false }
+    try {
+        std.sys.Stdio.write_out(summary)?
+        true
+    } catch { _ => false }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let bytes = try { std.sys.Stdio.read_all_bytes(65536)? } catch { _ => return 1 }
+    let src = try { std.text.from_utf8_slice(bytes.view_of())? } catch { _ => return 2 }
+    let state = boardview.State.of(src)
+    if state.board.bad.len() != 0 || state.board.scenes.len() == 0 { return 3 }
+    state.board.scenes.truncate(1)
+    let (w, h) = if state.board.scenes[0].nodes.len() == 3 { (880.0f32, 472.0f32) } else { (1760.0f32, 880.0f32) }
+    provide { ui.WindowHost } {
+        if !capture(state, w, h, false, 1, "light-1.png") { return 4 }
+        if !capture(state, w, h, true, 1, "dark-1.png") { return 5 }
+        if !capture(state, w, h, false, 2, "light-2.png") { return 6 }
+        if !capture(state, w, h, true, 2, "dark-2.png") { return 7 }
+        0
+    }
+}

@@ -1,0 +1,12 @@
+/// Export one scene of a board as a still SVG. Reads one file and writes only to stdout.
+/// Decision and limits in docs/board-svg.md (#111).
+Package {
+    name: "boardsvg"
+    entry: "boardsvg.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "board" }
+        Dep { name: "boardview" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}
