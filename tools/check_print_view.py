@@ -1,5 +1,6 @@
 """Check the actual native print surfaces with only standard-library PNG tools."""
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -150,6 +151,66 @@ def differences(before, after):
     return result
 
 
+def fold(count, index):
+    # Rotate the midpoint of the seven-unit fold from (0,-103) to (13,-69).
+    a = math.tau * index / count
+    return 202 + 6.5 * math.cos(a) + 86 * math.sin(a), 188 + 6.5 * math.sin(a) - 86 * math.cos(a)
+
+
+def wheel_page(rows, width, theme):
+    paper, ink, gold, moss = (("FAF9F4", "152F38", "8C590A", "436A33") if theme == "light"
+                              else ("102630", "F6F2E7", "EFC668", "AFD777"))
+    k = min((width - 48) / 620, 540 / 424)
+    # The hill crosses the left edge at a different height from the centre.
+    p = Probe(rows, (width - 620 * k) / 2, k, 620, 424, rgb(paper), inset=10, second=315)
+    assert p.ink_count((5, 351), (18, 371), rgb(moss)) > 1
+    assert close(p.at(202, 188), rgb(ink), 42) and close(p.at(492, 108), rgb(gold))
+    assert p.ink_count((370, 224), (563, 252), rgb(ink)) > 6
+    return p
+
+
+def fold_at(p, theme, count, index):
+    # A small neighbourhood tolerates snapping and antialiasing even at 320 pixels.
+    teal, paper = (rgb("006967"), rgb("FAF9F4")) if theme == "light" else (rgb("72DED3"), rgb("102630"))
+    x, y = fold(count, index)
+    u, v = int(p.left + p.k * x), int(p.top + p.k * y)
+    patch = [p.pixel(u + i, v + j) for i in range(-2, 3) for j in range(-2, 3)]
+    if sum(close(c, teal, 32) for c in patch) >= 2:
+        return "fold"
+    if all(close(c, paper) for c in patch):
+        return "gap"
+    raise AssertionError((theme, count, index, u, v, "indeterminate wheel pixels", patch))
+
+
+WHEEL_PATTERNS = {"reed": ("fold", "gap"), "dune": ("gap", "fold")}
+
+
+def check_wheel(rows, width, theme, key):
+    page = wheel_page(rows, width, theme)
+    # The second fold of each wheel lies in open paper on the other wheel.
+    actual = tuple(fold_at(page, theme, n, 1) for n in (5, 8))
+    assert actual == WHEEL_PATTERNS[key], (width, theme, key, actual)
+    count = 5 if key == "reed" else 8
+    for index in range(count):
+        assert fold_at(page, theme, count, index) == "fold", (width, theme, key, index)
+    return page
+
+
+def stale_wheel(reed, dune):
+    # Replace just the rotor square. Preserve the selected row, caption and
+    # controls, even if the two captions wrapped to different heights.
+    assert reed.left == dune.left and reed.k == dune.k
+    left, right = (3 * round(reed.left + x * reed.k) for x in (72, 332))
+    top = round(reed.top + 58 * reed.k)
+    old = top + round(dune.top - reed.top)
+    rows = reed.rows.copy()
+    for i in range(round(260 * reed.k)):
+        row = reed.rows[top + i]
+        rows[top + i] = row[:left] + dune.rows[old + i][left:right] + row[right:]
+    assert rows[:top] == reed.rows[:top]
+    return rows
+
+
 def check(run):
     garden = (EXAMPLES / "garden.glide").read_bytes()
     wheel = (EXAMPLES / "wheels.glide").read_bytes()
@@ -179,26 +240,44 @@ def check(run):
 
     kiln = run.capture(wheel)
     assert kiln == run.capture(wheel, "--pick", "exhibit", "kiln")
+    picks = {"reed": 5, "dune": 8}
+    for key, count in picks.items():
+        trace = run.inspect(wheel, "--pick", "exhibit", key)
+        assert trace["pick"]["key"] == key
+        frame, = trace["frames"]
+        assert (frame["width"], frame["height"]) == (620, 424)
+        points = {a["path"]: a["position"] for a in frame["anchors"]}
+        assert points["tower.hub"] == points["wheel.centre"] == {"x": 202, "y": 188}
+        folds = [m for m in frame["marks"] if m["path"].endswith(".fold")]
+        assert len(folds) == count
+        for index, mark in enumerate(folds):
+            assert mark["path"] == f"wheel.sail[{index}].fold"
+            centre = tuple((mark["a"][d] + mark["b"][d]) / 2 for d in ("x", "y"))
+            assert math.dist(centre, fold(count, index)) < .025, (key, index, centre)
+    rejected = set()
     for width in (320, 960):
         for theme in ("light", "dark"):
-            pick = ("--pick", "exhibit", "dune")
-            trace = run.inspect(wheel, *pick)
-            w = run.capture(wheel, *pick, theme=theme, width=width)
-            assert w != kiln and trace["pick"]["key"] == "dune"
-            frame, = trace["frames"]
-            points = {a["path"]: a["position"] for a in frame["anchors"]}
-            assert points["tower.hub"] == points["wheel.centre"] == {"x": 202, "y": 188}
-            paper, ink, gold = (("#FAF9F4", "#152F38", "#8C590A") if theme == "light"
-                                else ("#102630", "#F6F2E7", "#EFC668"))
-            k = min((width - 48) / frame["width"], 540 / frame["height"])
-            # A hill crosses the left paper edge. Read two columns where
-            # it has different heights, then require the hill independently.
-            p = Probe(list(rgb_rows(w)), (width - frame["width"]*k)/2, k, 620, 424, rgb(paper),
-                      inset=10, second=315)
-            moss = "#436A33" if theme == "light" else "#AFD777"
-            assert p.ink_count((5, 351), (18, 371), rgb(moss)) > 1
-            assert close(p.at(202, 188), rgb(ink), 42) and close(p.at(492, 108), rgb(gold))
-            assert p.ink_count((370, 224), (563, 252), rgb(ink)) > 6
+            pages = {}
+            for key in picks:
+                raw = run.capture(wheel, "--pick", "exhibit", key, theme=theme, width=width)
+                if (key, width, theme) == ("dune", 960, "light"):
+                    assert raw != kiln  # Different record, same number of vanes.
+                pages[key] = check_wheel(list(rgb_rows(raw)), width, theme, key)
+            reed, dune = pages["reed"], pages["dune"]
+            stale = stale_wheel(reed, dune)
+            header = int(min(reed.top, dune.top))
+            assert stale[:header] == reed.rows[:header] != dune.rows[:header]
+            assert stale != reed.rows
+            try:
+                check_wheel(stale, width, theme, "reed")
+            except AssertionError as error:
+                # Require the wrong rotor, ruling out unrelated page or colour failures.
+                assert error.args == ((width, theme, "reed", WHEEL_PATTERNS["dune"]),), error
+                rejected.add((width, theme))
+            else:
+                raise AssertionError((width, theme, "accepted a stale wheel"))
+
+    assert rejected == {(320, "light"), (320, "dark"), (960, "light"), (960, "dark")}
 
     # Overlap two different kinds of mark. This catches a renderer that
     # emits all lines and then all discs regardless of lexical order.
@@ -218,7 +297,8 @@ def check(run):
     run.capture(wheel.replace(b"size 26 fill ink", b"size 26 fill paper"), refused=1)
     many = b"".join(f" d{i} = circle (90,50) radius 10 fill teal\n".encode() for i in range(256))
     run.capture(prefix + many + b'}\nsay "Over budget."\n', refused=1)
-    print(f"PASS  {run.calls} print and inspection calls, labelled pixels, paint order, themes and refusals.")
+    print(f"PASS  {run.calls} print and inspection calls, {len(rejected)} stale wheels detected, "
+          "labelled pixels, paint order, themes and refusals.")
 
 
 if __name__ == "__main__":

@@ -93,6 +93,12 @@ flowchart LR
 
 `s.on(move msg)` can return no outward action, `Open`, `Close`, `Ask`, `Enter` or `Write`. An edit may already be visible in `s.text` before it is saved. Treat `Write` as intent. A host with the required permissions can use `board.edited` on verified current text, then commit conditionally. On a conflict show the latest content and require a fresh decision. Never replace a file with an old copy of `s.text`. [#6](https://github.com/hmdfrds/glideboard/issues/6) tracks a separate window and real concurrent edits.
 
+## Letters in names
+
+Names and words can use any letters. `Größe -> Töpfe` joins two cards. The reader of v0.1.2 stops the program on such a name beside an arrow ([#144](https://github.com/hmdfrds/glideboard/issues/144)). v0.1.0 and v0.1.1 have the same code there. They were not run.
+
+To find an arrow, the reader looks at each byte and cuts the text only at `<` or `-`, where one can begin. In UTF-8 these two bytes are never part of another letter. A search for each arrow sign on its own would walk the text four times and need a rule for which sign comes first. Reconsider this if an arrow sign outside ASCII is added.
+
 ## Text behind a block
 
 A block is one value: a note in `|md`, or code such as `|js`. A longer block ends at the first line that begins with a bar. The rest of that line is read like any other text of a board. Both trays below end before Leaf, so Leaf stands outside.
