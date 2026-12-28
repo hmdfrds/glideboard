@@ -209,11 +209,15 @@ pub fn State.on(mut s: State, move msg: Msg) -> Option<Out> {
             let hand = s.hand.clone()
             s.grab = .None
             s.hand = .None
-            if hand is .Some(h) { return s.write([s.edit(h.0, "left", "${(h.1 + 0.5).to_u32()}"), s.edit(h.0, "top", "${(h.2 + 0.5).to_u32()}")]) }
+            if hand is .Some(h) {
+                let left = s.edit(h.0, "left", "${(h.1 + 0.5).to_u32()}") ?? return .None
+                let top = s.edit(h.0, "top", "${(h.2 + 0.5).to_u32()}") ?? return .None
+                return s.write([left, top])
+            }
         }
         .Tidy => return s.write([.Tidy])
-        .Paint { color } => if s.at != "" { return s.write([s.edit(s.at, "style.fill", color)]) }
-        .Name { words } => if s.at != "" { return s.write([s.edit(s.at, "label", words)]) }
+        .Paint { color } => if s.at != "" { let e = s.edit(s.at, "style.fill", color) ?? return .None; return s.write([e]) }
+        .Name { words } => if s.at != "" { let e = s.edit(s.at, "label", words) ?? return .None; return s.write([e]) }
     }
     .None
 }
@@ -221,22 +225,19 @@ pub fn State.on(mut s: State, move msg: Msg) -> Option<Out> {
 /// Seen at once, and handed out for the file. The only way out for an edit.
 priv fn State.write(mut s: State, move edits: Vec<board.Edit>) -> Option<Out> {
     if !s.editable() { return .None }
-    let text = board.edited(s.text, edits)
+    // Nothing is handed out when it cannot be said without changing something else, or when the text says so already.
+    let text = board.applied(s.text, edits) ?? return .None
+    if text == s.text { return .None }
     s.take(text)
     .Some(.Write(move edits))
 }
 
-/// A change is made for all scenes, unless the box is only in this one or this one already says something else about it.
-priv fn State.edit(s: State, id: str, key: str, value: str) -> board.Edit {
+/// A change is made for all scenes, unless this one says the value itself, also when it says the same as all others (`board.Node.local`, #79).
+/// None: the box is gone, or its scene has no name that an edit could give.
+priv fn State.edit(s: State, id: str, key: str, value: str) -> Option<board.Edit> {
     let now = s.now()
-    let base = s.board.scenes[0].clone()
-    let own = match (now.nodes.find_index(|n| n.id == id), base.nodes.find_index(|n| n.id == id)) {
-        (.Some(a), .Some(b)) => match key {
-            "label" => now.nodes[a].label != base.nodes[b].label
-            "style.fill" => now.nodes[a].color != base.nodes[b].color
-            _ => now.nodes[a].left != base.nodes[b].left || now.nodes[a].top != base.nodes[b].top
-        }
-        _ => true
-    }
-    .Set { scene: if own { now.name.clone() } else { "" }, id: id.clone(), key: key.clone(), value: value.clone() }
+    let ix = now.nodes.find_index(|n| n.id == id) ?? return .None
+    let own = s.scene != 0 && now.nodes[ix].local(key)
+    if own && now.name == "" { return .None }
+    .Some(.Set { scene: if own { now.name.clone() } else { "" }, id: id.clone(), key: key.clone(), value: value.clone() })
 }

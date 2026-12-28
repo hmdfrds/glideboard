@@ -55,11 +55,11 @@ test "a change of a scene that ends behind a block stands between the two" {
     assert b.scenes[1].nodes[0].label == "Größe }" && b.scenes[1].nodes[0].left == .Some(7.0) && b.scenes[1].nodes[1].lines.len() == 1
 }
 
-test "a line that ends a block is never replaced or taken away" {
+test "in a line that ends a block only the one statement changes, and Tidy leaves the line" {
     let text = "a: One\nnote: |md\n Seeds\n|; a.left: 5"
     assert !placed(text) && edited(text, [.Tidy]) == text
     let one = put(text, "a", "left", "7")
-    assert one == "${text}\na.left: 7" && read(one).scenes[0].nodes[0].left == .Some(7.0) && edited(one, [.Tidy]) == text
+    assert one == text.replace("a.left: 5", "a.left: 7") && read(one).scenes[0].nodes[0].left == .Some(7.0) && edited(one, [.Tidy]) == one
 }
 
 test "a change of all scenes never falls into a block or a box that ends in the line of the scenes" {
@@ -90,10 +90,10 @@ test "words with a bar in them do not reach into a block of one line" {
     }
 }
 
-test "a change comes behind what the line of the scenes says already" {
+test "a change takes the place of what the line of the scenes says already" {
     let text = "a: One; a.left: 2; scenarios: { late: { c: Two } }"
     let one = put(text, "a", "left", "7")
-    assert one == "a: One; a.left: 2;\na.left: 7\nscenarios: { late: { c: Two } }" && read(one).scenes[1].nodes[0].left == .Some(7.0)
+    assert one == text.replace("a.left: 2", "a.left: 7") && read(one).scenes[1].nodes[0].left == .Some(7.0)
     assert put(one, "a", "left", "8") == one.replace("7", "8")
 }
 
@@ -105,16 +105,15 @@ test "a change of a scene stands behind a box that lies in it" {
 test "a change counts also when a later line with more in it says the same" {
     for text in ["a.left: 1\nx: |md Seeds |; a.left: 2", "a.left: 1\nb: Bud; a.left: 2"] {
         let one = put(text, "a", "left", "7")
-        assert one == "${text}\na.left: 7" && read(one).scenes[0].nodes[0].left == .Some(7.0)
-        assert put(one, "a", "left", "8") == "${text}\na.left: 8"
+        assert one == text.replace("a.left: 2", "a.left: 7") && read(one).scenes[0].nodes[0].left == .Some(7.0)
+        assert put(one, "a", "left", "8") == text.replace("a.left: 2", "a.left: 8")
     }
     let text = "leaf: Leaf\nscenarios: {\n  late: {\n    leaf.left: 1\n    b; leaf.left: 2\n  }\n}"
     let one = put(text, "leaf", "left", "7", "late")
-    assert one == text.replace("left: 2\n", "left: 2\n    leaf.left: 7\n") && read(one).scenes[1].nodes[0].left == .Some(7.0)
+    assert one == text.replace("leaf.left: 2", "leaf.left: 7") && read(one).scenes[1].nodes[0].left == .Some(7.0)
     assert put(one, "leaf", "left", "8", "late") == one.replace("7", "8")
-    // Below the scenes it does not count yet (#79), but the text must not grow with each try.
-    let one = put("a.left: 1\nscenarios: { late: { b } }\na.left: 2; c", "a", "left", "7")
-    assert put(one, "a", "left", "7") == one
+    let below = "a.left: 1\nscenarios: { late: { b } }\na.left: 2; c"
+    assert put(below, "a", "left", "7") == below.replace("a.left: 2", "a.left: 7")
     let block = "a.label: |\n Seeds\n|"
     assert put(block, "a", "label", "One") == "${block}\na.label: One"
 }
@@ -151,6 +150,48 @@ test "a remark and the ends of the lines stay" {
     assert put("a: One\r\nb: Two", "a", "left", "7") == "a: One\r\nb: Two\r\na.left: 7"
 }
 
+test "what cannot be said without another change is refused, and a batch is made whole or not at all" {
+    for (text, scene, id, key, value) in [
+        // The name would end at its `;`, also when a box with the first part of it exists.
+        ("\"East; West\": Stall", "", "East; West", "label", "New"), ("\"East; West\": Stall\nEast; West", "", "East; West", "label", "New"),
+        ("a: One", "", "gone", "label", "New"), ("a: One", "", "a", "label", "New\nb: Two"), ("a: One", "", "a", "left", "wide"), ("a: One", "", "a", "shape", "oval"),
+        ("a: One\nsteps: { late: { b }; late: { c } }", "late", "a", "left", "7"), ("a: One\nsteps: { late: { a: null } }", "late", "a", "left", "7")
+    ] { std.test.assert_eq_str("${id} ${key}", put(text, id, key, value, scene), text) }
+    let half: Vec<Edit> = [.Set { scene: "", id: "a", key: "left", value: "7" }, .Set { scene: "", id: "a", key: "top", value: "far" }]
+    assert edited("a: One", half) == "a: One" && applied("a: One", half) is .None
+    // What is there already is no refusal.
+    assert applied("a: One", [.Set { scene: "", id: "a", key: "label", value: "One" }]) == .Some("a: One")
+}
+
+/// What this card says itself in this scene.
+priv fn own_of(n: Node) -> str { std.text.join([key.clone() for key in ["label", "style.fill", "left", "top"] if n.local(key)], " ") }
+
+test "a value that a scene says itself is known, also when it is the same" {
+    let b = read("a: Oak { style.fill: red; left: 1 }\nscenarios: { late: { a.style.fill: red; a.top: 2; c }; next: { a: \"\" }; bare: { a: {} } }")
+    std.test.assert_eq_str("late", own_of(b.scenes[1].nodes[0]), "style.fill left top")
+    std.test.assert_eq_str("next", own_of(b.scenes[2].nodes[0]), "label")
+    std.test.assert_eq_str("bare", own_of(b.scenes[3].nodes[0]), "")
+    assert b.scenes[2].nodes[0].label == "" && b.scenes[3].nodes[0].label == "Oak" && b.scenes[1].nodes[1].local("label")
+}
+
+test "a value belongs to the one card it is said for, and a card that comes back says all of itself" {
+    let base = "tray: { pot: Pot { style.fill: red } }\nlamp: Lamp { left: 1 }"
+    for (says, want) in [
+        ("tray: { pot: { label: Pot; style: { stroke: red } } }", "tray= tray.pot=label style.fill lamp="),
+        ("tray.pot.label: Pot; tray.pot.style.fill: red; tray.pot.top: 3", "tray= tray.pot=label style.fill left top lamp="),
+        // The words and the colour are the arrow's.
+        ("tray.pot -> lamp: Pot { style.stroke: red; label: Pot }", "tray= tray.pot= lamp="),
+        ("tray: null; tray.pot -> lamp", "lamp= tray=label style.fill left top tray.pot=label style.fill left top"),
+        // The lines of a block are no values.
+        ("lamp: |md\n  lamp.style.fill: red\n|", "tray= tray.pot= lamp=label")
+    ] {
+        let b = read("${base}\nsteps: { near: { ${says} }; next: {} }")
+        assert b.bad.len() == 0 && b.scenes.len() == 3
+        std.test.assert_eq_str(says, std.text.join(["${n.id}=${own_of(n)}" for n in b.scenes[1].nodes], " "), want)
+        for n in b.scenes[2].nodes { std.test.assert_eq_str(n.id, own_of(n), "") }
+    }
+}
+
 test "null between quotation marks is a word, and without them it takes away" {
     let one = put("a: One\nb", "a", "label", "null")
     assert one == "a: One\nb\na.label: \"null\"" && read(one).scenes[0].nodes[0].label == "null"
@@ -170,12 +211,51 @@ test "a scene keeps the side of a place that it says itself" {
     assert b.scenes[0].nodes[0].left == .Some(40.0) && b.scenes[1].nodes[0].left == .Some(5.0) && b.scenes[1].nodes[0].top == .Some(70.0)
 }
 
-test "words that may be a remark are never written over" {
-    for (text, key, value) in [("a.left: 5 # half way", "left", "7"), ("a.label: Early # keep", "label", "Late")] {
+test "a remark behind a value is never written over" {
+    for (text, key, value) in [
+        ("a.left: 5 # half way", "left", "7"), ("a.label: Early # keep", "label", "Late"), ("a.label: Early\t# keep", "label", "Late"), ("a.label: C# keep", "label", "Late"),
+        ("a.label: # keep", "label", "Late"), ("a.left: # to do", "left", "7"), ("a.label: #", "label", "Late"), ("a.label: ## keep", "label", "Late"),
+        ("a.label: \"Early\" # \"keep\"", "label", "Late"), ("a.label: Say \"a # b\"", "label", "Late"), ("a.style.fill: #ff0000 # warm", "style.fill", "blue")
+    ] {
         let one = put(text, "a", key, value)
         assert one == "${text}\na.${key}: ${value}" && put(one, "a", key, "9") == "${text}\na.${key}: 9"
     }
-    // Written by an edit it is no remark.
+    // These are no remarks: the value stands between quotation marks, as an edit writes it, or begins with the sign.
+    assert put("a.style.fill: #ff0000", "a", "style.fill", "blue") == "a.style.fill: blue"
     let one = put("a", "a", "label", "Pot #1")
     assert one == "a\na.label: \"Pot #1\"" && put(one, "a", "label", "Pot #2") == one.replace("#1", "#2")
+}
+
+test "scenes behind a card without its closing bracket are cards in it, and an edit does not guess" {
+    // #147: inside of a card the word is a card's name. So this text has one scene until the bracket is there.
+    let open = "a: One\na.left: 5\ntray: {\n  pot: Pot\nscenarios: { late: { c } }"
+    assert read(open).scenes.len() == 1 && read(open).bad.len() == 1 && read(open).scenes[0].nodes.any(|n| n.id == "tray.scenarios.late.c")
+    // A value that is there can change. A new line would fall into the card.
+    assert put(open, "a", "left", "7") == open.replace("5", "7")
+    assert applied(open, [.Set { scene: "", id: "a", key: "top", value: "7" }]) is .None
+    assert applied(open, [.Set { scene: "late", id: "a", key: "left", value: "7" }]) is .None
+    let closed = open.replace("Pot\n", "Pot\n}\n")
+    assert read(closed).scenes.len() == 2 && put(closed, "a", "top", "7") == closed.replace("scenarios", "a.top: 7\nscenarios")
+}
+
+test "while a bracket is missing a value is changed where it stands or set outside of the open card, and else nothing changes" {
+    // #156. None: the only place left is inside the open card, where the line would name another card.
+    for (text, scene, want) in [
+        ("a: One\nb: {\n  c", "", Option<str>.None),
+        ("a: One\nb: {\n  c\nsteps: { late: { d } }", "", Option<str>.None),
+        ("a: One\na.left: 1\nb: {\n  c", "", Option<str>.Some("a: One\na.left: 40\nb: {\n  c")),
+        ("a: One\nsteps: { late: { d } }\nb: {\n  c", "", Option<str>.Some("a: One\na.left: 40\nsteps: { late: { d } }\nb: {\n  c")),
+        ("a: One\nsteps: { late: { d } }\nb: {\n  c", "late", Option<str>.Some("a: One\nsteps: { late: { d; a.left: 40 } }\nb: {\n  c"))
+    ] { std.test.assert_eq_str(text, applied(text, [.Set { scene: scene.clone(), id: "a", key: "left", value: "40" }]) ?? "refused", want ?? "refused") }
+}
+
+test "a place without an end is no number, and the other cards can still change" {
+    for word in ["nan", "-NaN", "inf", "-Infinity", "1e39"] {
+        let text = "a.left: ${word}\nb"
+        let b = read(text)
+        assert b.bad.len() == 1 && b.bad[0].1 == "\"left\" needs a number" && b.scenes[0].nodes[0].left is .None
+        std.test.assert_eq_str(word, put(text, "b", "left", "7"), "${text}\nb.left: 7")
+        std.test.assert_eq_str(word, put(text, "a", "left", "7"), "a.left: 7\nb")
+        assert applied("a", [.Set { scene: "", id: "a", key: "left", value: word.clone() }]) is .None
+    }
 }

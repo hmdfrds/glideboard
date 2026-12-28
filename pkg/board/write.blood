@@ -3,35 +3,88 @@
 namespace board
 
 pub enum Edit {
-    /// `scene`: the name of the one that alone is meant. Empty: what all scenes start from.
+    /// `scene`: the name of the one that alone is meant. Empty: what all scenes start from. `key`: `label`, `style.fill`, `left` or `top`.
     Set { scene: str, id: str, key: str, value: str }
     /// Takes every place away that a hand gave, so that the boxes stand by themselves again.
     Tidy
 }
 
-pub fn edited(text: str, edits: Vec<Edit>) -> str {
+/// All of the edits or none: when one of them cannot be made, the text comes back as it was. `applied` tells the two apart.
+pub fn edited(text: str, edits: Vec<Edit>) -> str { applied(text, edits) ?? text.clone() }
+
+/// The same, and None when one of the edits cannot be made without changing something else (#79). A text that says it all already comes back as it is.
+pub fn applied(text: str, edits: Vec<Edit>) -> Option<str> {
     let now = text.clone()
-    for e in edits { now = match e { .Set { scene, id, key, value } => set(now, scene, id, key, value), .Tidy => tidy(now) } }
-    now
+    for e in edits { now = match e { .Set { scene, id, key, value } => set(now, scene, id, key, value) ?? return .None, .Tidy => tidy(now) } }
+    .Some(now)
 }
 
-/// The line that says it already is replaced. A new one goes to the end of its scene, or before all scenes.
-priv fn set(text: str, scene: str, id: str, key: str, value: str) -> str {
-    let name = "${id}.${key}"
+/// The same value can be said in many ways, and a later line wins. So no rule here guesses which place counts: each one is tried, and the
+/// text is read again. The first after which the board is the wanted one, and nothing else is different, is taken.
+priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str> {
+    let b = read(text)
+    let words = value.replace("\"", "'")
+    let want = b.with(scene, id, key, words) ?? return .None
+    if same(b, want) { return .Some(text.clone()) }
+    for next in tries(text, scene, "${id}.${key}", quoted(words)) { if same(read(next), want) { return .Some(next.clone()) } }
+    .None
+}
+
+/// The board as it has to be after an edit. A change for all scenes is seen in each one that does not say the value itself.
+/// None: there is no such box, not exactly one such scene, or no such value.
+priv fn Board.with(b: Board, scene: str, id: str, key: str, value: str) -> Option<Board> {
+    let sign = sign_of(key)
+    let named: Vec<u64> = if scene == "" { [0u64] } else { [k for k in 1..b.scenes.len() if b.scenes[k].name == scene] }
+    if sign == 0 || named.len() != 1 { return .None }
+    let to = named[0]
+    let end = if to == 0 { b.scenes.len() } else { to + 1 }
+    if !b.scenes[to].nodes.any(|n| n.id == id) { return .None }
+    let all = b.clone()
+    for k in to..end {
+        let .Some(ix) = all.scenes[k].nodes.find_index(|n| n.id == id) else { continue }
+        if k != to && all.scenes[k].nodes[ix].says(key) { continue }
+        match key {
+            "label" => all.scenes[k].nodes[ix].label = value.clone()
+            "style.fill" => all.scenes[k].nodes[ix].color = value.clone()
+            "left" => all.scenes[k].nodes[ix].left = .Some(number(value) ?? return .None)
+            _ => all.scenes[k].nodes[ix].top = .Some(number(value) ?? return .None)
+        }
+        if k == to { all.scenes[k].nodes[ix].said |= sign }
+    }
+    .Some(all)
+}
+
+/// Whether a text says the wanted board, and also each value in the same scene. Its lines may have other numbers. A line that could not be
+/// read may be gone, for `left: wide` ends when a hand gives a number. No new one may come.
+priv fn same(now: Board, want: Board) -> bool {
+    for x in now.bad {
+        let (count, most) = ([true for y in now.bad if y.1 == x.1].len(), [true for y in want.bad if y.1 == x.1].len())
+        if count > most { return false }
+    }
+    now.unnumbered() == want.unnumbered()
+}
+
+priv fn Board.unnumbered(b: Board) -> Vec<Scene> { [Scene { nodes: [Node { line: 0, ..n.clone() } for n in s.nodes], ..s.clone() } for s in b.scenes] }
+
+/// The text with this value at each place where it can be written, the best one first. Whether it counts there, only `set` finds out.
+/// 1. In the last statement that says it, so that the end of the line stays.
+/// 2. Behind everything of its scene; for all scenes: before the scenes.
+/// 3. On a line of its own right before the bracket of its scene; for all scenes: at the end of the text, where nothing comes later.
+priv fn tries(text: str, scene: str, name: str, value: str) -> Vec<str> {
     let lines = [l.clone() for l in text.split("\n")]
+    let ending = if lines.len() > 1 && lines[0].ends_with("\r") { "\r\n" } else { "\n" }
+    let line = "${name}: ${value}"
     let bad: Vec<(u64, str)> = []
-    let all = parts(text, mut bad)
     let heads: Vec<str> = []
-    let old: Option<u64> = .None
+    // Each as a line, and where in it.
+    let there: Option<(u64, u64, u64)> = .None
     // The line of the scenes, and where they begin in it when the new line has to stand right before them.
     let scenes: Option<(u64, u64)> = .None
     let close: Option<(u64, u64)> = .None
     // Where the statement before ended, and the last line that begins outside of every box and block.
     let busy: Option<u64> = .None
     let clean: Option<u64> = .None
-    // The last line that says it already together with something else.
-    let shared: Option<u64> = .None
-    for p in all {
+    for p in parts(text, mut bad) {
         let home = if scene == "" { heads.len() == 0 } else { heads.len() == 2 && (heads[0] == "scenarios" || heads[0] == "steps") && heads[1] == scene }
         if p.closes {
             if home && scene != "" { close = .Some((p.line, p.at)) }
@@ -39,48 +92,66 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> str {
             busy = .Some(p.last)
             continue
         }
-        // The last one counts. When it shares its line, the new one has to come behind it. Below the scenes it would not (#79).
-        if home && p.head == name {
-            if alone(all, p) { old = .Some(p.line) } else { shared = .Some(p.line); if scene != "" || scenes is .None { old = .None } }
-        }
+        // A block is no line that can be said anew, and a remark must stay.
+        if home && p.head == name { there = if p.opens || p.block.len() > 0 || remarked(lines[p.line][p.from..p.at]) { .None } else { .Some((p.line, p.from, p.at)) } }
         if heads.len() == 0 && busy != .Some(p.line) { clean = .Some(p.line) }
-        if heads.len() == 0 && scenes is .None && opens_scenes(p) { scenes = .Some((p.line, if clean == .Some(p.line) && shared != .Some(p.line) { 0 } else { p.from })) }
+        if heads.len() == 0 && scenes is .None && opens_scenes(p) { scenes = .Some((p.line, if clean == .Some(p.line) { 0 } else { p.from })) }
         busy = .Some(p.last)
         if p.opens { heads.push(p.head.clone()) }
     }
-    let line = "${name}: ${quoted(value)}"
-    if old is .Some(ix) { lines[ix] = "${indent(lines[ix])}${line}"; return std.text.join(lines, "\n") }
-    let at = lines.len()
-    if scene != "" {
-        // No such scene any more: nothing to say it about.
-        let .Some((row, col)) = close else { return text.clone() }
-        let before = lines[row][0..col].trim_end().clone()
-        if before != "" && all.any(|o| o.block.len() > 0 && o.line == row && o.last == row) {
-            // Behind a block of one line no other bar may stand, and the new words may have one. So they get a line of their own.
-            lines[row] = "${before}\n${indent(lines[row])}  ${line}\n${indent(lines[row])}${lines[row][col..lines[row].len]}"
-            return std.text.join(lines, "\n")
-        }
-        if before != "" {
-            lines[row] = "${before}${if before.ends_with("{") { " " } else { "; " }}${line} ${lines[row][col..lines[row].len]}"
-            return std.text.join(lines, "\n")
-        }
-        at = row
-        line = "${indent(lines[row])}  ${line}"
-    } else {
-        if scenes is .Some((row, col)) {
-            if col > 0 {
-                // A line before this one would fall into a box or a block that ends here, or say less than this one. So it stands between.
-                lines[row] = "${lines[row][0..col].trim_end()}\n${line}\n${lines[row][col..lines[row].len].trim_start()}"
-                return std.text.join(lines, "\n")
-            }
-            at = row
-        }
-        while at > 0 && lines[at - 1].trim() == "" { at -= 1 }
+    let all: Vec<str> = []
+    if there is .Some((row, from, at)) {
+        let l = lines[row].clone()
+        let old = l[from..at].clone()
+        all.push(with_line(lines, row, "${l[0..from + (old.len - old.trim_start().len)]}${line}${l[from + old.trim_end().len..l.len]}"))
     }
-    let next = [l.clone() for l in lines[0..at]]
-    next.push(line)
-    for l in lines[at..lines.len()] { next.push(l.clone()) }
-    std.text.join(next, "\n")
+    if scene != "" {
+        if close is .Some((row, col)) {
+            let l = lines[row].clone()
+            let before = l[0..col].trim_end().clone()
+            if before == "" { all.push(with_line(lines, row, "${indent(l)}  ${line}${ending}${l}")); return all }
+            all.push(with_line(lines, row, "${before}${if before.ends_with("{") { " " } else { "; " }}${line} ${l[col..l.len]}"))
+            all.push(with_line(lines, row, "${before}${ending}${indent(l)}  ${line}${ending}${indent(l)}${l[col..l.len]}"))
+        }
+        return all
+    }
+    if scenes is .Some((row, col)) {
+        let l = lines[row].clone()
+        // A line before this one would fall into a box or a block that ends here. So it stands between.
+        all.push(if col > 0 { with_line(lines, row, "${l[0..col].trim_end()}${ending}${line}${ending}${l[col..l.len].trim_start()}") } else { above(lines, row, line, ending) })
+    }
+    all.push(above(lines, lines.len(), line, ending))
+    all
+}
+
+priv fn with_line(lines: Vec<str>, row: u64, line: str) -> str {
+    let all = lines.clone()
+    all[row] = line.clone()
+    std.text.join(all, "\n")
+}
+
+/// The text with a new line above this one, and above the empty lines before it.
+priv fn above(lines: Vec<str>, row: u64, line: str, ending: str) -> str {
+    let at = row
+    while at > 0 && lines[at - 1].trim() == "" { at -= 1 }
+    if at < lines.len() { with_line(lines, at, "${line}${ending}${lines[at]}") } else { with_line(lines, at - 1, "${lines[at - 1]}${ending}${line}") }
+}
+
+/// Whether D2 finds a remark behind the value of this statement (v0.12.0, d2parser/parse.go:1380-1405, and a value in quotation marks ends at the
+/// second one). A `#` right at the beginning belongs to the value when a letter follows, as in `#ff0000`. `read` takes a remark for a part of
+/// the value. Somebody wrote it as a remark all the same, so an edit must not remove it. Test: "a remark behind a value …".
+priv fn remarked(statement: str) -> bool {
+    let colon = statement.find(":") ?? return false
+    let value = statement[colon + 1..statement.len].trim().clone()
+    let b: [u8] = value
+    let quoted = false
+    for at in 0..value.len {
+        if b[at] == '"' && (at == 0 || quoted) { quoted = !quoted; continue }
+        if quoted || b[at] != '#' { continue }
+        let begins = at == 0 && value.len > 1 && b[1] != '#' && !std.text.is_ascii_space(b[1])
+        if !begins { return true }
+    }
+    false
 }
 
 priv fn tidy(text: str) -> str {
@@ -103,5 +174,5 @@ priv fn indent(line: str) -> str { line[0..line.len - line.trim_start().len].clo
 priv fn quoted(value: str) -> str {
     let odd = value != value.trim()
     for sign in ["{", "}", ";", "\"", "#", "|", ":"] { if value.contains(sign) { odd = true } }
-    if odd { "\"${value.replace("\"", "'")}\"" } else { value.clone() }
+    if odd || value == "" || std.text.lower(value) == "null" { "\"${value.replace("\"", "'")}\"" } else { value.clone() }
 }
