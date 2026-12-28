@@ -47,7 +47,15 @@ pub struct ArtFrame {
     width: f64, height: f64, span: Span, ground: ArtInk
     instances: Vec<ArtInstance> = [], anchors: Vec<ExposedPoint> = [], marks: Vec<ArtMark> = []
 }
+// One evaluated statement belongs to one selection and model. The
+// input value is already in the statement. Keep the full source because
+// an unrelated formula can change only the last pose of a search.
+priv struct ClassOrigin {
+    source: str, initial: str, pick: RowPick, driver: Fact, temporary: bool
+    statement: Classification
+}
 pub struct Composition {
+    priv origin: Option<ClassOrigin> = .None
     decisions: Vec<Decision> = []
     sample: Option<Sample> = .None
     table: Table = Table {}, pick: RowPick = RowPick {}, initial: str = ""

@@ -1,0 +1,112 @@
+glide trial 1
+rows sky(low m?, high m?) {
+  park 38 45
+  yard 38 46
+  fog _ 45
+}
+pick view from sky at park
+drive ribbon = 42 m in 38..47 m step 1 m
+let ribbonX = 25 + 30 * ((ribbon - 38 m) / 1 m)
+classify coverage = view.low .. view.high >= ribbon
+
+swatch linen = rgb(255,248,225)
+swatch indigo = rgb(34,43,76)
+swatch lagoon = rgb(17,99,107)
+swatch mist = rgb(199,233,222)
+swatch poppy = rgb(176,47,46)
+swatch saffron = rgb(253,176,53)
+
+# Sunbird is a kite design. Only the ribbon below it is on a scale.
+part cloth() {
+  hem = line (-30,0) (30,0) stroke indigo width 60
+  dawn = line (-27,-13.5) (0,-13.5) stroke poppy width 27
+  noon = line (0,-13.5) (27,-13.5) stroke saffron width 27
+  dusk = line (0,13.5) (27,13.5) stroke lagoon width 27
+  light = line (-27,13.5) (0,13.5) stroke linen width 27
+  seam = line (-27,0) (27,0) stroke indigo width 1.5
+  join = line (0,-27) (0,27) stroke indigo width 1.5
+}
+
+part ray() {
+  gleam = line (0,-9) (0,-14) stroke linen width 2
+}
+
+part sunbird() {
+  sail = cloth() turn (45)
+  spine = line (0,-43) (0,43) stroke indigo width 2
+  spar = line (-43,0) (43,0) stroke indigo width 2
+  badge = circle (0,0) radius 16 fill indigo
+  repeat i in 8 {
+    flare = ray() turn (45*i)
+  }
+  sun = circle (0,0) radius 6.5 fill saffron
+  anchor tail = (0,43)
+}
+
+part bow(tone paint) {
+  tie = line (-6,0) (6,0) stroke tone width 5
+  left = line (-8,0) (-4,0) stroke tone width 9
+  right = line (4,0) (8,0) stroke tone width 9
+  knot = circle (0,0) radius 2.5 fill indigo
+}
+
+part pennant() {
+  flag = line (0,-36) (0,-15) stroke poppy width 20
+  notch = line (-4,-16) (4,-8) stroke linen width 11.314
+  bar = line (-13,-36) (13,-36) stroke indigo width 3
+  stitch = line (-8,-31) (8,-31) stroke saffron width 2
+  pin = line (0,-20) (0,0) stroke indigo width 2
+  ring = circle (0,0) radius 7 fill indigo
+  eye = circle (0,0) radius 4 fill linen
+  dot = circle (0,0) radius 2 fill poppy
+}
+
+part division() {
+  notch = line (0,-7) (0,7) stroke indigo width 2
+  anchor centre = (0,0)
+}
+
+frame 320 264 fill linen {
+  breeze = circle (86,68) radius 58 fill mist
+  wisp = quad (12,50) (31,54) (58,39) stroke lagoon width 2
+  curl = quad (21,60) (39,61) (48,55) stroke lagoon width 2
+  gust = quad (104,99) (124,84) (151,93) stroke lagoon width 2
+  drift = quad (118,103) (130,97) (142,100) stroke lagoon width 2
+  kite = sunbird() turn (17) at (91,58)
+  tail = quad kite.tail (62,128) (35,111) stroke indigo width 2.5
+  end = quad (35,111) (17,99) (12,119) stroke indigo width 2.5
+  first = bow(poppy) turn (76) at (61,116)
+  second = bow(saffron) turn (118) at (34,110)
+  flourish = line (187,107) (265,107) stroke lagoon width 1.5
+  seal = circle (226,107) radius 7 fill linen
+  fleck = circle (226,107) radius 4 fill saffron
+
+  divider = line (15,139) (305,139) stroke lagoon width 1.5
+  rail = line (25,218) (295,218) stroke indigo width 2
+  tick38 = division() at (25,218)
+  tick39 = division() at (55,218)
+  tick40 = division() at (85,218)
+  tick41 = division() at (115,218)
+  tick42 = division() at (145,218)
+  tick43 = division() at (175,218)
+  tick44 = division() at (205,218)
+  tick45 = division() at (235,218)
+  tick46 = division() at (265,218)
+  tick47 = division() at (295,218)
+  marker = pennant() at (ribbonX,218)
+
+  title = text "Sunbird" at (226,60) size 25 fill indigo
+  detail = text "Kite design" at (226,92) size 16.5 fill lagoon
+  measure = text "Ribbon height (m)" at (160,168) size 17.5 fill indigo
+  label38 = text "38" at tick38.centre offset (0,30) size 16 fill indigo
+  label39 = text "39" at tick39.centre offset (0,30) size 16 fill indigo
+  label40 = text "40" at tick40.centre offset (0,30) size 16 fill indigo
+  label41 = text "41" at tick41.centre offset (0,30) size 16 fill indigo
+  label42 = text "42" at tick42.centre offset (0,30) size 16 fill indigo
+  label43 = text "43" at tick43.centre offset (0,30) size 16 fill indigo
+  label44 = text "44" at tick44.centre offset (0,30) size 16 fill indigo
+  label45 = text "45" at tick45.centre offset (0,30) size 16 fill indigo
+  label46 = text "46" at tick46.centre offset (0,30) size 16 fill indigo
+  label47 = text "47" at tick47.centre offset (0,30) size 16 fill indigo
+}
+say "Kite height · lower bound {view.low} · upper bound {view.high}. Ribbon at {ribbon}."

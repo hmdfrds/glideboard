@@ -8,6 +8,7 @@ pub const MAX_CLAUSES: u64 = 8
 
 @derive(Copy, Eq)
 pub enum Verdict { Yes, No, Missing }
+@derive(Eq)
 pub struct Evidence {
     span: Span, value: CellValue, kind: str
     cell: Option<CellRef> = .None, selected: bool = false
