@@ -54,6 +54,7 @@ def trace(report, data):
             assert cell["column"] == col["name"] and key not in cells
             token = spelling(data, cell["span"])
             assert token == cell["spelling"]
+            assert token == token.strip(" \t"), "token boundary"
             # Equal spellings can belong to different cells. Walk from the key
             # through the gaps between tokens, leaving quoted text intact.
             assert cell["span"]["line"] == row["span"]["line"], "cell row"

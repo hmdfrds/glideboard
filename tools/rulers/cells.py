@@ -13,12 +13,18 @@ def cell(report, key, column):
     return value
 
 
+def reference(report, key, column):
+    return dict(column=column, key=key, span=cell(report, key, column)["span"])
+
+
 def redirect(run, data, report, key, column, target, reason):
     """Move a cell and every reference together so all spellings still agree."""
     changed = deepcopy(report)
     value = cell(changed, key, column)
     original = value["span"]
-    assert target != original and spelling(data, target) == value["spelling"]
+    new_token = spelling(data, target)
+    assert target != original and new_token.strip(" \t") == value["spelling"]
+    value["spelling"] = new_token
     words = [w["cell"] for w in changed["words"] if "cell" in w]
     marks = [m for frame in changed["frames"] for m in frame["marks"]]
     refs = words + [r for item in marks + changed["notices"] for r in item["uses"]]
@@ -56,6 +62,12 @@ def check(run, journey):
     for key, reason in (("go", "cell row"), ("wait", "cell column")):
         redirect(run, source, lock, key, "level", time, reason)
         redirect(run, source, lock, "wait", "time", cell(lock, key, "level")["span"], reason)
+
+    # Decimal accepts surrounding whitespace. A span for a proposed edit
+    # must still identify the token alone, even when one separator is left.
+    level = cell(lock, "shut", "level")["span"]
+    assert source[level["end"]:level["end"] + 2] == b"  "
+    redirect(run, source, lock, "shut", "level", dict(level, end=level["end"] + 1), "token boundary")
 
     # The first # belongs to the value. The next starts a comment with a duplicate.
     lines = source.splitlines()

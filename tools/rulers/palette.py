@@ -51,6 +51,9 @@ def thread_key(frame):
     effects = {"opacity", "fill-opacity", "stroke-opacity", "display", "visibility",
                "style", "mask", "filter", "stroke-dasharray"}
     assert all(not node.attrib.keys() & effects for node in frame.iter()), "hidden thread key"
+    label_fields = {"id", "data-path", "x", "y", "font-size", "text-anchor", "fill",
+                    "{http://www.w3.org/XML/1998/namespace}space"}
+    assert all(set(t.attrib) == label_fields and len(t) == 0 for t in (warp, weft)), "thread placement"
     assert float(top.get("y")) + float(top.get("height")) < 38
     assert float(side.get("x")) > 198
     assert grey(warp.get("fill")) == grey(weft.get("fill")) != grey(frame[1].get("fill"))
@@ -134,6 +137,9 @@ def check(run):
             hidden = deepcopy(model[-1])
             hidden[2][2].set("display", "none")
             run.broken(thread_key, "hidden thread key", hidden)
+            displaced = deepcopy(model[-1])
+            displaced[2][2].set("dx", "300")
+            run.broken(thread_key, "thread placement", displaced)
             wrong = deepcopy(model[-1])
             wrong[2][2].text, wrong[2][4].text = "Weft", "Warp"
             run.broken(thread_key, "thread labels", wrong)

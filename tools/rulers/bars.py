@@ -4,15 +4,15 @@ from check_rows import spelling, trace
 from check_rows_svg import transform
 from check_svg import NS, ROLES, page
 
-from .cells import cell
+from .cells import cell, reference
 
 
-SLOTS = {408: (360, 360), 787: (739, 739), 788: (358, 358), 789: (358, 359), 790: (359, 359)}
+SLOTS = {320: (272, 272), 408: (360, 360), 787: (739, 739), 788: (358, 358), 789: (358, 359), 790: (359, 359)}
 
 
-def bars(data, report, key, values, separate, unit):
+def bar_marks(data, report, key, values, separate=False, unit="min"):
     trace(report, data)
-    assert report["pick"] == dict(name="pair", initial="dusk", key=key) and not report["notices"]
+    assert report["pick"] == dict(name="pair", initial="dusk", key=key)
     assert report["caption"].endswith(f". River {values[0]} min. Park {values[1]} {unit}.")
     result = []
     fields = (("river", values[0], "min", 0), ("park", values[1], unit, int(separate)))
@@ -21,7 +21,7 @@ def bars(data, report, key, values, separate, unit):
         assert (field["value"], field["unit"]) == (str(value), expected_unit)
         mark, = [m for m in report["frames"][index]["marks"] if m["name"] == column + "Bar"]
         assert mark["row"] == "" and mark["kind"] == "rect"
-        assert mark["uses"] == [dict(column=column, key=key, span=field["span"])]
+        assert mark["uses"] == [reference(report, key, column)]
         result.append((index, mark))
     return result
 
@@ -33,11 +33,14 @@ def measure(root, width, theme, marks, lengths, tall=False):
     assert abs(x - 24) < 1e-8
     widths = (360, 216) if tall else SLOTS[width]
     heights = (180, 540) if tall else (widths[0] / 2, widths[1] / 2)
-    if width in (408, 787):
-        assert abs(u - x - (widths[0] - widths[1]) / 2) < 1e-8 and v > y + heights[0]
-    else:
-        assert abs(u - x - widths[0] - 24) < 1e-8 and v == y
-    for index, frame in enumerate(frames):
+    bar_frames = {i for i, _ in marks}
+    if 1 in bar_frames:
+        if width in (408, 787):
+            assert abs(u - x - (widths[0] - widths[1]) / 2) < 1e-8 and v > y + heights[0]
+        else:
+            assert abs(u - x - widths[0] - 24) < 1e-8 and v == y
+    for index in bar_frames:
+        frame = frames[index]
         assert set(frame.attrib) == {"transform"}
         clip = frame.find(f"{NS}defs/{NS}clipPath[@id='clip-{index}']/{NS}rect")
         assert set(clip.attrib) == {"width", "height"}
@@ -45,7 +48,7 @@ def measure(root, width, theme, marks, lengths, tall=False):
         assert abs(float(clip.get("height")) - heights[index]) < 1e-8
 
     assert {r.get("id") for r in root.iter(NS + "rect") if r.get("id")} == {
-        f"mark-{index}-{mark['name']}" for index, mark in marks}
+        f"mark-{index}-{mark['name']}" for index, mark in marks}, "bar identities"
     groups = {}
     for (index, mark), length in zip(marks, lengths):
         name = mark["name"]
@@ -77,7 +80,8 @@ def check(run, journey):
     def compare(data, lengths, key="dusk", values=(18, 12), *, separate=True, width=408, unit="min", tall=False):
         pick = "--pick", "pair", key
         report = run.inspect(data, *pick)
-        marks = bars(data, report, key, values, separate, unit)
+        assert not report["notices"]
+        marks = bar_marks(data, report, key, values, separate, unit)
         for theme in ("light", "dark"):
             root = page(run.render(data, width, theme, *pick), width, theme)
             assert root.findtext(NS + "title") == f"journeys · pair = {key}"
@@ -89,7 +93,10 @@ def check(run, journey):
                 groups["parkBar"].set("transform", f"scale({358 / 240})")
                 run.broken(measure, "parkBar page length", root, width, theme, marks, lengths)
 
-    compare(journey, (90, 60), separate=False)
+        return [(m["row"], m["centre"]) for m in report["frames"][1]["marks"] if m["row"]]
+
+    points = compare(journey, (90, 60), separate=False)
+    compare(journey, (85, 60), "noon", (17, 12), separate=False)
     # Both bars still gain five units per minute, but the first ten minutes disappear.
     cut = journey.replace(b"0..24 min to 30..150", b"10..24 min to 30..100")
     compare(cut, (40, 10), separate=False)
@@ -100,7 +107,11 @@ def check(run, journey):
     park = (b"  parkLength = scale 0..24 min to 20..100\n"
             b"  parkBar = rect (20,12) (parkLength(pair.park),24) fill ink\n")
     split = journey.replace(old, b"").replace(frame, frame + park)
-    compare(split, (90, 60))
+    # Keep the plotted points in place. The horizontal range now extends
+    # beyond the drawing, so only the written key can show both ends.
+    split = split.replace(b"0..24 min to 20..220", b"0..30 min to 20..270")
+    zoomed = compare(split, (90, 60))
+    assert len(points) == 4 and zoomed == points
     # Stacking alone does not synchronize scales. The second panel hits
     # the 540-unit height limit and gets only 216 of the available 360.
     compare(split.replace(b"240 120", b"240 600"), (90, 36), tall=True)
@@ -112,6 +123,7 @@ def check(run, journey):
 
     # Both axes of the separate plot still include the new point at (50, 100).
     hundred = split.replace(b"dusk 18 12", b"dusk 50 100").replace(b"0..24 min", b"0..100 min")
+    hundred = hundred.replace(b"0..30 min to 20..270", b"0..125 min to 20..270")
     double = hundred.replace(b"0..100 min to 20..100", b"0..200 min to 20..100")
     compare(double, (60, 60), values=(50, 100))
     compare(hundred, (60, 120), values=(50, 100))
@@ -126,7 +138,7 @@ def check(run, journey):
 
     # One extra page unit goes to Park alone at 789. At 790 River catches up.
     close = "close", (18, 17.999)
-    for width, (left, right) in SLOTS.items():
-        if width != 408:
-            compare(split, (left / 4, right * 17.999 / 72), *close, width=width)
+    for width in (787, 788, 789, 790):
+        left, right = SLOTS[width]
+        compare(split, (left / 4, right * 17.999 / 72), *close, width=width)
     compare(journey, (89.5, 358 * 17.999 / 72), *close, separate=False, width=789)

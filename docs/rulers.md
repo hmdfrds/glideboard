@@ -24,6 +24,8 @@ For direct length comparisons, use one frame with a common zero, direction, unit
 | Same spans, Park now covers 0–36 min | 90 | 60 | Five units per minute again, with different maxima. |
 | Two stacked frames, second height changed from 120 to 600 | 90 | 36 | The height limit reduces the second frame’s width to 216. |
 
+The second frame also carries the plot. In the split comparison its horizontal scale extends to 30 minutes at coordinate 270, outside the 240-unit frame. This keeps the same point positions as 24 minutes at 220. Use the written axis range for that view. The bars use their own scales. The original common-frame example keeps both plot endpoints inside.
+
 The [geometry checks](../tools/rulers/bars.py) also compare 50 and 100 with two different maxima. Both can yield 60. Changing the second span or domain restores 60 and 120. Changing Park’s column **and** its scales to centimetres gives a valid drawing but the two lengths no longer compare travel times. Changing only the bar scale gives a unit error.
 
 The [625-pair comparison](https://github.com/hmdfrds/glideboard/issues/124#issuecomment-8148455565) counts every pair of whole minutes from 0 to 24. At 120 and 180 units, 84 comparisons reverse, 8 give a false tie and 24 lose a real tie. The [arithmetic](../tools/rulers/limits.py) checks the count independently of the renderer.
@@ -45,9 +47,13 @@ For [side-by-side readings](https://github.com/hmdfrds/glideboard/issues/113#iss
 
 ## When space runs out
 
-The [selection check](../tools/rulers/readings.py) goes from dusk to noon and back. Only the selected ring moves in the plot. Its position is checked separately from its name. Extending the bar scale to 30 min lets the drawing retain 25 min when the plot stops at 24. The dot and ring disappear, the key and reading remain and the notice explains the omission. At 24 the point returns.
+The [selection check](../tools/rulers/readings.py) goes from dusk to noon and back at width 320. The River bar shortens. On the plot only the selected ring moves. Swapping the axis directions, shifting the plot or keeping the dusk bar at noon must fail even when the caption is correct.
 
-The CLI prints a complete SVG for the requested width. It takes no height argument. For a **proposed** short host, compare the available height with the full SVG, including axes, notes and all rows. If only the existing title, selected key and caption fit, keep those lines together with their margins. One point below that limit, use the full text reading in a scrollable view. With an omission notice, prefer the full text over a summary that would lose the notice. This choice assumes the job is to read the selected pair. A task that needs the whole table still needs the full view.
+Extend just the bar scale to 30 min. At 24 minutes the River bar takes 96 drawing units. At 25 it takes 100. Park stays at 48. Each length is multiplied by 272/360 on the page. The plot still stops at 24. At 25 the selected dot and ring disappear. The key and reading remain and the notice identifies the River cell. At 24 the point returns.
+
+The CLI prints a complete SVG for the requested width. It takes no height argument. At width 320 the dusk page is 1,028 units high. Its heading and reading would need 162 with both margins. A 161-unit host would lose the bottom margin.
+
+For a **proposed** short host, compare the available height with the full SVG, including axes, notes and all rows. If only the existing title, selected key and caption fit, keep those lines together with their margins. One point below that limit, use the full text reading in a scrollable view. With an omission notice, prefer the full text over a summary that would lose the notice. This choice assumes the job is to read the selected pair. A task that needs the whole table still needs the full view.
 
 The [native test](../cmd/view/rows_caption_tests.blood) uses a different pair of Market keys in one 320 × 320 scene. A long note occurs in the table too. Check the caption’s own lines, the selected key, the navigation description and the scroll position during a key press, paging and a pointer return. These are simulated inputs and text measurements.
 
@@ -74,6 +80,6 @@ python tools/check_rulers.py PATH_TO_GLIDE
 python tools/verify.py --group observations --group native
 ```
 
-The [observations group](verification.md#find-a-group) exercises the compiled reader. The native group includes the simulated selection. The [cell controls](../tools/rulers/cells.py) move a value and all its references together to another equal token. Reading the spelling alone misses this. Check the key and the gaps between consecutive source tokens on that physical line. Keep quotes, tabs, comments and line endings intact.
+The [observations group](verification.md#find-a-group) exercises the compiled reader. The native group includes the simulated selection. The [cell controls](../tools/rulers/cells.py) move a value and all its references together to another equal token. They also extend a numeric token into the space that follows it. Reading the spelling alone misses this. Check the key and the gaps between consecutive source tokens on that physical line. Keep quotes, tabs, comments and line endings intact.
 
 The [96 decisions](styling-decisions.md) separate retained checks from open questions and deferred work. [Vega-Lite](https://vega.github.io/vega-lite/docs/resolve.html) distinguishes shared and independent scales. [Cicero](https://arxiv.org/abs/2203.08314) describes transformations for responsive views. Neither determines the placement of these drawings. Revisit this choice if a [reader trial](https://github.com/hmdfrds/glideboard/issues/17) shows that the aligned pair hides an important relationship. Prepare prompts in [#70](https://github.com/hmdfrds/glideboard/issues/70) and record physical input and speech separately in [#25](https://github.com/hmdfrds/glideboard/issues/25).
