@@ -1,0 +1,26 @@
+glide 1
+delivered = input 7 in 0..10 step 1
+frame 272 40 {
+  slots = scale 0..10 to 10..262
+  strip = rect (8,9) (264,31) fill ink
+  remaining = rect (slots(delivered),11) (262,29) fill paper
+  divider1 = rect (28,9) (36,31) fill ink
+  gap1 = rect (30,9) (34,31) fill paper
+  divider2 = rect (54,9) (62,31) fill ink
+  gap2 = rect (56,9) (60,31) fill paper
+  divider3 = rect (80,9) (88,31) fill ink
+  gap3 = rect (82,9) (86,31) fill paper
+  divider4 = rect (106,9) (114,31) fill ink
+  gap4 = rect (108,9) (112,31) fill paper
+  divider5 = rect (132,9) (140,31) fill ink
+  gap5 = rect (134,9) (138,31) fill paper
+  divider6 = rect (158,9) (166,31) fill ink
+  gap6 = rect (160,9) (164,31) fill paper
+  divider7 = rect (184,9) (192,31) fill ink
+  gap7 = rect (186,9) (190,31) fill paper
+  divider8 = rect (210,9) (218,31) fill ink
+  gap8 = rect (212,9) (216,31) fill paper
+  divider9 = rect (236,9) (244,31) fill ink
+  gap9 = rect (238,9) (242,31) fill paper
+}
+say "{delivered} of 10 delivered. Count filled squares from the left."

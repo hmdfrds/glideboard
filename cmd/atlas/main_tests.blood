@@ -1,0 +1,60 @@
+namespace glideatlas
+
+test "each example starts with a complete document at the narrowest page width" {
+    for name in ["steps", "classes", "messages", "observations", "progress"] {
+        let .Source { text } = draft([name.clone()]) else { assert false; return }
+        assert readable(name, text)
+    }
+    assert !readable("progress", "glide 1\ncount = input")
+    assert !readable("classes", "glide trial 1\nframe 272 40 fill paper {")
+    assert draft(["other"]) is .Refused { .. }
+}
+
+test "integers are bounded unsigned decimal words" {
+    assert whole("0", 0) == .Some(0u64)
+    assert whole("999", 999) == .Some(999u64)
+    for value in ["", " 1", "01", "-1", "+1", "1.0", "0x1", "1000", "18446744073709551616"] {
+        assert whole(value, 999) is .None
+    }
+}
+
+test "a title stays literal in both the mark and the interpolated reading" {
+    let name = "a\"{day.x}\\"
+    let .Source { text } = steps(["steps", "--select", "2", "--rename", name.clone()]) else {
+        assert false
+        return
+    }
+    let page = glide.compose(text, glide.RowPick {})
+    assert page.ok()
+    assert page.caption() == "4 steps. 1. Draft, 2. \"a\"\"{day.x}\\\", 3. Pack, 4. Review."
+    let labels = page.frames[0].marks
+    let .Some(i) = labels.find_index(|mark| mark.path == "title2") else { assert false; return }
+    let .Label { text: title, .. } = labels[i].shape else { assert false; return }
+    assert title == name
+}
+
+test "a label can fit its frame but intrude into the step column" {
+    for name in ["WWWWWWWWWW", "WWWWWWWWWWW"] {
+        let .Source { text } = steps(["steps", "--select", "1", "--rename", name.clone()]) else {
+            assert false
+            return
+        }
+        let page = glide.compose(text, glide.RowPick {})
+        assert page.ok() && glide.art_layout(page, false, 272) is .Some(_)
+        assert readable("steps", text) == (name.len == 10)
+    }
+}
+
+test "class edits commute and a repeated placement flag is ambiguous" {
+    let .Source { text } = classes(["classes", "--swap", "--lists-per-task", "0..1"]) else {
+        assert false
+        return
+    }
+    let .Source { text: other } = classes(["classes", "--lists-per-task", "0..1", "--swap"]) else {
+        assert false
+        return
+    }
+    assert text == other
+    assert classes(["classes", "--swap", "--swap"]) is .Refused { .. }
+    assert messages(["messages", "--lanes", "Bay", "Store", "Desk", "--lanes", "Desk", "Store", "Bay"]) is .Refused { .. }
+}
