@@ -45,8 +45,8 @@ def capture(source, output, mode):
     output.mkdir()
     with tempfile.TemporaryDirectory(prefix="drag-") as folder:
         work = Path(folder).resolve()
-        if run(work, "blood", "--version").split()[1:2] != [b"0.0.21"]:
-            raise ValueError("Use Blood 0.0.21.")
+        if run(work, "blood", "--version").split()[1:2] != [b"0.0.25"]:
+            raise ValueError("Use Blood 0.0.25.")
         shutil.copyfile(source / "workspace.blood", work / "workspace.blood")
         for package in ("pkg/glide", "cmd/view"):
             target = work / package

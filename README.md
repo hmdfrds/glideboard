@@ -64,7 +64,7 @@ To try an edit, copy `jobs.glide` and add `build -> lint -> ready` on a fourth l
 
 ## Try it locally
 
-The [Glide formats](docs/cli.md#choose-the-document-format) are experimental. Use Blood 0.0.21, Clang and `lld-link.exe` on Windows. On the shared PC, follow the [one-core queue](HANDOFF.md#working-on-this-pc).
+The [Glide formats](docs/cli.md#choose-the-document-format) are experimental. Use Blood 0.0.25, Clang and `lld-link.exe` on Windows. On the shared PC, follow the [one-core queue](HANDOFF.md#working-on-this-pc).
 
 The first render uses the [supplied four-line graph](examples/readme/jobs-lint.glide). If you edited a copy, replace `examples/readme/jobs-lint.glide` with its path.
 

@@ -69,6 +69,8 @@ Use this loop for a broad review of a subsystem, a recurring problem or a review
 
 [Protect main](https://github.com/hmdfrds/glideboard/rules/30628085) applies to the default branch. It blocks deletion and force pushes. Changes require a pull request with resolved review threads and a passing `GitGuardian Security Checks` result from the GitGuardian app on an up-to-date branch. The ruleset lists no bypass actors and permits a PR without a formal approval. Requiring a second account would block the current single maintainer. Revisit the count when independent approvers can review on GitHub. Record actual approvals separately from the three AI reviews and the native tests.
 
+Check `Windows build and tests` and `Windows board compatibility` from GitHub Actions alongside GitGuardian. Before requiring a new job, verify a successful [PR run](verification.md#windows-on-pull-requests) and independent repeat. Confirm all check names and their source apps in the live rules. A renamed job must demonstrate success before replacing the existing requirement.
+
 [Create only numbered task branches](https://github.com/hmdfrds/glideboard/rules/30629202) restricts creation outside `main`. The GitHub API rejected a regular expression here, so this rule uses [GitHub's branch patterns](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#using-fnmatch-syntax) for a one to ten digit positive number, a hyphen and a description without slashes. This covers the range of GitHub's `Issue.number` integer. A matching name does not establish that the issue exists or that the branch started from the latest `main`. The rule leaves existing branches free to finish and be deleted.
 
 Run these read-only checks on the PR branch. The example name `119-github-flow` should have no creation restriction. For `records` expect a `creation` rule that blocks the name. Neither lookup creates a branch.
@@ -89,7 +91,7 @@ Before setting up a persistent branch, repository layout, merge method or releas
 
 - Run `git ls-remote --heads origin` before creating a branch. Count all sessions together. With three open task branches, finish one first. Record one owner and a `123-short-name` branch on the issue. Start at the newest `main` and integrate through one PR within a day or two.
 - A second Codex session checks the issue, open pull requests and worktrees first. Agree on files and handoff before writing. Review independently from a clean checkout of the proposed head. Leave the owner's checkout alone.
-- One coordinator schedules compiler commands and independent repeats in the [one-core queue](../HANDOFF.md#working-on-this-pc). Reviewers choose their own controls and report what they observed. Never start a competing run or restart WSL.
+- On the shared PC one coordinator schedules compiler commands and independent repeats in the [one-core queue](../HANDOFF.md#working-on-this-pc). Never start a competing run or restart WSL. The [hosted Windows job](verification.md#windows-on-pull-requests) uses a separate machine. Reviewers choose their own controls and report what they observed.
 
 ## Resume after an interruption
 

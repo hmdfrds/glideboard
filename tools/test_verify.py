@@ -14,7 +14,7 @@ sys.dont_write_bytecode = True
 import verify
 
 SUMMARY = "ok listed=0 picked=9 executed=9 passed=9 failed=0 skipped=0 refused=0\n"
-WORKSPACE = 'Workspace {\n    members: ["pkg/*", "cmd/*"]\n    toolchain: "0.0.21"\n}\n'
+WORKSPACE = 'Workspace {\n    members: ["pkg/*", "cmd/*"]\n    toolchain: "0.0.25"\n}\n'
 UNIT = "....\n----------------------------------------------------------------------\nRan 4 tests in 0.007s\n\nOK\n"
 CRANK = "PASS  361 crank poses, both lengths, positive branch, extrema and impossible rod\n"
 LANTERN = "PASS  Seven lantern cues, guide comparison from the inspected positions\n"
@@ -50,14 +50,14 @@ class Verification(unittest.TestCase):
         self.lock = self.root / "package.lock"
         self.lock.write_bytes(b"locked")
         self.commands = []
-        self.banner = "blood 0.0.21"
+        self.banner = "blood 0.0.25"
         self.report = SUMMARY
         self.stop_at = None
         self.reports = {}
         self.start(patch.object(verify, "ROOT", self.root))
         self.invoke = self.start(patch.object(verify.subprocess, "run", side_effect=self.command))
         self.preflight = self.start(patch.object(verify.records, "preflight"))
-        self.start(patch.dict(os.environ, BLOOD_TOOLCHAIN="0.0.21", BLOOD_JOBS="32", BLOOD_THREADS="32",
+        self.start(patch.dict(os.environ, BLOOD_TOOLCHAIN="0.0.25", BLOOD_JOBS="32", BLOOD_THREADS="32",
                               PYTHONOPTIMIZE="1"))
         self.output = io.StringIO()
         self.start(contextlib.redirect_stdout(self.output))
@@ -108,7 +108,7 @@ class Verification(unittest.TestCase):
             verify.main(["--list"])
         self.assertFalse((self.root / "absent").exists())
         self.assertEqual(json.loads(self.output.getvalue()), {
-            "schema": "glide-verification-plan/1", "compiler": "0.0.21", "groups": EXPECTED_PLAN,
+            "schema": "glide-verification-plan/1", "compiler": "0.0.25", "groups": EXPECTED_PLAN,
             "optional": {"print": ["check_print_browser", "check_rows_browser", "check_board_pictures"]},
         })
         for params in (["--group", "unknown"], ["--group", "print"] * 2, ["--group", "native", "--list"],
@@ -269,7 +269,7 @@ class Verification(unittest.TestCase):
         write.assert_not_called()
 
     def test_active_workspace_pin_and_blood_identity(self):
-        pin = 'toolchain: "0.0.21"'
+        pin = 'toolchain: "0.0.25"'
         for decoy in ['// ' + pin + '\n    toolchain: "0.0.20"', pin + '\n    ' + pin]:
             self.pin.write_text(WORKSPACE.replace(pin, decoy), encoding="utf-8")
             with self.subTest(pin=decoy), self.assertRaises(ValueError):
@@ -278,7 +278,7 @@ class Verification(unittest.TestCase):
         with patch.dict(os.environ, BLOOD_TOOLCHAIN="0.0.20"), self.assertRaises(ValueError):
             verify.main(["--group", "native"])
         self.invoke.assert_not_called()
-        for banner in ("other 0.0.21", "blood 0.0.20", "blood 0.0.21\nblood 0.0.20"):
+        for banner in ("other 0.0.25", "blood 0.0.21", "blood 0.0.25\nblood 0.0.20"):
             self.banner = banner
             self.commands.clear()
             with self.subTest(banner=banner), self.assertRaises(ValueError):

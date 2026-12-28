@@ -30,9 +30,9 @@ priv fn checkpoint(name: str) needs { std.sys.Fs, std.sys.Clock } {
 
 def instrument(folder):
     shutil.copyfile(ROOT / "workspace.blood", folder / "workspace.blood")
-    # Reuse only the verified package sources selected by the checked-in lock.
-    # A new offline resolution can fail when the Git mirror has been pruned,
-    # even while every locked dependency is already present in the workspace.
+    # Carry the reviewed lock into the disposable workspace. Blood 0.0.25
+    # keeps verified packages outside the checkout. Reuse the same cache and
+    # require a frozen fetch before building without network access.
     lock = (ROOT / "package.lock").read_bytes()
     (folder / "package.lock").write_bytes(lock)
     for member in ("cmd", "pkg"):
@@ -40,11 +40,6 @@ def instrument(folder):
             target = folder / source.relative_to(ROOT)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
-    hashes = re.findall(rb'hash: "blake3:([0-9a-f]{64})"', lock)
-    assert hashes and len(hashes) == lock.count(b"LockedDep {")
-    for digest in set(hashes):
-        dep = Path(".blood/pkgs") / digest.decode("ascii")
-        shutil.copytree(ROOT / dep, folder / dep)
     code = folder / "cmd/store"
     manifest = code / "package.blood"
     original_caps = manifest.read_text(encoding="utf-8")
@@ -77,6 +72,7 @@ def instrument(folder):
     binary = folder / ("interrupted.exe" if os.name == "nt" else "interrupted")
     env = dict(os.environ, BLOOD_JOBS="1", BLOOD_THREADS="1", BLOOD_TOOLCHAIN_AUTO="0")
     env["BLOOD_OFFLINE"] = "1"
+    subprocess.run(["blood", "pkg", "fetch", "--frozen"], cwd=folder, env=env, check=True, stdin=subprocess.DEVNULL)
     subprocess.run(["blood", "build", "glidestore.main", "-o", str(binary)],
                    cwd=folder, env=env, check=True, stdin=subprocess.DEVNULL)
     assert (folder / "package.lock").read_bytes() == lock

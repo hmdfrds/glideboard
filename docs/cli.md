@@ -2,7 +2,7 @@
 
 An agent can check a drawing, inspect a scene, preview a value, propose an exact source edit and export a labelled SVG. Add `--text` to `check`, `inspect` or `set` for a short reading. Open [the native viewer](viewer.md) to explore the same document. No account or model is needed.
 
-Use Blood 0.0.21 at the repository root. On the shared PC, wrap compiler commands in the [one-core queue](../HANDOFF.md#working-on-this-pc). Build with `blood build glidecli.main -o ./glide`. On Windows use `-o ./glide.exe`. The examples use `glide` for the built program. Use `./glide` or `.\glide.exe` if the directory is outside your PATH.
+Use Blood 0.0.25 at the repository root. On the shared PC, wrap compiler commands in the [one-core queue](../HANDOFF.md#working-on-this-pc). Build with `blood build glidecli.main -o ./glide`. On Windows use `-o ./glide.exe`. The examples use `glide` for the built program. Use `./glide` or `.\glide.exe` if the directory is outside your PATH.
 
 ## Choose the document format
 
