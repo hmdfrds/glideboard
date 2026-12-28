@@ -48,19 +48,25 @@ jobs:
             throw 'Expected a positive review test count and a clean result.'
           }
 
+      - name: Check installer retries offline
+        if: matrix.check == 'Windows board compatibility'
+        timeout-minutes: 1
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -B tools/check_windows_installer.py | Tee-Object -Variable checks
+          if (@($checks)[-1] -cne 'PASS  Windows installer transport, fresh bytes and digest refusal.') {
+            throw 'Missing installer comparison.'
+          }
+
       - name: Install Blood 0.0.25 and locate LLVM
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $llvm = "$env:ProgramFiles\LLVM\bin"
           & "$llvm\clang.exe" --version
           & "$llvm\lld-link.exe" --version
-          $rev = '427981f4d5a53da52eaa1f70b75170bd23c2de46'
           $installer = "$env:RUNNER_TEMP\install-blood.ps1"
           $root = "$env:RUNNER_TEMP\blood"
-          Invoke-WebRequest "https://raw.githubusercontent.com/anomalyco/blood/$rev/tools/install/install.ps1" -OutFile $installer
-          if ((Get-FileHash -LiteralPath $installer).Hash -ne 'd9d321a1b85fa34f6dd2ba8ebcf2ab4229d657381c043e84cebd7d6b281574df') {
-            throw 'Unexpected Blood installer digest.'
-          }
+          python -I -B tools/windows_installer.py
           pwsh -NoProfile -File $installer -Version 0.0.25 -Arch x64 -InstallRoot $root -NoPathUpdate -SkipDoctor `
             -ExpectedSha256 5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914
           "$root\bin" >> $env:GITHUB_PATH
