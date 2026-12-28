@@ -65,4 +65,4 @@ The [tests](../pkg/boardview/headers_tests.blood) include nested fills, signed r
 
 The [negative controls](../tools/test_board_headers.py) change copies of the saved pictures in memory. They remove letters, reduce contrast, strip alpha and substitute an unselected image for the focus view. The pixel check looks for strong ink across each title, the selected border of Stock and the dimmed body of Sales. The Blood tests check the actual words and positions. A screenshot alone cannot establish that every letter is readable.
 
-The original [package pair](board.md#original-transfer) remains at `v0.1.0`. Use the [0.1.1 pair](https://github.com/hmdfrds/glideboard/issues/72) for this treatment and repeat the [caller trial](https://github.com/hmdfrds/glideboard/issues/5) before adoption.
+The original [package pair](board.md#original-transfer) remains at `v0.1.0`. The [0.1.1 pair](https://github.com/hmdfrds/glideboard/issues/72) introduced this treatment. See the [current toolchain and package pins](board.md#use-the-released-packages) and repeat the [caller trial](https://github.com/hmdfrds/glideboard/issues/5) before adoption.

@@ -3,10 +3,12 @@
 import contextlib
 import hashlib
 import io
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
-from check_consumer import REPO, ROOT, VERSION, WINDOWS_2022, check_capture, check_lock
+from check_consumer import REPO, ROOT, VERSION, WINDOWS_2022, check_capture, check_lock, match_sources
 
 COMMIT = "1" * 40
 HASHES = ("blake3:" + "a" * 64, "blake3:" + "b" * 64)
@@ -32,6 +34,40 @@ class BoardPins(unittest.TestCase):
             self.inspect(pair, tag)
             with self.assertRaises(SystemExit):
                 self.inspect(pair, not tag)
+
+    def test_ambiguous_pins(self):
+        pair = record("board", HASHES[0], False) + record("boardview", HASHES[1], False)
+        for name in ("commit", "rev"):
+            with self.subTest(field=name), self.assertRaisesRegex(SystemExit, "lock fields"):
+                self.inspect(pair.replace("}", f'  {name}: "{COMMIT}"\n}}', 1), False)
+
+    def test_candidate_must_match_the_external_source_files(self):
+        hashes = dict(zip(("board", "boardview"), HASHES))
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            root = Path(tmp)
+            client = root / "caller"
+            for name, digest in hashes.items():
+                folder = client / ".blood" / "pkgs" / digest.removeprefix("blake3:")
+                for path in (root / "pkg" / name, folder):
+                    path.mkdir(parents=True)
+                    (path / "package.blood").write_bytes(name.encode())
+                    (path / "source.blood").write_bytes(b"reviewed")
+            match_sources(root, client, hashes)
+            for name, digest in hashes.items():
+                folder = client / ".blood" / "pkgs" / digest.removeprefix("blake3:")
+                for change in ("missing", "different", "extra"):
+                    with self.subTest(package=name, change=change):
+                        path = folder / ("shadow.blood" if change == "extra" else "source.blood")
+                        if change == "missing":
+                            path.unlink()
+                        else:
+                            path.write_bytes(b"stale")
+                        with self.assertRaisesRegex(SystemExit, f"fetched {name} sources"):
+                            match_sources(root, client, hashes)
+                        if change == "extra":
+                            path.unlink()
+                        else:
+                            path.write_bytes(b"reviewed")
 
     def test_only_boardview_has_a_direct_ffi_grant(self):
         first = record("board", HASHES[0], True)

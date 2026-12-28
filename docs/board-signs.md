@@ -22,7 +22,7 @@ In the earlier 2× captures the plus was 2.5 pixels below centre at 12 points, 3
 
 ## Reproduce the comparison
 
-Run each command in the [one-core queue](../HANDOFF.md#working-on-this-pc) on the shared PC. Use the pinned Blood toolchain, the local package cache and software rendering. Choose an unused output directory. The optional `--before` argument takes a trusted, unmodified local checkout of [the original pair](https://github.com/hmdfrds/glideboard/tree/v0.1.1). Omit that argument to test just the current painter.
+Run each command in the [one-core queue](../HANDOFF.md#working-on-this-pc) on the shared PC. Use the pinned Blood toolchain, the local package cache and software rendering. Choose an unused output directory. Omit `--before` to test the current painter. To repeat the original comparison, use Blood 0.0.21 and [the checker from before the toolchain change](https://github.com/hmdfrds/glideboard/tree/5dccb1ef597ff7fbd77c68d67b9e8667550d9ffd) with a clean checkout of [the original pair](https://github.com/hmdfrds/glideboard/tree/v0.1.1).
 
 ```sh
 blood test pkg/boardview
