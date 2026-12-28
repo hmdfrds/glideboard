@@ -1,0 +1,125 @@
+namespace boardsvg
+
+fn drawing(text: str, dark: bool) -> Export {
+    let s = first(text)
+    let .Some(f) = still(s, dark) else { return refused("no frame") }
+    page_svg(s, f, "Board", dark)
+}
+
+/// Cards that stand by hand, so turning an arrow cannot move them.
+const FIXED: str = "a: Seed { left: 0; top: 40 }\nb: Tray { left: 260; top: 40 }\nc: Leaf { left: 540; top: 40 }\n"
+
+test "turning one arrow changes that arrow, its words and its sentence, and nothing else" {
+    for dark in [false, true] {
+        let a = drawing("${FIXED}a -> b: plant\nb -> c: grow", dark)
+        let b = drawing("${FIXED}b -> a: plant\nb -> c: grow", dark)
+        assert a.why == "" && b.why == "" && a.text != b.text
+        let (x, y) = ([l.clone() for l in a.text.split("\n")], [l.clone() for l in b.text.split("\n")])
+        assert x.len() == y.len()
+        let changed = [k for k in 0..x.len() if x[k] != y[k]]
+        for k in changed {
+            assert x[k].starts_with("<g id=\"arrow-1\">") || x[k].starts_with("<g id=\"label-1\">") || x[k].contains("Arrow from &quot;Seed&quot; to &quot;Tray&quot;: plant.")
+        }
+        assert changed.any(|k| x[k].starts_with("<g id=\"arrow-1\">"))
+        assert changed.any(|k| y[k].contains("Arrow from &quot;Tray&quot; to &quot;Seed&quot;: plant."))
+    }
+}
+
+test "words of the board are text and never markup" {
+    let e = drawing("a: \"<script>alert('x')</script> & more\"\nb: x\" onload=\"y\na -> b: \"</text><g>\"", false)
+    assert e.why == ""
+    assert e.text.contains("x&quot; onload=&quot;y")
+    assert !e.text.contains("<script") && !e.text.contains("</text><g>") && e.text.contains("&lt;script&gt;")
+    for part in ["href", "<style", "<animate", "<image", "<foreignObject", "url("] { assert !e.text.contains(part) }
+}
+
+test "a control character refuses the page" {
+    assert !writable("a\u{202e}b") && !writable("a\u{1}b") && !writable("a\u{85}b") && writable("tab\tand line\nand ü 水")
+    assert drawing("a: One\u{7}", false).why != "" && drawing("a: One\u{7}", false).text == ""
+}
+
+test "a painted scene that does not match refuses the page" {
+    let s = first("${FIXED}a -> b: plant\nb -> c: grow")
+    let .Some(f) = still(s, false) else { assert false; return }
+    assert page_svg(s, f, "Board", false).why == ""
+    let more = s.clone()
+    more.nodes.push(board.Node { id: "d", label: "Lost", up: .None })
+    let e = page_svg(more, f, "Board", false)
+    assert e.text == "" && e.why.contains("box")
+    let quiet = s.clone()
+    quiet.edges[0].label = "other"
+    assert page_svg(quiet, f, "Board", false).why.contains("words")
+}
+
+test "a light keeps its place on the curve, and a clear colour is refused" {
+    let p = Page { x: 0.0, y: 0.0, w: 1, h: 1 }
+    let q = Stroke { a: Dot {}, b: Dot { x: 5.0 }, c: Dot { x: 10.0 }, wide: 1.6, from: 0.0, to: 1.0, period: 0.0, duty: 0.5, rgb: 0x102030 }
+    let out = arrow_svg(p, Arrow { edge: 0, path: [q], lights: [Stroke { wide: 4.0, from: 0.42, to: 0.58, ..q }] })
+    assert out.contains("M0 0Q5 0 10 0") && out.contains("stroke=\"#102030\"")
+    assert out.contains("pathLength=\"1\" stroke-linecap=\"round\"") && out.contains("stroke-dasharray=\"0.16 1\" stroke-dashoffset=\"-0.42\"")
+    let half = ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 4.0, 4.0), fill: ui.Color.from_rgb(0xffffff, 0.5) }
+    assert rect_svg(p, half) is .None
+}
+
+test "the page is as large as what is on it, with free space around" {
+    let s = first("a: Seed { left: 0; top: 40 }\nb: Tray { left: 260; top: 40 }")
+    let .Some(f) = still(s, false) else { assert false; return }
+    let .Some(p) = page_of(f) else { assert false; return }
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    assert (areas[0].x - p.x - MARGIN).abs() < 0.01 && (areas[0].y - p.y - MARGIN).abs() < 0.01
+    let right = areas[1].x + areas[1].w - p.x + MARGIN
+    assert p.w.to_f32() >= right && p.w.to_f32() < right + 1.0
+}
+
+test "a border thicker than the box cannot make negative SVG dimensions" {
+    let p = Page { x: 0.0, y: 0.0, w: 40, h: 40 }
+    let tiny = ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 0.5, 0.3), fill: ui.Color.from_rgb(0xffffff, 1.0), border_w: 1.0 }
+    assert rect_svg(p, tiny) is .None
+    let normal = ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 20.0, 12.0), ..tiny }
+    assert rect_svg(p, normal) is .Some(_)
+}
+
+test "a wholly hidden head refuses either direction and both heads are checked" {
+    let near = "a: A { left: 0; top: 0 }\nb: B { left: 140; top: 0 }\n"
+    for dark in [false, true] {
+        for relation in ["a -> b", "b -> a", "a <-> b"] {
+            let added = "$relation: warehouse"
+            let hidden = drawing("$near$added", dark)
+            assert hidden.text == "" && hidden.why.contains("Label 1 hides an arrowhead of arrow 1")
+            let space = near.replace("140", "260")
+            let open = drawing("$space$added", dark)
+            assert open.why == "" && open.text.contains("warehouse")
+        }
+    }
+}
+
+test "the corner of a rounded label is clear until it covers the whole tip" {
+    let p = Page { x: 0.0, y: 0.0, w: 20, h: 12 }
+    let pill = ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 20.0, 12.0), radius: 6.0, fill: ui.Color.from_rgb(0xabcdef, 1.0) }
+    let tip = Tip { a: Dot { x: 12.5, y: 6.0 }, b: Dot { x: 2.5, y: 1.2 }, c: Dot { x: 2.5, y: 10.8 }, rgb: 0 }
+    assert covers(p, pill, tip)
+    let side = Tip { b: Dot { x: 2.3, y: 1.2 }, c: Dot { x: 2.3, y: 10.8 }, ..tip }
+    assert !covers(p, pill, side)
+    let bare = ui.PaintRect { fill: ui.Color.from_rgb(0xabcdef, 0.0), ..pill }
+    assert !covers(p, bare, tip)
+    let both: Vec<Arrow> = [Arrow { edge: 2, tips: [side, tip] }]
+    assert hidden_head(p, Frame { cards: [pill] }, both, []) is .Some(_)
+    assert hidden_head(p, Frame { groups: [pill] }, both, []) is .None
+}
+
+test "only the outer edge of the opaque stroke covers the last half point" {
+    let p = Page { x: 0.0, y: 0.0, w: 30, h: 20 }
+    let ink = ui.Color.from_rgb(0xabcdef, 1.0)
+    let card = ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 20.0, 20.0), radius: 3.0, fill: ink, border_w: 1.0, border_color: ink }
+    let tip = Tip { a: Dot { x: 20.0, y: 10.0 }, b: Dot { x: 10.0, y: 5.2 }, c: Dot { x: 10.0, y: 14.8 }, rgb: 0 }
+    assert covers(p, card, tip)
+    assert !covers(p, ui.PaintRect { border_color: ui.Color.from_rgb(0xffffff, 0.0), ..card }, tip)
+    assert !covers(p, card, Tip { a: Dot { x: 20.01, y: 10.0 }, ..tip })
+    let s = "a: A { left: 0; top: 0 }\nb: B { left: 260; top: 0 }\nc: C { left: 160; top: 0 }\na -> b"
+    for dark in [false, true] {
+        let hidden = drawing(s, dark)
+        assert hidden.text == "" && hidden.why.contains("A card hides an arrowhead of arrow 1")
+        let clear = drawing(s.replace("160; top: 0", "160; top: 70"), dark)
+        assert clear.why == "" && clear.text.contains("Arrow from &quot;A&quot; to &quot;B&quot;.")
+    }
+}
