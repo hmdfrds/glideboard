@@ -11,6 +11,7 @@ from xml.etree import ElementTree as ET
 
 sys.dont_write_bytecode = True
 from check_art_svg import NS, coords, page
+from check_choices import span as source_span
 from check_composition import EXAMPLES, SCHEMA, spelling
 
 
@@ -91,6 +92,14 @@ def crank_model(data, report):
     for name, expected in CRANK_USES.items():
         actual = tuple(r["name"] for r in terms[name]["uses"])
         assert actual == expected, (name, expected, actual)
+    # Each word in this fixture consumes the next bytes of the final say.
+    # A table cell earlier in the source contains a literal "{angle}" too.
+    at = data.rindex(b'say "') + 5
+    for word in report["words"]:
+        token = spelling(data, word["span"])
+        assert word["span"]["start"] == at, ("caption", token)
+        at = word["span"]["end"]
+    assert data[at:at + 1] == b'"'
     words = [word["term"]["name"] for word in report["words"] if "term" in word]
     assert words == ["angle", "slider", "radius", "rod"], words
     return terms
@@ -123,6 +132,7 @@ def crank_trace(data, report):
                 part = owners[path]
                 assert item["part"] == spelling(data, item["call"]) == spelling(data, item["definition"]) == part
                 assert item["definition"]["start"] == bounds[part][0] + len(b"part ")
+                assert statement["start"] <= item["call"]["start"] < item["call"]["end"] <= statement["end"], (path, "call")
             elif "." in path:
                 part = owners[path.split(".", 1)[0]]
                 start, end = bounds[part]
@@ -189,6 +199,14 @@ def reject_bad_crank_links(data, report):
     for field in ("statement", "span"):
         anchors["block.centre"][field] = anchors["pin.centre"][field]
     problem = ("block.centre", "shoe")
+    require_mismatch(crank_trace, data, bad, problem)
+    rejected.add(problem)
+
+    calls = {i["path"]: i for i in report["frames"][0]["instances"]}
+    bad = deepcopy(report)
+    pin = next(i for i in bad["frames"][0]["instances"] if i["path"] == "pin")
+    pin["call"] = calls["hub"]["call"]
+    problem = ("pin", "call")
     require_mismatch(crank_trace, data, bad, problem)
     rejected.add(problem)
 
@@ -312,6 +330,12 @@ def verify(cli, folder):
     call, = frame["instances"]
     anchor, = frame["anchors"]
     assert call["path"] == "block" and anchor["path"] == "block.centre"
+    # Changing the angle and focusing a part can change geometry and selection,
+    # but neither operation can move its declaration to a different part.
+    for kind, item in (("instances", call), ("anchors", anchor)):
+        same, = [m for m in base["frames"][0][kind] if m["path"] == item["path"]]
+        for field in ("statement", "span", "call", "definition", "terms"):
+            assert item.get(field) == same.get(field), (item["path"], field)
     assert call["links"] == anchor["links"] == []
     assert not frame["marks"] and "terms" not in anchor
     assert [link["name"] for link in call["terms"]] == ["shoeX"]
@@ -339,11 +363,20 @@ def verify(cli, folder):
         del cell_word["cell"]
         require_mismatch(joined_trace, data, bad, ("dawn", "note"))
         rejected.add(("dawn", "note"))
+
+        bad = deepcopy(got)
+        word, = [w for w in bad["words"] if w.get("term", {}).get("name") == "angle"]
+        wrong = data.index(b"{angle}")
+        assert wrong < data.index(b'say "')
+        word["span"] = source_span(data, wrong, "{angle}")
+        word["term"]["span"] = source_span(data, wrong + 1, "angle")
+        require_mismatch(joined_trace, data, bad, ("caption", "{angle}"))
+        rejected.add(("caption", "{angle}"))
     assert rejected == {("pin", ("pinX",)), ("driver", ("pinY",)), ("driver", ("pinY", "pinX")),
                         ("reach", ("rod", "height", "height")), ("rod", "declaration"),
-                        ("block.centre", "shoe"), ("dawn", "note")}
+                        ("block.centre", "shoe"), ("dawn", "note"), ("pin", "call"), ("caption", "{angle}")}
     print(f"PASS  {calls} model commands, ordered links and {len(rejected)} corruptions, "
-          "pin, driver, operand order, repeated operand, declaration, anchor and caption cell, eight printed poses")
+          "pin, driver, operand order, repeated operand, declaration, anchor, cell, call and caption, eight printed poses")
 
 
 if __name__ == "__main__":
