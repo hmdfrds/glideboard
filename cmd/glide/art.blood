@@ -38,12 +38,8 @@ priv fn art_reading(source: str, c: glide.Composition, frame: u64, path: str,
         out.push("${glide.class_reading(q)}\n")
     }
     if query is .Some(active) {
-        let a = read_query(active, source, c) ?? return .None
-        out.push("${glide.comparison_summary(active.answer)}\n")
-        for i in 0..a.rows.len() {
-            let line = glide.comparison_line(active.answer, i) ?? return .None
-            out.push("  $line\n")
-        }
+        let transcript = active.answer.transcript(source, active.request, c) ?? return .None
+        out.push(transcript)
     }
     for d in c.decisions {
         out.push("Test ${d.name} — ${result_name(d.result)} · line ${d.span.line}\n")

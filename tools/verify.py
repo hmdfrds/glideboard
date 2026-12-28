@@ -82,6 +82,7 @@ def native_count(report):
 EXACT_REPORTS = {
     "check_cli_parity": "PASS  Three CLI exports matched and the changed lock was rejected.",
     "check_atlas": "PASS  Five atlas edits, both themes, source traces and wrong answers.",
+    "check_questions": "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.",
 }
 
 

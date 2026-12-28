@@ -4,10 +4,6 @@ namespace glide
 
 pub enum ComparisonPrint { Page(str), Limit, Incomplete(Unavailable) }
 
-/// Format the completed search. A host displaying a saved answer should
-/// check Answer.read with the current source and request before presenting it.
-pub fn comparison_summary(a: Answer) -> str { answer_summary(a.table) }
-
 priv fn answer_unit(a: AnswerTable) -> str {
     let unit = a.driver.initial.unit
     if unit == "" { "" } else { " $unit" }
@@ -38,13 +34,19 @@ priv fn comparison_match(a: AnswerTable, index: u64) -> str {
     if a.nearest.contains(row.value) { "Best" } else if row.matches { "Yes" } else { "No" }
 }
 
-/// Index into the same completed grid as the summary, starting at zero.
-pub fn comparison_line(a: Answer, index: u64) -> Option<str> {
-    if index >= a.table.rows.len() { return .None }
-    let row = a.table.rows[index]
-    let text = "${number_text(row.value)}${answer_unit(a.table)} · ${extent_name(row.result)}"
-    let steps = if row.distance == 1 { "1 step" } else { "${row.distance} steps" }
-    .Some("$text · $steps · ${comparison_match(a.table, index)}")
+/// Use one reading of the active request for the heading and every row.
+/// An answer kept across a source change cannot supply even a single line.
+pub fn Answer.transcript(a: Answer, source: str, request: Question, picture: Composition) -> Option<str> {
+    let table = a.for_picture(source, request, picture) ?? return .None
+    let out = answer_summary(table)
+    out.push("\n")
+    for i in 0..table.rows.len() {
+        let row = table.rows[i]
+        let steps = if row.distance == 1 { "1 step" } else { "${row.distance} steps" }
+        out.push("  ${number_text(row.value)}${answer_unit(table)} · ${extent_name(row.result)}")
+        out.push(" · $steps · ${comparison_match(table, i)}\n")
+    }
+    .Some(out)
 }
 
 priv fn comparison_cells(mut page: SvgPage, cells: Vec<str>, strong: bool, muted: bool) -> bool {

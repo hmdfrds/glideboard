@@ -51,7 +51,7 @@ pub struct ArtFrame {
 // input value is already in the statement. Keep the full source because
 // an unrelated formula can change only the last pose of a search.
 priv struct ClassOrigin {
-    source: str, initial: str, pick: RowPick, driver: Fact, temporary: bool
+    source: str, table_name: str, initial: str, pick: RowPick, driver: Fact, temporary: bool
     statement: Classification
 }
 pub struct Composition {

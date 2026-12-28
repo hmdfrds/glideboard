@@ -19,6 +19,7 @@ UNIT = "....\n------------------------------------------------------------------
 CRANK = "PASS  361 crank poses, both lengths, positive branch, extrema and impossible rod\n"
 LANTERN = "PASS  Seven lantern cues, guide comparison from the inspected positions\n"
 ATLAS = "PASS  Five atlas edits, both themes, source traces and wrong answers.\n"
+QUESTIONS = "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.\n"
 EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 
 # Independent expectation. Each argument names its build entry point, so swapping
@@ -84,7 +85,7 @@ class Verification(unittest.TestCase):
             name = Path(args[1]).stem
             default = UNIT if name.startswith("test_") else "PASS  fixture\n"
             known = {"check_mechanism": CRANK + LANTERN, "check_cli_parity": EXPORTS,
-                     "check_atlas": ATLAS}
+                     "check_atlas": ATLAS, "check_questions": QUESTIONS}
             text = self.reports.get(name, known.get(name, default))
         else:
             text = self.banner if args == ["blood", "--version"] else self.report if args == ["blood", "test"] else ""
@@ -181,6 +182,9 @@ class Verification(unittest.TestCase):
             ("print", "check_atlas", "PASS  fixture"),
             ("print", "check_atlas", ATLAS * 2),
             ("models", "check_questions", ""),
+            ("models", "check_questions", "PASS  fixture"),
+            ("models", "check_questions", QUESTIONS.replace("26 printed", "25 printed")),
+            ("models", "check_questions", QUESTIONS * 2),
             ("models", "check_conditions", ""),
             ("models", "check_conditions", "PASS  preliminary\nstopped"),
             ("models", "check_mechanism", CRANK),
@@ -208,6 +212,7 @@ class Verification(unittest.TestCase):
         verify.confirm_client("check_mechanism", CRANK + LANTERN)
         verify.confirm_client("check_cli_parity", EXPORTS)
         verify.confirm_client("check_atlas", ATLAS)
+        verify.confirm_client("check_questions", QUESTIONS)
         verify.confirm_client("check_reuse", "same paths\nmore detail\nPASS  fixture\n")
 
     def test_temporary_revision_change_stops_at_the_build(self):

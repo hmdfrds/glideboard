@@ -143,12 +143,30 @@ def print_key(a):
     return heading, lines, cells
 
 
+def current_class(report):
+    q = report["classification"]
+    low, high = q["low"]["value"], q["high"]["value"]
+    word = {"all": "All", "some": "Some", "none": "No"}[report["comparison"]["result"]]
+    return f"coverage · {low} m to {high} m · >= {report['sample']['input']} m. {word} values qualify."
+
+
+def marker_focus(whole, focused):
+    # A full result has the right answer too. Only the marker's ancestry belongs here.
+    page, = whole["frames"]
+    dot, = [m for m in page["marks"] if m["path"] == "marker.dot"]
+    marker, = [i for i in page["instances"] if i["path"] == "marker"]
+    selection = dict(page, marks=[dot], instances=[marker], anchors=[])
+    assert focused == dict(whole, frames=[selection]), "wrong occurrence"
+
+
 def check_text(transcript, report, heading, lines):
     key = report["pick"]["key"]
     assert any(line.startswith(f"Selected  view = {key}  •") for line in transcript)
     assert report["caption"] in transcript and report["sample"]["reading"] in transcript
     assert transcript.count(heading) == 1
     first = transcript.index(heading) + 1
+    assert transcript[first - 3:first - 1] == [report["caption"], current_class(report)], "wrong transcript reading"
+    assert transcript.count(current_class(report)) == 1
     assert transcript[first:first + len(lines)] == lines, "wrong transcript rows"
     return first
 
@@ -298,6 +316,45 @@ def corrupt_backing(root, report, width):
     reject("overlapping backing for label47", check_backings, changed, report, width)
 
 
+def visible_reading(root, report, width, theme, heading):
+    """Read the direct text lines on either side of the kite, including their ink and position."""
+    frame, = root.findall(f"{NS}g[@id='frame-1']")
+    table, = root.findall(f"{NS}g[@id='comparison']")
+    children = list(root)
+    before = iter(children[3:children.index(frame)])
+    after = iter(children[children.index(frame) + 1:children.index(table)])
+    ink = PALETTE[theme]["ink"]
+
+    def block(nodes, expected, size, weight, top, colour=ink):
+        seen = ""
+        while len(seen) < len(expected):
+            node = next(nodes, None)
+            assert node is not None and node.tag == NS + "text" and not len(node) and node.text, "lost reading"
+            assert node.get("fill") == colour, "wrong reading ink"
+            assert node.attrib == {"x": "24", "y": str(top + size), "font-size": str(size),
+                                   "font-weight": str(weight), "fill": colour,
+                                   "{http://www.w3.org/XML/1998/namespace}space": "preserve"}, "misplaced reading"
+            top += size + 8
+            seen += node.text
+            assert expected.startswith(seen), "wrong visible reading"
+        return top
+
+    pick, q = report["pick"], report["classification"]
+    top = block(before, "Illustration · " + theme.title(), 14, 600, 16, PALETTE[theme]["teal"])
+    top = block(before, "sky · view = " + pick["key"], 20, 600, top)
+    top = block(before, f"low = {q['low']['value']} m  ·  high = {q['high']['value']} m", 15, 400, top)
+    top = block(before, report["sample"]["reading"], 15, 600, top)
+    top = block(before, report["caption"], 18, 400, top)
+    top = block(before, current_class(report), 16, 600, top)
+    assert next(before, None) is None and frame.get("transform").endswith(f" {top + 14})")
+    # This 320 by 264 drawing occupies 224.4 points at 320 and the 540-point cap at 960.
+    drawing = {320: 225, 960: 540}[width]
+    top = block(after, heading, 17, 600, top + 14 + drawing + 20)
+    note = "Value in m. Steps from the current input. Best marks each nearest match."
+    block(after, note, 14, 400, top)
+    assert next(after, None) is None, "extra reading"
+
+
 def printed(svg, report, width, theme, heading, cells):
     root = ET.fromstring(svg)
     assert root.tag == NS + "svg" and root.get("width") == str(width)
@@ -305,9 +362,12 @@ def printed(svg, report, width, theme, heading, cells):
     assert f"view = {report['pick']['key']} · " in root.findtext(NS + "title")
     desc = root.find(NS + "desc")
     assert desc.get("id") == "desc" and report["caption"] in desc.text
-    assert heading in desc.text and report["sample"]["reading"] in desc.text
+    reading = " ".join((report["sample"]["reading"], report["caption"], current_class(report)))
+    assert desc.text.count(reading) == 1, "wrong description reading"
+    assert desc.text.count(heading) == 1
     assert " ".join(cells) in desc.text
     assert "".join(t.text or "" for t in heading_nodes(root)) == heading, "wrong visible heading"
+    visible_reading(root, report, width, theme, heading)
     check_positions(root, cells, width, theme)
     frame, = root.findall(f".//{NS}g[@id='frame-1']")
     frame_checks(frame, report["frames"][0], theme)
@@ -334,6 +394,16 @@ def reject_lost_tie(svg, report, width, theme, heading, cells):
     reject("wrong visible heading", printed, ET.tostring(root), report, width, theme, heading, cells)
 
 
+def hide_heading(svg, report, width, theme, heading, cells):
+    for attr, value, reason in (("fill", PALETTE[theme]["paper"], "wrong reading ink"),
+                                ("opacity", "0", "misplaced reading"),
+                                ("y", "18", "misplaced reading")):
+        wrong = ET.fromstring(svg)
+        line, = [node for node in heading_nodes(wrong) if "46 m" in node.text]
+        line.set(attr, value)
+        reject(reason, printed, ET.tostring(wrong), report, width, theme, heading, cells)
+
+
 def combined_selectors(run, data):
     # The marker stays at 46. Both changes take one step, in opposite directions.
     park = expected("46", "change", ["45"])
@@ -350,10 +420,26 @@ def combined_selectors(run, data):
         printed(svg, report, 320, "dark", heading, cells)
         root = ET.fromstring(svg)
         if key == "park":
+            park_reading = current_class(report)
             park_table = report["comparison"]["rows"]
             park_rows = transcript[first:first + len(lines)]
             park_cells = [t.text for t in cell_nodes(root)]
             continue
+
+        # Check each channel separately. Both claims about 46 m are genuine,
+        # but the "No" from park is wrong on the boundary of yard.
+        stale = transcript.copy()
+        stale[first - 2] = park_reading
+        reject("wrong transcript reading", check_text, stale, report, heading, lines)
+        wrong = ET.fromstring(svg)
+        desc = wrong.find(NS + "desc")
+        desc.text = desc.text.replace(current_class(report), park_reading, 1)
+        reject("wrong description reading", printed, ET.tostring(wrong), report, 320, "dark", heading, cells)
+        wrong = ET.fromstring(svg)
+        boundary, = [node for node in wrong.findall(NS + "text")
+                     if node.get("font-size") == "16" and "to 46 m" in node.text]
+        boundary.text = boundary.text.replace("to 46 m", "to 45 m")
+        reject("wrong visible reading", printed, ET.tostring(wrong), report, 320, "dark", heading, cells)
 
         # Keep the yard's evidence, headings and description intact. Replace
         # only the rows from one output at a time with the real park result.
@@ -366,8 +452,39 @@ def combined_selectors(run, data):
         reject("wrong printed cells", printed, ET.tostring(root), report, 320, "dark", heading, cells)
 
 
+def print_limits(run):
+    turn = b"""glide trial 1
+drive rotation = 180 deg in 179..181 deg step 1 deg
+classify coverage = 180 deg .. 180 deg == rotation
+frame 20 40 fill paper {
+ dot = circle (5,5) radius 1 fill ink
+}
+say "Turn."
+"""
+    page = ET.fromstring(run("render", *COMPARE, "--width", "320", source=turn))
+    lines = [node.text for node in heading_nodes(page)]
+    assert "Start · rotation at 180 deg" in "".join(lines) and any("180 deg" in line for line in lines)
+
+    # The ordinary page nearly fills the height budget. Adding the table must
+    # either show every row or refuse the print, without losing the text answer.
+    columns = ", ".join(c + " text" for c in "abcdef")
+    cells = " ".join('"' + "W" * 256 + '"' for _ in range(6))
+    tall = (f"glide trial 1\nrows tall({columns}) {{\n k {cells}\n}}\npick v from tall at k\n"
+            "drive h = 1 in 0..63 step 1\nclassify coverage = 1 .. 1 == h\n"
+            + "frame 20 40 fill paper {\n dot = circle (5,5) radius 1 fill ink\n}\n" * 8
+            + 'say "' + "{v.a}" * 16 + '"\n').encode()
+    plain = ET.fromstring(run("render", "--width", "320", source=tall))
+    assert 14600 < int(plain.get("height")) <= 16384
+    run("render", *COMPARE, "--width", "320", source=tall, error="render_limit")
+    words = run("inspect", *COMPARE, "--text", source=tall)
+    assert "  63 · none · 62 steps · Yes" in words
+    wide = ET.fromstring(run("render", *COMPARE, "--width", "960", source=tall))
+    assert len(cell_nodes(wide)) == 65 * 4
+    assert [cell.text for cell in cell_nodes(wide)[-4:]] == ["63", "none", "62", "Yes"]
+
+
 def verify(cli, folder):
-    calls = tables = 0
+    calls = tables = questions = 0
     fixture = EXAMPLES / "kite.glide"
     original = fixture.read_bytes()
     text = original.decode("utf-8-sig").replace("\r\n", "\n").rstrip("\n")
@@ -394,7 +511,8 @@ def verify(cli, folder):
             return out["diagnostics"]
         assert p.stdout and not p.stderr
         if verb == "render":
-            tables += 1
+            if "--compare" in args:
+                tables += 1
             return p.stdout
         if "--text" in args:
             return p.stdout.decode().splitlines()
@@ -402,6 +520,7 @@ def verify(cli, folder):
         assert out["ok"] is True and out["schema"] == SCHEMA and out["bytes"] == len(source)
         return out
 
+    calls += 1
     schema = json.loads(subprocess.check_output([cli, "schema"], cwd=folder, timeout=20))
     assert schema["ok"] is True and schema["schema"] == "glide/1" and schema["stdin"] == "-"
     trial = schema["trial"]
@@ -426,6 +545,7 @@ def verify(cli, folder):
             evidence(data, report, current, state)
             answer = expected(current, goal, best.split())
             check_table(report, answer)
+            questions += 1
             if (current, goal) == ("41", "change"):
                 earlier_sample = report
             if (current, goal) == ("42", "change"):
@@ -433,6 +553,8 @@ def verify(cli, folder):
                 reject("wrong comparison table", check_table, earlier_sample, answer)
                 focused = run("inspect", *args, "--at", "1", "marker.dot")
                 check_table(focused, answer)
+                marker_focus(report, focused)
+                reject("wrong occurrence", marker_focus, report, report)
             if (current, goal) in (("42", "change"), ("42", "none"), ("45", "all"), ("46", "none")):
                 heading, lines, cells = print_key(answer)
                 transcript = run("inspect", *args, "--text")
@@ -443,11 +565,13 @@ def verify(cli, folder):
                         printed(svg, report, width, theme, heading, cells)
                         if (current, goal, theme) == ("42", "change", "light"):
                             reject_lost_tie(svg, report, width, theme, heading, cells)
+                            hide_heading(svg, report, width, theme, heading, cells)
                             corrupt_backing(ET.fromstring(svg), report, width)
                             shift_best(ET.fromstring(svg), cells, width, theme)
 
     combined_selectors(run, data)
     large_table(run)
+    print_limits(run)
     yard = run("inspect", "--pick", "view", "yard", *COMPARE, stdin=True)
     evidence(data, yard, "42", "some", "yard")
     check_table(yard, expected("42", "change", ["38"], YARD_CLASSES), temporary=False)
@@ -527,9 +651,8 @@ say "Signed grid."
     run("check", *COMPARE, error="usage")
     run("render", *COMPARE, "--at", "1", "marker.dot", error="usage")
     assert run("inspect") == base and fixture.read_bytes() == original
-    assert tables == 24
-    print(f"PASS  {calls} commands, 30 park questions, combined selectors, exact ties, "
-          f"incomplete searches and {tables} printed tables.")
+    assert (calls, questions, tables) == (111, 30, 26), (calls, questions, tables)
+    print(f"PASS  {calls} commands, {questions} park questions, {tables} printed tables and a refused oversized print.")
 
 
 if __name__ == "__main__":

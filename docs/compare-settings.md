@@ -76,4 +76,6 @@ The first command reports `missing` for `fog`. The low endpoint is absent. Selec
 
 Keep the source, pick, starting setting and question together. A [Blood library caller](classification.md#use-the-blood-library) keeps the active request separately and assigns a fresh nonzero generation on every change, even after undo. For each output or decision, read the sealed answer once with `answer.read(source, request)` using the exact current source and active request. Discard a mismatch or an incomplete result. The returned table is a copy.
 
+To print text next to the starting drawing, use `answer.transcript(source, request, picture)`. It checks the picture, current source and question once and formats the heading and every row from that same result. A saved heading on its own could still claim that all ten settings were checked even after a formula changed and the last pose became invalid. An absent transcript means the host must discard the result. Use the original picture from `sample`, including the original table name.
+
 The [independent check](../tools/check_questions.py) compares the three goals at all ten starting settings with a separate answer key. It also covers signed fractional inputs, a complete search with no match, a failed final setting and selected prints in both themes at widths 320 and 960.

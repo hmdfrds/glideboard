@@ -78,8 +78,8 @@ test "the printed rows and exact JSON ties come from the completed search" {
     assert text.contains("Nearest 38 m and 46 m · 4 steps. Checked all 10 settings.")
     assert text.contains("38 m · all · 4 steps · Best") && text.contains("42 m · some · 0 steps · No")
     assert text.contains("46 m · none · 4 steps · Best") && text.contains("47 m · none · 5 steps · Yes")
-    assert glide.comparison_line(a, 9) == .Some("47 m · none · 5 steps · Yes")
-    assert glide.comparison_line(a, 10) is .None
+    let .Some(lines) = a.transcript(src, req, c) else { assert false; return }
+    assert text.contains(lines) && lines.contains("47 m · none · 5 steps · Yes\n")
 }
 
 test "reject an earlier statement even when the current classification still reads some" {
@@ -120,6 +120,9 @@ test "a change to the final pose leaves the same current picture but blocks the 
     let .Incomplete(problem) = glide.compare(next, req) else { assert false; return }
     assert problem.reason == "invalid_pose" && problem.checked == 9 && problem.failed == .Some(47000)
     assert problem.errors.len() > 0 && problem.errors[0].code == "sqrt_domain"
+    assert a.transcript(src, req, before) is .Some(_)
+    assert a.transcript(next, req, after) is .None
+    assert a.transcript(src, req, after) is .None
     refuse_ribbon(next, after, ribbon_query(req, a))
     refuse_ribbon(src, after, ribbon_query(req, a))
     refuse_ribbon(next, before)
@@ -139,6 +142,7 @@ test "the current generation and goal must accompany the same source bytes" {
     impossible.goal = .None
     refuse_ribbon(src, c, ribbon_query(impossible, a))
     refuse_ribbon(src, c, ribbon_query(later, a))
+    assert a.transcript(src, later, c) is .None && a.transcript(src, other, c) is .None
     refuse_ribbon(src, c, ribbon_query(other, a))
     let explicit = glide.sample(src, glide.RowPick {}, .Some(glide.Setting { name: "h", value: 42000 }))
     assert explicit.ok() && explicit.classification() == c.classification()
@@ -177,4 +181,17 @@ test "ordinary reading pairs the initial selection and grid with their original 
         refuse_ribbon(src, fresh)
     }
     assert art_inspection(src, c, true) is .Some(_)
+}
+
+test "a fixed operand names the same table in text, inspection and print" {
+    let src = ribbon_source().replace("view.lo", "sky.park.lo")
+    let req = glide.Question { name: "high", goal: .Change, generation: 1 }
+    let .Complete(a) = glide.compare(src, req) else { assert false; return }
+    let c = glide.compose(src, glide.RowPick {})
+    let query = ribbon_query(req, a)
+    assert a.transcript(src, req, c) is .Some(_) && glide.art_svg(c, false, 640) is .Some(_)
+    assert art_inspection(src, c, true, 0, "", query) is .Some(_)
+    c.table.name = "sea"
+    assert a.transcript(src, req, c) is .None && glide.art_svg(c, false, 640) is .None
+    refuse_ribbon(src, c, query)
 }
