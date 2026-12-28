@@ -97,11 +97,11 @@ flowchart LR
 
 Names and words can use any letters. `Größe -> Töpfe` joins two cards. The reader of v0.1.2 stops the program on such a name beside an arrow ([#144](https://github.com/hmdfrds/glideboard/issues/144)). v0.1.0 and v0.1.1 have the same code there. They were not run.
 
-To find an arrow, the reader looks at each byte and cuts the text only at `<` or `-`, where one can begin. In UTF-8 these two bytes are never part of another letter. A search for each arrow sign on its own would walk the text four times and need a rule for which sign comes first. Reconsider this if an arrow sign outside ASCII is added.
+To find a sign such as an arrow, the reader goes through the text once and looks only where a letter begins, so a cut never falls inside of one. A search for each arrow sign on its own would walk the text four times and need a rule for which sign comes first.
 
 ## Names in quotation marks
 
-A name between quotation marks can have any sign in it, and a word such as `left` is then a name like any other.
+A name between quotation marks can have any sign in it except a quotation mark, and a word such as `left` is then a name like any other.
 
 ```text
 "v1.2": Release
@@ -117,15 +117,17 @@ shop."East; West" -> "v1.2": sells
 | `shop."East; West"` | `shop."East; West"` | East; West |
 | `"style"` | `"style"` | style |
 
-An id is the path of the card in one spelling. A name in it has quotation marks when a line such as `name.left: 5` would not reach it without them, or when the name is `style`. So give an edit the id as `read` returns it, and compare ids as they are. For a person use `Node.words`: the words of the card, or its path without quotation marks when it has none. `Board.find` also takes the name without its marks. When both `"v1.2"` and `v1.2` are there, `v1.2` finds the second.
+An id is the path of the card in one spelling. A name in it has quotation marks when a line such as `name.left: 5` would not reach it without them, or when the name is `style`. So give an edit the id as `read` returns it, and compare ids as they are. An id can hold spaces and quotation marks, so escape it in a link or a file name. For a person use `Node.words`: the words of the card, or its path without quotation marks when it has none. `Node.plain` is that path alone. `Board.find` takes the id first, then the path without marks, the last name in it and the words. When both `"v1.2"` and `v1.2` are there, `v1.2` finds the second.
 
+- Only the sign `"` counts as a quotation mark. D2 also takes `'`.
 - For dots, colons and arrows, quotation marks open only where a name begins: at the start, behind a dot or behind an arrow. `5" pipe -> can` is an arrow between two cards.
+- `a.left: null` and `a.style.fill: null` change nothing. `a."left": null` takes away the card `left` in `a`.
 - For `;`, `{`, `}`, `#` and `|` every quotation mark in the line counts, as before. So one `"` inside a name hides those signs behind it: `19" rack: Rack { a }` is one card with the words `Rack { a }`. [#163](https://github.com/hmdfrds/glideboard/issues/163) is about one rule for both.
-- White space around a name is no part of it. This holds for all white space that Unicode knows, such as a no-break space, and also around a dot: `bed . left: 5` places the card `bed`. Between quotation marks it stays.
-- An edit is refused when a `"` inside a name leaves one of these signs outside of the marks. An example is the label `a; b` for the card `5" pipe`.
+- White space around a name is no part of it. This holds for all white space that Unicode knows, such as a no-break space, and also around a dot: `bed . left: 5` places the card `bed`. Between quotation marks it stays. The line sign `--` and a remark `#` still need an ordinary space before them. The name of a scene or a column is no path, so `1. Sow` keeps its space.
+- An edit is refused when a `"` inside a name leaves a `;`, `{`, `}` or ` #` outside of the marks. An example is the label `a; b` for the card `5" pipe`.
 - A card needs a name. `"": x`, `.b: x`, `a.: x` and `a -> ""` are reported, as is a name that ends with a dot, such as `Seeds etc.`
 
-**Decision ([#146](https://github.com/hmdfrds/glideboard/issues/146)).** The id of D2 is a path with quotation marks where they are needed too (v0.12.0, `d2graph/d2graph.go`, `objectID`). It writes `style` bare, where this one keeps the marks, because an edit here is a line of text. Taking the marks off would give `"v1.2"` and the card `2` in `v1` the same id. A list of names as id is clear, but it changes a public type for every caller. One function finds dots, colons and arrows outside of quotation marks for the reader and the editor, so the two agree on them. To learn whether a name needs marks, the reader reads a line with it, so there is no second list of special signs.
+**Decision ([#146](https://github.com/hmdfrds/glideboard/issues/146)).** The id of D2 is a path with quotation marks where they are needed too (v0.12.0, `d2graph/d2graph.go`, `objectID`). It writes `style` bare, where this one keeps the marks, because an edit here is a line of text. Taking the marks off would give `"v1.2"` and the card `2` in `v1` the same id. A list of names as id is clear, but it changes a public type for every caller. Taking the marks off the whole line and repairing the names afterwards cannot work: `"a -> b"` and `a -> b` are the same text then. One function finds dots, colons and arrows outside of quotation marks, and one says which value of which card a line sets. The reader and the editor both use them, so the two agree. To learn whether a name needs marks, the reader reads a line with it, so there is no second list of special signs.
 
 ## Where scenes begin
 
@@ -282,7 +284,7 @@ scenarios: {
 
 Paint the bed blue in `late`. The other two scenes stay red.
 
-`board.edited` finds the place in the text by trying. First it replaces the last statement written as `bed.style.fill: …`. If there is none, or it does not count, it adds a statement at the end of that scene. A change for all scenes goes before the line of `scenarios`. The last try is a line of its own, right before the bracket of the scene or at the end of the text. After each try it reads the text again and keeps the first one in which only the wanted value is different.
+`board.edited` finds the place in the text by trying. First it replaces the last line that sets this value by the path of the card, such as `bed.style.fill: …`, in any spelling of its name. If there is none, or it does not count, it adds a statement at the end of that scene. A change for all scenes goes before the line of `scenarios`. The last try is a line of its own, right before the bracket of the scene or at the end of the text. After each try it reads the text again and keeps the first one in which only the wanted value is different.
 
 A change of a value keeps every remark. Tidy still takes a whole line away, also with a remark behind its `;` ([#88](https://github.com/hmdfrds/glideboard/issues/88)). A line with a remark behind its value is not replaced but followed by a new one, for the reader still takes such a remark for a part of the value. What a remark is follows D2: any `#`, except inside of a value that stands in quotation marks as a whole, and except one that begins the value with a letter right behind it, as in `#ff0000`. A new line ends like the first line of the text.
 
@@ -295,13 +297,21 @@ A change of a value keeps every remark. Tidy still takes a whole line away, also
 - a key other than `label`, `style.fill`, `left` and `top`, a place that is no number (`nan`, `inf` and a number that is too large are none), a label with a line break, and one that begins with `"` or has `"` beside a sign that needs quotation marks around the whole value (`{`, `}`, `;`, `#`, `|`, `:`, a space at an end),
 - a new statement in a scene without its closing bracket, or a line that would fall into a box or a block without its end.
 
-**Three values are read in another way than in v0.1.2**, so an existing board can look different:
+**Some boards are read in another way than in v0.1.2**, so an existing board can look different:
 
 | Text | v0.1.2 | Now |
 |---|---|---|
 | `a: ""` | The card keeps the words it had: its name `a`, or in a scene those from outside | A card without words, as in D2. An arrow with `""` in a scene still keeps its words. |
 | `a: "null"`, `a -> b: "null"` | Takes the card or the arrow away | The word null. Without the quotation marks it still takes them away. |
 | `a.left: nan`, `inf` or `1e39` | A position | Reported as no number |
+| `"v1.2": One` | The card `2` in the card `v1` | One card, with the id `"v1.2"` |
+| `"East; West": Stall` | The id `East; West` | The id `"East; West"` |
+| `"Seed bed" -> can` beside `Seed bed` | A second card with a quotation mark in its name | An arrow from `Seed bed` |
+| `a: { "left": 1 }` | A position | The card `left` in `a` |
+| `bed . left: 5` | A card `left` in a second card `bed ` | The position of `bed` |
+| `Seeds etc.`, `a..b` | Cards without a name | Reported. `boardsvg` gives no picture of such a board. |
+
+`Node.words` and `Node.plain` are newer than v0.1.2. A program that keeps ids, for example in links, has to read them again.
 
 **Decision ([#79](https://github.com/hmdfrds/glideboard/issues/79)).** The reader notes which scene says a value (`Node.local`). Comparing the values, as before, cannot tell a red card that says red from one that does not. Looking for the line `bed.style.fill` in the text would miss `bed: { style.fill: red }` and would be a second reader beside the first. Reading the result again costs time with each edit, but no rule has to know every way to write a value.
 

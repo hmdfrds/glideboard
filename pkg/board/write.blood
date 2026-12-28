@@ -155,15 +155,20 @@ priv fn remarked(statement: str) -> bool {
 }
 
 /// Whether this statement sets `key` of the card with this id, in whatever spelling its path has.
-priv fn Part.sets(p: Part, id: str, key: str) -> bool { p.head.ends_with(".${key}") && path(p.head[0..p.head.len - key.len - 1].clone()) == id }
+priv fn Part.sets(p: Part, id: str, key: str) -> bool {
+    let (card, what) = setting(p.head) ?? return false
+    what == key && path(card) == id
+}
 
 priv fn tidy(text: str) -> str {
     let bad: Vec<(u64, str)> = []
     let all = parts(text, mut bad)
-    let gone = [p.line for p in all if (p.head.ends_with(".left") || p.head.ends_with(".top")) && number(p.value) is .Some(_) && alone(all, p)]
+    let gone = [p.line for p in all if places(tidied(p.head)) && number(p.value) is .Some(_) && alone(all, p)]
     let lines = [l.clone() for l in text.split("\n")]
     std.text.join([lines[ix].clone() for ix in 0..lines.len() if !gone.contains(ix)], "\n")
 }
+
+priv fn places(head: str) -> bool { head.ends_with(".left") || head.ends_with(".top") }
 
 /// Whether the text has a place that a hand gave.
 pub fn placed(text: str) -> bool { tidy(text) != text }

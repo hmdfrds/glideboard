@@ -2,8 +2,9 @@
 /// One line per arrow. Code keeps its own line breaks. Tests in words_tests.blood.
 namespace boardsvg
 
-/// Qualify repeated labels by source ID. A literal label may already contain
-/// that suffix. Number the entire list in that rare case to keep it unique.
+/// Qualify repeated labels by the path of the card, without quotation marks. Two
+/// paths can read the same then, and a literal label may already contain that
+/// suffix. Number the entire list in that rare case to keep it unique.
 priv fn names_of(s: board.Scene) -> Vec<str> {
     let labels = [n.words() for n in s.nodes]
     let names: Vec<str> = []
@@ -12,7 +13,7 @@ priv fn names_of(s: board.Scene) -> Vec<str> {
         for k in 0..labels.len() {
             if k != i && labels[k] == labels[i] { repeated = true; break }
         }
-        let name = if repeated { "${labels[i]} (${s.nodes[i].id})" } else { labels[i].clone() }
+        let name = if repeated { "${labels[i]} (${s.nodes[i].plain()})" } else { labels[i].clone() }
         if names.contains(name) { return ["[${k + 1}] ${labels[k]}" for k in 0..labels.len()] }
         names.push(move name)
     }
