@@ -91,7 +91,7 @@ test "a changed snapshot cannot repeat a row or put a selected ring outside the 
     let changed = o.clone()
     for point in [Position { x: 236.0, y: 290.0 }, Position { x: 5.99, y: 6.0 },
                   Position { x: 304.001, y: 46.0 }, Position { x: 6.0, y: 5.999 }] {
-        changed.frames[1].marks[2].geometry = Geometry.Circle { centre: point.clone(), radius: 6.0, fill: "ink" }
+        changed.frames[1].marks[2].geometry = Geometry.Circle { centre: point, radius: 6.0, fill: "ink" }
         assert rows_svg(changed, false, 960) is .None
     }
     changed = o.clone()
