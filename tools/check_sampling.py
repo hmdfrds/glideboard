@@ -100,6 +100,13 @@ def crank_trace(data, report):
     terms = crank_model(data, report)
     frame, = report["frames"]
     lines = data.splitlines()
+    # These two parts have identical anchors. Resolve each parent against
+    # the fixture's part body so a borrowed statement cannot pass by spelling.
+    owners = {"block": "shoe", "hub": "bearing", "pin": "bearing", "guide": "bearing"}
+    bounds = {}
+    for part in set(owners.values()):
+        first = data.index(f"part {part}(".encode())
+        bounds[part] = (first, data.index(b"\n}", first))
     for kind, expected in CRANK_LINKS.items():
         items = frame[kind]
         paths = [item["path"] for item in items]
@@ -112,6 +119,14 @@ def crank_trace(data, report):
             assert line == lines[statement["line"] - 1].strip().decode()
             assert line.startswith(f"{prefix}{name} = "), path
             assert spelling(data, item["span"]) == name and item["span"]["line"] == statement["line"], path
+            if kind == "instances":
+                part = owners[path]
+                assert item["part"] == spelling(data, item["call"]) == spelling(data, item["definition"]) == part
+                assert item["definition"]["start"] == bounds[part][0] + len(b"part ")
+            elif "." in path:
+                part = owners[path.split(".", 1)[0]]
+                start, end = bounds[part]
+                assert start < statement["start"] < statement["end"] <= end, (path, part)
             anchors = [link["path"] for link in item["links"]]
             assert anchors == (["block.centre"] if path in {"arm", "guide"} else []), (path, anchors)
             for anchor in item["links"]:
@@ -130,6 +145,27 @@ def crank_trace(data, report):
     return terms
 
 
+def joined_trace(data, report):
+    crank_trace(data, report)
+    assert report["pick"]["key"] == "dawn" and report["sample"]["current"] == 180
+    assert report["caption"].startswith("{angle} # --sample. At 180 deg")
+    row, = [r for r in report["table"]["rows"] if r["key"] == "dawn"]
+    cell, = row["cells"]
+    assert cell["column"] == "note" and spelling(data, cell["span"]) == '"{angle} # --sample"'
+    word, = [w for w in report["words"] if spelling(data, w["span"]) == "{seen.note}"]
+    assert word.get("cell") == dict(key="dawn", column="note", span=cell["span"]), ("dawn", "note")
+    assert word["text"] == cell["value"] == "{angle} # --sample"
+
+
+def require_mismatch(check, data, altered, expected):
+    try:
+        check(data, altered)
+    except AssertionError as error:
+        assert error.args == (expected,), error
+        return
+    raise AssertionError(f"accepted incorrect source links: {expected}")
+
+
 def reject_bad_crank_links(data, report):
     # Each remaining link still spells a real operand and has its original
     # declaration. Only the ordered list for this path has changed.
@@ -143,13 +179,19 @@ def reject_bad_crank_links(data, report):
             item["terms"].pop(1 if path == "pin" else 0)
         else:
             item["terms"].reverse()
-        try:
-            crank_trace(data, bad)
-        except AssertionError as error:
-            assert error.args == ((path, PIN_TERMS, corrupted),), error
-            rejected.add((path, corrupted))
-        else:
-            raise AssertionError(f"Accepted corrupted crank links for {path}")
+        problem = (path, PIN_TERMS, corrupted)
+        require_mismatch(crank_trace, data, bad, problem)
+        rejected.add((path, corrupted))
+
+    # Equal spellings in two parts must retain distinct owners.
+    bad = deepcopy(report)
+    anchors = {a["path"]: a for a in bad["frames"][0]["anchors"]}
+    for field in ("statement", "span"):
+        anchors["block.centre"][field] = anchors["pin.centre"][field]
+    problem = ("block.centre", "shoe")
+    require_mismatch(crank_trace, data, bad, problem)
+    rejected.add(problem)
+
     # Make every rod link agree with the same wrong declaration. A spelling
     # check alone cannot distinguish the first use from the definition.
     bad = deepcopy(report)
@@ -161,13 +203,9 @@ def reject_bad_crank_links(data, report):
     for ref in links:
         if ref["name"] == "rod":
             ref["declaration"] = wrong
-    try:
-        crank_trace(data, bad)
-    except AssertionError as error:
-        assert error.args == (("rod", "declaration"),), error
-        rejected.add(("rod", "declaration"))
-    else:
-        raise AssertionError("accepted a rod use as its declaration")
+    problem = ("rod", "declaration")
+    require_mismatch(crank_trace, data, bad, problem)
+    rejected.add(problem)
     return rejected
 
 
@@ -267,14 +305,9 @@ def verify(cli, folder):
     altered = deepcopy(focus)
     reach = next(t for t in altered["sample"]["terms"] if t["name"] == "reach")
     reach["uses"].pop(1)
-    try:
-        crank_model(crank, altered)
-    except AssertionError as error:
-        missing = ("rod", "height", "height")
-        assert error.args == (("reach", CRANK_USES["reach"], missing),), error
-        rejected.add(("reach", missing))
-    else:
-        raise AssertionError("focused inspection lost the second use of rod")
+    missing = ("rod", "height", "height")
+    require_mismatch(crank_model, crank, altered, ("reach", CRANK_USES["reach"], missing))
+    rejected.add(("reach", missing))
     frame, = focus["frames"]
     call, = frame["instances"]
     anchor, = frame["anchors"]
@@ -300,13 +333,17 @@ def verify(cli, folder):
     joined = crank.replace(b"drive angle", table + b"drive angle").replace(b'say "At', b'say "{seen.note}. At')
     for data in (joined, joined.replace(labels, b"".join(reversed(labels.splitlines(keepends=True))))):
         got = run(data, "inspect", "--sample", "angle", "180", "--pick", "seen", "dawn")
-        crank_trace(data, got)
-        assert got["pick"]["key"] == "dawn" and got["sample"]["current"] == 180
-        assert got["caption"].startswith("{angle} # --sample. At 180 deg")
+        joined_trace(data, got)
+        bad = deepcopy(got)
+        cell_word, = [w for w in bad["words"] if "cell" in w]
+        del cell_word["cell"]
+        require_mismatch(joined_trace, data, bad, ("dawn", "note"))
+        rejected.add(("dawn", "note"))
     assert rejected == {("pin", ("pinX",)), ("driver", ("pinY",)), ("driver", ("pinY", "pinX")),
-                        ("reach", ("rod", "height", "height")), ("rod", "declaration")}
+                        ("reach", ("rod", "height", "height")), ("rod", "declaration"),
+                        ("block.centre", "shoe"), ("dawn", "note")}
     print(f"PASS  {calls} model commands, ordered links and {len(rejected)} corruptions, "
-          "pin, driver, operand order, repeated operand and declaration, eight printed poses and typed failures")
+          "pin, driver, operand order, repeated operand, declaration, anchor and caption cell, eight printed poses")
 
 
 if __name__ == "__main__":

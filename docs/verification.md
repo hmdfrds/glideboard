@@ -50,12 +50,12 @@ Each run checks the Blood version, fetches locked dependencies, type-checks the 
 
 ## Check that the verifier notices a wrong answer
 
-Run `python tools/verify.py --group store --group models --group print` through the same queue. Each check starts with a real result and changes one part of a copy in memory. The original must pass. The copy must fail for the expected reason. Check the three result lines for five altered store reports, five model errors and four stale wheels.
+Run `python tools/verify.py --group store --group models --group print` through the same queue. Each check starts with a real result and changes one part of a copy in memory. The original must pass. The copy must fail for the expected reason. Check the three result lines for six altered store reports, seven distinct model errors and four stale wheels.
 
 | Group | What changes in the copy | What stays the same |
 |---|---|---|
-| [Store](../tools/check_store.py) | The effect of `init`, the undo rule for `fence`, the byte limit or one numeric type | The command names and argument order |
-| [Models](../tools/check_sampling.py) | A pin reference disappears, references trade places, `rod` loses a use or its declaration points at a use | The crank geometry |
+| [Store](../tools/check_store.py) | The effect of `init`, the undo rule for `fence`, the byte limit, a numeric type or the flags on a fence reply | The command names and argument order |
+| [Models](../tools/check_sampling.py) | A pin or caption link disappears, references trade places, an anchor points into the other part or `rod` loses its declaration or a use | The crank geometry |
 | [Print](../tools/check_print_view.py) | Dune’s eight vanes replace Reed’s five | Reed’s controls and caption |
 
 Checking only the references that remain would miss a deletion. Comparing entire screenshots can accept a new caption over an old wheel. For the wheel, look for a fold where the other drawing has an open gap. Repeat at 320 and 960 in both themes. These pixels can detect a stale rotor in the saved image. A live change of selection needs a separate interaction check.

@@ -88,8 +88,8 @@ def receipt(folder, doc, rev, op, applied=0):
 
 
 def save(folder, verb, doc, rev, op, *args, data=b""):
-    expect(folder, "saved", verb, doc, rev, op, *args, data=data,
-           document=doc, revision=rev + 1, op=op, applied=rev + 1)
+    return expect(folder, "saved", verb, doc, rev, op, *args, data=data,
+                  document=doc, revision=rev + 1, op=op, applied=rev + 1)
 
 
 # Expected effects, ordered arguments and revision changes from the caller contract.
@@ -142,9 +142,13 @@ def check_catalog(spec):
         assert verb["advances_revision"] is advances, verb
 
 
-def reject_catalog(spec, field):
+def check_fenced(reply):
+    assert reply["can_compare"] is False and reply["can_undo"] is False, "fence.undo"
+
+
+def reject_change(reply, field, validate=check_catalog):
     try:
-        check_catalog(spec)
+        validate(reply)
     except AssertionError as error:
         assert error.args == (field,), error
         return field
@@ -158,17 +162,17 @@ def discover(folder):
     check_catalog(spec)
     changed = deepcopy(spec)
     changed["commands"]["init"]["effect"] = "read"
-    rejected = {reject_catalog(changed, "commands.init.effect")}
+    rejected = {reject_change(changed, "commands.init.effect")}
     changed = deepcopy(spec)
     changed["recovery"]["fence_clears_undo"] = False
-    rejected.add(reject_catalog(changed, "recovery.fence_clears_undo"))
+    rejected.add(reject_change(changed, "recovery.fence_clears_undo"))
     changed = deepcopy(spec)
     changed["max_bytes"] += 1
-    rejected.add(reject_catalog(changed, "max_bytes"))
+    rejected.add(reject_change(changed, "max_bytes"))
     for key in ("limit", "max_revision"):
         changed = deepcopy(spec)
         changed[key] = float(spec[key])
-        rejected.add(reject_catalog(changed, key))
+        rejected.add(reject_change(changed, key))
     assert rejected == {"commands.init.effect", "recovery.fence_clears_undo", "max_bytes", "limit", "max_revision"}
 
     commands = spec["commands"]
@@ -192,9 +196,16 @@ def discover(folder):
            before="+5.000", after="4")
     snapshot(folder, first["document"], 2, original("4"), undo=True)
     # Fence a live undo. Pause and resume would already have cleared it.
-    save(folder, "fence", first["document"], 2, "barrier")
+    saved = save(folder, "fence", first["document"], 2, "barrier")
+    check_fenced(saved)
+    # Both flags can agree with one another and still contradict the operation.
+    stale = dict(saved, can_compare=True, can_undo=True)
+    rejected.add(reject_change(stale, "fence.undo", check_fenced))
     receipt(folder, first["document"], 3, "barrier", 3)
-    expect(folder, "duplicate", "fence", first["document"], 2, "barrier", revision=3, applied=3)
+    replay = expect(folder, "duplicate", "fence", first["document"], 2, "barrier",
+                    document=first["document"], op="barrier", revision=3, applied=3)
+    check_fenced(replay)
+    assert len(rejected) == 6
     snapshot(folder, first["document"], 3, original("4"))
     expect(folder, "comparison", "compare", first["document"], 3)
     expect(folder, "undo", "undo", first["document"], 3, "restore")
