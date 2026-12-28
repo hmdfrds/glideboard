@@ -6,7 +6,7 @@ The tray shows what one centimetre changes, the pipeline shows two jobs sharing 
 
 ## Choose a view
 
-For these illustrations the [desktop viewer](viewer.md#build-and-run) reserves one of 256 drawing slots for the background. That leaves **255 marks per frame**. Widening the window cannot raise the limit. In a 1000 × 760 interactive window, June Bakery and Supper show a reading and a warning in place of the drawing. Below 320 wide or 220 high, the viewer asks you to enlarge the window. A headless capture that exceeds the limit fails without a picture. Use the [SVG commands below](#reproduce-the-figures) to see the full artwork in a browser.
+For these illustrations the [desktop viewer](viewer.md#build-and-run) reserves one of 256 drawing slots for the background. That leaves **255 marks per frame**. Widening the window cannot raise the limit. In a 1000 × 760 interactive window, June Bakery and Supper show a reading and a warning in place of the drawing. The `--width` and `--height` options each accept whole numbers from 320 to 1600. If a frame has more than 255 marks, a headless capture fails without writing a PNG. Use the [SVG commands below](#reproduce-the-figures) to see the full artwork in a browser.
 
 | Illustration | Marks in its frame | Where to see it |
 |---|---:|---|
