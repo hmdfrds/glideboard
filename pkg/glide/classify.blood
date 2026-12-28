@@ -1,0 +1,170 @@
+/// Describe all possible values in one inclusive interval relative
+/// to the current drive. No probability or interpolation is assumed.
+namespace glide
+
+@derive(Copy, Eq)
+pub enum Extent { All, Some, None, Missing }
+@derive(Eq)
+pub struct Classification {
+    name: str, span: Span, statement: Span
+    low: Evidence, high: Evidence, input: Evidence
+    op: str, operator_span: Span, result: Extent
+}
+priv struct RangeRule {
+    name: Token, statement: Span
+    low: RuleInput, high: RuleInput, input: RuleInput, op: Token
+}
+
+pub fn extent_name(state: Extent) -> str {
+    match state { .All => "all", .Some => "some", .None => "none", .Missing => "missing" }
+}
+
+priv fn range_operator(op: str) -> bool {
+    op == ">=" || op == ">" || op == "<=" || op == "<" || op == "==" || op == "!="
+}
+
+/// Equality and inequality need an interior check as well. At 42,
+/// both 38 and 45 differ from the threshold but the full interval
+/// contains one value that does not.
+priv fn extent(a: i64, b: i64, op: str, v: i64) -> Option<Extent> {
+    if a > b { return .None }
+    let (all, any) = if op == ">=" { (a >= v, b >= v) }
+        else if op == ">" { (a > v, b > v) }
+        else if op == "<=" { (b <= v, a <= v) }
+        else if op == "<" { (b < v, a < v) }
+        else if op == "==" { (a == v && b == v, a <= v && v <= b) }
+        else if op == "!=" { (v < a || v > b, a != v || b != v) }
+        else { return .None }
+    if all { return .Some(Extent.All) }
+    if any { return .Some(Extent.Some) }
+    .Some(Extent.None)
+}
+
+priv fn read_range_rule(spec: ArtSpec, tokens: Vec<Token>, mut errors: Vec<Diagnostic>) -> Option<RangeRule> {
+    let at = 1u64
+    let name = take_name(tokens, mut at, mut errors) ?? return .None
+    if art_global(spec, name.text) {
+        report(mut errors, name.span, "duplicate_name", "Use a fresh name for the classification.")
+        return .None
+    }
+    if !expect_token(tokens, mut at, "=", mut errors) { return .None }
+    let low = read_rule_input(spec, tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "..", mut errors) { return .None }
+    let high = read_rule_input(spec, tokens, mut at, mut errors) ?? return .None
+    for item in [low.clone(), high.clone()] {
+        if item.kind == "text" || item.from is .Driver {
+            report(mut errors, item.span, "range_endpoint", "Use a fixed decimal or numeric observation for this endpoint.")
+            return .None
+        }
+    }
+    if at >= tokens.len() || !range_operator(tokens[at].text) {
+        report(mut errors, cursor_span(tokens, at), "test_operator", "Give a comparison operator and the drive.")
+        return .None
+    }
+    let op = tokens[at].clone()
+    at += 1
+    let input = read_rule_input(spec, tokens, mut at, mut errors) ?? return .None
+    if !finished(tokens, at, mut errors) { return .None }
+    if !(input.from is .Driver) {
+        report(mut errors, input.span, "range_input", "Compare with the drive, keeping the two endpoints fixed.")
+        return .None
+    }
+    if low.kind != high.kind || low.kind != input.kind {
+        let s = if low.kind != high.kind { high.span } else { input.span }
+        report(mut errors, s, "range_unit", "Use the same unit for each endpoint and the drive.")
+        return .None
+    }
+    let statement = Span { end: input.span.end, ..tokens[0].span }
+    .Some(RangeRule { name, statement, low, high, input, op })
+}
+
+priv fn classify_at(spec: ArtSpec, rule: RangeRule, row: u64,
+                    mut errors: Vec<Diagnostic>) -> Option<Classification> {
+    let low = evidence(spec, row, rule.low) ?? return .None
+    let high = evidence(spec, row, rule.high) ?? return .None
+    let input = evidence(spec, row, rule.input) ?? return .None
+    let .Number(v) = input.value else { return .None }
+    let result = Extent.Missing
+    if low.value is .Number(a) && high.value is .Number(b) {
+        if a > b {
+            let s = if high.cell is .Some(address) { address.span } else { high.span }
+            report(mut errors, s, "reversed_interval", "The high endpoint must be at least the low endpoint.")
+            return .None
+        }
+        result = extent(a, b, rule.op.text, v) ?? return .None
+    }
+    .Some(Classification { name: rule.name.text.clone(), span: rule.name.span, statement: rule.statement,
+        low, high, input, op: rule.op.text.clone(), operator_span: rule.op.span, result })
+}
+
+/// Even an unavailable result needs a valid operator and typed cells.
+/// Test the interval again using only exact source thousandths.
+priv fn correct_class(q: Classification) -> bool {
+    let driver = q.input.driver ?? return false
+    if !valid_name(q.name) || !valid_name(driver.name) || driver.span != q.input.span ||
+       !range_operator(q.op) || q.low.driver is .Some(_) || q.high.driver is .Some(_) ||
+       q.low.kind != q.high.kind || q.low.kind != q.input.kind ||
+       !typed_evidence(q.low) || !typed_evidence(q.high) || !typed_evidence(q.input) { return false }
+    let .Number(v) = q.input.value else { return false }
+    if q.low.value is .Number(a) && q.high.value is .Number(b) {
+        return extent(a, b, q.op, v) == .Some(q.result)
+    }
+    q.result == .Missing && (q.low.value is .Missing || q.high.value is .Missing)
+}
+
+priv fn range_cell(e: Evidence, c: Composition) -> bool {
+    let .Some(address) = e.cell else { return true }
+    if !valid_name(address.key) || !valid_name(address.column) ||
+       (e.selected && (c.pick.key != address.key || !valid_name(c.pick.name))) { return false }
+    let i = c.table.row(address.key) ?? return false
+    let j = c.table.column(address.column) ?? return false
+    if j >= c.table.rows[i].cells.len() || c.table.columns[j].kind != e.kind ||
+       (e.value is .Missing && !c.table.columns[j].optional) { return false }
+    let cell = c.table.rows[i].cells[j]
+    cell.span == address.span && cell.value == e.value
+}
+
+/// Match the entire resolved statement before checking its operands.
+/// Equal statements alone cannot identify a document or its revision.
+pub fn Classification.consistent(q: Classification, c: Composition) -> bool {
+    if !c.ok() || c.table.rows.len() > MAX_ROWS || c.table.columns.len() > MAX_COLUMNS ||
+       c.classification != .Some(q.clone()) || !correct_class(q) { return false }
+    let s = c.sample ?? return false
+    if sample_reading(s) is .None { return false }
+    let driver = q.input.driver ?? return false
+    let kind = if s.driver.initial.unit == "" { "number" } else { s.driver.initial.unit.clone() }
+    if driver.name != s.driver.name || q.input.kind != kind || q.input.value != .Number(s.current) ||
+       !range_cell(q.low, c) || !range_cell(q.high, c) { return false }
+    let line = q.statement
+    if line.start >= line.end || line.end > MAX_BYTES || line.line == 0 ||
+       line.column == 0 || line.column > line.start + 1 { return false }
+    let after = line.start
+    for span in [q.span, q.low.span, q.high.span, q.operator_span, q.input.span] {
+        if span.start < after || span.end <= span.start || span.end > line.end ||
+           span.line != line.line || span.column != line.column + (span.start - line.start) { return false }
+        after = span.end
+    }
+    after == line.end && q.span.end - q.span.start == q.name.len &&
+        q.operator_span.end - q.operator_span.start == q.op.len &&
+        q.input.span.end - q.input.span.start == driver.name.len
+}
+
+priv fn range_input_text(e: Evidence) -> str {
+    let .Number(v) = e.value else { return "not recorded" }
+    if e.kind == "number" { number_text(v) } else { "${number_text(v)} ${e.kind}" }
+}
+
+pub fn class_reading(q: Classification) -> str {
+    if !correct_class(q) { return "" }
+    let low = range_input_text(q.low)
+    let high = range_input_text(q.high)
+    let input = range_input_text(q.input)
+    let what = "${q.name} · $low to $high · ${q.op} $input."
+    let answer = match q.result {
+        .All => "All values qualify."
+        .Some => "Some values qualify."
+        .None => "No values qualify."
+        .Missing => "Missing evidence. The answer is unavailable."
+    }
+    "$what $answer"
+}

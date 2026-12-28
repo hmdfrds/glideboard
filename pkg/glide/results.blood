@@ -2,6 +2,7 @@
 /// Coordinates in the drawing are expressed in unscaled local units.
 namespace glide
 
+@derive(Eq)
 pub struct Setting { name: str, value: i64 }
 pub struct Selection { scene: str = "base", preview: Option<Setting> = .None }
 pub struct Binding {

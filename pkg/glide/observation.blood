@@ -32,7 +32,9 @@ pub fn Table.column(t: Table, name: str) -> Option<u64> { t.columns.find_index(|
 pub fn Table.row(t: Table, key: str) -> Option<u64> { t.rows.find_index(|r| r.key == key) }
 
 /// Both empty selects the authored default. A present pick must match by name.
+@derive(Eq)
 pub struct RowPick { name: str = "", key: str = "" }
+@derive(Eq)
 pub struct CellRef { key: str, column: str, span: Span }
 /// Inside one frame, a mark name and optional row key identify an occurrence.
 pub struct Occurrence {

@@ -2,6 +2,8 @@
 
 A [record](observations.md) names something the author has already observed. A model calculates a pose from an input the author declares. Both can appear in the same read-only [composition](composition.md). Choosing another row leaves the input grid alone.
 
+The [kite comparison](classification.md) asks what holds for an entire interval at each permitted setting. It keeps a missing bound distinct from a class that no value can satisfy.
+
 ## Draw a pendulum at three angles
 
 ```text

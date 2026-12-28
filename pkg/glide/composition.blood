@@ -48,6 +48,10 @@ pub struct ArtFrame {
     instances: Vec<ArtInstance> = [], anchors: Vec<ExposedPoint> = [], marks: Vec<ArtMark> = []
 }
 pub struct Composition {
+    // Only a classified picture needs to establish its origin when paired
+    // with a table about other poses. Spans alone can match another model.
+    priv classification_source: str = ""
+    classification: Option<Classification> = .None
     decisions: Vec<Decision> = []
     sample: Option<Sample> = .None
     table: Table = Table {}, pick: RowPick = RowPick {}, initial: str = ""

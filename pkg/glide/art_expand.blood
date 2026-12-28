@@ -105,6 +105,10 @@ priv fn art_result(spec: ArtSpec, selection: RowPick, mut errors: Vec<Diagnostic
         return .None
     }
     for row in 0..std.num.max(spec.table.rows.len(), 1u64) {
+        if spec.range_rule is .Some(rule) {
+            let result = classify_at(spec, rule, row, mut errors) ?? return .None
+            if row == index { out.classification = .Some(result) }
+        }
         let decisions = decisions_for(spec, row) ?? return .None
         let main = ReadingSite { span: spec.reading }
         let words = row_words(spec.table, spec.pick, spec.runs, row, spec.sample, .Some(main), mut errors) ?? return .None
@@ -140,7 +144,10 @@ pub fn sample(source: str, selection: RowPick, request: Option<Setting>) -> Comp
     if input.errors.len() > 0 { return Composition { errors: input.errors } }
     let errors: Vec<Diagnostic> = []
     if read_art_spec(input.lines, request, mut errors) is .Some(spec) {
-        if art_result(spec, selection, mut errors) is .Some(out) && errors.len() == 0 { return out }
+        if art_result(spec, selection, mut errors) is .Some(out) && errors.len() == 0 {
+            if out.classification is .Some(_) { out.classification_source = source.clone() }
+            return out
+        }
     }
     if errors.len() == 0 { report(mut errors, Span {}, "art_input", "Check the parts, drawings and final reading.") }
     Composition { errors }

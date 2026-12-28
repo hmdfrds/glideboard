@@ -6,6 +6,8 @@ In the [lock register](../examples/composition/lock-report.glide), did the gate 
 
 [Inspect the wait record on a narrow screen](design/pictures/lock-at-wait.png)
 
+A comparison against one known value has one truth value. For an interval such as 38 to 45 metres, [compare every permitted setting](classification.md) to distinguish what can happen from what must happen.
+
 ## Name the evidence
 
 In `glide trial 1`, put `test` after any table and calculations, before swatches and parts.

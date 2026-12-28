@@ -9,6 +9,10 @@ priv struct ArtScope {
 }
 priv struct ArtCount { value: u64, origin: Span, cell: Option<CellRef> = .None }
 
+priv fn unknown_art_paint(span: Span, mut errors: Vec<Diagnostic>) {
+    report(mut errors, span, "unknown_paint", "Choose a swatch, paint argument or theme role.")
+}
+
 priv fn art_ink(spec: ArtSpec, scope: ArtScope, token: Token, mut errors: Vec<Diagnostic>) -> Option<ArtInk> {
     let name = token.text
     if scope.args.find_index(|arg| arg.name == name) is .Some(i) {
@@ -22,45 +26,48 @@ priv fn art_ink(spec: ArtSpec, scope: ArtScope, token: Token, mut errors: Vec<Di
     if spec.paints.find_index(|p| p.name == name) is .Some(i) {
         ink.rgb = .Some(spec.paints[i].rgb)
     } else if !art_role(name) {
-        report(mut errors, token.span, "unknown_paint", "Choose a swatch, paint argument or theme role.")
+        unknown_art_paint(token.span, mut errors)
         return .None
     }
     .Some(ink)
 }
 
 priv fn art_count(spec: ArtSpec, scope: ArtScope, arg: ArtArg, mut errors: Vec<Diagnostic>) -> Option<ArtCount> {
-    if scope.args.find_index(|p| p.name == arg.text) is .Some(i) {
-        let prior = scope.args[i]
-        let .Count(n) = prior.value else {
-            report(mut errors, arg.span, "argument_type", "Use a count for this argument.")
-            return .None
-        }
-        return .Some(ArtCount { value: n, origin: prior.origin, cell: prior.cell.clone() })
-    }
     let origin = arg.span
     let source: Option<CellRef> = .None
-    let amount = if decimal(arg.text) is .Some(n) { n } else {
-        if spec.pick.name == "" || !arg.text.contains(".") {
-            report(mut errors, arg.span, "argument_type", "Use a whole count, a count parameter or a selected number field.")
-            return .None
+    let amount = match arg.value {
+        .Number(n) => n
+        .Reference(name) => {
+            if scope.args.find_index(|p| p.name == name) is .Some(i) {
+                let prior = scope.args[i]
+                let .Count(n) = prior.value else {
+                    report(mut errors, arg.span, "argument_type", "Use a count for this argument.")
+                    return .None
+                }
+                return .Some(ArtCount { value: n, origin: prior.origin, cell: prior.cell.clone() })
+            }
+            if spec.pick.name == "" || !name.contains(".") {
+                report(mut errors, arg.span, "argument_type", "Use a whole count, a count parameter or a selected number field.")
+                return .None
+            }
+            let t = spec.table
+            let col = field_index(t, spec.pick.name, name, arg.span, mut errors) ?? return .None
+            if t.columns[col].kind != "number" {
+                report(mut errors, arg.span, "argument_type", "A count field must be a unitless number.")
+                return .None
+            }
+            // A definition without a caller cannot depend on the first table
+            // row. Check the field type here. Expansion checks actual values.
+            if scope.checking { return .Some(ArtCount { value: 1, origin: arg.span }) }
+            let cell = t.rows[scope.selected].cells[col]
+            let .Number(n) = cell.value else {
+                report(mut errors, cell.span, "missing_count", "Supply the number of copies. A missing count cannot set a repeat.")
+                return .None
+            }
+            origin = cell.span
+            source = .Some(ref_at(t, scope.selected, col))
+            n
         }
-        let t = spec.table
-        let col = field_index(t, spec.pick.name, arg.text, arg.span, mut errors) ?? return .None
-        if t.columns[col].kind != "number" {
-            report(mut errors, arg.span, "argument_type", "A count field must be a unitless number.")
-            return .None
-        }
-        // A definition without a caller cannot depend on the first table
-        // row. Check the field type here. Expansion checks actual values.
-        if scope.checking { return .Some(ArtCount { value: 1, origin: arg.span }) }
-        let cell = t.rows[scope.selected].cells[col]
-        let .Number(n) = cell.value else {
-            report(mut errors, cell.span, "missing_count", "Supply the number of copies. A missing count cannot set a repeat.")
-            return .None
-        }
-        origin = cell.span
-        source = .Some(ref_at(t, scope.selected, col))
-        n
     }
     if amount < ONE || amount > MAX_REPEAT.to_i64() * ONE || amount % ONE != 0 {
         report(mut errors, origin, "count_range", "Use a whole count from 1 to $MAX_REPEAT.")
@@ -103,7 +110,11 @@ priv fn call_arguments(spec: ArtSpec, scope: ArtScope, target: u64, call: ArtCal
             Argument { name: p.name.text.clone(), parameter: p.name.span, argument: a.span,
                 origin: n.origin, value: .Count(n.value), cell: n.cell }
         } else {
-            let t = Token { kind: .Name, text: a.text.clone(), span: a.span }
+            let .Reference(name) = a.value else {
+                unknown_art_paint(a.span, mut errors)
+                return .None
+            }
+            let t = Token { kind: .Name, text: name.clone(), span: a.span }
             let ink = art_ink(spec, scope, t, mut errors) ?? return .None
             Argument { name: p.name.text.clone(), parameter: p.name.span, argument: a.span,
                 origin: ink.origin, value: .Paint(ink) }

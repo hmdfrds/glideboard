@@ -33,6 +33,7 @@ priv fn art_swatch(tokens: Vec<Token>, mut errors: Vec<Diagnostic>) -> Option<Sw
 
 priv fn art_global(spec: ArtSpec, name: str) -> bool {
     if spec.sample is .Some(s) && s.find(name) is .Some(_) { return true }
+    if spec.range_rule is .Some(rule) && rule.name.text == name { return true }
     spec.rules.find_index(|r| r.name.text == name) is .Some(_) || art_role(name) || name == spec.table.name || name == spec.pick.name ||
         spec.paints.find_index(|s| s.name == name) is .Some(_) ||
         spec.parts.find_index(|p| p.name.text == name) is .Some(_)
@@ -64,6 +65,12 @@ priv fn read_art_spec(lines: Vec<SourceLine>, request: Option<Setting>, mut erro
     } else if request is .Some(_) {
         report(mut errors, Span {}, "unknown_drive", "This drawing has no drive.")
         return .None
+    }
+    if next_data(lines, mut row) && lines[row].tokens[0].text == "classify" {
+        if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
+        let rule = read_range_rule(spec, lines[row].tokens, mut errors) ?? return .None
+        spec.range_rule = .Some(rule)
+        row += 1
     }
     while next_data(lines, mut row) && lines[row].tokens[0].text == "test" {
         if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
@@ -106,6 +113,15 @@ priv fn read_art_spec(lines: Vec<SourceLine>, request: Option<Setting>, mut erro
         if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
         let page = art_page(lines, mut row, mut left, mut errors) ?? return .None
         spec.pages.push(page)
+    }
+    if next_data(lines, mut row) && lines[row].tokens[0].text == "classify" {
+        let keyword = lines[row].tokens[0].span
+        if spec.range_rule is .Some(_) {
+            report(mut errors, keyword, "limit_ranges", "Use one classification per drawing.")
+        } else {
+            report(mut errors, keyword, "range_order", "Put the classification after the drive and before tests or drawing commands.")
+        }
+        return .None
     }
     if spec.pages.len() == 0 {
         report(mut errors, lines[std.num.min(row, lines.len() - 1)].span, "syntax_frame",
