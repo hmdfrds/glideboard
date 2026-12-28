@@ -99,6 +99,39 @@ Names and words can use any letters. `Größe -> Töpfe` joins two cards. The re
 
 To find an arrow, the reader looks at each byte and cuts the text only at `<` or `-`, where one can begin. In UTF-8 these two bytes are never part of another letter. A search for each arrow sign on its own would walk the text four times and need a rule for which sign comes first. Reconsider this if an arrow sign outside ASCII is added.
 
+## Where scenes begin
+
+A scene is a changed copy of the board. `scenarios` and `steps` begin scenes only outside of every card. In a card they are names like any other.
+
+```text
+pipeline: {
+  steps: Check { retry }
+}
+steps: {
+  later: { pipeline.steps: Release }
+}
+```
+
+This board has one scene besides the first view. In it the card `pipeline.steps` says Release and still holds `retry`.
+
+| Place | Reading of `steps` |
+|---|---|
+| Outside of every card, with brackets | Each entry in the brackets is a scene |
+| Outside of every card, without brackets | Left out without a report |
+| In a card | A card, as `pipeline.steps` above |
+| In a table | A column |
+| In the brackets of an arrow | Left out, like other unknown words there |
+| At the start of a line directly in a scene | Left out. With brackets it is also reported |
+| At an end of an arrow, as in `a -> steps` | A card. D2 refuses this outside of every card |
+
+Write the brackets: `steps: { later: { … } }`. The dotted form `steps.later` makes cards here ([#155](https://github.com/hmdfrds/glideboard/issues/155)).
+
+[D2 0.12.0](https://github.com/terrastruct/d2/blob/v0.12.0/d2compiler/nested_board_names_test.go) reads the words in a card the same way. It also has scenes in scenes, and there a step builds on the step before. Here every scene, also a step, starts from the text outside of the scenes. So a scene in a scene cannot be shown.
+
+If a card has no closing bracket, `scenarios` or `steps` below it lie in that card. Scenes above it stay scenes. The missing bracket is reported.
+
+Two other ways were compared for [#147](https://github.com/hmdfrds/glideboard/issues/147). Leaving the words out of a card with a report would lose cards that D2 shows. v0.1.2 reads them as scenes of the whole board. When such a scene takes a card away, the text behind it can reach a wrong card or stop the program. Reconsider the rule if a scene has to start from another scene.
+
 ## Text behind a block
 
 A block is one value: a note in `|md`, or code such as `|js`. A longer block ends at the first line that begins with a bar. The rest of that line is read like any other text of a board. Both trays below end before Leaf, so Leaf stands outside.
@@ -146,7 +179,7 @@ flowchart LR
 
 Put `;` before a further statement on the same line, and a second block on a line of its own. In `note: |md Seeds | pot: Pot` the bar ends nothing, so the block goes on to the next line that begins with a bar. The first line of a longer block is read the same way. In `list: |sh cat x | # all` the block ends at the second bar without a report. Write the code on the lines below its language. A bar inside a value, as in `title: Smile :|`, is a letter.
 
-An edit never replaces or removes a line that ends a block. The one exception is an empty block in one line, as in `a.label: | |`. An edit can add a setting on that line, in front of the closing bracket of the scene it changes. Next to a block of one line, that setting gets a line of its own. A change of all scenes goes on a new line right before `scenarios` when a box or a block from above ends on the line where `scenarios` begins, or when that line already sets the value. The words of a block stay as they are. A block without its closing bar is reported. Close it first, because a line added at the end of the text would become part of it.
+An edit never replaces or removes a line that ends a block. The one exception is an empty block in one line, as in `a.label: | |`. An edit can add a setting on that line, in front of the closing bracket of the scene it changes. Next to a block of one line, that setting gets a line of its own. A change of all scenes goes on a new line right before the scenes when a box or a block from above ends on the line where they begin, or when that line already sets the value. The words of a block stay as they are. A block without its closing bar is reported. Close it first, because a line added at the end of the text would become part of it.
 
 ### Why one reading of the line
 
