@@ -54,3 +54,106 @@ test "each line that cannot be read is named with its reason, in the order of th
     assert [x.0 for x in b.bad] == [0, 1, 2]
     for shape in ["rectangle", "oval", "cylinder", "c4-person", "sql_table"] { assert read("a { shape: ${shape} }").bad.len() == 0 }
 }
+
+/// The boxes, each with the one it lies in.
+fn homes(b: Board) -> str { std.text.join(["${n.id}<${if n.up is .Some(up) { b.scenes[0].nodes[up].id.clone() } else { "" }}" for n in b.scenes[0].nodes], " ") }
+
+test "a tray ends at its bracket, also when that stands behind the end of a block" {
+    for ending in [" |\n}", " | }", " |}", "\t|\t}", "\u{c}|\u{c}}", " | } # tray", " | }\t# tray; a -> b: null", " | }# see x: |md", " | # note\n}", " |; }", " | }\r"] {
+        let b = read("tray: {\n note: |md\n  Größe {\n${ending}\nleaf: Leaf")
+        std.test.assert_eq_str(ending, homes(b), "tray< tray.note<tray leaf<")
+        assert b.bad.len() == 0 && b.scenes[0].nodes[1].lines == ["Größe {"] && b.scenes[0].nodes[1].line == 1
+    }
+}
+
+test "behind the end of a block the line goes on like any other" {
+    let b = read("note: |md\n Seeds\n| { style.fill: green }; pot: Pot\nleaf: Leaf")
+    assert homes(b) == "note< pot< leaf<" && b.scenes[0].nodes[0].color == "green" && b.bad.len() == 0
+    // The arrow before is gone, and the next block begins where another one ended.
+    let b = read("a -> b\nnote: |md\n Seeds\n|; a -> b: null; code: |js\n if (x) { }\n| }; pot: Pot")
+    assert told(b.scenes[0]) == "a b note code pot | " && b.scenes[0].nodes[3].lines == ["if (x) { }"]
+    assert b.bad.len() == 1 && b.bad[0].0 == 5
+    assert read("tray: { note: |md\n Seeds\n| } }").bad.len() == 1
+    for (text, line) in [("note: |md\n Seeds\n| {", 2u64), ("note: |md\n Seeds\n| }", 2), ("a: One\nnote: |md\n Seeds", 1)] {
+        let b = read(text)
+        assert b.bad.len() == 1 && b.bad[0].0 == line
+    }
+}
+
+test "words behind the end of a block are named, and the brackets still count" {
+    for ending in ["| extra: Leaf }", "| extra }", "| extra: { x } }", "|| }", "| \"a; } b\" }"] {
+        let b = read("tray: {\n note: |md\n Seeds\n${ending}\nleaf: Leaf")
+        assert b.bad.len() == 1 && b.bad[0].0 == 3
+        std.test.assert_eq_str(ending, b.bad[0].1, "text behind the end of a block needs a \";\" before it")
+        std.test.assert_eq_str(ending, homes(b), if ending.contains("x") && ending.contains("{") { "tray< tray.note<tray tray.note.x<tray.note leaf<" } else { "tray< tray.note<tray leaf<" })
+    }
+}
+
+test "code with bars in the first line of a longer block does not end it" {
+    for first in ["v.map(|x| {", "let f = |x| { x + 1 };", "f(|x| x) # |y| {}", "a | b; c | d }", "ls |; cat | x"] {
+        let b = read("a: |rust ${first}\n x + 1\n})\n|\nleaf: Leaf")
+        std.test.assert_eq_str(first, homes(b), "a< leaf<")
+        assert b.bad.len() == 0 && b.scenes[0].nodes[0].lines.len() == 2
+    }
+    for text in ["tray: { note: |md Seeds | { style.fill: red } }\nleaf: Leaf", "tray: {\n note: |md Seeds | {\n  style.fill: red\n }\n}\nleaf: Leaf"] {
+        let b = read(text)
+        assert homes(b) == "tray< tray.note<tray leaf<" && b.bad.len() == 0 && b.scenes[0].nodes[1].color == "red"
+    }
+}
+
+test "behind words that cannot be read, a statement and a remark are what they are" {
+    let b = read("tray: {\n note: |md\n Seeds\n| loose; jar: Jar }\nleaf: Leaf")
+    assert homes(b) == "tray< tray.note<tray tray.jar<tray leaf<" && [x.0 for x in b.bad] == [3]
+    let b = read("tray: {\n note: |md\n Seeds\n| loose # }\nleaf: Leaf")
+    assert homes(b) == "tray< tray.note<tray tray.leaf<tray" && [x.0 for x in b.bad] == [0, 3]
+}
+
+test "a block may begin behind a bracket, and may end in its own line" {
+    for text in ["tray: { note: |md\n Seeds\n| }\nleaf: Leaf", "tray: { note: |md Seeds | }\nleaf: Leaf", "tray: { note: |md Seeds |; }\nleaf: Leaf", "tray: { note: |md Seeds |}; leaf: Leaf"] {
+        let b = read(text)
+        std.test.assert_eq_str(text, homes(b), "tray< tray.note<tray leaf<")
+        assert b.bad.len() == 0 && b.scenes[0].nodes[1].lines == ["Seeds"] && b.scenes[0].nodes[1].tongue == "md"
+    }
+    let b = read("a: |md One | { style.fill: red }\nb: |md Two | # note\nc: |js x || y |")
+    assert b.scenes[0].nodes[0].lines == ["One"] && b.scenes[0].nodes[0].color == "red" && b.scenes[0].nodes[1].lines == ["Two"] && b.scenes[0].nodes[2].lines == ["x || y"]
+    // Bars and brackets of code end nothing. With more behind the block, two bars say which one is meant.
+    let b = read("a: |rust v.map(|x| { x + 1 }) |\ntray: { c: ||sh cat x |# y || }\nleaf: Leaf")
+    assert homes(b) == "a< tray< tray.c<tray leaf<" && b.bad.len() == 0
+    assert b.scenes[0].nodes[0].lines == ["v.map(|x| { x + 1 })"] && b.scenes[0].nodes[2].lines == ["cat x |# y"]
+}
+
+test "a remark begins no block, and a sign in a value begins no remark" {
+    for text in ["# x: |md\na: One", "\t# x: |md\na: One", "a: One; # x: |md", "a: One\nb # x: |md", "a: One\nb\t# x: |md"] {
+        let b = read(text)
+        assert b.scenes[0].nodes[0].label == "One" && b.scenes[0].nodes[0].lines.len() == 0 && b.bad.len() == 0
+    }
+    let b = read("\"a: |b\": One\nb: Pot #1\nc: x | y")
+    assert b.scenes[0].nodes.len() == 3 && b.scenes[0].nodes[1].label == "Pot #1" && b.scenes[0].nodes[2].label == "x | y"
+}
+
+test "a bar inside a value is a letter, and more bars hold lines that begin with one" {
+    let b = read("title: Smile :|\na: Two: |md\nb:|md\n Seeds\n|\nc: ||md\n | Seed | Day |\n|| { style.fill: red }\nd: ||js x | y ||; e: End")
+    assert b.scenes[0].label == "Smile :|" && b.bad.len() == 0
+    let s = b.scenes[0]
+    assert told(s) == "a b c d e | " && s.nodes[0].label == "Two: |md" && s.nodes[1].lines == ["Seeds"]
+    assert s.nodes[2].lines == ["| Seed | Day |"] && s.nodes[2].tongue == "md" && s.nodes[2].color == "red" && s.nodes[3].lines == ["x | y"]
+}
+
+test "more bars begin a block only before its language, and are named when they are missing" {
+    for text in ["a: ||\nleaf: Leaf", "a: || x |\nleaf: Leaf"] {
+        let b = read(text)
+        assert homes(b) == "a< leaf<" && b.bad.len() == 0
+    }
+    let b = read("a: ||; b: Bud")
+    assert homes(b) == "a< b<" && b.bad.len() == 0
+    let b = read("a: ||md\n | x |")
+    assert b.bad.len() == 1
+    std.test.assert_eq_str("||", b.bad[0].1, "the block has no \"||\" at its end")
+}
+
+test "lines that end in CR LF give the same words and the same line numbers" {
+    let text = "tray: {\n note: |md\n  Seeds\n\n  Pots\n | extra }\nleaf: Leaf"
+    let (a, b) = (read(text), read(text.replace("\n", "\r\n")))
+    assert homes(a) == homes(b) && a.scenes[0].nodes[1].lines == ["Seeds", "", "Pots"] && b.scenes[0].nodes[1].lines == a.scenes[0].nodes[1].lines
+    assert a.bad.len() == 1 && b.bad.len() == 1 && b.bad[0].0 == 5 && a.bad[0].0 == 5 && b.scenes[0].nodes[2].line == 6
+}

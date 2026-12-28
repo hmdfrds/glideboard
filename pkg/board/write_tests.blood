@@ -43,3 +43,78 @@ test "what stands below the scenes belongs to all of them" {
     let b = read("a -> b\nscenarios: { one: { c } }\nd: Late")
     assert b.scenes.len() == 2 && b.scenes[0].nodes.len() == 3 && b.scenes[1].nodes.len() == 4
 }
+
+test "a change of a scene that ends behind a block stands between the two" {
+    let text = "leaf: Leaf\r\nsteps: {\r\n  late: {\r\n    note: |md\r\n      Größe\r\n    | } }"
+    let one = put(text, "leaf", "label", "Größe }", "late")
+    assert one == text.replace("    | }", "    |; leaf.label: \"Größe }\" }")
+    let two = edited(one, [.Set { scene: "late", id: "leaf", key: "left", value: "7" }, .Set { scene: "late", id: "leaf", key: "top", value: "9" }])
+    assert two == one.replace("\" }", "\"; leaf.left: 7; leaf.top: 9 }")
+    let b = read(two)
+    assert b.bad.len() == 0 && b.scenes.len() == 2 && b.scenes[0].nodes.len() == 1 && b.scenes[0].nodes[0].left is .None
+    assert b.scenes[1].nodes[0].label == "Größe }" && b.scenes[1].nodes[0].left == .Some(7.0) && b.scenes[1].nodes[1].lines.len() == 1
+}
+
+test "a line that ends a block is never replaced or taken away" {
+    let text = "a: One\nnote: |md\n Seeds\n|; a.left: 5"
+    assert !placed(text) && edited(text, [.Tidy]) == text
+    let one = put(text, "a", "left", "7")
+    assert one == "${text}\na.left: 7" && read(one).scenes[0].nodes[0].left == .Some(7.0) && edited(one, [.Tidy]) == text
+}
+
+test "a change of all scenes never falls into a block or a box that ends in the line of the scenes" {
+    for start in ["note: |md\n Seeds\n|;", "tray: {\n note: |md\n Seeds\n| };", "tray: {\n pot: Pot\n}"] {
+        for rest in ["", "\ny: |md\n Sown"] {
+            let text = "a: One\n${start} scenarios: { late: { c: Two } }${rest}"
+            let one = put(text, "a", "left", "7")
+            assert one == text.replace("${start} scen", "${start}\na.left: 7\nscen")
+            let b = read(one)
+            assert b.bad.len() == read(text).bad.len() && b.scenes[0].nodes.len() == read(text).scenes[0].nodes.len()
+            assert b.scenes[0].nodes[0].left == .Some(7.0) && b.scenes[1].nodes[0].left == .Some(7.0)
+            // The next change takes its place, and Tidy finds it.
+            assert put(one, "a", "left", "8") == one.replace("7", "8") && edited(one, [.Tidy]) == one.replace("a.left: 7\n", "")
+        }
+    }
+    let text = "b: Bud; scenarios: { late: { c: Two } }"
+    assert put(put(text, "b", "left", "7"), "b", "left", "8") == "b.left: 8\n${text}"
+}
+
+test "words with a bar in them do not reach into a block of one line" {
+    let text = "leaf: Leaf\nsteps: {\n  late: { note: |md Seeds | }\n}"
+    for words in ["x | }", "p |; q", "a | #1", "|"] {
+        let one = put(text, "leaf", "label", words, "late")
+        assert one == text.replace("| }", "|\n    leaf.label: \"${words}\"\n  }")
+        let b = read(one)
+        assert b.bad.len() == 0 && b.scenes.len() == 2 && b.scenes[1].nodes[0].label == words && b.scenes[1].nodes[1].lines == ["Seeds"]
+        assert put(one, "leaf", "label", "New", "late") == one.replace("\"${words}\"", "New")
+    }
+}
+
+test "a change comes behind what the line of the scenes says already" {
+    let text = "a: One; a.left: 2; scenarios: { late: { c: Two } }"
+    let one = put(text, "a", "left", "7")
+    assert one == "a: One; a.left: 2;\na.left: 7\nscenarios: { late: { c: Two } }" && read(one).scenes[1].nodes[0].left == .Some(7.0)
+    assert put(one, "a", "left", "8") == one.replace("7", "8")
+}
+
+test "a change of a scene stands behind a box that lies in it" {
+    let text = "leaf: Leaf\nsteps: { late: {\n note: |md\n Seeds\n |; keep: { peg: Peg } } }"
+    assert put(text, "leaf", "label", "New", "late") == text.replace("Peg } } }", "Peg }; leaf.label: New } }")
+}
+
+test "a change counts also when a later line with more in it says the same" {
+    for text in ["a.left: 1\nx: |md Seeds |; a.left: 2", "a.left: 1\nb: Bud; a.left: 2"] {
+        let one = put(text, "a", "left", "7")
+        assert one == "${text}\na.left: 7" && read(one).scenes[0].nodes[0].left == .Some(7.0)
+        assert put(one, "a", "left", "8") == "${text}\na.left: 8"
+    }
+    let text = "leaf: Leaf\nscenarios: {\n  late: {\n    leaf.left: 1\n    b; leaf.left: 2\n  }\n}"
+    let one = put(text, "leaf", "left", "7", "late")
+    assert one == text.replace("left: 2\n", "left: 2\n    leaf.left: 7\n") && read(one).scenes[1].nodes[0].left == .Some(7.0)
+    assert put(one, "leaf", "left", "8", "late") == one.replace("7", "8")
+    // Below the scenes it does not count yet (#79), but the text must not grow with each try.
+    let one = put("a.left: 1\nscenarios: { late: { b } }\na.left: 2; c", "a", "left", "7")
+    assert put(one, "a", "left", "7") == one
+    let block = "a.label: |\n Seeds\n|"
+    assert put(block, "a", "label", "One") == "${block}\na.label: One"
+}

@@ -93,6 +93,76 @@ flowchart LR
 
 `s.on(move msg)` can return no outward action, `Open`, `Close`, `Ask`, `Enter` or `Write`. An edit may already be visible in `s.text` before it is saved. Treat `Write` as intent. A host with the required permissions can use `board.edited` on verified current text, then commit conditionally. On a conflict show the latest content and require a fresh decision. Never replace a file with an old copy of `s.text`. [#6](https://github.com/hmdfrds/glideboard/issues/6) tracks a separate window and real concurrent edits.
 
+## Text behind a block
+
+A block is one value: a note in `|md`, or code such as `|js`. A longer block ends at the first line that begins with a bar. The rest of that line is read like any other text of a board. Both trays below end before Leaf, so Leaf stands outside.
+
+With the bracket on its own line:
+
+```text
+tray: {
+  note: |md
+    Seeds
+  |
+}
+leaf: Leaf
+```
+
+With the bracket behind the bar:
+
+```text
+tray: {
+  note: |md
+    Seeds
+  | }
+leaf: Leaf
+```
+
+```mermaid
+flowchart LR
+ E["The bar that ends a block"] --> N{"What follows?"}
+ N -->|"Nothing or a remark"| L["Next line"]
+ N -->|"A closing bracket"| C["The box around the block ends"]
+ N -->|"An opening bracket"| O["Settings of the block's box"]
+ N -->|"A semicolon"| S["The next statement"]
+ N -->|"Other words"| B["Reported and left out"]
+```
+
+| Text | Reading |
+|---|---|
+| `\| }` | Ends the block and the box around it. |
+| `\| { style.fill: green }` | Colours the note. |
+| `\|; pot: Pot` | Adds a second card. |
+| `\| pot: Pot }` | Reports the line and leaves Pot out. The bracket still closes the box, unless it stands in quotes or in a remark. |
+| `note: \|md Seeds \| }` | A block in one line. When something follows it, that line may hold no other bar, not even in quotes or a remark. |
+| `code: \|rust v.map(\|x\| x) \|` | At the end of its line a block may hold any bars. |
+| `\|\|md` … `\|\|` | Two bars end at two bars, so lines inside may begin with one bar, as a Markdown table does. |
+
+Put `;` before a further statement on the same line, and a second block on a line of its own. In `note: |md Seeds | pot: Pot` the bar ends nothing, so the block goes on to the next line that begins with a bar. The first line of a longer block is read the same way. In `list: |sh cat x | # all` the block ends at the second bar without a report. Write the code on the lines below its language. A bar inside a value, as in `title: Smile :|`, is a letter.
+
+An edit never replaces or removes a line that ends a block. The one exception is an empty block in one line, as in `a.label: | |`. An edit can add a setting on that line, in front of the closing bracket of the scene it changes. Next to a block of one line, that setting gets a line of its own. A change of all scenes goes on a new line right before `scenarios` when a box or a block from above ends on the line where `scenarios` begins, or when that line already sets the value. The words of a block stay as they are. A block without its closing bar is reported. Close it first, because a line added at the end of the text would become part of it.
+
+### Why one reading of the line
+
+[#92](https://github.com/hmdfrds/glideboard/issues/92) began with a lost bracket. The reader dropped everything behind the closing bar, so Leaf moved into the tray. Three ways were compared on that example.
+
+| Choice | Result |
+|---|---|
+| Look only for a closing bracket behind the bar | Repairs the example. The next statement, a remark and an opening bracket would each need another exception. |
+| Accept brackets, report everything behind a semicolon | Safe for edits. Rejects text that D2 accepts. |
+| **Cut the rest of the line with the same function as every other line** | One rule for remarks, brackets, names and the next block. Edits must know which lines end a block. |
+
+The third follows [D2 0.12.0](https://github.com/terrastruct/d2/blob/v0.12.0/d2parser/parse.go). There a block is an ordinary value, and a new line, `;`, `}` or `#` may follow any value. Other text is reported.
+
+These differences from D2 stay:
+
+- D2 ends a block at the first closing bar, also in the middle of a line. This reader keeps `|js x || y |` and `|rust v.map(|x| { x + 1 }) |` whole, as it did before.
+- Behind unreadable words, `{` still opens the block's box here, so that each bracket has its pair.
+- D2 also allows other signs beside the bar, as in a bar with a backtick. This reader knows bars only.
+- A block needs its language. D2 takes a bare bar for `md`. This reader leaves the words of such a block out without a report, as before. Words behind the language of a longer block are lost too.
+
+Reconsider the choice if boards have to be exchanged with D2 in both directions.
+
 ## Cancellation and release
 
 An interrupted drag must leave the selection, document and original camera intact. Send `Msg.Cancel` for a lost pointer. Send `Msg.Escape` for the key, even if no new frame has appeared since the press. The state decides whether to cancel the grab, clear a selection or close the view. A successful release after moving a card sends one `Write` request with both coordinates.
