@@ -40,22 +40,10 @@ priv fn print_room(f: glide.ArtFrame, tile: glide.ArtTile) -> bool {
             .Disc { centre, radius } => {
                 if i >= first || !paint_size(radius) || radius * k > 262144.0 || !print_position(centre, k) { return false }
             }
-            .Label { text, at, offset, size } => {
-                if i < first || text.len == 0 || text.len > glide.MAX_CELL_TEXT { return false }
-                let label = tile.labels[i - first]
-                let b = label.bounds
-                let p = label.baseline
-                let .Some(anchor) = glide.art_baseline(at, offset, f.width, f.height) else { return false }
-                if label.index != i || label.size != size * k || label.size < glide.MIN_LABEL_SIZE.to_f64() ||
-                   label.size > glide.MAX_LABEL_SIZE.to_f64() ||
-                   p.x != anchor.x * k || p.y != anchor.y * k ||
-                   !b.left.is_finite() || !b.top.is_finite() || !paint_size(b.width) || !paint_size(b.height) ||
-                   b.left < 0.0 || b.top < 0.0 || b.left + b.width > r.width || b.top + b.height > r.height ||
-                   (b.left + b.width * 0.5 - p.x).abs() > 0.000001 || p.y < b.top || p.y > b.top + b.height { return false }
-            }
+            .Label { .. } => if i < first { return false }
         }
     }
-    true
+    glide.art_labels_match(f, tile)
 }
 
 priv fn print_font(label: glide.ArtLabel) -> ui.Font {
