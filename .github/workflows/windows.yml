@@ -1,4 +1,4 @@
-name: Windows
+name: Windows tests and Linux CLI
 
 on: pull_request
 
@@ -36,7 +36,8 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $parents = git show -s --format=%P HEAD
-          Write-Host "Merge $env:GITHUB_SHA with parents $parents"
+          $tree = git rev-parse 'HEAD^{tree}'
+          Write-Host "Merge $env:GITHUB_SHA with parents $parents and tree $tree"
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $parents -ne "$env:BASE $env:HEAD") {
             throw 'Expected the PR test merge with the event base and head.'
           }
@@ -104,3 +105,59 @@ jobs:
           Invoke-GlideClient 'Linked code' tools/check_board_code.py "$env:RUNNER_TEMP\code"
           Invoke-GlideClient '132 signs' tools/check_board_signs.py "$env:RUNNER_TEMP\signs"
           Invoke-GlideClient 'Two themes and two captions' tools/check_drag.py "$env:RUNNER_TEMP\drag"
+
+  cli-linux:
+    name: Linux CLI exports
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BLOOD_TOOLCHAIN_AUTO: '0'
+      BLOOD_JOBS: '1'
+      BLOOD_THREADS: '1'
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Check the PR merge and identify the toolchain
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          echo "$PRETTY_NAME $(uname -m)"
+          parents=$(git show -s --format=%P HEAD)
+          echo "Merge $GITHUB_SHA with parents $parents and tree $(git rev-parse 'HEAD^{tree}')"
+          [[ $(git rev-parse HEAD) == "$GITHUB_SHA" && "$parents" == "$BASE $HEAD" ]]
+          python3 --version
+          /usr/bin/clang-18 --version
+          /usr/lib/llvm-18/bin/ld.lld --version
+
+      - name: Build the pinned CLI and compare its exports
+        run: |
+          set -euo pipefail
+          tools=$(mktemp -d "$RUNNER_TEMP/blood.XXXXXXXX")
+          url=https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-linux-x86_64.tar.gz
+          sha=0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$url" -o "$tools/archive.tar.gz"
+          printf '%s  %s\n' "$sha" "$tools/archive.tar.gz" | sha256sum --check --strict -
+          echo "Verified $url sha256=$sha"
+          tar --no-same-owner -xzf "$tools/archive.tar.gz" -C "$tools"
+          export BLOOD_CC=/usr/bin/clang-18
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
+          version=$("$tools/blood" --version)
+          echo "$version"
+          [[ "$version" =~ ^blood\ 0\.0\.25($|[[:space:]]) ]]
+          "$tools/blood" pkg fetch
+          git diff --exit-code HEAD -- package.lock
+          export BLOOD_OFFLINE=1
+          "$tools/blood" pkg fetch --frozen
+          "$tools/blood" build glidecli.main -o "$tools/glide"
+          readelf -p .comment "$tools/glide" | grep -E 'Linker: .*LLD [0-9]'
+          python3 -B tools/check_cli_parity.py "$tools/glide" | tee "$RUNNER_TEMP/exports.txt"
+          [[ $(grep -c '^PASS  ' "$RUNNER_TEMP/exports.txt") == 1 ]]
+          [[ $(tail -n 1 "$RUNNER_TEMP/exports.txt") == 'PASS  Three CLI exports matched and the changed lock was rejected.' ]]
+          git diff --exit-code HEAD -- package.lock examples docs/design/pictures

@@ -100,6 +100,32 @@ def check_samples(frame, drawing, index, items, theme):
             assert abs(float(edge.get("r")) * factor - max(1.25, mark["radius"] * factor)) < 1e-6
 
 
+def check_selection(frame, drawing, index, key, items, theme):
+    """The selected ring sits between the fixed artwork and the measured points."""
+    cues = [obj for name, obj in items.items() if name.startswith("selected-")]
+    if key is None:
+        assert not cues
+        return
+    assert len(cues) == 1 and cues[0].get("id") == f"selected-{index}-{key}"
+    cue = cues[0]
+    layers = frame.findall(NS + "g")
+    assert len(layers) == 3 and layers[1] is cue
+    assert set(cue.attrib) == {"id", "transform", "fill", "aria-hidden", "pointer-events"}
+    assert cue.get("aria-hidden") == "true" and cue.get("pointer-events") == "none" and cue.get("fill") == "none"
+    rings = cue.findall(NS + "circle")
+    assert len(cue) == len(rings) == 2, "selection rings"
+    assert all(len(r) == 0 and set(r.attrib) == {"r", "stroke", "stroke-width"} for r in rings)
+    paper, ink, *_ = ROLES[theme]
+    assert [r.get("stroke") for r in rings] == [paper, ink]
+    assert [float(r.get("stroke-width")) for r in rings] == [5, 2.5]
+    point, = [m for m in drawing["marks"] if m["row"] == key]
+    factor, = transform(layers[0].find(NS + "g"), "scale", 1)
+    cx, cy = transform(cue, "translate", 2)
+    assert abs(cx - point["centre"]["x"] * factor) < 1e-6
+    assert abs(cy - point["centre"]["y"] * factor) < 1e-6
+    assert all(abs(float(r.get("r")) - (point["radius"] * factor + 5)) < 1e-6 for r in rings)
+
+
 def plot_limits(run):
     """A full expansion and extreme frame scales retain both outlines."""
     def plot(rows, size, axis, radius, fixed=""):
@@ -124,7 +150,7 @@ def plot_limits(run):
             items = {e.get("id"): e for e in root.iter() if e.get("id")}
             frame, = [g for g in root.findall(NS + "g") if g.find(NS + "defs") is not None]
             check_samples(frame, drawing, 0, items, "light")
-            assert len([mid for mid in items if mid.startswith("selected-")]) == 1
+            check_selection(frame, drawing, 0, "a0", items, "light")
 
 
 def verify(program, folder):
@@ -165,7 +191,7 @@ def verify(program, folder):
             assert label == axis["label"] and label in desc
             if label not in labels:
                 assert width == 320 and labels[labels.index(extent) + 1] == axis["direction"]
-        paper, ink, *_ = ROLES[theme]
+        paper = ROLES[theme][0]
         for item in root.iter(NS + "text"):
             assert contrast(paper, item.get("fill")) >= 4.5
             assert 0 < float(item.get("y")) < int(root.get("height"))
@@ -193,26 +219,7 @@ def verify(program, folder):
         description += "".join(n["message"] + " " for n in observed["notices"])
         assert desc == description + table, desc
         assert expected == {key for key in items if key.startswith("mark-")}
-        cues = [obj for name, obj in items.items() if name.startswith("selected-")]
-        if hidden:
-            assert not cues
-        else:
-            assert len(cues) == 1 and cues[0].get("id") == "selected-1-" + key
-            # The cue sits above all fixed artwork and below every measured point.
-            layers = frames[1].findall(NS + "g")
-            assert len(layers) == 3 and layers[1] is cues[0]
-            assert cues[0].get("aria-hidden") == "true" and cues[0].get("pointer-events") == "none"
-            assert len(cues[0]) == 2
-            rings = cues[0].findall(NS + "circle")
-            assert all(len(r) == 0 and set(r.attrib) == {"r", "stroke", "stroke-width"} for r in rings)
-            assert [r.get("stroke") for r in rings] == [paper, ink]
-            assert [float(r.get("stroke-width")) for r in rings] == [5, 2.5]
-            point, = [m for m in observed["frames"][1]["marks"] if m["row"] == key]
-            factor, = transform(frames[1].find(NS + "g").find(NS + "g"), "scale", 1)
-            cx, cy = transform(cues[0], "translate", 2)
-            assert abs(cx - point["centre"]["x"] * factor) < 1e-6
-            assert abs(cy - point["centre"]["y"] * factor) < 1e-6
-            assert all(abs(float(r.get("r")) - (point["radius"] * factor + 5)) < 1e-6 for r in rings)
+        check_selection(frames[1], observed["frames"][1], 1, None if hidden else key, items, theme)
         return items, data
 
     source = (EXAMPLES / "lock.glide").read_bytes()
