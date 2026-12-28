@@ -66,13 +66,17 @@ priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left:
     let ink = ink_hex(page.dark, "ink")
     let paper = ink_hex(page.dark, "paper")
     let overlay = ""
+    // Convert page widths to frame units once. An embedded export can
+    // then resize the point, both outlines and the selection together.
+    let outside = draw_number(3.0 / box.factor)
+    let inside = draw_number(1.5 / box.factor)
     let points = SvgPage { dark: page.dark, inner: page.inner }
     let names: Vec<str> = []
     let seen: Vec<str> = []
     for mark in frame.marks {
         if !valid_name(mark.name) { return false }
         let suffix = mark.name.clone()
-        let attributes = ""
+        let rim = ""
         if mark.row != "" {
             if !valid_name(mark.row) || o.table.row(mark.row) is .None { return false }
             let .Circle { centre, radius, .. } = mark.geometry else { return false }
@@ -82,21 +86,29 @@ priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left:
                !sample_fits(centre.y, radius, frame.height) { return false }
             seen.push(mark.row.clone())
             suffix.push("-${mark.row}")
-            attributes = " stroke=\"$ink\" stroke-width=\"1.5\" vector-effect=\"non-scaling-stroke\""
+            // Keep the measured circle at its authored radius. Only the
+            // decorative outline has the viewer's 1.25 display unit floor.
+            let at = "translate(${draw_number(centre.x)} ${draw_number(centre.y)})"
+            let edge = draw_number(std.num.max(radius, 1.25 / box.factor))
+            rim.push("<g transform=\"$at\" fill=\"none\" aria-hidden=\"true\" pointer-events=\"none\">")
+            rim.push("<circle r=\"$edge\" stroke=\"$paper\" stroke-width=\"$outside\"/>")
+            rim.push("<circle r=\"$edge\" stroke=\"$ink\" stroke-width=\"$inside\"/></g>\n")
             if mark.row == o.pick.key {
                 let x = draw_number(centre.x * box.factor)
                 let y = draw_number(centre.y * box.factor)
                 let r = draw_number(radius * box.factor + 5.0)
-                overlay.push("<g id=\"selected-$index-${mark.row}\" transform=\"translate($x $y)\" fill=\"none\"><title>Selected · ${mark.row}</title>")
+                overlay.push("<g id=\"selected-$index-${mark.row}\" transform=\"translate($x $y)\" fill=\"none\" aria-hidden=\"true\" pointer-events=\"none\">")
                 overlay.push("<circle r=\"$r\" stroke=\"$paper\" stroke-width=\"5\"/><circle r=\"$r\" stroke=\"$ink\" stroke-width=\"2.5\"/></g>\n")
             }
         }
         if names.contains(suffix) { return false }
         names.push(suffix.clone())
-        let id = "id=\"mark-$index-$suffix\"$attributes"
+        let id = "id=\"mark-$index-$suffix\""
         page.description.push("$suffix. ")
         if mark.row != "" {
             if !svg_mark(mut points, id, mark.geometry) { return false }
+            points.body.push(rim)
+            if !svg_fits(points) { return false }
         } else if points.body.len > 0 || !svg_mark(mut page, id, mark.geometry) { return false }
     }
     // Paint the cue between the fixed drawing and all samples. A small

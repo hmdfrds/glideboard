@@ -41,13 +41,18 @@
 <line id="mark-1-days" x1="22" y1="198" x2="284" y2="198" stroke="#152F38" stroke-width="1.5"/>
 <line id="mark-1-halfway" x1="22" y1="106" x2="282" y2="106" stroke="#436A33" stroke-width="1"/>
 </g></g>
-<g id="selected-1-last" transform="translate(255.67999999999998 46.05866666666666)" fill="none"><title>Selected · last</title><circle r="10.44" stroke="#FAF9F4" stroke-width="5"/><circle r="10.44" stroke="#152F38" stroke-width="2.5"/></g>
+<g id="selected-1-last" transform="translate(255.67999999999998 46.05866666666666)" fill="none" aria-hidden="true" pointer-events="none"><circle r="10.44" stroke="#FAF9F4" stroke-width="5"/><circle r="10.44" stroke="#152F38" stroke-width="2.5"/></g>
 <g clip-path="url(#clip-1)"><g transform="scale(0.9066666666666666)">
-<circle id="mark-1-measurement-first" stroke="#152F38" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="59.142857142857146" cy="170.4" r="6" fill="#436A33"/>
-<circle id="mark-1-measurement-bud" stroke="#152F38" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="96.28571428571429" cy="152" r="6" fill="#436A33"/>
-<circle id="mark-1-measurement-week" stroke="#152F38" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="152" cy="110.6" r="6" fill="#436A33"/>
-<circle id="mark-1-measurement-bend" stroke="#152F38" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="207.71428571428572" cy="78.4" r="6" fill="#436A33"/>
-<circle id="mark-1-measurement-last" stroke="#152F38" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="282" cy="50.8" r="6" fill="#436A33"/>
+<circle id="mark-1-measurement-first" cx="59.142857142857146" cy="170.4" r="6" fill="#436A33"/>
+<g transform="translate(59.142857142857146 170.4)" fill="none" aria-hidden="true" pointer-events="none"><circle r="6" stroke="#FAF9F4" stroke-width="3.308823529411765"/><circle r="6" stroke="#152F38" stroke-width="1.6544117647058825"/></g>
+<circle id="mark-1-measurement-bud" cx="96.28571428571429" cy="152" r="6" fill="#436A33"/>
+<g transform="translate(96.28571428571429 152)" fill="none" aria-hidden="true" pointer-events="none"><circle r="6" stroke="#FAF9F4" stroke-width="3.308823529411765"/><circle r="6" stroke="#152F38" stroke-width="1.6544117647058825"/></g>
+<circle id="mark-1-measurement-week" cx="152" cy="110.6" r="6" fill="#436A33"/>
+<g transform="translate(152 110.6)" fill="none" aria-hidden="true" pointer-events="none"><circle r="6" stroke="#FAF9F4" stroke-width="3.308823529411765"/><circle r="6" stroke="#152F38" stroke-width="1.6544117647058825"/></g>
+<circle id="mark-1-measurement-bend" cx="207.71428571428572" cy="78.4" r="6" fill="#436A33"/>
+<g transform="translate(207.71428571428572 78.4)" fill="none" aria-hidden="true" pointer-events="none"><circle r="6" stroke="#FAF9F4" stroke-width="3.308823529411765"/><circle r="6" stroke="#152F38" stroke-width="1.6544117647058825"/></g>
+<circle id="mark-1-measurement-last" cx="282" cy="50.8" r="6" fill="#436A33"/>
+<g transform="translate(282 50.8)" fill="none" aria-hidden="true" pointer-events="none"><circle r="6" stroke="#FAF9F4" stroke-width="3.308823529411765"/><circle r="6" stroke="#152F38" stroke-width="1.6544117647058825"/></g>
 </g></g>
 </g>
 <text x="24" y="604" font-size="14" font-weight="400" fill="#152F38" xml:space="preserve">day  0 to 14  ·  left to right</text>

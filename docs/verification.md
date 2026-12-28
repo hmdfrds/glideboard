@@ -21,7 +21,7 @@ Run the examples from the checkout root. `--list` and `--coverage` never invoke 
 | `models` | Sampling, moving parts, conditions and linked explanations |
 | `store` | Glide 1 private sessions, conflicts and recovery |
 
-Each run checks the Blood version, fetches locked dependencies, type-checks the workspace and builds only the programs it needs. Groups in one run share temporary binaries. Use `--offline` if all locked dependencies are cached. Include `print` to use `--browser-shell PATH` for the [optional browser check](inspect-composition.md#recheck-text-in-a-browser).
+Each run checks the Blood version, fetches locked dependencies, type-checks the workspace and builds only the programs it needs. Groups in one run share temporary binaries. Use `--offline` if all locked dependencies are cached. Include `print` to use `--browser-shell PATH` for both [composition prints](inspect-composition.md#recheck-text-in-a-browser) and [observation outlines](read-observations.md). With this option the print record requires both browser checks.
 
 ## Save a local record
 

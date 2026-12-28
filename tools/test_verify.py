@@ -107,7 +107,7 @@ class Verification(unittest.TestCase):
         self.assertFalse((self.root / "absent").exists())
         self.assertEqual(json.loads(self.output.getvalue()), {
             "schema": "glide-verification-plan/1", "compiler": "0.0.21", "groups": EXPECTED_PLAN,
-            "optional": {"print": ["check_print_browser"]},
+            "optional": {"print": ["check_print_browser", "check_rows_browser"]},
         })
         for params in (["--group", "unknown"], ["--group", "print"] * 2, ["--group", "native", "--list"],
                        ["--list", "--records", "bad"], ["--group", "store", "--browser-shell", str(self.lock)],
@@ -178,6 +178,7 @@ class Verification(unittest.TestCase):
             ("native", "test_board_headers", UNIT.replace("OK", "OK (skipped=1)")),
             ("native", "test_verify", UNIT * 2),
             ("print", "check_print_browser", ""),
+            ("print", "check_rows_browser", ""),
         ]:
             with self.subTest(name=name, report=report):
                 self.reports = {name: report}
@@ -219,19 +220,23 @@ class Verification(unittest.TestCase):
     def test_browser_is_opt_in_for_print(self):
         verify.main(["--group", "print", "--browser-shell", str(self.lock)])
         cli, = [cmd[4] for cmd in self.commands if cmd[:4] == ["blood", "build", CLI, "-o"]]
-        self.assertEqual(self.commands[-1], [sys.executable, "tools/check_print_browser.py",
-                                             cli, str(self.lock.resolve())])
+        self.assertEqual(self.commands[-2:], [
+            [sys.executable, "tools/check_print_browser.py", cli, str(self.lock.resolve())],
+            [sys.executable, "tools/check_rows_browser.py", cli, str(self.lock.resolve())],
+        ])
 
     def test_recorded_browser_must_pass_before_publication(self):
         self.start(patch.object(verify.records, "snapshot", return_value="a" * 40))
         folder = self.root / "proof"
         folder.mkdir()
         flags = ["--group", "print", "--browser-shell", str(self.lock), "--records", str(folder)]
-        self.stop_at = "tools/check_print_browser.py"
-        with self.assertRaises(SystemExit) as error:
-            verify.main(flags)
-        self.assertEqual(error.exception.code, 9)
-        self.assertEqual(list(folder.iterdir()), [])
+        for check in ["tools/check_print_browser.py", "tools/check_rows_browser.py"]:
+            with self.subTest(check=check):
+                self.stop_at = check
+                with self.assertRaises(SystemExit) as error:
+                    verify.main(flags)
+                self.assertEqual(error.exception.code, 9)
+                self.assertEqual(list(folder.iterdir()), [])
         self.stop_at = None
         verify.main(flags)
         record = json.loads((folder / "print.json").read_bytes())

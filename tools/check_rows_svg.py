@@ -15,7 +15,16 @@ EXAMPLES = ROOT / "examples" / "observations"
 PICTURES = ROOT / "docs" / "design" / "pictures"
 
 
-def check_readings(text, desc, rows, selected, width):
+def transform(element, kind, count):
+    value = element.get("transform")
+    match = re.fullmatch(rf"{kind}\(([^()]+)\)", value)
+    assert match, value
+    numbers = tuple(map(float, match[1].split()))
+    assert len(numbers) == count
+    return numbers
+
+
+def check_readings(text, rows, selected, width):
     """Both fixtures have two measurements and one literal annotation per row."""
     headings, measurements, notes, readings = [], [], [], []
     for row in rows:
@@ -32,11 +41,11 @@ def check_readings(text, desc, rows, selected, width):
         readings.append(label + "    " + "  ·  ".join([*pair, quoted]))
 
     heading = f"Readings · {len(rows)} rows"
-    assert " ".join([heading, *readings]) in desc
+    expected = " ".join([heading, *readings]) + " "
     lines = text[[item.text for item in text].index(heading) + 1:]
     if width == 960:
         assert [item.text for item in lines] == readings
-        return
+        return expected
     starts = [i for i, item in enumerate(lines) if item.get("font-weight") == "600"]
     assert starts[0] == 0 and [lines[i].text for i in starts] == headings
     for start, end, pair, note in zip(starts, starts[1:] + [len(lines)], measurements, notes):
@@ -47,6 +56,75 @@ def check_readings(text, desc, rows, selected, width):
             assert body[:2] == pair
             body = body[2:]
         assert "".join(body) == note, body
+    return expected
+
+
+def check_samples(frame, drawing, index, items, theme):
+    """A measurement and its decorative strokes paint together inside the frame clip."""
+    samples = [mark for mark in drawing["marks"] if mark["row"]]
+    layers = [g for g in frame.findall(NS + "g") if g.get("clip-path")]
+    assert len(layers) == (2 if samples else 1)
+    assert all(g.get("clip-path") == f"url(#clip-{index})" for g in layers)
+    if not samples:
+        return
+    assert frame[-1] is layers[1]
+    fixed, points = (layer.find(NS + "g") for layer in layers)
+    assert points.get("transform") == fixed.get("transform")
+    factor, = transform(points, "scale", 1)
+    clip = items[f"clip-{index}"].find(NS + "rect")
+    for dimension in ("width", "height"):
+        assert abs(float(clip.get(dimension)) - drawing[dimension] * factor) < 1e-6
+    paper, ink, *_ = ROLES[theme]
+    fills = dict(zip(("paper", "ink", "teal", "moss", "gold", "coral"), ROLES[theme]))
+    assert contrast(paper, ink) >= 4.5
+    assert len(points) == 2 * len(samples)
+    for i, mark in enumerate(samples):
+        point, rim = points[2 * i:2 * i + 2]
+        suffix = f"{mark['name']}-{mark['row']}"
+        assert point is items[f"mark-{index}-{suffix}"]
+        assert mark["kind"] == "circle" and point.tag == NS + "circle"
+        assert point.get("fill") == fills[mark["fill"]] and point.get("stroke") is None
+        assert float(point.get("r")) == mark["radius"]
+        centre = (mark["centre"]["x"], mark["centre"]["y"])
+        assert (float(point.get("cx")), float(point.get("cy"))) == centre
+        assert rim.tag == NS + "g" and rim.get("fill") == "none"
+        assert set(rim.attrib) == {"transform", "fill", "aria-hidden", "pointer-events"}
+        assert rim.get("aria-hidden") == "true" and rim.get("pointer-events") == "none"
+        assert all("id" not in node.attrib for node in rim.iter())
+        assert transform(rim, "translate", 2) == centre
+        assert len(rim) == 2
+        for edge, colour, thickness in zip(rim, (paper, ink), (3, 1.5)):
+            assert edge.tag == NS + "circle" and edge.get("stroke") == colour
+            assert len(edge) == 0 and set(edge.attrib) == {"r", "stroke", "stroke-width"}
+            assert abs(float(edge.get("stroke-width")) * factor - thickness) < 1e-6
+            assert abs(float(edge.get("r")) * factor - max(1.25, mark["radius"] * factor)) < 1e-6
+
+
+def plot_limits(run):
+    """A full expansion and extreme frame scales retain both outlines."""
+    def plot(rows, size, axis, radius, fixed=""):
+        return (f"glide rows 1\nrows pond(level m) {{\n{rows}\n}}\npick now from pond at a0\n"
+                f"frame {size} {size} {{\n u = scale {axis}\n{fixed}"
+                f" each r in pond {{\n dot = circle (u(r.level),u(r.level)) radius {radius} fill ink select now\n"
+                " }\n}\nsay \"{now.level}\"").encode()
+
+    dense = "\n".join(f" a{i} {i}" for i in range(64))
+    # 7 shared items plus a row, cell and visible point per key leave room for 825 lines.
+    lines = "".join(f" l{i} = line (10,1) (10,9) stroke ink width 1\n" for i in range(825))
+    for source, count in [
+        (plot(dense, "100", "0..63 m to 10..90", "2", lines), 64),
+        (plot(" a0 1", "0.002", "0..2 m to 0..0.002", "0.001"), 1),
+        (plot(" a0 1", "1000000", "0..2 m to 0..1000000", "0.001"), 1),
+    ]:
+        drawing, = json.loads(run("inspect", source))["frames"]
+        assert sum(bool(m["row"]) for m in drawing["marks"]) == count
+        for width in (320, 1600):
+            raw = run("render", source, "--width", str(width), "--theme", "light")
+            root = page(raw, width, "light")
+            items = {e.get("id"): e for e in root.iter() if e.get("id")}
+            frame, = [g for g in root.findall(NS + "g") if g.find(NS + "defs") is not None]
+            check_samples(frame, drawing, 0, items, "light")
+            assert len([mid for mid in items if mid.startswith("selected-")]) == 1
 
 
 def verify(program, folder):
@@ -72,7 +150,7 @@ def verify(program, folder):
         labels = [part.text for part in text]
         assert title == f"{observed['table']['name']} · {name} = {key}"
         assert title in labels and title in desc and observed["caption"] in desc
-        check_readings(text, desc, observed["table"]["rows"], key, width)
+        table = check_readings(text, observed["table"]["rows"], key, width)
         visible = re.sub(r"\s+", "", "".join(labels))
         assert "Selected·" + key in visible
         assert re.sub(r"\s+", "", observed["caption"]) in visible
@@ -94,40 +172,47 @@ def verify(program, folder):
         items = {element.get("id"): element for element in root.iter() if element.get("id")}
         frames = [g for g in root.findall(NS + "g") if g.find(NS + "defs") is not None]
         assert len(frames) == len(observed["frames"]) == 2
-        positions = [tuple(map(float, f.get("transform")[10:-1].split())) for f in frames]
+        positions = [transform(f, "translate", 2) for f in frames]
         if width == 320:
             assert positions[1][1] > positions[0][1]
         else:
             assert positions[1][0] > positions[0][0] and positions[0][1] == positions[1][1]
         expected = set()
+        description = f"Observations · {theme.title()} {title} {observed['caption']} "
         for index, frame in enumerate(observed["frames"]):
+            check_samples(frames[index], frame, index, items, theme)
+            description += "Drawing. "
             for mark in frame["marks"]:
                 suffix = "-" + mark["row"] if mark["row"] else ""
                 mid = f"mark-{index}-{mark['name']}{suffix}"
                 expected.add(mid)
-                if mark["row"]:
-                    item = items[mid]
-                    assert item.tag == NS + "circle" and item.get("stroke") == ink
-                    assert float(item.get("cx")) == mark["centre"]["x"]
-                    assert float(item.get("cy")) == mark["centre"]["y"]
+                description += mark["name"] + suffix + ". "
+        # An author can also write a mark name in the caption or a note.
+        axes = observed["frames"][1]["axes"]
+        description += axes["x"]["label"] + " " + axes["y"]["label"] + " "
+        description += "".join(n["message"] + " " for n in observed["notices"])
+        assert desc == description + table, desc
         assert expected == {key for key in items if key.startswith("mark-")}
         cues = [obj for name, obj in items.items() if name.startswith("selected-")]
         if hidden:
             assert not cues
         else:
             assert len(cues) == 1 and cues[0].get("id") == "selected-1-" + key
-            order = list(frames[1].iter())
-            assert all(order.index(cues[0]) < order.index(obj)
-                       for name, obj in items.items() if name.startswith("mark-1-")
-                       and obj.tag == NS + "circle")
+            # The cue sits above all fixed artwork and below every measured point.
+            layers = frames[1].findall(NS + "g")
+            assert len(layers) == 3 and layers[1] is cues[0]
+            assert cues[0].get("aria-hidden") == "true" and cues[0].get("pointer-events") == "none"
+            assert len(cues[0]) == 2
             rings = cues[0].findall(NS + "circle")
+            assert all(len(r) == 0 and set(r.attrib) == {"r", "stroke", "stroke-width"} for r in rings)
             assert [r.get("stroke") for r in rings] == [paper, ink]
-            assert float(rings[0].get("stroke-width")) > float(rings[1].get("stroke-width")) >= 2
+            assert [float(r.get("stroke-width")) for r in rings] == [5, 2.5]
             point, = [m for m in observed["frames"][1]["marks"] if m["row"] == key]
-            factor = float(frames[1].find(NS + "g").find(NS + "g").get("transform")[6:-1])
-            cx, cy = map(float, cues[0].get("transform")[10:-1].split())
+            factor, = transform(frames[1].find(NS + "g").find(NS + "g"), "scale", 1)
+            cx, cy = transform(cues[0], "translate", 2)
             assert abs(cx - point["centre"]["x"] * factor) < 1e-6
             assert abs(cy - point["centre"]["y"] * factor) < 1e-6
+            assert all(abs(float(r.get("r")) - (point["radius"] * factor + 5)) < 1e-6 for r in rings)
         return items, data
 
     source = (EXAMPLES / "lock.glide").read_bytes()
@@ -176,12 +261,56 @@ def verify(program, folder):
     check(empty, "now", "wait", 320, "light", hidden=True)
     reverse = source.replace(b"20..290", b"290..20").replace(b"190..10", b"10..190")
     check(reverse, "now", "wait", 960, "dark")
-    # At 320 px the adjacent dot is about 6 px from the selected centre.
+    check(source.replace(b'say "At ', b'say "dot-go. At '), "now", "wait", 320, "light")
+    # On ink the unselected go point needs paper between its fill and the bed.
+    each = b"  each row in lock {"
+    bed = source.replace(each, b"  bed = rect (260,20) (305,75) fill ink\n" + each)
+    tangent = source.replace(b"20..290", b"20..304")
     near = edit("time", b"4.875").replace(b"radius 6 fill ink select", b"radius 1 fill ink select")
-    marks, _ = check(near, "now", "wait", 320, "dark")
-    assert float(marks["mark-1-dot-wait"].get("r")) == 1
+    for theme in ("light", "dark"):
+        marks, data = check(bed, "now", "wait", 960, theme)
+        point = marks["mark-1-dot-go"]
+        assert marks["mark-1-bed"].get("fill") == point.get("fill") == ROLES[theme][1]
+        assert (point.get("cx"), point.get("cy")) == ("290", "46")
+        # The wrong stroke still has the right colour, size and location.
+        root = page(data, 960, theme)
+        frame = [g for g in root.findall(NS + "g") if g.find(NS + "defs") is not None][1]
+        items = {e.get("id"): e for e in frame.iter() if e.get("id")}
+        drawing = json.loads(run("inspect", bed))["frames"][1]
+        points = frame[-1].find(NS + "g")
+        idx = list(points).index(items["mark-1-dot-go"])
+        check_samples(frame, drawing, 1, items, theme)
+        rim = points[idx + 1]
+        place = rim.get("transform")
+        # Same numbers and prefix length as translate(290 46), wrong operation.
+        rim.set("transform", place.replace("translate(", "scale(    "))
+        try:
+            check_samples(frame, drawing, 1, items, theme)
+        except AssertionError as error:
+            assert error.args == (rim.get("transform"),)
+        else:
+            raise AssertionError("A scaled rim passed as a translation.")
+        rim.set("transform", place)
+        rim[0].set("stroke-opacity", "0")
+        try:
+            check_samples(frame, drawing, 1, items, theme)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("An invisible rim passed the ink-bed check.")
+        marks, _ = check(tangent, "now", "wait", 320, theme)
+        point = marks["mark-1-dot-go"]
+        assert float(point.get("cx")) + float(point.get("r")) == 310
+        # The neighbour lies on the selection ring, even after scaling to 272 px.
+        marks, _ = check(near, "now", "wait", 320, theme)
+        selected, neighbour = marks["mark-1-dot-wait"], marks["mark-1-dot-go"]
+        assert selected.get("cy") == neighbour.get("cy") and float(selected.get("r")) == 1
+        distance = (float(neighbour.get("cx")) - float(selected.get("cx"))) * 272 / 310
+        ring = marks["selected-1-wait"].find(NS + "circle")
+        assert abs(distance - float(ring.get("r"))) < 0.05
+    plot_limits(run)
     assert not list(folder.iterdir())
-    print(f"PASS  {calls} observation inspections and SVG exports, two subjects, two widths and both themes.")
+    print(f"PASS  {calls} observation inspections and SVG exports, both themes, ink edges and scale limits.")
 
 
 if __name__ == "__main__":

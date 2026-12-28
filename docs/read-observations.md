@@ -10,6 +10,23 @@ For keyboard navigation and a labelled list, [open the native viewer](viewer.md#
 
 These are SVG exports of [named observations](observations.md). A selected point has an extra ring drawn behind the dots. The reading names the selected row. Each row stays in the table even if its dot is omitted from the plot.
 
+A point keeps its measured centre, radius and fill on one `mark-` circle, such as `mark-1-dot-go`. Count measurements by row key and mark ID. A paper edge behind an ink edge keeps the point visible over artwork of either colour. The two strokes are decorative. Both scale with the page. The native viewer uses the same pen widths in its own display units.
+
+Use the row key and the table to identify a sample. The selection ring stays behind every point. The ring and the outlines carry [`aria-hidden`](https://www.w3.org/TR/svg-aam-1.0/) and [`pointer-events="none"`](https://www.w3.org/TR/SVG2/interact.html). The SVG exposes one image with a title and description. A browser or screen reader can present that image in its own way.
+
+### Check the edge over ink
+
+In a copy of the lock, add `bed = rect (260,20) (305,75) fill ink` on its own line immediately before `each`. Select `wait`. At `go`, the unselected point has the same fill as its surroundings.
+
+| 960-pixel export | Without the paper edge | With the paper edge |
+|---|---|---|
+| Light | ![Ink over ink in Light](design/pictures/sample-before-light.png) | ![The unselected point stands out in Light](design/pictures/sample-after-light.png) |
+| Dark | ![Ink over ink in Dark](design/pictures/sample-before-dark.png) | ![The unselected point stands out in Dark](design/pictures/sample-after-dark.png) |
+
+Each 48 × 48 detail comes from the browser at the requested page size. A backing disc loses the inner edge where the point meets the clip. A [non-scaling stroke](https://www.w3.org/TR/SVG2/painting.html) can cover the selection when a host shrinks the page. Instead, divide 3 and 1.5 by the frame scale. The page transform then scales each stroke along with the selection. The outline has a minimum radius of 1.25 page units. A small fill can disappear under the edge. Use the row key, the mark ID and the table to distinguish a tiny point from an omitted one. Only the omitted one lacks a mark. SVG clips the point and its outline to the frame. The native viewer can draw the outline into the frame inset. The selection ring can extend into that inset in both views. For a smaller view, request a new export at the intended width.
+
+Use `python tools/check_rows_browser.py PATH_TO_GLIDE PATH_TO_HEADLESS_SHELL` through the queue to measure both colours. Repeat with the earlier CLI and `--before` for the original failure. The [browser check](../tools/check_rows_browser.py) measures both sides of the thin ink line. Hiding only the paper stroke should remove the contrast. The [native check](../tools/check_rows_view.py) uses the viewer's own projection. Antialiasing and the native frame inset can differ.
+
 ## Choose by name
 
 Use the [CLI build](cli.md) and a new output destination for each export. On the shared machine follow the [one-core queue](../HANDOFF.md#working-on-this-pc). The following commands use `glide` on the path.
