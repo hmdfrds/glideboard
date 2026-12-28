@@ -108,7 +108,8 @@ pub fn Board.find(b: Board, name: str) -> Option<(u64, str)> {
 
 fn opens_scenes(p: Part) -> bool { p.opens && (p.head == "scenarios" || p.head == "steps") }
 
-/// The scenes start from everything outside of them, also from what is written below them.
+/// The scenes start from everything outside of them, also from what is written below them. A card without its closing bracket ends before them:
+/// else they would lie in it, although they stand above it. Test: "a card without its closing bracket …" (#147).
 priv fn scenes_last(all: Vec<Part>) -> Vec<Part> {
     let first: Vec<Part> = []
     let last: Vec<Part> = []
@@ -120,6 +121,8 @@ priv fn scenes_last(all: Vec<Part>) -> Vec<Part> {
         if p.opens { deep += 1 }
         if p.closes && deep > 0 { deep -= 1; if deep == 0 { within = false } }
     }
+    // `within`: the text ended in the scenes. Then `deep` counts their brackets, and nothing outside of them is open.
+    if !within { for _ in 0..deep { first.push(Part { head: "", value: "", opens: false, closes: true, line: 0, last: 0, from: 0, at: 0, block: [], tongue: "" }) } }
     for p in last { first.push(p.clone()) }
     first
 }

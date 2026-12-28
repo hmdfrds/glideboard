@@ -184,6 +184,7 @@ test "inside a card the words of the scenes are names like any other, and what i
         for (text, says) in [
             ("a: One\nb: {\n  ${word}: { late: { a: null } }\n  c: Two\n}", "a b b.${word} b.${word}.late b.c | "),
             ("a: One\nb: {\n  ${word}\n  a -> ${word}: asks\n}", "a b b.${word} b.a | b.a>b.${word}:asks"),
+            ("a: One\nb: {\n  ${word}: { late: { a: null } }\n  c -> d: asks\n}", "a b b.${word} b.${word}.late b.c b.d | b.c>b.d:asks"),
             ("a: One\nscenarios: { late: { b: { ${word}: { a: null }; c } } }", "a |  / a b b.${word} b.c | "),
             ("a -> b: asks {\n  ${word}: { late: { a: null } }\n  style.stroke: red\n}", "a b | a>b:asks")
         ] {
@@ -196,20 +197,37 @@ test "inside a card the words of the scenes are names like any other, and what i
         assert b.scenes.len() == 1 && b.bad.len() == 0 && n.id == "b" && n.color == "red" && n.columns.len() == 1
         std.test.assert_eq_str("column", n.columns[0].0, word)
     }
+    // The board of docs/board.md, "Where scenes begin".
+    let b = read("pipeline: {\n  steps: Check { retry }\n}\nsteps: {\n  later: { pipeline.steps: Release }\n}")
+    assert b.scenes.len() == 2 && b.bad.len() == 0
+    for z in b.scenes { std.test.assert_eq_str(z.name, told(z), "pipeline pipeline.steps pipeline.steps.retry | ") }
+    assert b.scenes[0].nodes[1].label == "Check" && b.scenes[1].nodes[1].label == "Release"
 }
 
-test "a card without its closing bracket keeps the words of the scenes below it, and the bracket is reported" {
+test "a card without its closing bracket holds the scene words below it, and scenes above it stay scenes" {
     for word in ["scenarios", "steps"] {
         let b = read("a: One\nb: {\n${word}: { late: { a: null } }\nc: Two")
         std.test.assert_eq_str(word, told(b.scenes[0]), "a b b.${word} b.${word}.late b.c | ")
         assert b.scenes.len() == 1 && b.bad.len() == 1 && b.bad[0].0 == 1
         std.test.assert_eq_str("reason", b.bad[0].1, "this \"{\" has no \"}\"")
+        // Somebody types a new card below the scenes, one bracket open and then two.
+        for (rest, says) in [("b: {\n  c: Two", "a b b.c |  / b b.c | "), ("b: {\n  c: {\n    d", "a b b.c b.c.d |  / b b.c b.c.d | ")] {
+            let b = read("${word}: { late: { a: null } }\na: One\n${rest}")
+            std.test.assert_eq_str(rest, std.text.join([told(z) for z in b.scenes], " / "), says)
+            assert b.bad.len() > 0 && b.bad[0].0 == 2
+        }
     }
 }
 
-test "a scene in a scene is named and left out, and the next scene is there" {
-    let b = read("a: One\nscenarios: {\n  late: {\n    steps: { more: { a: null } }\n    c: Two\n  }\n  next: { d }\n}")
-    assert b.scenes.len() == 3 && b.bad.len() == 1 && b.bad[0].0 == 3
-    std.test.assert_eq_str("steps", b.bad[0].1, "a scene cannot hold \"steps\"")
-    assert told(b.scenes[0]) == "a | " && told(b.scenes[1]) == "a c | " && told(b.scenes[2]) == "a d | "
+test "scene words directly in a scene are left out, and reported when they have brackets" {
+    for word in ["scenarios", "steps"] {
+        let b = read("a: One\nscenarios: {\n  late: {\n    ${word}: More { more: { a: null } }\n    c: Two\n    ${word}\n  }\n  next: { d; ${word}: { e } }\n}")
+        std.test.assert_eq_str(word, std.text.join([told(z) for z in b.scenes], " / "), "a |  / a c |  / a d | ")
+        assert [x.0 for x in b.bad] == [3, 7]
+        for x in b.bad { std.test.assert_eq_str("reason", x.1, "a scene cannot hold \"${word}\"") }
+    }
+    // Outside of the scenes: without brackets the word says nothing, and both words may begin scenes in one board.
+    let b = read("a: One\nsteps\nscenarios: { late: { c } }\nsteps: { last: { d } }")
+    std.test.assert_eq_str("both", std.text.join([told(z) for z in b.scenes], " / "), "a |  / a c |  / a d | ")
+    assert b.bad.len() == 0
 }
