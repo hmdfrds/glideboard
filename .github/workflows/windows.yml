@@ -1,0 +1,106 @@
+name: Windows
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [Windows build and tests, Windows board compatibility]
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      BLOOD_UI_FORCE_WARP: '1'
+      BLOOD_TOOLCHAIN_AUTO: '0'
+      GIT_TERMINAL_PROMPT: '0'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Check the PR merge and run the offline review tests
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $parents = git show -s --format=%P HEAD
+          Write-Host "Merge $env:GITHUB_SHA with parents $parents"
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or $parents -ne "$env:BASE $env:HEAD") {
+            throw 'Expected the PR test merge with the event base and head.'
+          }
+          python --version
+          python -B .agents/skills/glideboard-review/scripts/test_snapshot.py 2>&1 | ForEach-Object { "$_" } | Tee-Object -Variable tests
+          $counts = @($tests) -cmatch '^Ran [1-9][0-9]* tests? in [0-9.]+s$'
+          if (@($counts).Count -ne 1 -or @($tests)[-1] -cne 'OK') {
+            throw 'Expected a positive review test count and a clean result.'
+          }
+
+      - name: Install Blood 0.0.21 and locate LLVM
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $llvm = "$env:ProgramFiles\LLVM\bin"
+          & "$llvm\clang.exe" --version
+          & "$llvm\lld-link.exe" --version
+          $rev = '37743b769c9addf5c6ed0357caede6d6e8979992'
+          $installer = "$env:RUNNER_TEMP\install-blood.ps1"
+          $root = "$env:RUNNER_TEMP\blood"
+          Invoke-WebRequest "https://raw.githubusercontent.com/anomalyco/blood/$rev/tools/install/install.ps1" -OutFile $installer
+          if ((Get-FileHash -LiteralPath $installer).Hash -ne 'b4fe031d280ab43abaa4c32eff8d1601f43aeebe13f8d7436072bc6d79f40d14') {
+            throw 'Unexpected Blood installer digest.'
+          }
+          pwsh -NoProfile -File $installer -Version 0.0.21 -Arch x64 -InstallRoot $root -NoPathUpdate -SkipDoctor `
+            -ExpectedSha256 14a9f40f751ad9c623b910f37febeb1b6077b25432b237b0650890751e27f664
+          "$root\bin" >> $env:GITHUB_PATH
+          $llvm >> $env:GITHUB_PATH
+          "BLOOD_CC=$llvm\clang.exe" >> $env:GITHUB_ENV
+
+      - name: Build and verify all groups with Chrome
+        if: matrix.check == 'Windows build and tests'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $chrome = Get-Item -LiteralPath "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+          Write-Host "Chrome $($chrome.VersionInfo.ProductVersion)"
+          Get-ChildItem "$env:WINDIR\Fonts" -Include arial*.ttf,segoe*.ttf -Recurse -Name
+          $records = "$env:RUNNER_TEMP\records"
+          python -B tools/verify.py --browser-shell $chrome.FullName --records $records
+          $report = python -B tools/verify.py --coverage $records | ConvertFrom-Json
+          $report | ConvertTo-Json
+          if ($report.schema -isnot [string] -or $report.schema -cne 'glide-coverage/1' -or
+              $report.complete -isnot [bool] -or !$report.complete -or
+              $report.browser -isnot [bool] -or !$report.browser -or
+              ($report.executed -isnot [long] -and $report.executed -isnot [int]) -or $report.executed -lt 1 -or
+              $report.revision -isnot [string] -or $report.revision -cne $env:GITHUB_SHA) {
+            throw 'Missing test or browser evidence for the PR merge.'
+          }
+
+      - name: Check offline rendering, drag feedback and public installation
+        if: matrix.check == 'Windows board compatibility'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          function Invoke-GlideClient($expected) {
+            python -B @args | Tee-Object -Variable output
+            if (!$output -or !(@($output)[-1].StartsWith("PASS  $expected"))) {
+              throw "No completion message from $($args[0])."
+            }
+          }
+          Invoke-GlideClient 'Independent board consumer' tools/check_consumer.py 2149dd3da1d58879aa2f4f47858b3ec0e36a4e09 --version 0.1.1 --tag --windows-2022 --hashes `
+            blake3:2adc8f7d54c95a2a0725e20c653056cc2d41c729774081ce5e5acc0fb201b05b `
+            blake3:7df230b3231ec4879b7e9e07e68e38075ae6fad0eddc85a3f5cb51fe2faeac48
+          blood pkg fetch
+          git diff --exit-code HEAD -- package.lock
+          Invoke-GlideClient 'Market table headings' tools/check_board_headers.py "$env:RUNNER_TEMP\headers"
+          Invoke-GlideClient 'Linked code' tools/check_board_code.py "$env:RUNNER_TEMP\code"
+          Invoke-GlideClient '132 signs' tools/check_board_signs.py "$env:RUNNER_TEMP\signs"
+          Invoke-GlideClient 'Two themes and two captions' tools/check_drag.py "$env:RUNNER_TEMP\drag"

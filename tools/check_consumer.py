@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+from itertools import islice
 import os
 from pathlib import Path
 import re
@@ -14,6 +15,11 @@ FIXTURE = ROOT / "tools" / "board_consumer"
 REPO = "https://github.com/hmdfrds/glideboard.git"
 VERSION = "0.1.1"
 PACKAGES = ("board", "boardview")
+# Full PNGs from the two tagged callers on Server 2022. See docs/verification.md.
+WINDOWS_2022 = {
+    "light": "f6f1a8b947ba8acdcdcf8fb020efa6a25065845f164e6ff5d96ca1f934c25034",
+    "dark": "41ad3b61a4b09f7a1e37ea2201743a4c074a6108ccf3e89eb748d4a270ddd355",
+}
 
 
 def check_lock(lock, commit, version, tag, hashes):
@@ -43,7 +49,33 @@ def check_lock(lock, commit, version, tag, hashes):
         raise SystemExit("Both board packages must resolve from the same repository.")
 
 
-def exercise(folder, commit, version, tag, hashes):
+def check_capture(theme, png, windows_2022):
+    digest = hashlib.sha256(png).hexdigest()
+    print(theme, digest, flush=True)
+    if windows_2022:
+        matches = digest == WINDOWS_2022[theme]
+    else:
+        reference = ROOT / "docs" / "design" / "pictures" / f"board-{theme}.png"
+        matches = png == reference.read_bytes()
+    if not matches:
+        raise SystemExit(f"{theme} differs from the reference capture. Compare the host and fonts.")
+
+
+def show_star(path):
+    """Show the Seed icon for review. Only the full image decides the comparison."""
+    from board_fixture import rgba_rows
+
+    print("Seed icon at x=224..239, y=247..262")
+    for row in islice(rgba_rows(path, (880, 472)), 247, 263):
+        paper = row[4 * 222:4 * 222 + 3]
+        line = ""
+        for x in range(224, 240):
+            delta = max(abs(row[4 * x + k] - paper[k]) for k in range(3))
+            line += "#" if delta >= 64 else "+" if delta >= 16 else "."
+        print(line)
+
+
+def exercise(folder, commit, version, tag, hashes, windows_2022):
     env = dict(os.environ, BLOOD_PKG_CACHE=str(folder / "cache"),
                BLOOD_JOBS="1", BLOOD_THREADS="1", BLOOD_TOOLCHAIN_AUTO="0",
                BLOOD_NO_VERDICT_CACHE="1", BLOOD_TEST_VM="0", GIT_TERMINAL_PROMPT="0")
@@ -77,13 +109,14 @@ def exercise(folder, commit, version, tag, hashes):
         raise SystemExit("The external consumer test must run and pass.")
     binary = client / ("capture.exe" if os.name == "nt" else "capture")
     run("blood", "build", "boardproof.main", "-o", str(binary))
+    if any((client / f"{theme}.png").exists() for theme in ("light", "dark")):
+        raise SystemExit("Expected fresh capture paths.")
     run(str(binary))
     for theme in ("light", "dark"):
-        png = (client / f"{theme}.png").read_bytes()
-        reference = ROOT / "docs" / "design" / "pictures" / f"board-{theme}.png"
-        print(theme, hashlib.sha256(png).hexdigest(), flush=True)
-        if png != reference.read_bytes():
-            raise SystemExit(f"{theme} differs from the reference capture. Compare the host and fonts.")
+        path = client / f"{theme}.png"
+        if windows_2022:
+            show_star(path)
+        check_capture(theme, path.read_bytes(), windows_2022)
     run("blood", "pkg", "lock", "--offline")
     if lock.read_bytes() != initial:
         raise SystemExit("The lock changed on the offline repeat.")
@@ -95,6 +128,7 @@ def main():
     parser.add_argument("commit", help="expected full Git commit of both packages")
     parser.add_argument("--version", default=VERSION, help="expected package version, default %(default)s")
     parser.add_argument("--tag", action="store_true", help="request the version tag and verify the commit")
+    parser.add_argument("--windows-2022", action="store_true", help="require the hosted Windows 2022 PNG digests")
     parser.add_argument("--hashes", nargs=2, metavar=("BOARD", "BOARDVIEW"),
                         help="require both blake3: hashes from the reviewed revision")
     args = parser.parse_args()
@@ -103,7 +137,7 @@ def main():
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version):
         parser.error("Supply the numeric package version without a leading v.")
     with tempfile.TemporaryDirectory(prefix="board-consumer-") as name:
-        exercise(Path(name), args.commit, args.version, args.tag, args.hashes)
+        exercise(Path(name), args.commit, args.version, args.tag, args.hashes, args.windows_2022)
 
 
 if __name__ == "__main__":

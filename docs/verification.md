@@ -4,6 +4,25 @@ Run `python tools/verify.py` for all six default groups. To split the work acros
 
 Use [Python 3.9+, Blood 0.0.21 and a compatible native toolchain](../CONTRIBUTING.md#verify-locally). On the shared PC, **submit every build or test run manually through the [one-core queue](../HANDOFF.md#working-on-this-pc)**. Substitute the entire verification command for `blood test` in that recipe. Set `BLOOD_UI_FORCE_WARP=1` inside the queue shell for every group. Wait for the previous job to finish. The verifier sets one job and one thread but does not enter the queue.
 
+## Windows on pull requests
+
+The [workflow](../.github/workflows/windows.yml) tests the [PR merge](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request) on two [standard GitHub-hosted Windows runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Both check the ordered parents and print all three commit IDs. A newer push [cancels obsolete work](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) for that PR.
+
+Use `windows-2022` for these pixel checks. On [Windows Server 2025](https://github.com/hmdfrds/glideboard/actions/runs/52303754262), rendering the unchanged Light example twice changed two pixels in each print. A single processor reproduced the difference. Recheck both themes, the unchanged example and the one-flower edit before changing images.
+
+Both jobs run the review tool's offline tests and install [Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) using a pinned installer and archive digest. The [serial trial](https://github.com/hmdfrds/glideboard/actions/runs/52304787440) spent 374 seconds in the six groups and another 250 seconds before failing at the last board comparison. Running the two sets together saves time without rebuilding the CLI or viewer for each group.
+
+- **Windows build and tests** runs all six groups with the image's LLVM, Chrome and software renderer. Require a complete report for this merge, positive native execution and both browser probes. A default run without Chrome can finish with `browser: false` and fails this requirement.
+- **Windows board compatibility** checks public installation of the [released packages](board.md#check-a-pinned-consumer) from an empty cache against the tag, commit and package hashes. It also fetches the workspace dependencies for the PR and runs the board header, code spacing, comparison sign and drag checks offline.
+
+The desktop caller still requires byte equality with both [gallery pictures](board.md#check-a-pinned-consumer). On Server 2022 the [two-release comparison](https://github.com/hmdfrds/glideboard/actions/runs/52307023745/job/161767866660) found identical PNGs for v0.1.0 and v0.1.1. Each differed from its desktop reference in 62 pixels within the Seed star. The hosted caller uses `--windows-2022` to require the [full SHA-256 of each hosted PNG](../tools/check_consumer.py). The star preview in the log is for inspection. No pixels are ignored. Compare the old and new callers on one runner and inspect any changed region before updating a digest.
+
+The [token](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions) can read contents. Checkout discards credentials. The maintainer updates [action pins](https://docs.github.com/en/actions/reference/security/secure-use) through a numbered PR after checking the upstream release and full commit. Verify downloaded tool digests separately. Keep secrets, private logs and writable shared caches out of the job. Use the [fork review procedure](../CONTRIBUTING.md#check-a-pull-request) before allowing outside code to run.
+
+Record the run link, attempt, base, head and tested merge in the PR. Check the log for actual counts and all steps. Compare both logged parents to the live branch tips. If the base moves, update the task branch and check the fresh PR run. A [rerun](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) retains the original event and commits. A cancelled, skipped or pending run leaves verification incomplete.
+
+Repeat historical comparisons with the relevant old source when a change needs them. Physical input, assistive technology and participant trials still need their own evidence.
+
 ## Find a group
 
 ```sh
