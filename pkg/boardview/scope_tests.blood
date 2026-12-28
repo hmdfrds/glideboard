@@ -65,16 +65,13 @@ test "a change that cannot be said is not handed out, and nothing is seen of it"
     assert s.on(.Name { words: "Pine" }) is .None && s.text == text
 }
 
-test "a name with a quotation mark is taken as it was typed, or nothing changes" {
+test "each letter of a name with a quotation mark stays in the field, and the mark is seen as an apostrophe" {
     let s = late_of("a: Oak\nscenarios: { late: { c } }")
-    for words in ["6", "6\"", "6\" Pot", "Tom's"] {
+    for (typed, seen) in [("\"", "'"), ("'B", "'B"), ("'B\"", "'B'"), ("6", "6"), ("6\"", "6'"), ("6\" ", "6' "), ("6' P", "6' P"), ("6\"; c", "6'; c")] {
         let was = s.text.clone()
-        assert s.on(.Name { words: words.clone() }) is .Some(.Write(edits)) && board.edited(was, edits) == s.text
-        std.test.assert_eq_str(words, each(s, "label"), "${words} | ${words}")
-    }
-    for words in ["\"East\"", "6\"; c"] {
-        let was = s.text.clone()
-        assert s.on(.Name { words: words.clone() }) is .None && s.text == was && s.at == "a"
-        std.test.assert_eq_str(words, each(s, "label"), "Tom's | Tom's")
+        let out = s.on(.Name { words: typed.clone() })
+        // What is handed out makes the same text from the one before.
+        assert out is .Some(.Write(edits)) && board.applied(was, edits) == .Some(s.text.clone()) && s.at == "a"
+        std.test.assert_eq_str(typed, each(s, "label"), "${seen} | ${seen}")
     }
 }

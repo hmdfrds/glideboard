@@ -21,7 +21,7 @@ pub struct Node {
     /// Only beside an older text (compare.blood): what this box is there, its words before, its lines of both, and what each of its columns is.
     mark: Mark = .Same, was: Option<str> = .None, rows: Vec<(str, Mark)> = [], column_marks: Vec<Mark> = []
     /// Which of its values this scene says itself, as a sum of LABEL, COLOR, LEFT and TOP. The others come from the scene that all start from.
-    /// Set by the reader. Ask `Node.local`.
+    /// Set by the reader. Ask `Node.local`: the numbers themselves are no promise.
     said: u8 = 0
 }
 
@@ -36,7 +36,7 @@ fn sign_of(key: str) -> u8 { match key { "label" => LABEL, "style.fill" => COLOR
 fn Node.says(n: Node, key: str) -> bool { (n.said & sign_of(key)) != 0 }
 
 /// Whether the scene of this box says the value itself, also when it says the same as the scene that all start from (#79).
-/// `left` and `top` are one place: a hand gives both.
+/// `left` and `top` are one place: a hand gives both. A box that only this scene has says all of its values here, also those that stand nowhere.
 pub fn Node.local(n: Node, key: str) -> bool { if key == "left" || key == "top" { n.says("left") || n.says("top") } else { n.says(key) } }
 
 /// `back`: a tip on both ends. `plain`: none, as between a note and what it is about. `mark`, `was`: as of a box.

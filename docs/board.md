@@ -91,7 +91,7 @@ flowchart LR
  C --> A
 ```
 
-`s.on(move msg)` can return no outward action, `Open`, `Close`, `Ask`, `Enter` or `Write`. An edit may already be visible in `s.text` before it is saved. Treat `Write` as intent. A host with the required permissions can use `board.applied` on verified current text, then commit conditionally. `.None` means that nothing was changed, because the edit cannot be made alone. On a conflict show the latest content and require a fresh decision. Never replace a file with an old copy of `s.text`. [#6](https://github.com/hmdfrds/glideboard/issues/6) tracks a separate window and real concurrent edits.
+`s.on(move msg)` can return no outward action, `Open`, `Close`, `Ask`, `Enter` or `Write`. An edit may already be visible in `s.text` before it is saved. Treat `Write` as intent. A host with the required permissions can use `board.edited` on verified current text, then commit conditionally. Text that comes back unchanged says so already, or the edit was refused. `board.applied`, which is newer than v0.1.2, tells the two apart: it gives `.None` for a refusal. Then call `s.take` with the current text, or the view goes on showing a change that was not saved, and tell the person. On a conflict show the latest content and require a fresh decision. Never replace a file with an old copy of `s.text`. [#6](https://github.com/hmdfrds/glideboard/issues/6) tracks a separate window and real concurrent edits.
 
 ## Letters in names
 
@@ -204,7 +204,7 @@ Reconsider the choice if boards have to be exchanged with D2 in both directions.
 
 ## Cancellation and release
 
-An interrupted drag must leave the selection, document and original camera intact. Send `Msg.Cancel` for a lost pointer. Send `Msg.Escape` for the key, even if no new frame has appeared since the press. The state decides whether to cancel the grab, clear a selection or close the view. A successful release after moving a card sends one `Write` request with both coordinates.
+An interrupted drag must leave the selection, document and original camera intact. Send `Msg.Cancel` for a lost pointer. Send `Msg.Escape` for the key, even if no new frame has appeared since the press. The state decides whether to cancel the grab, clear a selection or close the view. A successful release after moving a card sends one `Write` request with both coordinates. There is none when the card stands there already or its place cannot be written.
 
 ```mermaid
 flowchart LR
@@ -256,23 +256,23 @@ Paint the bed blue in `late`. The other two scenes stay red.
 
 `board.edited` finds the place in the text by trying. First it replaces the last statement written as `bed.style.fill: …`. If there is none, or it does not count, it adds a statement at the end of that scene. A change for all scenes goes before the line of `scenarios`. The last try is a line of its own, right before the bracket of the scene or at the end of the text. After each try it reads the text again and keeps the first one in which only the wanted value is different.
 
-Remarks stay. A line with a remark behind its value is not replaced but followed by a new one, for the reader still takes such a remark for a part of the value. What a remark is follows D2: any `#` outside of quotation marks, except one that begins the value with a letter right behind it, as in `#ff0000`. A new line ends like the first line of the text.
+A change of a value keeps every remark. Tidy still takes a whole line away, also with a remark behind its `;` ([#88](https://github.com/hmdfrds/glideboard/issues/88)). A line with a remark behind its value is not replaced but followed by a new one, for the reader still takes such a remark for a part of the value. What a remark is follows D2: any `#`, except inside of a value that stands in quotation marks as a whole, and except one that begins the value with a letter right behind it, as in `#ff0000`. A new line ends like the first line of the text.
 
-A `"` inside of a label stays as it was typed: `6" Pot`. In v0.1.2 it became `'`.
+`board.applied` writes a `"` inside of a label as it is: `6" Pot`. In v0.1.2 it became `'`. The name field of the view still turns a typed `"` into `'`, where it is seen at once. It sends each letter, and a name that ends with a space on its way cannot be written with a `"` in it.
 
 **When no try works**, `edited` returns the text as it was and `applied` returns `.None`. `State.on` then gives no `Write`. This holds for all edits of one call together, so a card never gets half a place. These are refused:
 
 - a card or a scene that is gone, and an edit for a scene whose name is there twice or stands in another scene or card. The view also refuses it for a scene without a name,
 - a card whose name has `;`, `{`, `}` or ` #` in it, begins with `#`, begins or ends with a space, or is `style`. [#146](https://github.com/hmdfrds/glideboard/issues/146) is about names in quotation marks,
 - a key other than `label`, `style.fill`, `left` and `top`, a place that is no number (`nan`, `inf` and a number that is too large are none), a label with a line break, and one that begins with `"` or has `"` beside a sign that needs quotation marks around the whole value (`{`, `}`, `;`, `#`, `|`, `:`, a space at an end),
-- a change in a scene without its closing bracket, or a line that would fall into a box or a block without its end.
+- a new statement in a scene without its closing bracket, or a line that would fall into a box or a block without its end.
 
 **Three values are read in another way than in v0.1.2**, so an existing board can look different:
 
 | Text | v0.1.2 | Now |
 |---|---|---|
-| `a: ""` | The card shows its name `a` | A card without words, as in D2. An arrow with `""` in a scene still keeps its words. |
-| `a: "null"` | Takes the card away | The word null. Without the quotation marks it still takes the card away. |
+| `a: ""` | The card keeps the words it had: its name `a`, or in a scene those from outside | A card without words, as in D2. An arrow with `""` in a scene still keeps its words. |
+| `a: "null"`, `a -> b: "null"` | Takes the card or the arrow away | The word null. Without the quotation marks it still takes them away. |
 | `a.left: nan`, `inf` or `1e39` | A position | Reported as no number |
 
 **Decision ([#79](https://github.com/hmdfrds/glideboard/issues/79)).** The reader notes which scene says a value (`Node.local`). Comparing the values, as before, cannot tell a red card that says red from one that does not. Looking for the line `bed.style.fill` in the text would miss `bed: { style.fill: red }` and would be a second reader beside the first. Reading the result again costs time with each edit, but no rule has to know every way to write a value.
