@@ -213,7 +213,12 @@ fn Scene.arrow(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>) ->
 }
 
 fn first_arrow(text: str) -> (u64, str) {
-    for at in 0..text.len { for sign in ["<->", "->", "<-", "--"] { if text[at..text.len].starts_with(sign) { return (at, sign.clone()) } } }
+    let b: [u8] = text
+    for at in 0..text.len {
+        // Every sign begins with one of these two. At other bytes a cut could fall inside a letter such as `ö`, which stops the program (#144).
+        if b[at] != '<' && b[at] != '-' { continue }
+        for sign in ["<->", "->", "<-", "--"] { if text[at..text.len].starts_with(sign) { return (at, sign.clone()) } }
+    }
     (text.len, "")
 }
 
