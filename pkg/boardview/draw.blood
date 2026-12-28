@@ -75,7 +75,7 @@ pub fn large(mut v: ui.View<Msg>, s: State, w: f32, h: f32, held: Held) {
                 if now.nodes[ix].link != "" { button(mut v, "enter", if is_board(now.nodes[ix].link) { "Zoom in" } else { "Open the page" }, false, .Enter { id: s.at.clone() }, style) }
             } else { scenes(mut v, s, style) }
             v.space()
-            if s.editable() && board.placed(s.text) { button(mut v, "tidy", "Tidy up", false, .Tidy, style) }
+            if s.editable() && s.placed { button(mut v, "tidy", "Tidy up", false, .Tidy, style) }
             if !s.fit { button(mut v, "fit", "Show all", false, .Fit, style) }
         }
         wrong(mut v, s, MORE, 16.0, style)

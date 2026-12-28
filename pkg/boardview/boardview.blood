@@ -30,6 +30,8 @@ pub struct State {
     turned: bool = false
     /// It shows two texts in one picture (`State.both`): it can be looked at from everywhere, and nothing on it can be changed (`State.editable`).
     compared: bool = false
+    /// Whether Tidy would change the text (`board.placed`), found once for each new text. The button and Tidy cannot disagree (#88).
+    placed: bool = false
     /// What is said above it when it is large, in place of the tools that it does not have.
     about: str = ""
     /// The card clicked on release. A press alone cannot begin a double click.
@@ -74,7 +76,7 @@ pub enum Msg {
 
 pub enum Out { Open, Close, Write(Vec<board.Edit>), Ask { id: str, words: str }, Enter { link: str } }
 
-pub fn State.of(text: str) -> State { State { text: text.clone(), board: board.read(text) } }
+pub fn State.of(text: str) -> State { State { text: text.clone(), board: board.read(text), placed: board.placed(text) } }
 
 /// The board `now` together with what `was` had and what is gone (board/compare.blood), in the first scene in which something is another one.
 pub fn State.both(was: str, now: str) -> State {
@@ -114,6 +116,7 @@ pub fn State.take(mut s: State, text: str) {
     let before = s.now()
     s.text = text.clone()
     s.board = board.read(text)
+    s.placed = board.placed(text)
     // The scene that is looked at may stand somewhere else now, or be gone.
     s.scene = s.board.scenes.find_index(|z| z.name == before.name) ?? 0
     s.newer(before)
