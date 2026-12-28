@@ -31,12 +31,16 @@ test "an arrow on the wrong way, a missing piece and a missing head are noticed"
 }
 
 test "an arrow from a box to itself or to what lies in it has no route" {
-    let s = first("farm: Farm { bed: Bed; tap: Tap }\nkiln: Kiln\nkiln -> kiln: again\nfarm -> farm.bed: water\nfarm.tap -> farm.bed: drip")
+    let text = "farm: Farm { bed: Bed; tap: Tap }\nkiln: Kiln\nkiln -> kiln: again\nfarm -> farm.bed: water\nfarm.tap -> farm.bed: drip"
+    let s = first(text)
     assert drawn(s) == [2u64]
     let .Some(f) = still(s, false) else { assert false; return }
     let .Some(areas) = areas_of(s, f) else { assert false; return }
     let .Some(all) = arrows_of(s, f, areas) else { assert false; return }
     assert all.len() == 1 && all[0].edge == 2
+    // A colour belongs to its own arrow, also behind arrows without a route (#151).
+    let .Some(red) = still(first("${text} { style.stroke: red }"), false) else { assert false; return }
+    assert red.strokes.len() == f.strokes.len() && red.strokes[0].rgb != f.strokes[0].rgb && red.tips[0].rgb != f.tips[0].rgb
 }
 
 test "a tip touching its box still needs its full triangular base and the correct side" {
