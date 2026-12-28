@@ -41,9 +41,9 @@ test "a backed label over two backgrounds has stable placement and an escaped re
     assert label.bounds.left < 180.0 && label.bounds.left + label.bounds.width > 210.0
     assert label.baseline.y - label.bounds.top >= 1.1 * label.size
     assert label.bounds.top + label.bounds.height - label.baseline.y >= 0.30 * label.size
-    let digits = label_width("III", 24.0)
-    let wide = label_width("MMM", 24.0)
-    assert digits is .Some(thin) && wide is .Some(thick) && thin < thick * 0.5
+    let digits = label_advance("III")
+    let wide = label_advance("MMM")
+    assert digits is .Some(thin) && wide is .Some(thick) && thin * 2 < thick
     let .Some(svg) = art_svg(c, true, 408) else { assert false; return }
     assert svg.contains("fill=\"#FFFFFF\"/>\n<text id=\"mark-1-1\"")
     assert svg.contains("A &amp; &lt;B&gt;</text>") && svg.contains("Paper &amp; ink &lt;print&gt;.")

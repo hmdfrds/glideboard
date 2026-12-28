@@ -434,13 +434,13 @@
 <path id="mark-1-421" data-path="up" d="M366 189 L378 201" stroke="#152F38" stroke-width="2"/>
 <path id="mark-1-422" data-path="down" d="M366 211 L378 199" stroke="#152F38" stroke-width="2"/>
 </g>
-<rect x="55.499203354297705" y="32.40981132075471" width="246.2510691823899" height="31.967044025157232" fill="#FAF9F4"/>
+<rect x="55.49920335429769" y="32.40981132075472" width="246.25106918238995" height="31.967044025157232" fill="#FAF9F4"/>
 <text id="mark-1-423" data-path="leftShape" x="178.62473794549265" y="56.880503144654085" font-size="20.955974842767294" text-anchor="middle" xml:space="preserve" fill="#006967">Two rows of three</text>
-<rect x="560.2138784067085" y="32.40981132075471" width="192.81333333333333" height="31.967044025157232" fill="#FAF9F4"/>
+<rect x="560.2138784067085" y="32.40981132075472" width="192.8133333333334" height="31.967044025157232" fill="#FAF9F4"/>
 <text id="mark-1-424" data-path="rightShape" x="656.6205450733752" y="56.880503144654085" font-size="20.955974842767294" text-anchor="middle" xml:space="preserve" fill="#006967">One row of six</text>
-<rect x="99.23731656184486" y="323.7178197064989" width="158.77484276729558" height="44.81006289308176" fill="#FAF9F4"/>
+<rect x="99.23731656184486" y="323.717819706499" width="158.7748427672956" height="44.81006289308176" fill="#FAF9F4"/>
 <text id="mark-1-425" data-path="leftCount" x="178.62473794549265" y="358.2473794549266" font-size="29.937106918238992" text-anchor="middle" xml:space="preserve" fill="#152F38">10 seats</text>
-<rect x="577.2331236897273" y="323.7178197064989" width="158.77484276729558" height="44.81006289308176" fill="#FAF9F4"/>
+<rect x="577.2331236897274" y="323.717819706499" width="158.7748427672956" height="44.81006289308176" fill="#FAF9F4"/>
 <text id="mark-1-426" data-path="rightCount" x="656.6205450733752" y="358.2473794549266" font-size="29.937106918238992" text-anchor="middle" xml:space="preserve" fill="#152F38">14 seats</text>
 </g></g>
 </svg>

@@ -69,11 +69,11 @@
 <path id="mark-1-54" data-path="guide" d="M202 188 L390 188" stroke="#F6F2E7" stroke-width="1.5"/>
 <circle id="mark-1-55" data-path="stop" cx="390" cy="188" r="3.5" fill="#F6F2E7"/>
 </g>
-<rect x="504.68301886792455" y="208.988679245283" width="80.82264150943396" height="49.35188679245284" fill="#102630"/>
+<rect x="504.68301886792455" y="208.988679245283" width="80.82264150943396" height="49.35188679245286" fill="#102630"/>
 <text id="mark-1-56" data-path="tag" x="545.0943396226415" y="247.0754716981132" font-size="33.113207547169814" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">Hub</text>
-<rect x="431.7320754716982" y="270.477358490566" width="323.5169811320755" height="60.279245283018874" fill="#102630"/>
+<rect x="431.7320754716981" y="270.477358490566" width="323.51698113207544" height="60.279245283018895" fill="#102630"/>
 <text id="mark-1-57" data-path="title" x="593.4905660377359" y="317.12264150943395" font-size="40.75471698113208" text-anchor="middle" xml:space="preserve" fill="#F6F2E7">Wind wheels</text>
-<rect x="426.9179245283019" y="336.3471698113208" width="333.14528301886793" height="49.35188679245284" fill="#102630"/>
+<rect x="426.9179245283019" y="336.3471698113208" width="333.1452830188679" height="49.35188679245283" fill="#102630"/>
 <text id="mark-1-58" data-path="key" x="593.4905660377359" y="374.433962264151" font-size="33.113207547169814" text-anchor="middle" xml:space="preserve" fill="#72DED3">Count the vanes</text>
 </g></g>
 </svg>
