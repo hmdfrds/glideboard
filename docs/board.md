@@ -134,13 +134,13 @@ flowchart LR
 | `\| { style.fill: green }` | Colours the note. |
 | `\|; pot: Pot` | Adds a second card. |
 | `\| pot: Pot }` | Reports the line and leaves Pot out. The bracket still closes the box, unless it stands in quotes or in a remark. |
-| `note: \|md Seeds \| }` | A block in one line. When something follows it, it may hold no other bar. |
+| `note: \|md Seeds \| }` | A block in one line. When something follows it, that line may hold no other bar, not even in quotes or a remark. |
 | `code: \|rust v.map(\|x\| x) \|` | At the end of its line a block may hold any bars. |
 | `\|\|md` … `\|\|` | Two bars end at two bars, so lines inside may begin with one bar, as a Markdown table does. |
 
-Put `;` before a further statement on the same line, and a second block on a line of its own. In `note: |md Seeds | pot: Pot` the bar ends nothing, so the block goes on to the next line that begins with a bar. A bar inside a value, as in `title: Smile :|`, is a letter.
+Put `;` before a further statement on the same line, and a second block on a line of its own. In `note: |md Seeds | pot: Pot` the bar ends nothing, so the block goes on to the next line that begins with a bar. The first line of a longer block is read the same way. In `list: |sh cat x | # all` the block ends at the second bar without a report. Write the code on the lines below its language. A bar inside a value, as in `title: Smile :|`, is a letter.
 
-An edit never replaces or removes a line that ends a block. It can add a setting on that line, in front of the closing bracket of the scene it changes. Next to a block of one line, that setting gets a line of its own. When a box or a block from above ends on the line where `scenarios` begins, a change of all scenes goes on a new line between the two. The words of a block stay as they are. A block without its closing bar is reported. Close it first, because a line added at the end of the text would become part of it.
+An edit never replaces or removes a line that ends a block. The one exception is an empty block in one line, as in `a.label: | |`. An edit can add a setting on that line, in front of the closing bracket of the scene it changes. Next to a block of one line, that setting gets a line of its own. A change of all scenes goes on a new line right before `scenarios` when a box or a block from above ends on the line where `scenarios` begins, or when that line already sets the value. The words of a block stay as they are. A block without its closing bar is reported. Close it first, because a line added at the end of the text would become part of it.
 
 ### Why one reading of the line
 

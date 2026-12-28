@@ -90,7 +90,7 @@ test "words behind the end of a block are named, and the brackets still count" {
 }
 
 test "code with bars in the first line of a longer block does not end it" {
-    for first in ["v.map(|x| {", "let f = |x| { x + 1 };", "f(|x| x) # |y| {}", "a | b; c | d }"] {
+    for first in ["v.map(|x| {", "let f = |x| { x + 1 };", "f(|x| x) # |y| {}", "a | b; c | d }", "ls |; cat | x"] {
         let b = read("a: |rust ${first}\n x + 1\n})\n|\nleaf: Leaf")
         std.test.assert_eq_str(first, homes(b), "a< leaf<")
         assert b.bad.len() == 0 && b.scenes[0].nodes[0].lines.len() == 2
@@ -144,6 +144,8 @@ test "more bars begin a block only before its language, and are named when they 
         let b = read(text)
         assert homes(b) == "a< leaf<" && b.bad.len() == 0
     }
+    let b = read("a: ||; b: Bud")
+    assert homes(b) == "a< b<" && b.bad.len() == 0
     let b = read("a: ||md\n | x |")
     assert b.bad.len() == 1
     std.test.assert_eq_str("||", b.bad[0].1, "the block has no \"||\" at its end")
