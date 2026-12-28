@@ -56,7 +56,8 @@ GROUPS = {
               "check_weave": CLI, "check_weave_view": VIEW,
               "check_order": ("order-proof",), "check_atlas": ("glideatlas", "glide")},
     "models": {"check_sampling": CLI, "check_mechanism": CLI, "check_sampling_view": BOTH,
-               "check_conditions": CLI, "check_branches_view": BOTH},
+               "check_conditions": CLI, "check_branches_view": BOTH,
+               "check_questions": CLI},
     "store": {"check_store": ("glidestore",), "check_session": ("glidestore", "glide"),
               "check_recovery": ("glidestore",)},
 }
@@ -82,6 +83,7 @@ EXACT_REPORTS = {
     "check_cli_parity": "PASS  Three CLI exports matched and the changed lock was rejected.",
     "check_rulers": "PASS  Journey scales, keyed readings, paint origins, contrast and print legends.",
     "check_atlas": "PASS  Five atlas edits, both themes, source traces and wrong answers.",
+    "check_questions": "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.",
 }
 
 

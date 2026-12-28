@@ -110,7 +110,8 @@ priv fn art_result(source: str, spec: ArtSpec, selection: RowPick, mut errors: V
             if row == index {
                 let s = out.sample ?? return .None
                 out.origin = .Some(ClassOrigin {
-                    source: source.clone(), initial: out.initial.clone(), pick: out.pick.clone(),
+                    source: source.clone(), table_name: spec.table.name.clone(), initial: out.initial.clone(),
+                    pick: out.pick.clone(),
                     driver: s.driver.clone(), temporary: s.temporary, statement: result
                 })
             }

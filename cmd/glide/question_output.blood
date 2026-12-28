@@ -1,0 +1,91 @@
+/// Keep the operand trace separate from the optional finite table.
+/// Both describe the same row and sample in this read-only request.
+namespace glidecli
+
+priv struct Query { request: glide.Question, answer: glide.Answer }
+
+/// Always check the live inputs together with the displayed pose.
+priv fn read_query(query: Query, source: str, c: glide.Composition) -> Option<glide.AnswerTable> {
+    query.answer.for_picture(source, query.request, c)
+}
+
+/// A changed operator can leave the starting class unchanged. Check the
+/// spelling against this source even when no comparison was requested.
+priv fn trace_classification(source: str, c: glide.Composition, q: glide.Classification) -> bool {
+    if !q.from_source(c, source) || !trace_name(source, q.span, q.name) || !trace_span(source, q.statement) ||
+       !trace_span(source, q.operator_span) || source[q.operator_span.start..q.operator_span.end] != q.op { return false }
+    let prefix = source[q.statement.start..q.span.start]
+    prefix.starts_with("classify ") || prefix.starts_with("classify\t")
+}
+
+priv fn write_classification(mut w: std.json.Writer, source: str, c: glide.Composition,
+                             query: Option<Query>) -> bool {
+    let .Some(q) = c.classification() else { return query is .None }
+    let .Some(s) = c.sample else { return false }
+    if !trace_classification(source, c, q) { return false }
+    w.key("classification")
+    w.begin_object()
+    w.field_str("name", q.name)
+    write_span(mut w, q.span)
+    write_span(mut w, q.statement, "statement")
+    w.field_str("operator", q.op)
+    write_span(mut w, q.operator_span, "operator_span")
+    w.field_str("result", glide.extent_name(q.result))
+    w.field_bool("inclusive", true)
+    w.key("low")
+    if !write_evidence(mut w, source, c, q.low) { return false }
+    w.key("high")
+    if !write_evidence(mut w, source, c, q.high) { return false }
+    w.key("input")
+    if !write_evidence(mut w, source, c, q.input) { return false }
+    w.end_object()
+    let .Some(active) = query else { return true }
+    let a = read_query(active, source, c) ?? return false
+    w.key("comparison")
+    w.begin_object()
+    w.field_str("name", q.name)
+    w.field_str("goal", glide.goal_name(a.question.goal))
+    w.field_str("drive", s.driver.name)
+    w.field_str("unit", s.driver.initial.unit)
+    w.field_str("current", glide.number_text(s.current))
+    w.field_str("result", glide.extent_name(q.result))
+    w.field_bool("complete", true)
+    w.field_u64("checked", a.rows.len())
+    if a.distance is .Some(n) { w.field_u64("distance", n) } else { w.field_null("distance") }
+    w.key("nearest")
+    w.begin_array()
+    for value in a.nearest { w.str(glide.number_text(value)) }
+    w.end_array()
+    w.key("rows")
+    w.begin_array()
+    for row in a.rows {
+        w.begin_object()
+        w.field_str("value", glide.number_text(row.value))
+        w.field_str("result", glide.extent_name(row.result))
+        w.field_u64("distance", row.distance)
+        w.field_bool("matches", row.matches)
+        w.end_object()
+    }
+    w.end_array()
+    w.end_object()
+    true
+}
+
+priv fn comparison_failure(u: glide.Unavailable, text: bool) -> u8 needs { std.sys.Stdio } {
+    let problem = match u.reason {
+        "unknown_classification" => "Use the name under classification in the inspection."
+        "missing_evidence" => "Inspect the missing endpoint. Changing the selection can help only if the endpoint follows the pick."
+        "comparison_limit" => "Reduce the grid size, row count or drawing size. See the comparison limits in glide schema."
+        "invalid_pose" => "A candidate pose failed. Check its formula and drawing."
+        _ => "Start the comparison again from a valid pose."
+    }
+    let unit = if u.unit == "" { "" } else { " ${u.unit}" }
+    let position = if u.failed is .Some(v) { " Failed at ${glide.number_text(v)}$unit." } else { "" }
+    let message = "$problem$position Checked ${u.checked} settings. No nearest result is available."
+    let errors: Vec<glide.Diagnostic> = [glide.Diagnostic { code: u.reason.clone(), message, span: glide.Span {} }]
+    for e in u.errors {
+        if errors.len() >= glide.MAX_ERRORS { break }
+        errors.push(e.clone())
+    }
+    failure(errors, text, 1, TRIAL_SCHEMA)
+}
