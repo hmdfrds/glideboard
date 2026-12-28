@@ -334,13 +334,11 @@ fn behind(l: str, line: u64, from: u64, mut all: Vec<Part>, mut bad: Vec<(u64, s
 
 fn parts_here(c: u8) -> bool { c == ';' || c == '{' || c == '}' || c == '#' }
 
-fn white(c: u8) -> bool { c == ' ' || c == '\t' }
-
-/// The first place from `at` on that is not white. Walks instead of `trim`, which copies the rest of the line for each block in it.
+/// The first place from `at` on that is not white, as `trim` sees it. Walks instead of `trim`, which copies the rest of the line for each block in it.
 fn filled(l: str, at: u64) -> u64 {
     let b: [u8] = l
     let to = at
-    while to < l.len && white(b[to]) { to += 1 }
+    while to < l.len && std.text.is_ascii_space(b[to]) { to += 1 }
     to
 }
 
@@ -365,9 +363,9 @@ fn cut(l: str, line: u64, begin: u64, mut all: Vec<Part>) -> Option<(u64, u64)> 
         // Only a value that begins with `|` is a block: in `title: Smile :|` it is a letter.
         if c == '|' && named && bare { return .Some((from, at)) }
         // `#` begins a remark where a statement begins, or behind a name and a gap. In a value it is a letter.
-        let ends = c == ';' || c == '{' || c == '}' || c == '#' && !named && (bare || white(b[at - 1]))
+        let ends = c == ';' || c == '{' || c == '}' || c == '#' && !named && (bare || std.text.is_ascii_space(b[at - 1]))
         if !ends {
-            if c == ':' && !named { named = true; bare = true } else if !white(c) { bare = false }
+            if c == ':' && !named { named = true; bare = true } else if !std.text.is_ascii_space(c) { bare = false }
             continue
         }
         let words = l[from..at].trim().clone()

@@ -59,7 +59,7 @@ test "each line that cannot be read is named with its reason, in the order of th
 fn homes(b: Board) -> str { std.text.join(["${n.id}<${if n.up is .Some(up) { b.scenes[0].nodes[up].id.clone() } else { "" }}" for n in b.scenes[0].nodes], " ") }
 
 test "a tray ends at its bracket, also when that stands behind the end of a block" {
-    for ending in [" |\n}", " | }", " |}", "\t|\t}", " | } # tray", " | }\t# tray; a -> b: null", " | }# see x: |md", " | # note\n}", " |; }", " | }\r"] {
+    for ending in [" |\n}", " | }", " |}", "\t|\t}", "\u{c}|\u{c}}", " | } # tray", " | }\t# tray; a -> b: null", " | }# see x: |md", " | # note\n}", " |; }", " | }\r"] {
         let b = read("tray: {\n note: |md\n  Größe {\n${ending}\nleaf: Leaf")
         std.test.assert_eq_str(ending, homes(b), "tray< tray.note<tray leaf<")
         assert b.bad.len() == 0 && b.scenes[0].nodes[1].lines == ["Größe {"] && b.scenes[0].nodes[1].line == 1
