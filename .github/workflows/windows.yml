@@ -61,6 +61,8 @@ jobs:
       - name: Build and verify all groups with Chrome
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          # Match the single-processor Windows reference run for pixel comparisons.
+          (Get-Process -Id $PID).ProcessorAffinity = [IntPtr]1
           $chrome = Get-Item -LiteralPath "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
           Write-Host "Chrome $($chrome.VersionInfo.ProductVersion)"
           Get-ChildItem "$env:WINDIR\Fonts" -Include arial*.ttf,segoe*.ttf -Recurse -Name
@@ -78,6 +80,7 @@ jobs:
       - name: Check offline rendering, drag feedback and public installation
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          (Get-Process -Id $PID).ProcessorAffinity = [IntPtr]1
           function Invoke-GlideClient {
             python -B @args | Tee-Object -Variable output
             if (!$output -or @($output)[-1] -cnotmatch '^PASS  \S') {

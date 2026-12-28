@@ -161,7 +161,11 @@ def check(run):
             pages = gardens(list(rgb_rows(raw)), g, width)
             if theme == "dark":
                 assert raw != originals[width][0]
-                assert pages == originals[width][1], (width, "theme", differences(originals[width][1], pages))
+                if pages != originals[width][1]:
+                    light = originals[width][1]
+                    repeat = run.capture(garden, width=width, height=1600 if width == 320 else 920)
+                    again = gardens(list(rgb_rows(repeat)), g, width)
+                    raise AssertionError((width, "theme", differences(light, pages), "light repeat", differences(light, again)))
             else:
                 originals[width] = (raw, pages)
     assert garden.count(b"bloom(10,rose") == 1
