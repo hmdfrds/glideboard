@@ -132,3 +132,26 @@ test "each letter that is typed into the name field stays there, and a quotation
     }
     assert d.s.outs.len() == 7
 }
+
+test "a quotation mark that a name holds already stays while somebody types, and a letter that cannot stand with it is refused" {
+    // The space at the end cannot be written until #163. The next letter comes behind what the field shows then.
+    for (name, steps) in [
+        ("6\" Pot", [("s", "6\" Pots"), (" ", "6\" Pots"), ("x", "6\" Potsx"), ("\"", "6\" Potsx\"")]),
+        ("Tom's", [(" ", "Tom's "), ("\"", "Tom's '"), ("s", "Tom's 's")])
+    ] {
+        let text = "a: ${name}\nb: Bud"
+        let d = room(text)
+        pull(mut d, "a", 1.0)
+        d.give(.Focus { id: board_id().child("bar").child("name") })
+        d.key(.End)
+        for (typed, seen) in steps {
+            d.give(.Commit { text: typed.clone() })
+            std.test.assert_eq_str("${name} ${typed}", each(d.s.s, "label"), seen)
+            assert kept(d, text) == d.s.s.text
+        }
+        assert d.s.outs.len() == 3
+        // Taking a letter away is a change like any other.
+        d.key(.Backspace)
+        assert d.s.outs.len() == 4 && kept(d, text) == d.s.s.text
+    }
+}

@@ -204,7 +204,7 @@ Reconsider the choice if boards have to be exchanged with D2 in both directions.
 
 ## Cancellation and release
 
-An interrupted drag must leave the selection, document and original camera intact. Send `Msg.Cancel` for a lost pointer. Send `Msg.Escape` for the key, even if no new frame has appeared since the press. The state decides whether to cancel the grab, clear a selection or close the view. A successful release after moving a card sends one `Write` request with both coordinates. There is none when the card stands there already or its place cannot be written.
+An interrupted drag must leave the selection, document and original camera intact. Send `Msg.Cancel` for a lost pointer. Send `Msg.Escape` for the key, even if no new frame has appeared since the press. The state decides whether to cancel the grab, clear a selection or close the view. A successful release after moving a card sends one `Write` request with both coordinates. There is none when the text says both already or the place cannot be written.
 
 ```mermaid
 flowchart LR
@@ -258,9 +258,9 @@ Paint the bed blue in `late`. The other two scenes stay red.
 
 A change of a value keeps every remark. Tidy still takes a whole line away, also with a remark behind its `;` ([#88](https://github.com/hmdfrds/glideboard/issues/88)). A line with a remark behind its value is not replaced but followed by a new one, for the reader still takes such a remark for a part of the value. What a remark is follows D2: any `#`, except inside of a value that stands in quotation marks as a whole, and except one that begins the value with a letter right behind it, as in `#ff0000`. A new line ends like the first line of the text.
 
-`board.applied` writes a `"` inside of a label as it is: `6" Pot`. In v0.1.2 it became `'`. A `.Name` that a host sends to `State.on` is taken as it is or refused in the same way. Only the name field of the view still turns a typed `"` into `'`, where it is seen at once. It sends each letter, and a name that ends with a space on its way cannot be written with a `"` in it. [#163](https://github.com/hmdfrds/glideboard/issues/163) is about a way to write it.
+`board.applied` writes a `"` inside of a label as it is: `6" Pot`. In v0.1.2 it became `'`. A `.Name` that a host sends to `State.on` is taken as it is or refused in the same way. Only the name field of the view still turns a typed `"` into `'`, where it is seen at once. It sends each letter, and a name that ends with a space on its way cannot be written with a `"` in it. A name that holds a `"` already keeps it. There the field changes nothing, and a letter that cannot be written with the mark, such as a space at the end, does not appear. [#163](https://github.com/hmdfrds/glideboard/issues/163) is about a way to write it.
 
-**When no try works**, `edited` returns the text as it was and `applied` returns `.None`. `State.on` then gives no `Write`. It gives none either when the text says so already. So after a save that failed, call `s.take` with the text of the file. Then the same action gives a `Write` again. This holds for all edits of one call together, so a card never gets half a place. These are refused:
+**When no try works**, `edited` returns the text as it was and `applied` returns `.None`. This holds for all edits of one call together, so a card never gets half a place. `State.on` gives no `Write` then, and none when the text says so already. So after a save that failed, call `s.take` with the text of the file. Then the same action gives a `Write` again. These are refused:
 
 - a card or a scene that is gone, and an edit for a scene whose name is there twice or stands in another scene or card. The view also refuses it for a scene without a name,
 - a card whose name has `;`, `{`, `}` or ` #` in it, begins with `#`, begins or ends with a space, or is `style`. [#146](https://github.com/hmdfrds/glideboard/issues/146) is about names in quotation marks,
