@@ -258,12 +258,22 @@ Paint the bed blue in `late`. The other two scenes stay red.
 
 Remarks stay. A line with a remark behind its value is not replaced but followed by a new one, for the reader still takes such a remark for a part of the value. What a remark is follows D2: any `#` outside of quotation marks, except one that begins the value with a letter right behind it, as in `#ff0000`. A new line ends like the first line of the text.
 
+A `"` inside of a label stays as it was typed: `6" Pot`. In v0.1.2 it became `'`.
+
 **When no try works**, `edited` returns the text as it was and `applied` returns `.None`. `State.on` then gives no `Write`. This holds for all edits of one call together, so a card never gets half a place. These are refused:
 
 - a card or a scene that is gone, and an edit for a scene whose name is there twice or stands in another scene or card. The view also refuses it for a scene without a name,
 - a card whose name has `;`, `{`, `}` or ` #` in it, begins with `#`, begins or ends with a space, or is `style`. [#146](https://github.com/hmdfrds/glideboard/issues/146) is about names in quotation marks,
-- a key other than `label`, `style.fill`, `left` and `top`, a place that is no number (`nan`, `inf` and a number that is too large are none), and a label with a line break,
+- a key other than `label`, `style.fill`, `left` and `top`, a place that is no number (`nan`, `inf` and a number that is too large are none), a label with a line break, and one that begins with `"` or has `"` beside a sign that needs quotation marks around the whole value (`{`, `}`, `;`, `#`, `|`, `:`, a space at an end),
 - a change in a scene without its closing bracket, or a line that would fall into a box or a block without its end.
+
+**Three values are read in another way than in v0.1.2**, so an existing board can look different:
+
+| Text | v0.1.2 | Now |
+|---|---|---|
+| `a: ""` | The card shows its name `a` | A card without words, as in D2. An arrow with `""` in a scene still keeps its words. |
+| `a: "null"` | Takes the card away | The word null. Without the quotation marks it still takes the card away. |
+| `a.left: nan`, `inf` or `1e39` | A position | Reported as no number |
 
 **Decision ([#79](https://github.com/hmdfrds/glideboard/issues/79)).** The reader notes which scene says a value (`Node.local`). Comparing the values, as before, cannot tell a red card that says red from one that does not. Looking for the line `bed.style.fill` in the text would miss `bed: { style.fill: red }` and would be a second reader beside the first. Reading the result again costs time with each edit, but no rule has to know every way to write a value.
 

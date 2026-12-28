@@ -30,7 +30,7 @@ test "any words that somebody types come back as they are" {
         assert b.scenes[0].nodes[0].label == words
         assert put(text, "a", "label", "x") == "a -> b\na.label: x"
     }
-    assert read(put("a -> b", "a", "label", "say \"hi\"")).scenes[0].nodes[0].label == "say 'hi'"
+    assert put("a -> b", "a", "label", "say \"hi\"") == "a -> b\na.label: say \"hi\""
 }
 
 test "code with brackets and places in it is left alone" {
@@ -257,5 +257,26 @@ test "a place without an end is no number, and the other cards can still change"
         std.test.assert_eq_str(word, put(text, "b", "left", "7"), "${text}\nb.left: 7")
         std.test.assert_eq_str(word, put(text, "a", "left", "7"), "a.left: 7\nb")
         assert applied("a", [.Set { scene: "", id: "a", key: "left", value: word.clone() }]) is .None
+    }
+}
+
+test "words with a quotation mark are written exactly, or the edit is refused" {
+    let text = "a.label: Oak; b\nscenarios: { late: { c } }"
+    for words in ["6\" Pot", "say \"hi\"", "Tom's", "5' 6\" tall"] {
+        for scene in ["", "late"] {
+            let one = put(text, "a", "label", words, scene)
+            // The mark must not swallow what a later edit adds.
+            let two = put(one, "a", "left", "7", scene)
+            for t in [one.clone(), two.clone()] {
+                let b = read(t)
+                assert b.bad.len() == 0 && b.scenes.len() == 2 && b.scenes[1].nodes.len() == 3
+                std.test.assert_eq_str(t, b.scenes[1].nodes[0].label, words)
+                std.test.assert_eq_str(t, b.scenes[0].nodes[0].label, if scene == "" { words.clone() } else { "Oak" })
+            }
+            assert one != text && two != one && put(one, "a", "label", words, scene) == one
+        }
+    }
+    for words in ["\"", "\"East\"", "\"Big\" pot", "6\"; b", "6\" # x", "6\": x", " 6\"", "6\" "] {
+        assert applied(text, [.Set { scene: "", id: "a", key: "label", value: words.clone() }]) is .None && put(text, "a", "label", words) == text
     }
 }

@@ -23,10 +23,10 @@ pub fn applied(text: str, edits: Vec<Edit>) -> Option<str> {
 /// text is read again. The first after which the board is the wanted one, and nothing else is different, is taken.
 priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str> {
     let b = read(text)
-    let words = value.replace("\"", "'")
-    let want = b.with(scene, id, key, words) ?? return .None
+    let want = b.with(scene, id, key, value) ?? return .None
     if same(b, want) { return .Some(text.clone()) }
-    for next in tries(text, scene, "${id}.${key}", quoted(words)) { if same(read(next), want) { return .Some(next.clone()) } }
+    let words = quoted(value) ?? return .None
+    for next in tries(text, scene, "${id}.${key}", words) { if same(read(next), want) { return .Some(next.clone()) } }
     .None
 }
 
@@ -170,9 +170,11 @@ priv fn alone(all: Vec<Part>, p: Part) -> bool { !p.opens && p.tongue == "" && p
 
 priv fn indent(line: str) -> str { line[0..line.len - line.trim_start().len].clone() }
 
-/// Words as the reader gives them back, whatever somebody typed. The notation has no way to write `"` between quotation marks.
-priv fn quoted(value: str) -> str {
-    let odd = value != value.trim()
-    for sign in ["{", "}", ";", "\"", "#", "|", ":"] { if value.contains(sign) { odd = true } }
-    if odd || value == "" || std.text.lower(value) == "null" { "\"${value.replace("\"", "'")}\"" } else { value.clone() }
+/// Words so that the reader gives back exactly them. Inside of other words `"` is a letter, here and in D2 (v0.12.0, d2parser/parse.go, parseValue).
+/// None: they begin with one, or need quotation marks around them and hold one. The notation has no way to write that.
+priv fn quoted(value: str) -> Option<str> {
+    let odd = value == "" || value != value.trim() || std.text.lower(value) == "null"
+    for sign in ["{", "}", ";", "#", "|", ":"] { if value.contains(sign) { odd = true } }
+    if value.starts_with("\"") || odd && value.contains("\"") { return .None }
+    .Some(if odd { "\"${value}\"" } else { value.clone() })
 }
