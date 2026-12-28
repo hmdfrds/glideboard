@@ -31,12 +31,16 @@ test "an arrow on the wrong way, a missing piece and a missing head are noticed"
 }
 
 test "an arrow from a box to itself or to what lies in it has no route" {
-    let s = first("farm: Farm { bed: Bed; tap: Tap }\nkiln: Kiln\nkiln -> kiln: again\nfarm -> farm.bed: water\nfarm.tap -> farm.bed: drip")
+    let text = "farm: Farm { bed: Bed; tap: Tap }\nkiln: Kiln\nkiln -> kiln: again\nfarm -> farm.bed: water\nfarm.tap -> farm.bed: drip"
+    let s = first(text)
     assert drawn(s) == [2u64]
     let .Some(f) = still(s, false) else { assert false; return }
     let .Some(areas) = areas_of(s, f) else { assert false; return }
     let .Some(all) = arrows_of(s, f, areas) else { assert false; return }
     assert all.len() == 1 && all[0].edge == 2
+    // A colour belongs to its own arrow, also behind arrows without a route (#151).
+    let .Some(red) = still(first("${text} { style.stroke: red }"), false) else { assert false; return }
+    assert red.strokes.len() == f.strokes.len() && red.strokes[0].rgb != f.strokes[0].rgb && red.tips[0].rgb != f.tips[0].rgb
 }
 
 test "a tip touching its box still needs its full triangular base and the correct side" {
@@ -56,4 +60,19 @@ test "a tip touching its box still needs its full triangular base and the correc
         tips[i] = Tip { b: Dot { x: x - t.b.x, y: y - t.b.y }, c: Dot { x: x - t.c.x, y: y - t.c.y }, ..t }
         assert arrows_of(s, Frame { strokes: f.strokes.clone(), tips }, areas) is .None
     }
+}
+
+test "a scene whose arrows need more than one canvas is exported whole" {
+    let row = "a -> m: { style.stroke: red }\na -> l: { style.stroke: green }\nb -> m: { style.stroke: blue }\na -> b -> c -> d -> e -> f -> g -> h -> i -> j -> k -> l -> m"
+    let s = first(row)
+    let .Some(f) = still(s, false) else { assert false; return }
+    // Before #151 the painter kept 308 of them and dropped 20, and the export was refused.
+    assert f.strokes.len() == 328 && f.tips.len() == 15
+    assert drawing(row, false).why == ""
+    // Lines and tips are painted apart, and each tip keeps the colour of its own line.
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    let .Some(all) = arrows_of(s, f, areas) else { assert false; return }
+    for a in all { assert a.tips.len() == 1 && a.tips[0].rgb == a.path[0].rgb }
+    let inks = [a.tips[0].rgb for a in all]
+    assert inks[0] != inks[1] && inks[1] != inks[2] && inks[0] != inks[2]
 }
