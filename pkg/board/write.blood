@@ -23,11 +23,12 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> str {
     let all = parts(text, mut bad)
     let heads: Vec<str> = []
     let old: Option<u64> = .None
-    // The line of the scenes, and where they begin in it when something else stands before them.
+    // The line of the scenes, and where they begin in it when something from above ends there.
     let scenes: Option<(u64, u64)> = .None
     let close: Option<(u64, u64)> = .None
-    // Where the statement before ended.
+    // Where the statement before ended, and the last line that begins outside of every box and block.
     let busy: Option<u64> = .None
+    let clean: Option<u64> = .None
     for p in all {
         let home = if scene == "" { heads.len() == 0 } else { heads.len() == 2 && (heads[0] == "scenarios" || heads[0] == "steps") && heads[1] == scene }
         if p.closes {
@@ -36,9 +37,10 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> str {
             busy = .Some(p.last)
             continue
         }
-        // The last one counts. When it shares its line, the new one has to come behind it.
-        if home && p.head == name { old = if alone(all, p) { .Some(p.line) } else { .None } }
-        if heads.len() == 0 && scenes is .None && opens_scenes(p) { scenes = .Some((p.line, if busy == .Some(p.line) { p.from } else { 0 })) }
+        // The last one counts. When it shares its line, the new one has to come behind it. Below the scenes it would not (#79).
+        if home && p.head == name { if alone(all, p) { old = .Some(p.line) } else if scene != "" || scenes is .None { old = .None } }
+        if heads.len() == 0 && busy != .Some(p.line) { clean = .Some(p.line) }
+        if heads.len() == 0 && scenes is .None && opens_scenes(p) { scenes = .Some((p.line, if clean == .Some(p.line) { 0 } else { p.from })) }
         busy = .Some(p.last)
         if p.opens { heads.push(p.head.clone()) }
     }
@@ -58,8 +60,8 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> str {
     } else {
         if scenes is .Some((row, col)) {
             if col > 0 {
-                // A line above could fall into the box or the block that ends in this one.
-                lines[row] = "${lines[row][0..col]} ${line};${lines[row][col..lines[row].len]}"
+                // A box or a block from above ends in this line, and a line before it would fall into that. So it stands between the two.
+                lines[row] = "${lines[row][0..col].trim_end()}\n${line}\n${lines[row][col..lines[row].len].trim_start()}"
                 return std.text.join(lines, "\n")
             }
             at = row

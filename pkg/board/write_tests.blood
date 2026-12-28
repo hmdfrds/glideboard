@@ -63,17 +63,25 @@ test "a line that ends a block is never replaced or taken away" {
 }
 
 test "a change of all scenes never falls into a block or a box that ends in the line of the scenes" {
-    for start in ["note: |md\n Seeds\n|;", "tray: {\n note: |md\n Seeds\n| };", "tray: {\n pot: Pot\n}", "b: Bud;"] {
+    for start in ["note: |md\n Seeds\n|;", "tray: {\n note: |md\n Seeds\n| };", "tray: {\n pot: Pot\n}"] {
         for rest in ["", "\ny: |md\n Sown"] {
             let text = "a: One\n${start} scenarios: { late: { c: Two } }${rest}"
             let one = put(text, "a", "left", "7")
-            assert one == text.replace("${start} scen", "${start} a.left: 7; scen")
+            assert one == text.replace("${start} scen", "${start}\na.left: 7\nscen")
             let b = read(one)
             assert b.bad.len() == read(text).bad.len() && b.scenes[0].nodes.len() == read(text).scenes[0].nodes.len()
             assert b.scenes[0].nodes[0].left == .Some(7.0) && b.scenes[1].nodes[0].left == .Some(7.0)
-            assert read(put(one, "a", "left", "8")).scenes[1].nodes[0].left == .Some(8.0)
+            // The next change takes its place, and Tidy finds it.
+            assert put(one, "a", "left", "8") == one.replace("7", "8") && edited(one, [.Tidy]) == one.replace("a.left: 7\n", "")
         }
     }
+    let text = "b: Bud; scenarios: { late: { c: Two } }"
+    assert put(put(text, "b", "left", "7"), "b", "left", "8") == "b.left: 8\n${text}"
+}
+
+test "a change of a scene stands behind a box that lies in it" {
+    let text = "leaf: Leaf\nsteps: { late: {\n note: |md\n Seeds\n |; keep: { peg: Peg } } }"
+    assert put(text, "leaf", "label", "New", "late") == text.replace("Peg } } }", "Peg }; leaf.label: New } }")
 }
 
 test "a change counts also when a later line with more in it says the same" {
@@ -82,6 +90,9 @@ test "a change counts also when a later line with more in it says the same" {
         assert one == "${text}\na.left: 7" && read(one).scenes[0].nodes[0].left == .Some(7.0)
         assert put(one, "a", "left", "8") == "${text}\na.left: 8"
     }
+    // Below the scenes it does not count yet (#79), but the text must not grow with each try.
+    let one = put("a.left: 1\nscenarios: { late: { b } }\na.left: 2; c", "a", "left", "7")
+    assert put(one, "a", "left", "7") == one
     let block = "a.label: |\n Seeds\n|"
     assert put(block, "a", "label", "One") == "${block}\na.label: One"
 }

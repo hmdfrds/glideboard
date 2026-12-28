@@ -131,13 +131,13 @@ flowchart LR
 | `\| }` | Ends the block and the box around it. |
 | `\| { style.fill: green }` | Colours the note. |
 | `\|; pot: Pot` | Adds a second card. |
-| `\| pot: Pot }` | Reports the line and leaves Pot out. The bracket still closes the box. |
-| `note: \|md Seeds \| }` | A block in one line. It ends at the first bar followed by nothing, a bracket, `;` or `#`. |
+| `\| pot: Pot }` | Reports the line and leaves Pot out. The bracket still closes the box, unless it stands in quotes or in a remark. |
+| `note: \|md Seeds \| }` | A block in one line. It ends at the last bar followed by nothing, a bracket, `;` or `#`, so code may hold bars. |
 | `\|\|md` … `\|\|` | Two bars end at two bars, so lines inside may begin with one bar, as a Markdown table does. |
 
-Put `;` before a further statement on the same line. In `note: |md Seeds | pot: Pot` the bar ends nothing, so the block goes on to the next line that begins with a bar. A bar inside a value, as in `title: Smile :|`, is a letter.
+Put `;` before a further statement on the same line, and a second block on a line of its own. In `note: |md Seeds | pot: Pot` the bar ends nothing, so the block goes on to the next line that begins with a bar. A bar inside a value, as in `title: Smile :|`, is a letter.
 
-An edit never replaces or removes a line that ends a block. It can add a setting on that line, in front of the closing bracket of the scene it changes. When something stands before `scenarios` on its line, a change of all scenes goes between the two. The words of a block stay as they are.
+An edit never replaces or removes a line that ends a block. It can add a setting on that line, in front of the closing bracket of the scene it changes. When a box or a block from above ends on the line where `scenarios` begins, a change of all scenes goes on a new line between the two. The words of a block stay as they are. A block without its closing bar is reported. Close it first, because a line added at the end of the text would become part of it.
 
 ### Why one reading of the line
 
@@ -151,11 +151,12 @@ An edit never replaces or removes a line that ends a block. It can add a setting
 
 The third follows [D2 0.12.0](https://github.com/terrastruct/d2/blob/v0.12.0/d2parser/parse.go). There a block is an ordinary value, and a new line, `;`, `}` or `#` may follow any value. Other text is reported.
 
-Three differences from D2 stay:
+These differences from D2 stay:
 
-- D2 ends a block at the first closing bar, also in the middle of a line. This reader keeps `|js x || y |` whole, as it did before, because code often holds bars.
+- D2 ends a block at the first closing bar, also in the middle of a line. This reader keeps `|js x || y |` and `|rust v.map(|x| { x + 1 }) |` whole, as it did before.
 - Behind unreadable words, `{` still opens the block's box here, so that each bracket has its pair.
 - D2 also allows other signs beside the bar, as in a bar with a backtick. This reader knows bars only.
+- A block needs its language. D2 takes a bare bar for `md`. This reader leaves the words of such a block out without a report, as before.
 
 Reconsider the choice if boards have to be exchanged with D2 in both directions.
 

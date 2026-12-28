@@ -279,9 +279,7 @@ fn parts(text: str, mut bad: Vec<(u64, str)>) -> Vec<Part> {
         let line = row
         let .Some((begin, pipe)) = cut(lines[row], line, from, mut all) else { row += 1; from = 0; continue }
         let words = lines[row][begin..pipe].trim().clone()
-        // As many `|` as begin a block end it, so `||md` can hold lines that begin with one.
-        let start = pipe
-        while start < lines[row].len && lines[row][start..lines[row].len].starts_with("|") { start += 1 }
+        let start = bars(lines[row], pipe)
         let fence = lines[row][pipe..start].clone()
         let block: Vec<str> = []
         let tongue = ""
@@ -304,10 +302,20 @@ fn parts(text: str, mut bad: Vec<(u64, str)>) -> Vec<Part> {
     all
 }
 
-/// Where a block that begins and ends in one line ends: at the first `fence` behind which a statement can end. So `|js x || y |` is whole.
+/// Where the words of a block begin. As many `|` as stand before its language end it, so `||md` can hold lines that begin with one.
+fn bars(l: str, pipe: u64) -> u64 {
+    let b: [u8] = l
+    let at = pipe
+    while at < l.len && b[at] == '|' { at += 1 }
+    if at < l.len && !std.text.is_ascii_space(b[at]) && !parts_here(b[at]) { at } else { pipe + 1 }
+}
+
+/// Where a block that begins and ends in one line ends: at the last `fence` behind which a statement can end, for code has bars too:
+/// `|rust v.map(|x| { x + 1 }) |`.
 fn one_line(l: str, start: u64, fence: str) -> Option<u64> {
     let b: [u8] = l
-    for at in start..l.len {
+    for back in 0..l.len - start {
+        let at = l.len - 1 - back
         if b[at] != '|' || !l[at..l.len].starts_with(fence) { continue }
         let next = filled(l, at + fence.len)
         if next == l.len || parts_here(b[next]) { return .Some(at) }
@@ -322,7 +330,8 @@ fn behind(l: str, line: u64, from: u64, mut all: Vec<Part>, mut bad: Vec<(u64, s
     let at = filled(l, from)
     if at < l.len && !parts_here(b[at]) {
         bad.push((line, "text behind the end of a block needs a \";\" before it"))
-        while at < l.len && !parts_here(b[at]) { at += 1 }
+        let quoted = false
+        while at < l.len && (quoted || !parts_here(b[at])) { if b[at] == '"' { quoted = !quoted }; at += 1 }
     }
     if at < l.len && b[at] == '{' {
         let block = all.len() - 1
