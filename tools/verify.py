@@ -46,8 +46,8 @@ BROWSER_CHECKS = {"check_print_browser": "glide", "check_rows_browser": "glide",
 GROUPS = {
     "native": {"test_verify": (), "test_record": (), "test_consumer": (),
                "test_board_headers": (), "test": ()},
-    "author": {"smoke": CLI, "check_agent": CLI, "check_svg": CLI, "check_view": VIEW,
-               "check_board_svg": ("boardsvg",)},
+    "author": {"smoke": CLI, "check_agent": CLI, "check_svg": CLI, "check_cli_parity": CLI,
+               "check_view": VIEW, "check_board_svg": ("boardsvg",)},
     "observations": {"check_rows": CLI, "check_rows_svg": CLI, "check_rows_view": BOTH,
                      "check_choices": CLI, "check_choices_view": BOTH},
     "print": {"check_composition": CLI, "check_reuse": CLI, "check_art_svg": CLI,
@@ -89,6 +89,9 @@ def confirm_client(step, report):
             raise ValueError(f"Missing or incomplete unit test result for {step}.")
     elif not lines or not re.fullmatch(r"PASS  \S.*", lines[-1]):
         raise ValueError(f"Missing completion message from {step}.")
+    elif (step == "check_cli_parity" and
+          lines[-1] != "PASS  Three CLI exports matched and the changed lock was rejected."):
+        raise ValueError("Expected all exports and the negative control from check_cli_parity.")
     elif step == "check_mechanism":
         # The client reports two independent experiments in sequence.
         results = [line.partition(",")[0] for line in lines if line.startswith("PASS  ")]
