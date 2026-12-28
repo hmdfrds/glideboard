@@ -89,11 +89,16 @@ test "words behind the end of a block are named, and the brackets still count" {
     }
 }
 
-test "a bracket of code that stays open in the first line belongs to a longer block" {
-    let b = read("a: |rust v.map(|x| {\n x + 1\n})\n|\nleaf: Leaf")
-    assert homes(b) == "a< leaf<" && b.bad.len() == 0 && b.scenes[0].nodes[0].lines.len() == 2
-    let b = read("tray: { note: |md Seeds | { style.fill: red } }\nleaf: Leaf")
-    assert homes(b) == "tray< tray.note<tray leaf<" && b.bad.len() == 0 && b.scenes[0].nodes[1].color == "red"
+test "code with bars in the first line of a longer block does not end it" {
+    for first in ["v.map(|x| {", "let f = |x| { x + 1 };", "f(|x| x) # |y| {}", "a | b; c | d }"] {
+        let b = read("a: |rust ${first}\n x + 1\n})\n|\nleaf: Leaf")
+        std.test.assert_eq_str(first, homes(b), "a< leaf<")
+        assert b.bad.len() == 0 && b.scenes[0].nodes[0].lines.len() == 2
+    }
+    for text in ["tray: { note: |md Seeds | { style.fill: red } }\nleaf: Leaf", "tray: {\n note: |md Seeds | {\n  style.fill: red\n }\n}\nleaf: Leaf"] {
+        let b = read(text)
+        assert homes(b) == "tray< tray.note<tray leaf<" && b.bad.len() == 0 && b.scenes[0].nodes[1].color == "red"
+    }
 }
 
 test "behind words that cannot be read, a statement and a remark are what they are" {
@@ -111,8 +116,8 @@ test "a block may begin behind a bracket, and may end in its own line" {
     }
     let b = read("a: |md One | { style.fill: red }\nb: |md Two | # note\nc: |js x || y |")
     assert b.scenes[0].nodes[0].lines == ["One"] && b.scenes[0].nodes[0].color == "red" && b.scenes[0].nodes[1].lines == ["Two"] && b.scenes[0].nodes[2].lines == ["x || y"]
-    // Bars and brackets of code end nothing while a later bar can.
-    let b = read("a: |rust v.map(|x| { x + 1 }) |\ntray: { c: |sh cat x |# y | }\nleaf: Leaf")
+    // Bars and brackets of code end nothing. With more behind the block, two bars say which one is meant.
+    let b = read("a: |rust v.map(|x| { x + 1 }) |\ntray: { c: ||sh cat x |# y || }\nleaf: Leaf")
     assert homes(b) == "a< tray< tray.c<tray leaf<" && b.bad.len() == 0
     assert b.scenes[0].nodes[0].lines == ["v.map(|x| { x + 1 })"] && b.scenes[0].nodes[2].lines == ["cat x |# y"]
 }

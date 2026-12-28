@@ -134,10 +134,11 @@ flowchart LR
 | `\| { style.fill: green }` | Colours the note. |
 | `\|; pot: Pot` | Adds a second card. |
 | `\| pot: Pot }` | Reports the line and leaves Pot out. The bracket still closes the box, unless it stands in quotes or in a remark. |
-| `note: \|md Seeds \| }` | A block in one line. It ends at the last bar followed by nothing, a bracket, `;` or `#`, so code may hold bars. A bracket opened behind it has to close on the same line. |
+| `note: \|md Seeds \| }` | A block in one line. When something follows it, it may hold no other bar. |
+| `code: \|rust v.map(\|x\| x) \|` | At the end of its line a block may hold any bars. |
 | `\|\|md` … `\|\|` | Two bars end at two bars, so lines inside may begin with one bar, as a Markdown table does. |
 
-Put `;` before a further statement on the same line, and a second block on a line of its own, or it becomes part of the first. In `note: |md Seeds | pot: Pot` the bar ends nothing, so the block goes on to the next line that begins with a bar. A bar inside a value, as in `title: Smile :|`, is a letter.
+Put `;` before a further statement on the same line, and a second block on a line of its own. In `note: |md Seeds | pot: Pot` the bar ends nothing, so the block goes on to the next line that begins with a bar. A bar inside a value, as in `title: Smile :|`, is a letter.
 
 An edit never replaces or removes a line that ends a block. It can add a setting on that line, in front of the closing bracket of the scene it changes. Next to a block of one line, that setting gets a line of its own. When a box or a block from above ends on the line where `scenarios` begins, a change of all scenes goes on a new line between the two. The words of a block stay as they are. A block without its closing bar is reported. Close it first, because a line added at the end of the text would become part of it.
 

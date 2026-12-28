@@ -310,29 +310,20 @@ fn bars(l: str, pipe: u64) -> u64 {
     if at < l.len && !std.text.is_ascii_space(b[at]) && !parts_here(b[at]) { at } else { pipe + 1 }
 }
 
-/// Where a block that begins and ends in one line ends: at the last `fence` behind which a statement can end, for code has bars too:
-/// `|rust v.map(|x| { x + 1 }) |`. A `{` that stays open in this line is code of a longer block: `|rust v.map(|x| {`.
+/// Where a block that begins and ends in one line ends: at the end of the line, for code has bars too: `|rust v.map(|x| { x + 1 }) |`.
+/// Before the end of the line only when no other bar could be meant. Otherwise it is the first line of a longer block.
 fn one_line(l: str, start: u64, fence: str) -> Option<u64> {
     let b: [u8] = l
-    for back in 0..l.len - start {
-        let at = l.len - 1 - back
-        if b[at] != '|' || !l[at..l.len].starts_with(fence) { continue }
-        let next = filled(l, at + fence.len)
-        if next < l.len && b[next] == '{' && !closed(l, next) { return .None }
-        if next == l.len || parts_here(b[next]) { return .Some(at) }
+    let last = l.trim_end().len
+    if l[start..last].ends_with(fence) { return .Some(last - fence.len) }
+    let only: Option<u64> = .None
+    for at in start..last {
+        if b[at] != '|' || !l[at..last].starts_with(fence) { continue }
+        if only is .Some(_) { return .None }
+        only = .Some(at)
     }
-    .None
-}
-
-/// Whether the `{` at `from` has its `}` in this line.
-fn closed(l: str, from: u64) -> bool {
-    let b: [u8] = l
-    let deep = 0u64
-    for at in from..l.len {
-        if b[at] == '{' { deep += 1 }
-        if b[at] == '}' { deep -= 1; if deep == 0 { return true } }
-    }
-    false
+    let at = only ?? return .None
+    if parts_here(b[filled(l, at + fence.len)]) { .Some(at) } else { .None }
 }
 
 /// From where the line goes on behind a block. A `{` there belongs to the block's box. Other words need a `;` first: they are named and
