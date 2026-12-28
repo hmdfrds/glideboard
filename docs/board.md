@@ -108,6 +108,21 @@ flowchart LR
 
 A cancelled press cannot count toward opening a linked card on the next click. A host forwarding messages unchanged needs no new routing. An exhaustive `Msg` match needs cases for the two added variants. `State.last_click` has an empty default. A host replacing a state should clear any pending gestures. The [routed input tests](../pkg/boardview/cancel_tests.blood) exercise cancellation before and after motion and interruption before redraw. Hardware capture loss without a focus change remains a [desktop check](https://github.com/hmdfrds/glideboard/issues/7).
 
+## Read-only comparisons
+
+`State.both` shows two texts in one picture. Nothing in it can be changed, also when a host sends a message that no control offers.
+
+| Message on a comparison | Result |
+|---|---|
+| `Tidy`, `Paint`, `Name` | No `Write`. Text, marks and selection stay. |
+| `Hold`, `Pull` and `Drop` on a card | The card stays and nothing is written. A press without a movement chooses it, or lets it go if it was chosen. |
+| `Hold`, `Pull` and `Drop` on the ground | The view moves. `Cancel` and `Escape` put it back. A press without a movement ends the choice. |
+| All others, such as `Scene`, `Look`, `Fit` and `Leave` | As on any board. `Ask` and `Enter` answer too, but the view offers no control for them here. |
+
+On every board, a `Hold` with a name that the scene does not have ends the last press and holds nothing.
+
+**Decision ([#78](https://github.com/hmdfrds/glideboard/issues/78)).** `State.editable` is the one rule for changes. The tools, the drawing of a card on its way and `State.write` ask it. Hiding the tools alone was not enough, because the message handler is public. Returning early for every message would also stop panning and choosing. A check only in `State.write` comes too late, because a dragged card would already move on the screen. A separate type for comparisons would make a wrong call impossible to write, but it changes the calls that hosts use. That would be a question for [#94](https://github.com/hmdfrds/glideboard/issues/94).
+
 ## Changes since 0.1.1
 
 The v0.1.2 pair keeps the public calls and the [readable table headings](table-headings.md) from [v0.1.1](https://github.com/hmdfrds/glideboard/issues/72). Move the caller's toolchain to 0.0.25, update both pins and run `blood pkg lock`. Check the resulting lock before committing it. Keep the UI and diff grants shown in the [caller manifest](../tools/board_consumer/package.blood.in).
