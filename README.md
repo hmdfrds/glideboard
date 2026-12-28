@@ -1,8 +1,8 @@
 # Glideboard
 
-Write a diagram, chart or illustration in a `.glide` text file. Export it as SVG, explore it in the desktop viewer or ask an agent to trace a detail back to its source. A single rule can change both the drawing and its explanation.
+Write a diagram, chart or illustration in a `.glide` text file. Export it as SVG or ask an agent to trace a detail back to its source. A single rule can change both the drawing and its explanation.
 
-[Try it locally](#try-it-locally) · [Draw a graph](#draw-the-dependencies-in-three-lines) · [Use the viewer](docs/viewer.md) · [Embed a board](docs/board.md#use-the-released-packages)
+[Try it locally](#try-it-locally) · [Draw a graph](#draw-the-dependencies-in-three-lines) · [Try the tide control on desktop](docs/viewer.md#build-and-run) · [Embed a board](docs/board.md#use-the-released-packages)
 
 ## Can 100 tarts leave on one rack?
 
@@ -17,7 +17,7 @@ Three rows of three give the bakery only 90 tarts. **Repack the top row and all 
 
 Four turned boxes fill the width exactly, 4 × 15 = 60 cm. The three rows now need 20 + 15 + 15 = 50 cm of depth. That last strip of space is worth **one extra tart per tray**.
 
-**[What happens at 49 cm?](docs/design/pictures/readme/bakery-49-light.svg)** · [Compare 51 cm](docs/design/pictures/readme/bakery-51-light.svg) · [Read the source](examples/readme/bakery.glide)
+[50 cm tray in light](docs/design/pictures/readme/bakery-light.svg) · [50 cm tray in dark](docs/design/pictures/readme/bakery-dark.svg) · **[What happens at 49 cm?](docs/design/pictures/readme/bakery-49-light.svg)** · [Compare 51 cm](docs/design/pictures/readme/bakery-51-light.svg) · [Read the source](examples/readme/bakery.glide)
 
 At **49 cm**, the turned boxes stick out by 1 cm. Even a different arrangement cannot fit ten. They need 3,000 cm² and the tray offers only 2,940 cm². At **51 cm**, the row fits with 1 cm to spare.
 
@@ -36,6 +36,8 @@ A build takes three minutes. Browser and database tests then start on separate r
   <source media="(prefers-color-scheme: dark)" srcset="docs/design/pictures/readme/pipeline-dark.svg">
   <img src="docs/design/pictures/readme/pipeline-light.svg" alt="Before the change, the browser tests finish last at minute 15. After the change, the database tests finish last at minute 14.">
 </picture>
+
+[Light timeline](docs/design/pictures/readme/pipeline-light.svg) · [Dark timeline](docs/design/pictures/readme/pipeline-dark.svg)
 
 The browser tests finish at minute 9. The pipeline waits **five more minutes** for the database. To finish sooner, shorten the database tests or the shared build.
 
@@ -56,11 +58,15 @@ build -> database -> ready
   <img src="docs/design/pictures/readme/jobs-light.svg" alt="A push starts the build. Browser and database tests branch from the build and meet again at ready.">
 </picture>
 
-Add `build -> lint -> ready` on a fourth line. The [extended file](examples/readme/jobs-lint.glide) adds one check and two arrows. [Compare the result](docs/design/pictures/readme/jobs-lint-light.svg). The graph shows dependencies. The separate timing model supplies the durations and assumes parallel runners.
+[Light graph](docs/design/pictures/readme/jobs-light.svg) · [Dark graph](docs/design/pictures/readme/jobs-dark.svg)
+
+To try an edit, copy `jobs.glide` and add `build -> lint -> ready` on a fourth line. That adds one check and two arrows. [Open the graph with lint](docs/design/pictures/readme/jobs-lint-light.svg). The graph shows dependencies. The separate timing model supplies the durations and assumes parallel runners.
 
 ## Try it locally
 
 The [Glide formats](docs/cli.md#choose-the-document-format) are experimental. Use Blood 0.0.21, Clang and `lld-link.exe` on Windows. On the shared PC, follow the [one-core queue](HANDOFF.md#working-on-this-pc).
+
+The first render uses the [supplied four-line graph](examples/readme/jobs-lint.glide). If you edited a copy, replace `examples/readme/jobs-lint.glide` with its path.
 
 From the repository root in Windows Command Prompt, [build the CLI](docs/cli.md) and render the graph and two tray depths. Choose unused output filenames. Stop if a command fails. A failed render can leave an empty or partial SVG.
 
@@ -73,6 +79,8 @@ blood build glidecli.main -o ./glide.exe
 ```
 
 Open the three SVGs in a browser. In `checks.svg`, three paths connect one build to one finish. Only `tray-49.svg` should show **DOES NOT FIT** above the turned boxes. The last render uses the default depth of 50 cm.
+
+Use SVG for the tray and café illustrations. Both exceed the desktop viewer’s limit of [255 marks per composition frame](docs/readme-examples.md#choose-a-view). You can still read their captions there. To try an interactive drawing, [drag the tide ring at Gull Point](docs/viewer.md#build-and-run).
 
 To trace the warning, inspect the 49 cm setting.
 
@@ -100,6 +108,8 @@ At a café, one person can sit along each exposed edge of a square table. Six ta
   <source media="(prefers-color-scheme: dark)" srcset="docs/design/pictures/readme/supper-dark.svg">
   <img src="docs/design/pictures/readme/supper-light.svg" alt="Six square tables in two rows leave ten exposed edges. One long row leaves fourteen.">
 </picture>
+
+[Light seating plan](docs/design/pictures/readme/supper-light.svg) · [Dark seating plan](docs/design/pictures/readme/supper-dark.svg)
 
 Seven joins leave ten seats. Five joins leave fourteen. The long arrangement needs twice the table length and room for the chairs. [See how one place setting turns to face each side](examples/readme/supper.glide).
 
