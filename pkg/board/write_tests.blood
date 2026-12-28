@@ -43,3 +43,33 @@ test "what stands below the scenes belongs to all of them" {
     let b = read("a -> b\nscenarios: { one: { c } }\nd: Late")
     assert b.scenes.len() == 2 && b.scenes[0].nodes.len() == 3 && b.scenes[1].nodes.len() == 4
 }
+
+test "a change of a scene that ends behind a block stands between the two" {
+    let text = "leaf: Leaf\r\nsteps: {\r\n  late: {\r\n    note: |md\r\n      Größe\r\n    | } }"
+    let one = put(text, "leaf", "label", "Größe }", "late")
+    assert one == text.replace("    | }", "    |; leaf.label: \"Größe }\" }")
+    let two = edited(one, [.Set { scene: "late", id: "leaf", key: "left", value: "7" }, .Set { scene: "late", id: "leaf", key: "top", value: "9" }])
+    assert two == one.replace("\" }", "\"; leaf.left: 7; leaf.top: 9 }")
+    let b = read(two)
+    assert b.bad.len() == 0 && b.scenes.len() == 2 && b.scenes[0].nodes.len() == 1 && b.scenes[0].nodes[0].left is .None
+    assert b.scenes[1].nodes[0].label == "Größe }" && b.scenes[1].nodes[0].left == .Some(7.0) && b.scenes[1].nodes[1].lines.len() == 1
+}
+
+test "a line that ends a block is never replaced or taken away" {
+    let text = "a: One\nnote: |md\n Seeds\n|; a.left: 5"
+    assert !placed(text) && edited(text, [.Tidy]) == text
+    let one = put(text, "a", "left", "7")
+    assert one == "${text}\na.left: 7" && read(one).scenes[0].nodes[0].left == .Some(7.0) && edited(one, [.Tidy]) == text
+}
+
+test "a change of all scenes never falls into a block or a box that ends in the line of the scenes" {
+    for start in ["note: |md\n Seeds\n|; ", "tray: {\n note: |md\n Seeds\n| }; ", "tray: {\n pot: Pot\n}; "] {
+        let text = "a: One\n${start}scenarios: { late: { b: Two } }"
+        let one = put(text, "a", "left", "7")
+        assert one == "${text}\na.left: 7"
+        let b = read(one)
+        assert b.bad.len() == 0 && b.scenes[0].nodes[0].left == .Some(7.0) && b.scenes[1].nodes[0].left == .Some(7.0)
+        assert b.scenes[0].nodes.len() + 1 == b.scenes[1].nodes.len()
+        assert put(one, "a", "left", "8") == one.replace("7", "8")
+    }
+}
