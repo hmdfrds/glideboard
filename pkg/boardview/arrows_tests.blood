@@ -1,0 +1,78 @@
+/// Every arrow is drawn whole, however many columns it passes: a canvas drops what it cannot hold without a word (#151).
+namespace boardview
+
+/// The board in a window that shows all of it, at the largest size at which the view fits a board.
+priv fn whole(text: str, calm: bool) -> Trial {
+    let style = DARK.style()
+    style.calm = calm
+    let (w, h) = (8192.0f32, 8192.0f32)
+    let d = Trial { s: Room { s: State.of(text), w, h, held: Held { style } }, scene: ui.Scene.new<Msg>(w, h) }
+    d.show()
+    d.wait(1500)
+    d.wait(30)
+    d
+}
+
+/// The strokes of each canvas. None may be lost on the way.
+priv fn strokes(d: Trial) -> Vec<u32> {
+    for c in d.scene.slab.v.decl.canvases { assert c.dropped == 0 }
+    [c.to - c.from for c in d.scene.slab.v.decl.canvases]
+}
+
+/// The tips of each canvas.
+priv fn heads(d: Trial) -> Vec<u64> {
+    let all: Vec<u64> = []
+    for c in d.scene.slab.v.decl.canvases {
+        let n = 0u64
+        for t in d.scene.slab.v.decl.tris { if t.node == c.node { n += 1 } }
+        all.push(n)
+    }
+    all
+}
+
+/// The strokes that are lights on their way.
+priv fn running(d: Trial) -> u32 {
+    let n = 0u32
+    for m in d.scene.slab.v.decl.drift { if m is ui.canvas.Drift.Slide { period_ns: _ } { n += 1 } }
+    n
+}
+
+priv fn sum(all: Vec<u32>) -> u32 { let n = 0u32; for x in all { n += x }; n }
+
+priv fn chain(many: u64, after: str) -> str { "direction: down\n${std.text.join(["n${k}" for k in 0..many], " -> ")}\nn0 -> n${many - 1}${after}" }
+
+// The numbers are the strokes that Blood 0.0.25 painted and dropped before #151, together: measured on 4c619163 in a view of 8192 by 8192,
+// with lights that stand still. The 1050 had a dashed line under the light, which takes as many strokes as a plain one.
+
+test "a board whose arrows fit is painted in the same canvases as before" {
+    let d = whole("a -> h\na -> g\nb -> h\na -> b -> c -> d -> e -> f -> g -> h", false)
+    assert strokes(d) == [240, 16, 12, 4] && heads(d) == [3, 3, 3, 1]
+    assert strokes(whole("a -> b -> c", false)) == [8]
+    // A canvas that is full to the last stroke is not parted.
+    assert strokes(whole("direction: down\na -> l\na -> k\nb -> l\na -> b -> c -> d -> e -> f -> g -> h -> i -> j -> k -> l", false)) == [256, 16, 12, 12, 8]
+}
+
+test "three long arrows are drawn whole, and only their canvas is parted" {
+    let d = whole("a -> m\na -> l\nb -> m\na -> b -> c -> d -> e -> f -> g -> h -> i -> j -> k -> l -> m", false)
+    let all = strokes(d)
+    // Before: 256 and 164 dropped, 16, 12, 12, 12.
+    assert sum(all) == 472 && all.len() == 6 && all[0] + all[1] == 420 && all[2] == 16
+    // Blood lays a tip over the lines of earlier canvases and under those of its own, so all three stand in the first one.
+    assert heads(d) == [3, 0, 3, 3, 3, 3]
+}
+
+test "a tip at each end or at none, in a group that is parted" {
+    let d = whole("a <-> m\na -- l\nb <-> m: { style.stroke-dash: 3 }\na -> b -> c -> d -> e -> f -> g -> h -> i -> j -> k -> l -> m", false)
+    assert strokes(d).len() == 6 && heads(d) == [4, 0, 3, 3, 3, 3]
+}
+
+test "one arrow that needs more than two canvases is drawn whole, also with a light on it" {
+    let plain = whole(chain(67, ""), false)
+    assert sum(strokes(plain)) == 788 && plain.scene.slab.v.decl.tris.len() == 67
+    let light = chain(67, ": { style.animated: true }")
+    assert sum(strokes(whole(light, true))) == 1050
+    // How many strokes the running lights take was not measured. Each of the 131 curves of the long arrow has one (two for each card that it
+    // passes and one more, `routes` in route.blood), and they come on top.
+    let lit = whole(light, false)
+    assert running(lit) >= 131 && sum(strokes(lit)) == 788 + running(lit)
+}

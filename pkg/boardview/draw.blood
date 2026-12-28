@@ -564,34 +564,74 @@ priv fn edge_ink(s: board.Scene, shot: Shot, e: board.Edge, t: Tones, at: str) -
 
 priv fn point(p: board.Pt) -> ui.canvas.Pt { ui.canvas.Pt.new(p.x, p.y) }
 
-/// One canvas holds 256 strokes, and a curve takes up to 16, twice with a light on it: so a large board has several.
-priv fn arrows(mut v: ui.View<Msg>, scene: board.Scene, shot: Shot, t: Tones, at: str, w: f32, h: f32, calm: bool) {
-    let all = shot.routes
-    for part in 0..(all.len() + 2) / 3 {
-        v.canvas("arrows ${part}", ui.Size { w, h }) { mut c, _ =>
-            for n in part * 3..std.num.min(part * 3 + 3, all.len()) {
-                let r = all[n]
-                let e = scene.edges[r.edge]
-                let ink = edge_ink(scene, shot, e, t, at)
-                let k = std.num.clamp(shot.zoom, 0.45, 1.2)
-                let tip = 10.0 * k
-                for ix in 0..r.curves.len() {
-                    let q = r.curves[ix]
-                    let off = r.into.step(tip * 0.8)
-                    let start = r.out.step(tip * 0.8)
-                    let end = if ix + 1 == r.curves.len() && !e.plain { ui.canvas.Pt.new(q.d.x + off.x, q.d.y + off.y) } else { point(q.d) }
-                    let from = if ix == 0 && e.back { ui.canvas.Pt.new(q.a.x + start.x, q.a.y + start.y) } else { point(q.a) }
-                    let plain = ui.canvas.StrokeStyle { width: 1.6 * k, ink, caps: ui.CAP_ROUND }
-                    c.cubic_bezier(from, point(q.b), point(q.c), end, if e.dashed { ui.canvas.StrokeStyle { width: 1.6 * k, ink, dash_period: 8.0 * k, dash_duty: 0.5, caps: ui.CAP_DASH } } else { plain })
-                    // Lights that run along the way of the data: each piece of the curve has one, and hands it to the next. Where movement is not wanted
-                    // they stand still in the middle of it.
-                    if e.flows { c.cubic_bezier(from, point(q.b), point(q.c), end, ui.canvas.StrokeStyle { width: 4.0 * k, ink: ui.Color.from_rgb(mix(if hue(tone(scene, e.from)) is .Some(x) { x } else { t.accent }, t.ink, 0.35), ink.a), s0: if calm { 0.42 } else { 0.0 }, s1: if calm { 0.58 } else { 0.16 }, caps: ui.CAP_ROUND, drift: if calm { .Still } else { .Slide { period_ns: 900_000_000 } } }) }
-                }
-                if !e.plain { head(mut c, r.tip, r.into, tip, ink) }
-                if e.back { head(mut c, r.start, r.out, tip, ink) }
-            }
+/// How many arrows share a canvas. In one canvas the tips lie under the lines, so other groups would change what lies on top where arrows cross.
+priv const TOGETHER: u64 = 3
+
+/// What one canvas paints: the tips of these arrows, and curves as arrow and curve.
+priv struct Sheet { tips: Vec<u64> = [], curves: Vec<(u64, u64)> = [] }
+
+/// A canvas drops the strokes past `CTX_STROKES` without a word (#151), so a curve that does not fit begins the next one. The tips of a group stay in
+/// its first canvas: there they lie under all its lines, as they would if one canvas held everything. They always fit: six at most, and it
+/// holds 128. How many strokes a curve becomes is for Blood to say: each is painted on a spare canvas first, by the same function.
+/// Tests: arrows_tests.blood.
+priv fn sheets(scene: board.Scene, shot: Shot, t: Tones, inks: Vec<ui.Color>, calm: bool) -> Vec<Sheet> {
+    let all: Vec<Sheet> = []
+    let spare = ui.canvas.Ctx.new(ui.Rect.zero(), 0)
+    let (first, used) = (0u64, 0u64)
+    for n in 0..shot.routes.len() {
+        if n % TOGETHER == 0 { first = all.len(); used = 0; all.push(Sheet {}) }
+        all[first].tips.push(n)
+        for ix in 0..shot.routes[n].curves.len() {
+            spare.begin()
+            stretch(mut spare, scene, shot, t, inks[n], calm, n, ix)
+            if used + spare.len() > ui.canvas.CTX_STROKES { used = 0; all.push(Sheet {}) }
+            let last = all.len() - 1
+            all[last].curves.push((n, ix))
+            used += spare.len()
         }
     }
+    all
+}
+
+priv fn arrows(mut v: ui.View<Msg>, scene: board.Scene, shot: Shot, t: Tones, at: str, w: f32, h: f32, calm: bool) {
+    // Once for each arrow, not for each of its curves: with a chosen card it compares names.
+    let inks = [edge_ink(scene, shot, scene.edges[r.edge], t, at) for r in shot.routes]
+    let all = sheets(scene, shot, t, inks, calm)
+    for part in 0..all.len() {
+        v.canvas("arrows ${part}", ui.Size { w, h }) { mut c, _ =>
+            for n in all[part].tips { tips(mut c, scene, shot, inks[n], n) }
+            for (n, ix) in all[part].curves { stretch(mut c, scene, shot, t, inks[n], calm, n, ix) }
+        }
+    }
+}
+
+/// How thick arrows are at this size of the board.
+priv fn thick(zoom: f32) -> f32 { std.num.clamp(zoom, 0.45, 1.2) }
+
+priv fn tips(mut c: ui.canvas.Ctx, scene: board.Scene, shot: Shot, ink: ui.Color, n: u64) {
+    let r = shot.routes[n]
+    let e = scene.edges[r.edge]
+    let tip = 10.0 * thick(shot.zoom)
+    if !e.plain { head(mut c, r.tip, r.into, tip, ink) }
+    if e.back { head(mut c, r.start, r.out, tip, ink) }
+}
+
+/// One curve of an arrow with its light.
+priv fn stretch(mut c: ui.canvas.Ctx, scene: board.Scene, shot: Shot, t: Tones, ink: ui.Color, calm: bool, n: u64, ix: u64) {
+    let r = shot.routes[n]
+    let e = scene.edges[r.edge]
+    let k = thick(shot.zoom)
+    let tip = 10.0 * k
+    let q = r.curves[ix]
+    let off = r.into.step(tip * 0.8)
+    let start = r.out.step(tip * 0.8)
+    let end = if ix + 1 == r.curves.len() && !e.plain { ui.canvas.Pt.new(q.d.x + off.x, q.d.y + off.y) } else { point(q.d) }
+    let from = if ix == 0 && e.back { ui.canvas.Pt.new(q.a.x + start.x, q.a.y + start.y) } else { point(q.a) }
+    let plain = ui.canvas.StrokeStyle { width: 1.6 * k, ink, caps: ui.CAP_ROUND }
+    c.cubic_bezier(from, point(q.b), point(q.c), end, if e.dashed { ui.canvas.StrokeStyle { width: 1.6 * k, ink, dash_period: 8.0 * k, dash_duty: 0.5, caps: ui.CAP_DASH } } else { plain })
+    // Lights that run along the way of the data: each piece of the curve has one, and hands it to the next. Where movement is not wanted
+    // they stand still in the middle of it.
+    if e.flows { c.cubic_bezier(from, point(q.b), point(q.c), end, ui.canvas.StrokeStyle { width: 4.0 * k, ink: ui.Color.from_rgb(mix(if hue(tone(scene, e.from)) is .Some(x) { x } else { t.accent }, t.ink, 0.35), ink.a), s0: if calm { 0.42 } else { 0.0 }, s1: if calm { 0.58 } else { 0.16 }, caps: ui.CAP_ROUND, drift: if calm { .Still } else { .Slide { period_ns: 900_000_000 } } }) }
 }
 
 priv fn head(mut c: ui.canvas.Ctx, tip: board.Pt, side: board.Side, size: f32, ink: ui.Color) {
