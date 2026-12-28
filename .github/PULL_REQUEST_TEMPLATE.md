@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | | | |
 
-<!-- One row per criterion. Include a negative control. Use Pass, Fail, Partial or Not run. Explain gaps and identify the last completed step after an interruption. -->
+<!-- Link the Windows run and attempt for this pair and record its tested merge SHA. One row per criterion. Include a negative control. Use Pass, Fail, Partial or Not run. Explain gaps and identify the last completed step after an interruption. -->
 
 | Criterion | Fixture and command or steps | Expected | Observed | Status |
 | --- | --- | --- | --- | --- |

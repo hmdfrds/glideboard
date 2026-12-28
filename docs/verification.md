@@ -4,6 +4,18 @@ Run `python tools/verify.py` for all six default groups. To split the work acros
 
 Use [Python 3.9+, Blood 0.0.21 and a compatible native toolchain](../CONTRIBUTING.md#verify-locally). On the shared PC, **submit every build or test run manually through the [one-core queue](../HANDOFF.md#working-on-this-pc)**. Substitute the entire verification command for `blood test` in that recipe. Set `BLOOD_UI_FORCE_WARP=1` inside the queue shell for every group. Wait for the previous job to finish. The verifier sets one job and one thread but does not enter the queue.
 
+## Windows on pull requests
+
+The [workflow](../.github/workflows/windows.yml) checks the [PR test merge](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request) on a standard GitHub-hosted Windows 2025 machine. It checks both parents against the event and prints the three commits. One job shares the compiler install and the verifier's four builds. Splitting by group would rebuild the viewer and CLI. Reconsider that choice if timings show a slow group dominates the run. A newer push [cancels obsolete work](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) for that PR.
+
+1. Run the review tool's offline tests. Install [Blood 0.0.21](https://github.com/anomalyco/blood/releases/tag/v0.0.21) with a pinned installer and archive digest. Use the image's LLVM, Chrome and Windows software renderer.
+2. Run all six groups with both browser probes. Require a complete coverage report for this merge, positive native execution and browser evidence. A default run without Chrome can finish with `browser: false` and fails this requirement.
+3. Use the fetched dependencies offline for the board header, code spacing, comparison sign and drag checks. Separately fetch the [released board pair](board.md#check-a-pinned-consumer) from an empty cache using the tag, commit and both hashes. This tests public installation of that release. The earlier steps test the proposed sources.
+
+The [token](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions) can read contents. Checkout discards credentials. Keep [action pins](https://docs.github.com/en/actions/reference/security/secure-use) at full commits. Keep secrets, private logs and writable shared caches out of the job. Use the [fork review procedure](../CONTRIBUTING.md#check-a-pull-request) before allowing outside code to run.
+
+Record the run link, attempt, base, head and tested merge in the PR. Check the log for actual counts and all steps. Resolve conflicts and rerun on the current pair after changes. A cancelled, skipped or pending run leaves verification incomplete. Repeat historical comparisons with the relevant old source when a change needs them. Physical input, assistive technology and participant trials still need their own evidence.
+
 ## Find a group
 
 ```sh

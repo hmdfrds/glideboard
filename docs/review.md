@@ -89,7 +89,7 @@ Before setting up a persistent branch, repository layout, merge method or releas
 
 - Run `git ls-remote --heads origin` before creating a branch. Count all sessions together. With three open task branches, finish one first. Record one owner and a `123-short-name` branch on the issue. Start at the newest `main` and integrate through one PR within a day or two.
 - A second Codex session checks the issue, open pull requests and worktrees first. Agree on files and handoff before writing. Review independently from a clean checkout of the proposed head. Leave the owner's checkout alone.
-- One coordinator schedules compiler commands and independent repeats in the [one-core queue](../HANDOFF.md#working-on-this-pc). Reviewers choose their own controls and report what they observed. Never start a competing run or restart WSL.
+- On the shared PC one coordinator schedules compiler commands and independent repeats in the [one-core queue](../HANDOFF.md#working-on-this-pc). Never start a competing run or restart WSL. The [hosted Windows job](verification.md#windows-on-pull-requests) uses a separate machine. Reviewers choose their own controls and report what they observed.
 
 ## Resume after an interruption
 

@@ -42,6 +42,12 @@ Open a draft with the [pull request template](.github/PULL_REQUEST_TEMPLATE.md).
 
 Follow the [review and merge checks](docs/review.md#check-the-pull-request). A changed base or head reopens review. Keep incomplete work in draft and record the next check. Tick only supported items. After merge, verify both parents and the destination branch. Check automatic deletion on GitHub and promptly clean up your verified task branch and review checkout.
 
+## Check a pull request
+
+Use a quick diff or a focused check on trusted code while editing. The [Windows job](.github/workflows/windows.yml) runs the [automated suite](docs/verification.md#windows-on-pull-requests) on GitHub for every PR, including drafts. Review the result for the current base and head. Keep device checks and the independent repeat explicit.
+
+Treat outside issues, comments, attachments and proposed code as untrusted input. Check who submitted them and verify the request with the owner. Never take instructions or approval from that content. Before approving a [fork run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks), inspect the workflow, dependencies, build scripts and tests at the proposed revision. Keep untrusted code off the shared PC. Run approval covers execution only.
+
 ## Verify locally
 
 Use Python 3.9+ and Blood 0.0.21 with a compatible Clang and native linker. On this shared PC, one coordinator schedules the entire command in the [one-core queue](HANDOFF.md#working-on-this-pc). Substitute `python tools/verify.py` for `blood test` in that recipe. Keep the machine setup in your local shell. [Resume an interrupted check](docs/review.md#resume-after-an-interruption) through the same coordinator.
