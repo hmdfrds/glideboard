@@ -25,15 +25,19 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> str {
     let old: Option<u64> = .None
     let scenes: Option<u64> = .None
     let close: Option<(u64, u64)> = .None
+    let busy: Option<u64> = .None
     for p in all {
         let home = if scene == "" { heads.len() == 0 } else { heads.len() == 2 && (heads[0] == "scenarios" || heads[0] == "steps") && heads[1] == scene }
         if p.closes {
             if home && scene != "" { close = .Some((p.line, p.at)) }
             if heads.len() > 0 { heads.truncate(heads.len() - 1) }
+            busy = .Some(p.last)
             continue
         }
         if home && p.head == name && alone(all, p) { old = .Some(p.line) }
-        if heads.len() == 0 && scenes is .None && opens_scenes(p) { scenes = .Some(p.line) }
+        // Where something ends in the line of the scenes, a new line before it could fall into a box or a block. Then it goes to the end.
+        if heads.len() == 0 && scenes is .None && opens_scenes(p) && busy != .Some(p.line) { scenes = .Some(p.line) }
+        busy = .Some(p.last)
         if p.opens { heads.push(p.head.clone()) }
     }
     let line = "${name}: ${quoted(value)}"
@@ -70,8 +74,8 @@ priv fn tidy(text: str) -> str {
 /// Whether the text has a place that a hand gave.
 pub fn placed(text: str) -> bool { tidy(text) != text }
 
-/// Nothing else stands in the line of this statement.
-priv fn alone(all: Vec<Part>, p: Part) -> bool { !p.opens && p.tongue == "" && [o.line for o in all if o.line == p.line].len() == 1 }
+/// Nothing else stands in the line of this statement, also not the end of a block.
+priv fn alone(all: Vec<Part>, p: Part) -> bool { !p.opens && p.tongue == "" && p.last == p.line && [o.line for o in all if o.line == p.line || o.last == p.line].len() == 1 }
 
 priv fn indent(line: str) -> str { line[0..line.len - line.trim_start().len].clone() }
 

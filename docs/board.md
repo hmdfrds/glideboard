@@ -91,6 +91,51 @@ flowchart LR
 
 `s.on(move msg)` can return no outward action, `Open`, `Close`, `Ask`, `Enter` or `Write`. An edit may already be visible in `s.text` before it is saved. Treat `Write` as intent. A host with the required permissions can use `board.edited` on verified current text, then commit conditionally. On a conflict show the latest content and require a fresh decision. Never replace a file with an old copy of `s.text`. [#6](https://github.com/hmdfrds/glideboard/issues/6) tracks a separate window and real concurrent edits.
 
+## Text behind a block
+
+A block is one value: a note in `|md` or code such as `|js`, up to the next `|`. What follows that `|` in the same line is read like any other text of a board. Both trays below end before Leaf, and Leaf stands outside.
+
+```text
+tray: {                 tray: {
+  note: |md               note: |md
+    Seeds                   Seeds
+  |                       | }
+}                       leaf: Leaf
+leaf: Leaf
+```
+
+```mermaid
+flowchart LR
+ E["The bar that ends a block"] --> N{"What follows?"}
+ N -->|"Nothing or a # remark"| L["Next line"]
+ N -->|"A closing bracket"| C["Its box ends here"]
+ N -->|"An opening bracket"| O["Settings of the block's box"]
+ N -->|"A semicolon"| S["The next statement"]
+ N -->|"Other words"| B["Named as unreadable. Brackets still count."]
+```
+
+| Text | Reading |
+|---|---|
+| `\| }` | Ends the block and the box around it. |
+| `\| { style.fill: green }` | Colours the note. |
+| `\|; pot: Pot` | Adds a second card. |
+| `\| pot: Pot }` | Reports the line. Leaves out Pot and still closes the box. |
+| `note: \|md Seeds \| }` | A block in one line ends at the first bar with one of these behind it. In `\|js x \|\| y \|` that is the last one. |
+
+An edit never replaces, removes or splits a line that ends a block. A change of one scene goes in front of that scene's closing bracket. A change of all scenes goes to the end of the text when `scenarios` does not begin its own line. In both cases the block keeps its words.
+
+### Why one reading of the line
+
+[#92](https://github.com/hmdfrds/glideboard/issues/92) began with a lost bracket: the reader dropped everything behind the closing bar, so Leaf moved into the tray. Three ways were compared on that example.
+
+| Choice | Result |
+|---|---|
+| Look only for a closing bracket behind the bar | Repairs the example. The next statement, a remark or an opening bracket would each need another exception. |
+| Accept brackets and report everything after a semicolon | Safe for edits. Rejects text that D2 accepts. |
+| **Cut the rest of the line with the same function as every other line** | One rule for remarks, brackets, names and the next block. Edits must know which lines end a block. |
+
+The third follows [D2](https://github.com/terrastruct/d2/blob/v0.12.0/d2parser/parse.go), where a block string is an ordinary value. After any value, its `parseMap` accepts a new line, `;`, `}` or `#` and reports other text up to the next of them. One difference stays: a line of a longer block that begins with a bar ends it, so a Markdown table needs another form. Reconsider the choice if a real board needs a bar at the beginning of a line.
+
 ## Cancellation and release
 
 An interrupted drag must leave the selection, document and original camera intact. Send `Msg.Cancel` for a lost pointer. Send `Msg.Escape` for the key, even if no new frame has appeared since the press. The state decides whether to cancel the grab, clear a selection or close the view. A successful release after moving a card sends one `Write` request with both coordinates.
