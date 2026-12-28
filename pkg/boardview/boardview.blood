@@ -1,5 +1,5 @@
 /// One board as it is looked at: which scene, where, and what a hand does with it. What it changes comes out as edits of the text, for only the
-/// place around can write the file; until that is done they are already seen. draw.blood draws it. Tests: boardview_tests.blood.
+/// place around can write the file; until that is done they are already seen. draw.blood draws it. Tests: boardview_tests.blood and comparison_tests.blood.
 namespace boardview
 
 /// Where somebody looks: `x` and `y` are where the corner of the board stands in its room.
@@ -28,7 +28,7 @@ pub struct State {
     /// Drawn with nothing at first, so that they fade in (`State.grown`). `turned`: once round since then.
     fresh: Vec<str> = []
     turned: bool = false
-    /// It shows two texts in one picture (`State.both`): it can be looked at from everywhere, and nothing on it can be changed.
+    /// It shows two texts in one picture (`State.both`): it can be looked at from everywhere, and nothing on it can be changed (`State.editable`).
     compared: bool = false
     /// What is said above it when it is large, in place of the tools that it does not have.
     about: str = ""
@@ -99,6 +99,12 @@ pub fn State.light(mut s: State, name: str) -> bool {
     s.fit = true
     true
 }
+
+/// Hiding the tools is not enough, for a host can send any message itself. So the drawing of a change and `State.write` ask here too (#78).
+fn State.editable(s: State) -> bool { !s.compared }
+
+/// The card on its way, as it may be drawn. On a comparison it stays where it is.
+fn State.placing(s: State) -> Option<(str, f32, f32)> { if s.editable() { s.hand.clone() } else { .None } }
 
 fn State.now(s: State) -> board.Scene { s.board.scenes[s.scene].clone() }
 
@@ -177,7 +183,10 @@ pub fn State.on(mut s: State, move msg: Msg) -> Option<Out> {
         .Ask => if s.now().nodes.find_index(|n| n.id == s.at) is .Some(ix) { let n = s.now().nodes[ix].clone(); return .Some(.Ask { id: n.id.clone(), words: if n.label != "" { n.label.clone() } else { n.id.clone() } }) }
         .Look(cam) => { s.cam = cam; s.fit = false }
         .Hold { id, x, y, left, top, cam } => {
+            // A new press ends the last one, whatever it hits.
             s.cancel_grab()
+            // The picture may be older than the text. The empty name is the ground.
+            if id != "" && !s.now().nodes.any(|n| n.id == id) { return .None }
             s.grab = .Some(Grab { id, x, y, left, top, cam: s.cam, fit: s.fit })
             s.cam = cam
             s.fit = false
@@ -209,8 +218,9 @@ pub fn State.on(mut s: State, move msg: Msg) -> Option<Out> {
     .None
 }
 
-/// Seen at once, and handed out for the file.
+/// Seen at once, and handed out for the file. The only way out for an edit.
 priv fn State.write(mut s: State, move edits: Vec<board.Edit>) -> Option<Out> {
+    if !s.editable() { return .None }
     let text = board.edited(s.text, edits)
     s.take(text)
     .Some(.Write(move edits))
