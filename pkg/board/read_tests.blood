@@ -157,3 +157,19 @@ test "lines that end in CR LF give the same words and the same line numbers" {
     assert homes(a) == homes(b) && a.scenes[0].nodes[1].lines == ["Seeds", "", "Pots"] && b.scenes[0].nodes[1].lines == a.scenes[0].nodes[1].lines
     assert a.bad.len() == 1 && b.bad.len() == 1 && b.bad[0].0 == 5 && a.bad[0].0 == 5 && b.scenes[0].nodes[2].line == 6
 }
+
+test "an arrow joins names with letters of two, three and four bytes, with every sign" {
+    for (sign, joined, back, plain) in [("->", "Größe>Töpfe", false, false), ("<-", "Töpfe>Größe", false, false), ("<->", "Größe>Töpfe", true, false), ("--", "Größe>Töpfe", false, true)] {
+        let b = read("Größe ${sign} Töpfe: passt")
+        std.test.assert_eq_str(sign, told(b.scenes[0]), "Größe Töpfe | ${joined}:passt")
+        assert b.bad.len() == 0 && b.scenes[0].edges[0].back == back && b.scenes[0].edges[0].plain == plain
+    }
+    let b = read("水 -> 🌱 -> Erde: fits\nBeet: { Größe -> 🌱 }")
+    assert told(b.scenes[0]) == "水 🌱 Erde Beet Beet.Größe Beet.🌱 | 水>🌱:fits 🌱>Erde:fits Beet.Größe>Beet.🌱:" && b.bad.len() == 0
+    // One name of these two is enough, on either side, and `-` or `<` alone is a letter of a name.
+    for (text, says) in [("pot -> Süß-sauer", "pot Süß-sauer | pot>Süß-sauer:"), ("Größe < 3 -> pot", "Größe < 3 pot | Größe < 3>pot:")] {
+        let b = read(text)
+        std.test.assert_eq_str(text, told(b.scenes[0]), says)
+        assert b.bad.len() == 0
+    }
+}
