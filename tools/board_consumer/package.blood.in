@@ -2,7 +2,7 @@ Package {
     name: "boardproof"
     entry: "boardproof.main"
     caps: []
-    toolchain: "0.0.21"
+    toolchain: "0.0.25"
     deps: [
         Dep { name: "board", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", PIN, path: "pkg/board" } }
         Dep { name: "boardview", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", PIN, path: "pkg/boardview" }, allow_ffi: true }

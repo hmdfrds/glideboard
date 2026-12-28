@@ -35,11 +35,11 @@ In both appearances the top of the canvas started at 236.55 points. The earlier 
 
 ## Check it with a headless window
 
-Follow the [one-core queue](../HANDOFF.md#working-on-this-pc) on the shared PC. Use the local package cache, software rendering and a new output folder. For a comparison, supply a trusted local checkout from before the change. Omit `--before` to test just the current viewer.
+Follow the [one-core queue](../HANDOFF.md#working-on-this-pc) on the shared PC. Use the local package cache, software rendering and a new output folder. These commands test the current viewer. To repeat the original comparison, use Blood 0.0.21 and [the pre-upgrade checker](https://github.com/hmdfrds/glideboard/tree/5dccb1ef597ff7fbd77c68d67b9e8667550d9ffd). Add `--before PATH_TO_OLD_CHECKOUT` to that revision's script with a trusted checkout from before the drag fix.
 
 ```sh
 blood test cmd/view
-python tools/check_drag.py .wt/drag --before PATH_TO_OLD_CHECKOUT
+python tools/check_drag.py .wt/drag
 ```
 
 The [script](../tools/check_drag.py) builds a disposable viewer with an [event driver](../tools/capture_drag.blood.in). It sends press, move and release through the window and presents each result before sending the next event. It checks the bar, the ring, the caption height and the final value. One reference to `a` instead of ten is the control. The short caption fits throughout.

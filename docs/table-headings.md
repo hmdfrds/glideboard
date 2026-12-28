@@ -53,16 +53,16 @@ The Dark title uses half opacity when Stock is selected. The Light title needs f
 
 ## Repeat the comparison
 
-Use the [one-core queue](../HANDOFF.md#working-on-this-pc) for each command. Use a new output folder and substitute a trusted checkout of `v0.1.0` for `BASE`. Its two package directories match the parent of the heading fix.
+Use the [one-core queue](../HANDOFF.md#working-on-this-pc) for each command. Use Blood 0.0.25 and a new output folder for the current four pictures.
 
 ```sh
 blood test pkg/boardview
-python tools/check_board_headers.py market-pictures --before BASE
+python tools/check_board_headers.py market-pictures
 python tools/test_board_headers.py
 ```
 
-The [tests](../pkg/boardview/headers_tests.blood) include nested fills, signed renames, clicking the stripe, fading and a rounding boundary. The [picture check](../tools/check_board_headers.py) draws both themes at 480 × 128, highlights Stock and compares all four images. Pixels outside the Sales heading must stay unchanged. Without `--before` it checks the current four pictures alone.
+The [tests](../pkg/boardview/headers_tests.blood) include nested fills, signed renames, clicking the stripe, fading and a rounding boundary. The [picture check](../tools/check_board_headers.py) draws both themes at 480 × 128, highlights Stock and compares all four images. To repeat the historical comparison, use Blood 0.0.21 in [the heading release](https://github.com/hmdfrds/glideboard/tree/2149dd3da1d58879aa2f4f47858b3ec0e36a4e09) and add `--before BASE` to that revision's picture command. Substitute a clean `v0.1.0` checkout for `BASE`. In that comparison the pixels outside the Sales heading must stay unchanged.
 
 The [negative controls](../tools/test_board_headers.py) change copies of the saved pictures in memory. They remove letters, reduce contrast, strip alpha and substitute an unselected image for the focus view. The pixel check looks for strong ink across each title, the selected border of Stock and the dimmed body of Sales. The Blood tests check the actual words and positions. A screenshot alone cannot establish that every letter is readable.
 
-The original [package pair](board.md#original-transfer) remains at `v0.1.0`. Use the [0.1.1 pair](https://github.com/hmdfrds/glideboard/issues/72) for this treatment and repeat the [caller trial](https://github.com/hmdfrds/glideboard/issues/5) before adoption.
+The original [package pair](board.md#original-transfer) remains at `v0.1.0`. The [0.1.1 pair](https://github.com/hmdfrds/glideboard/issues/72) introduced this treatment. See the [current toolchain and package pins](board.md#use-the-released-packages) and repeat the [caller trial](https://github.com/hmdfrds/glideboard/issues/5) before adoption.

@@ -16,7 +16,9 @@ The read-only [composition reader](docs/composition.md) evaluates local parts, a
 
 The [private dependency trial](https://github.com/hmdfrds/glideboard/issues/2) and [package transfer](https://github.com/hmdfrds/glideboard/issues/4) produced [`board` and `boardview` v0.1.0](docs/board.md#original-transfer). Both point to [`271d425`](https://github.com/hmdfrds/glideboard/commit/271d425da746230e1de567723644f070d595e70a). [#20](https://github.com/hmdfrds/glideboard/issues/20) separates cancellation and release. Use the [external consumer](docs/board.md#check-a-pinned-consumer) to check the tag. The application owner handles [adoption in #5](https://github.com/hmdfrds/glideboard/issues/5).
 
-The `0.1.1` patch for [#72](https://github.com/hmdfrds/glideboard/issues/72) adapts the [table heading fix](docs/table-headings.md) to `Held.style`. Keep the two packages at one revision and verify the exact release commit in that issue. [Workspace #335](https://github.com/hmdfrds/workspace/issues/335) owns the application migration.
+The `0.1.1` patch for [#72](https://github.com/hmdfrds/glideboard/issues/72) adapts the [table heading fix](docs/table-headings.md) to `Held.style`. [Workspace #335](https://github.com/hmdfrds/workspace/issues/335) owns the original application migration.
+
+For Blood 0.0.25, use the [paired package guide](docs/board.md#use-the-released-packages). [#138](https://github.com/hmdfrds/glideboard/issues/138) tracks the v0.1.2 tag, full commit, package hashes and fresh installation. Check that record before adoption.
 
 ## Board transfer
 
@@ -27,7 +29,8 @@ flowchart LR
   T["#2: two tiny packages from a private repository"] --> F["#4: take the code, free it from look and desk"]
   F --> V["tag v0.1.0"]
   V --> P["#72 · 0.1.1 table headings"]
-  P --> W["#5 · Workspace takes the pair"]
+  P --> R["#138 · 0.1.2 on Blood 0.0.25"]
+  R --> W["#5 · Workspace takes the pair"]
   V --> A["#6 own window, #7 large boards, #8 does an AI change it with one line"]
   I["#3: visual language, illustrated proposal and trials"]
 ```
@@ -106,7 +109,7 @@ For comparisons use the [named commit](#the-transfer-commit-is-known). Follow th
 
 ## Working on this PC
 
-- Blood 0.0.21: `C:/Users/Firda/tools/blood-0.0.21/bin`. Its source and guide, only to read: `C:/Users/Firda/src/blood-v0.0.21`.
+- Put [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25) first on the command path for the queued process. Keep the older installation for historical comparisons.
 - **Every run of the compiler goes through the line of this PC**, one core, 30 minutes at most:
   `python C:/Users/Firda/Projects/games/.wt/salt-of-the-house-83-cool/tools/cool.py --desk --minutes 10 --memory 3 -- blood test`
   with `BLOOD_JOBS=1`, `BLOOD_THREADS=1` and `BLOOD_CC=C:/Users/Firda/Projects/games/tools/LLVM-20.1.8/bin/clang.exe`, and the `bin` of Blood in `PATH`.

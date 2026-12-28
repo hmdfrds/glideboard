@@ -63,4 +63,4 @@ Each group of linked chains counts as one graph block plus its distinct nodes an
 
 Run [the viewer](viewer.md) to control a value or [export a still](cli.md#render-one-scene) with `glide render`. Both consume the same evaluated panels and bindings as `glide inspect`.
 
-The [reader tests](../pkg/glide/glide_tests.blood) exercise failed reads and byte positions. The [example tests](../pkg/glide/example_tests.blood) check the two drawings above. The full package test command is `blood test` with Blood 0.0.21. Follow the [local run instructions](../HANDOFF.md#working-on-this-pc) on the shared machine.
+The [reader tests](../pkg/glide/glide_tests.blood) exercise failed reads and byte positions. The [example tests](../pkg/glide/example_tests.blood) check the two drawings above. The full package test command is `blood test` with Blood 0.0.25. Follow the [local run instructions](../HANDOFF.md#working-on-this-pc) on the shared machine.

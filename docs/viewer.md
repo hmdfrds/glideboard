@@ -8,7 +8,7 @@ The [source for Gull Point](../examples/harbour.glide) gives the water, the grip
 
 ## Build and run
 
-Use Blood 0.0.21 from the root of the repository. The native UI needs a supported desktop backend, Clang and a native linker. Windows is the platform checked here. On the shared machine use the [one-core queue](../HANDOFF.md#working-on-this-pc) for each compiler or rendering command.
+Use Blood 0.0.25 from the root of the repository. The native UI needs a supported desktop backend, Clang and a native linker. Windows is the platform checked here. On the shared machine use the [one-core queue](../HANDOFF.md#working-on-this-pc) for each compiler or rendering command.
 
 ```sh
 blood pkg fetch

@@ -4,13 +4,13 @@ Use [`pkg/board`](../pkg/board/) for `.board` text, layout, routing, comparisons
 
 ## Use the released packages
 
-Pin `board` and `boardview` together. Version `0.1.1` adds [readable table headings](table-headings.md). It keeps the `0.1.0` API and uses the colours and sizes in `Held.style`. Check [#72](https://github.com/hmdfrds/glideboard/issues/72) for the published tag, full commit and both package hashes before adopting it. The pair covers `.board` files. The `.glide` programs remain experimental.
+Use Blood 0.0.25 and pin `board` and `boardview` together. Check [the v0.1.2 release record](https://github.com/hmdfrds/glideboard/issues/138) for the published tag, full commit, both package hashes and a successful fresh installation before adopting it. These packages read `.board` files. The `.glide` programs remain experimental.
 
-The [small external caller](../tools/board_consumer/package.blood.in) imports both packages. Replace each `PIN` with `tag: "v0.1.1"`. Keep the UI dependency and explicit grants in that example. A host using both can put these declarations in its `deps` list.
+The [small external caller](../tools/board_consumer/package.blood.in) imports both packages. Replace each `PIN` with `tag: "v0.1.2"`. Keep the UI dependency and explicit grants in that example. A host using both can put these declarations in its `deps` list.
 
 ```blood
-Dep { name: "board", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", tag: "v0.1.1", path: "pkg/board" } }
-Dep { name: "boardview", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", tag: "v0.1.1", path: "pkg/boardview" }, allow_ffi: true }
+Dep { name: "board", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", tag: "v0.1.2", path: "pkg/board" } }
+Dep { name: "boardview", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", tag: "v0.1.2", path: "pkg/boardview" }, allow_ffi: true }
 ```
 
 Resolve the lock in an isolated checkout without local copies. Check the commit, package path, version and hash before using the result. Keep the direct `board` edge free of `allow_ffi`. Giving it a different permission from the sibling edge made resolution fail in the application trial.
@@ -54,7 +54,7 @@ Create `s` with `boardview.State.of(text)`. Pass `held = boardview.Held { style:
 | Draw the board | `boardview.small(mut v, s, wide, h, held)` for an inline board or `boardview.large(mut v, s, wide, h, held)` for an interactive view. |
 | Deliver a click or other message | `s.on(move msg)` returns `Option<boardview.Out>`. A `Write` contains edits for the host to review against the latest text. |
 
-For a retained board in `v0.1.1`, call `s.grown()` once per event loop turn after handling input. After changing the scene or text, schedule the following turn even when the first call returns `false`. New cards can remain transparent until that next turn. When `grown()` returns `true`, invalidate the scene and redraw. The [scene tests](../pkg/boardview/boardview_tests.blood) cover this sequence. [#95](https://github.com/hmdfrds/glideboard/issues/95) tracks the host integration.
+For a retained board, call `s.grown()` once per event loop turn after handling input. After changing the scene or text, schedule the following turn even when the first call returns `false`. New cards can remain transparent until that next turn. When `grown()` returns `true`, invalidate the scene and redraw. The [scene tests](../pkg/boardview/boardview_tests.blood) cover this sequence. [#95](https://github.com/hmdfrds/glideboard/issues/95) tracks the host integration.
 
 ## Pass the same style to layout and drawing
 
@@ -108,11 +108,23 @@ A cancelled press cannot count toward opening a linked card on the next click. A
 
 ## Changes since 0.1.1
 
-These changes are available from this checkout. The released pair stays at [v0.1.1](https://github.com/hmdfrds/glideboard/tree/v0.1.1).
+The v0.1.2 pair keeps the public calls and the [readable table headings](table-headings.md) from [v0.1.1](https://github.com/hmdfrds/glideboard/issues/72). Move the caller's toolchain to 0.0.25, update both pins and run `blood pkg lock`. Check the resulting lock before committing it. Keep the UI and diff grants shown in the [caller manifest](../tools/board_consumer/package.blood.in).
+
+Blood moved its spring tokens into the pure `motion` package. The view now declares that dependency and uses `motion.REFLOW` with the existing spring keys. The column marker is a private function in the view. Extending `board.Node` there passed a local build but failed when a separate project downloaded the package. Moving that helper into the public reader would expose a display detail to every caller.
 
 [Comparison signs](board-signs.md) use centred bars for added and removed cards and for changes hidden inside a closed group.
 
 [Code in linked boards](board-code.md) uses measured text advances across coloured words. When the lettering would be too small, the card omits the code lines.
+
+### Desktop lettering
+
+Blood 0.0.25 [prefers Segoe UI Variable Text](https://github.com/anomalyco/blood/blob/427981f4d5a53da52eaa1f70b75170bd23c2de46/pkg/ui/win/text_win.c#L932-L940) where available. That can change both glyphs and measured widths. Use the same view style and font environment for measurement and drawing.
+
+The 880 × 472 desktop check at 1× uses the following nursery pictures with the variable font. Seed still points to Nursery tray through **plant**, then Nursery tray points to First leaf through **grow**. The selector shows **Now** in both themes.
+
+| [Light](design/pictures/board-variable-light.png) | [Dark](design/pictures/board-variable-dark.png) |
+|---|---|
+| ![The three cards in order on a white board.](design/pictures/board-variable-light.png) | ![The same labels and two arrows on dark surfaces.](design/pictures/board-variable-dark.png) |
 
 ## What moved
 
@@ -131,24 +143,26 @@ These are the transferred view's **Now** scene, 880 × 472 at 1× on Windows. We
 
 ## Check a pinned consumer
 
-Use Blood 0.0.21, a configured Git client with read access, Clang and a native linker. On the shared PC place the following command inside the [one-core queue](../HANDOFF.md#working-on-this-pc). Replace `COMMIT` with the complete 40-character candidate commit already pushed to GitHub. Use only a reviewed commit you trust. The check builds and runs its code.
+Use Blood 0.0.25, a configured Git client with read access, Clang and a native linker. On the shared PC place the following command inside the [one-core queue](../HANDOFF.md#working-on-this-pc). Replace `COMMIT` with the complete 40-character candidate commit already pushed to GitHub. Use only a reviewed commit you trust. The check builds and runs its code.
 
 ```sh
-python tools/check_consumer.py COMMIT
+python tools/check_consumer.py COMMIT --version 0.1.2 --match-checkout
 ```
 
-The check starts outside the workspace with an empty package cache. [Its manifest](../tools/board_consumer/package.blood.in) pins both packages directly. Importing `board` checks that the host can apply the edits returned by `boardview`. Both must resolve at the same commit, together with Blood's `ui` and `diff` dependencies. The script checks the two board pins and their `allow_ffi` flags. Blood checks the dependency graph and callback grants when it builds the caller. The exercise runs an external edit and scene test, compares both nursery PNGs and checks the lock again offline. The [market comparison](table-headings.md#repeat-the-comparison) tests table headings separately. Different fonts or rendering backends can affect the byte comparison. Investigate a mismatch before replacing a reference.
+The check starts outside the workspace with an empty package cache. [Its manifest](../tools/board_consumer/package.blood.in) pins both packages directly. Importing `board` checks that the host can apply the edits returned by `boardview`. Both must resolve at the same commit, together with Blood's `ui` and `diff` dependencies. The script checks the two board pins and their `allow_ffi` flags. Blood checks the dependency graph and callback grants when it builds the caller. The exercise runs an external edit and scene test, compares both [desktop nursery PNGs](#desktop-lettering) byte for byte by default and checks the lock again offline. The [market comparison](table-headings.md#repeat-the-comparison) tests table headings separately. Different fonts or rendering backends can affect the byte comparison. Investigate a mismatch before replacing a reference.
 
-For a release, use the full commit and the two `blake3:` hashes recorded in [#72](https://github.com/hmdfrds/glideboard/issues/72). This verifies the resolved tag and both package contents.
+Use `--match-checkout` to compare all fetched Blood files in each package with the source under review. This works before publication. For the release check, use the full merge commit and the two `blake3:` hashes in [#138](https://github.com/hmdfrds/glideboard/issues/138). Require a fresh installation by revision first, then by tag.
 
 ```sh
-python tools/check_consumer.py COMMIT --tag --hashes BOARD_HASH BOARDVIEW_HASH
+python tools/check_consumer.py COMMIT --version 0.1.2 --match-checkout --hashes BOARD_HASH BOARDVIEW_HASH
+python tools/check_consumer.py COMMIT --version 0.1.2 --match-checkout --tag --hashes BOARD_HASH BOARDVIEW_HASH
 ```
 
-For the original pair, use its version and check the hashes against the [original transfer](#original-transfer).
+For historical checks, use Blood 0.0.21 and [the checker before the upgrade](https://github.com/hmdfrds/glideboard/tree/5dccb1ef597ff7fbd77c68d67b9e8667550d9ffd). Check the hashes against the [original transfer](#original-transfer) or [the heading patch](https://github.com/hmdfrds/glideboard/issues/72).
 
 ```sh
 python tools/check_consumer.py 271d425da746230e1de567723644f070d595e70a --tag --version 0.1.0
+python tools/check_consumer.py 2149dd3da1d58879aa2f4f47858b3ec0e36a4e09 --tag --version 0.1.1
 ```
 
 Use the same rendering backend and font environment for the byte comparison.

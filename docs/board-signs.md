@@ -22,11 +22,11 @@ In the earlier 2× captures the plus was 2.5 pixels below centre at 12 points, 3
 
 ## Reproduce the comparison
 
-Run each command in the [one-core queue](../HANDOFF.md#working-on-this-pc) on the shared PC. Use the pinned Blood toolchain, the local package cache and software rendering. Choose an unused output directory. The optional `--before` argument takes a trusted, unmodified local checkout of [the original pair](https://github.com/hmdfrds/glideboard/tree/v0.1.1). Omit that argument to test just the current painter.
+Run each command in the [one-core queue](../HANDOFF.md#working-on-this-pc) on the shared PC. Use the pinned Blood toolchain, the local package cache and software rendering. Choose an unused output directory. The commands below test the current painter. To repeat the original comparison, use Blood 0.0.21 and [the checker from before the toolchain change](https://github.com/hmdfrds/glideboard/tree/5dccb1ef597ff7fbd77c68d67b9e8667550d9ffd) and add `--before PATH_TO_OLD_CHECKOUT` with a clean checkout of [the original pair](https://github.com/hmdfrds/glideboard/tree/v0.1.1).
 
 ```sh
 blood test pkg/boardview
-python tools/check_board_signs.py .wt/signs --before PATH_TO_OLD_CHECKOUT
+python tools/check_board_signs.py .wt/signs
 ```
 
 The [comparison tests](../pkg/boardview/signs_tests.blood) use fractional positions, quarter-point size increments and both scales. They exercise adding and removing cards and opening a group with a renamed child. The [native check](../tools/check_board_signs.py) builds each version offline in a disposable directory. It adds a [grid](../tools/board_signs/grid.blood.in) inside that copy so the test can call the original private painter. No public drawing function or type changes.

@@ -10,10 +10,12 @@ import shutil
 import subprocess
 import tempfile
 
+from verify import native_count
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tools" / "board_consumer"
 REPO = "https://github.com/hmdfrds/glideboard.git"
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 PACKAGES = ("board", "boardview")
 # Full PNGs from the two tagged callers on Server 2022. See docs/verification.md.
 WINDOWS_2022 = {
@@ -23,10 +25,13 @@ WINDOWS_2022 = {
 
 
 def check_lock(lock, commit, version, tag, hashes):
-    # Only inspect fields of the flat LockedDep records Blood 0.0.21 emitted.
-    seen = set()
+    # Only inspect fields of the flat LockedDep records Blood 0.0.25 emitted.
+    seen = {}
     for item in lock.decode("utf-8").split("LockedDep {")[1:]:
-        dep = dict(re.findall(r'^\s*(\w+): "([^"\r\n]*)"', item, re.MULTILINE))
+        fields = re.findall(r'^\s*(\w+): "([^"\r\n]*)"', item, re.MULTILINE)
+        dep = dict(fields)
+        if len(fields) != len(dep) or "rev" in dep or "name" not in dep:
+            raise SystemExit("Unexpected lock fields.")
         name = dep["name"]
         if name not in PACKAGES:
             if dep.get("url") == REPO:
@@ -44,9 +49,32 @@ def check_lock(lock, commit, version, tag, hashes):
         if name in seen or any(dep.get(k) != v for k, v in expected.items()):
             raise SystemExit(f"Unexpected pin for {name}.")
         print(name, dep["commit"], dep["hash"], flush=True)
-        seen.add(name)
-    if seen != set(PACKAGES):
+        seen[name] = dep["hash"]
+    if set(seen) != set(PACKAGES):
         raise SystemExit("Both board packages must resolve from the same repository.")
+    return seen
+
+
+def match_sources(checkout, cache, hashes):
+    """Compare the published Blood sources, including manifests, with the tested tree."""
+    def sources(folder):
+        return {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*.blood") if p.is_file()}
+
+    for name in PACKAGES:
+        wanted = sources(checkout / "pkg" / name)
+        actual = sources(cache / hashes[name].removeprefix("blake3:"))
+        if Path("package.blood") not in wanted or actual != wanted:
+            raise SystemExit(f"The fetched {name} sources differ from this checkout.")
+        print(f"{name} matches {len(wanted)} checked-out source files.", flush=True)
+
+
+def check_report(report):
+    try:
+        count = native_count(report)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+    if count != 1:
+        raise SystemExit("Expected exactly one external consumer test.")
 
 
 def check_capture(theme, png, windows_2022):
@@ -55,7 +83,7 @@ def check_capture(theme, png, windows_2022):
     if windows_2022:
         matches = digest == WINDOWS_2022[theme]
     else:
-        reference = ROOT / "docs" / "design" / "pictures" / f"board-{theme}.png"
+        reference = ROOT / "docs" / "design" / "pictures" / f"board-variable-{theme}.png"
         matches = png == reference.read_bytes()
     if not matches:
         raise SystemExit(f"{theme} differs from the reference capture. Compare the host and fonts.")
@@ -75,7 +103,7 @@ def show_star(path):
         print(line)
 
 
-def exercise(folder, commit, version, tag, hashes, windows_2022):
+def exercise(folder, commit, version, tag, hashes, windows_2022, match_checkout):
     env = dict(os.environ, BLOOD_PKG_CACHE=str(folder / "cache"),
                BLOOD_JOBS="1", BLOOD_THREADS="1", BLOOD_TOOLCHAIN_AUTO="0",
                BLOOD_NO_VERDICT_CACHE="1", BLOOD_TEST_VM="0", GIT_TERMINAL_PROMPT="0")
@@ -87,6 +115,9 @@ def exercise(folder, commit, version, tag, hashes, windows_2022):
     manifest = (FIXTURE / "package.blood.in").read_text(encoding="utf-8")
     (client / "package.blood").write_bytes(manifest.replace("PIN", pin).encode())
 
+    lock = client / "package.lock"
+    initial = None
+
     def run(*args):
         print("+", *args, flush=True)
         result = subprocess.run(args, cwd=client, env=env, stdin=subprocess.DEVNULL,
@@ -95,18 +126,21 @@ def exercise(folder, commit, version, tag, hashes, windows_2022):
         print(output.rstrip(), flush=True)
         if result.returncode:
             raise SystemExit(result.returncode)
+        if initial is not None and lock.read_bytes() != initial:
+            raise SystemExit(f"The lock changed during {args[0]}.")
         return output
 
-    if not re.search(r"\b0\.0\.21\b", run("blood", "--version")):
-        raise SystemExit("Use Blood 0.0.21.")
-    lock = client / "package.lock"
+    banner = run("blood", "--version").strip()
+    if len(banner.splitlines()) != 1 or banner.split()[:2] != ["blood", "0.0.25"]:
+        raise SystemExit("Use Blood 0.0.25.")
     run("blood", "pkg", "lock")
     initial = lock.read_bytes()
-    check_lock(initial, commit, version, tag, hashes)
+    resolved = check_lock(initial, commit, version, tag, hashes)
+    run("blood", "pkg", "fetch", "--frozen")
+    if match_checkout:
+        match_sources(ROOT, Path(env["BLOOD_PKG_CACHE"]), resolved)
     run("blood", "check")
-    report = run("blood", "test")
-    if "executed=1 passed=1 failed=0 skipped=0 refused=0" not in report:
-        raise SystemExit("The external consumer test must run and pass.")
+    check_report(run("blood", "test"))
     binary = client / ("capture.exe" if os.name == "nt" else "capture")
     run("blood", "build", "boardproof.main", "-o", str(binary))
     if any((client / f"{theme}.png").exists() for theme in ("light", "dark")):
@@ -118,8 +152,6 @@ def exercise(folder, commit, version, tag, hashes, windows_2022):
             show_star(path)
         check_capture(theme, path.read_bytes(), windows_2022)
     run("blood", "pkg", "lock", "--offline")
-    if lock.read_bytes() != initial:
-        raise SystemExit("The lock changed on the offline repeat.")
     print("PASS  Independent board consumer, both captures and offline lock.")
 
 
@@ -128,6 +160,7 @@ def main():
     parser.add_argument("commit", help="expected full Git commit of both packages")
     parser.add_argument("--version", default=VERSION, help="expected package version, default %(default)s")
     parser.add_argument("--tag", action="store_true", help="request the version tag and verify the commit")
+    parser.add_argument("--match-checkout", action="store_true", help="require identical board source files here and in the fresh caller")
     parser.add_argument("--windows-2022", action="store_true", help="require the hosted Windows 2022 PNG digests")
     parser.add_argument("--hashes", nargs=2, metavar=("BOARD", "BOARDVIEW"),
                         help="require both blake3: hashes from the reviewed revision")
@@ -137,7 +170,7 @@ def main():
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version):
         parser.error("Supply the numeric package version without a leading v.")
     with tempfile.TemporaryDirectory(prefix="board-consumer-") as name:
-        exercise(Path(name), args.commit, args.version, args.tag, args.hashes, args.windows_2022)
+        exercise(Path(name), args.commit, args.version, args.tag, args.hashes, args.windows_2022, args.match_checkout)
 
 
 if __name__ == "__main__":

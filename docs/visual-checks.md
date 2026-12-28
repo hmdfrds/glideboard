@@ -20,7 +20,7 @@ These are captures from the **Blood viewer** and SVG files from **`glide render`
 
 ## Reproduce the first comparison
 
-[Build the viewer](viewer.md#build-and-run) and [CLI](cli.md) with Blood 0.0.21. Run from the repository root. Choose a **new** PNG path. The second command writes the [SVG bytes](cli.md#render-one-scene) to standard output.
+[Build the viewer](viewer.md#build-and-run) and [CLI](cli.md) with Blood 0.0.25. Run from the repository root. Choose a **new** PNG path. The second command writes the [SVG bytes](cli.md#render-one-scene) to standard output.
 
 ```sh
 ./glideview.exe examples/harbour.glide --theme dark --preview tide 4.5 --compare --width 1240 --height 566 --headless-render comparison.png --frames 2
