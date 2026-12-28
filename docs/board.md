@@ -285,7 +285,7 @@ Type `s` after `Oak` on card `a`. Choose card `b`, also called `Oaks`, click Nam
 
 A checked `Set` preserves scene order. The view keeps the selected scene by position through that edit so consecutive letters reach the same place. After an external `take` or Tidy the view still looks up the scene by name.
 
-**For hosts.** Use a separate enclosing UI key for each open document and deliver `Msg.Name` immediately to the state that drew the field. Equal card IDs, owners and words within one UI scope look like a continuing edit, even in a replacement file. A queued `Msg.Name` carries only the words. The field's internal key has changed.
+**For hosts.** Give each open document its own enclosing UI key. Update its text with `State.take`. The field compares what it sees on successive draws. It cannot tell two documents apart when they share a UI scope, card ID, owner and words, or see an intervening change that was never drawn. Deliver `Msg.Name` immediately to the state that drew the field because the message carries only the words. The field’s internal key has changed.
 
 **Decision ([#175](https://github.com/hmdfrds/glideboard/issues/175)).** Use the full card ID and the scene that [receives the edit](../pkg/boardview/boardview.blood). Count the scene name in bytes so a slash in either name cannot move the boundary. A single field key let a matching label keep the previous card's history. Clearing on every scene switch would lose undo on an inherited label. A key based on the text would lose focus after one letter. [Native tests](../pkg/boardview/name_history_tests.blood) check focus and replay the writes.
 

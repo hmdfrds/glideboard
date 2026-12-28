@@ -193,7 +193,7 @@ test "choosing the same card after closing Name starts a fresh history" {
 
 /// A repeated scene name cannot be the destination of an edit. When just the second
 /// scene remains, its field must have no history from the first one.
-priv fn repeated_name(redo: bool) needs { std.test.Asserts } {
+priv fn repeated_name(redo: bool, choose_second: bool = true) needs { std.test.Asserts } {
     let text = "a: Elm\nscenarios: { late: First { a: Oak } }"
     let d = room(text)
     d.send(.Scene(1))
@@ -206,8 +206,9 @@ priv fn repeated_name(redo: bool) needs { std.test.Asserts } {
     let both = "a: Elm\nscenarios: { late: First { a: ${word} }; late: Second { a: ${word} } }"
     d.replace_file(both)
     assert d.scene.focused().is_none()
-    d.send(.Scene(2))
-    assert d.s.s.now().label == "Second" && d.s.s.at == "a"
+    if choose_second { d.send(.Scene(2)) }
+    assert d.s.s.now().label == (if choose_second { "Second" } else { "First" }) && d.s.s.at == "a"
+    d.writes(both, 0, both)
     let next = "a: Elm\nscenarios: { late: Second { a: ${word} } }"
     d.replace_file(next)
     assert d.s.s.now().label == "Second" && d.scene.focused().is_none()
@@ -218,6 +219,20 @@ priv fn repeated_name(redo: bool) needs { std.test.Asserts } {
 
 test "a repeated scene name breaks undo between two local labels" { repeated_name(false) }
 test "a repeated scene name breaks redo between two local labels" { repeated_name(true) }
+test "one redraw with two local owners ends the first edit without a scene switch" { repeated_name(false, false) }
+
+test "typing a label in either scene with a repeated name cannot change its local value" {
+    let text = "a: Elm\nscenarios: { late: First { a: Oak }; late: Second { a: Oaks } }"
+    let d = room(text)
+    pull(mut d, "a", 1.0)
+    for k in 1..3u64 {
+        d.send(.Scene(k))
+        assert d.s.s.scene == k && d.s.s.at == "a" && d.scene.focused().is_none()
+        d.focus_name()
+        d.give(.Commit { text: "!" })
+        d.writes(text, 0, text)
+    }
+}
 
 test "a repeated scene name keeps undo and redo on an inherited label" {
     let last = "scenarios: { late: First { a.style.fill: blue }; late: Second { a.style.fill: red } }"
