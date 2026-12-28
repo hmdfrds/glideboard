@@ -12,6 +12,8 @@ from xml.etree import ElementTree as ET
 from check_art_svg import NS, colour, page
 
 HERE = Path(__file__).resolve().parent / "lesson_trace"
+STAGES = (("F", "Fetch"), ("D", "Decode"), ("X", "Execute"), ("M", "Memory"), ("W", "Write"))
+PAGE_HEIGHT = {"push": 416, "bytes": 390, "stall": 390, "calls": 442}
 
 
 @dataclass(frozen=True)
@@ -32,7 +34,7 @@ def readings(rows, changed):
     assert rows[0] == prefix + f"push before SP=800 [{sp}]=empty [800]=17 after SP={sp} [{sp}]={new} [800]=17"
     push = Reading(
         "Stack push",
-        f"Push {new}. The stack pointer (SP) moves from 800 to {sp}, one 8-byte word lower. Address 800 still holds 17.",
+        f"Push {new}. The stack pointer (SP) moves from 800 to {sp}, 8 bytes lower in memory and one row up. Address 800 still holds 17.",
         dict(beforeTitle="Before", afterTitle="After", operation="Push", addresses="Address",
              upperAddress=str(sp), lowerAddress="800", beforeSP="SP = 800", afterSP=f"SP = {sp}",
              beforeFree="empty", beforeValue="17", afterValue="17", pushedValue=str(new), stepSize="−8 bytes"),
@@ -50,7 +52,7 @@ def readings(rows, changed):
             cells[f"{order}{i}"] = value
     memory = Reading(
         "Byte order",
-        f"At decimal address 640, 0x{word:08X} starts with {cells['little0']} in little endian and 12 in big endian.",
+        f"At decimal address 640, 0x{word:08X} starts with 0x{cells['little0']} in little endian and 0x12 in big endian.",
         cells, "address0", "641",
         " At addresses 641, 642 and 643, the remaining bytes are 56, 34, 12 in little endian "
         f"and 34, 56, {cells['big3']} in big endian.",
@@ -59,11 +61,11 @@ def readings(rows, changed):
     pc = 120 + 100 * changed
     assert rows[3] == prefix + f"load@{pc} F1 D2 X3 M4 W5"
     assert rows[4] == prefix + f"add@{pc + 4} F2 D3 hold4 X5 M6 W7"
-    stages = {instr + stage: stage for instr in ("load", "add") for stage in "FDXMW"}
+    stages = {instr + stage: stage for instr in ("load", "add") for stage, _ in STAGES}
     stages.update({f"cycle{i}": str(i) for i in range(1, 8)})
     stages.update(loadAddress=str(pc), addAddress=str(pc + 4), loadOp="LOAD", addOp="ADD", addHold="HOLD")
     stages.update(heading="Load-use stall", cycles="Cycle")
-    for letter, meaning in zip("FDXMW", ("Fetch", "Decode", "Execute", "Memory", "Write")):
+    for letter, meaning in STAGES:
         stages["key" + letter] = letter
         stages[meaning.lower() + "Key"] = meaning
     stall = Reading(
@@ -137,33 +139,66 @@ def check_manual(root, expected):
 
 
 def positions(stem, points):
-    """Check which cell owns a label even if both drawings moved it."""
+    """Check ownership even when the two drawings made the same mistake."""
     if stem == "stall":
         cycles = [points[f"cycle{i}"][0] for i in range(1, 8)]
         assert all(a < b for a, b in zip(cycles, cycles[1:]))
         assert points["loadAddress"][1] < points["addAddress"][1]
         for row, times in (("load", (1, 2, 3, 4, 5)), ("add", (2, 3, 5, 6, 7))):
-            for stage, cycle in zip("FDXMW", times):
-                assert points[row + stage] == (points[f"cycle{cycle}"][0], points[row + "Address"][1]), row + stage
+            left, baseline = points[row + "Address"]
+            x, y = points[row + "Op"]
+            assert left < x < cycles[0] and y == baseline, row + "Op"
+            assert len(times) == len(STAGES)
+            for (stage, _), cycle in zip(STAGES, times):
+                assert points[row + stage] == (points[f"cycle{cycle}"][0], baseline), row + stage
         assert points["addHold"] == (points["cycle4"][0], points["addAddress"][1])
+        for letter, meaning in STAGES:
+            key = meaning.lower() + "Key"
+            x, y = points["key" + letter]
+            assert points[key][0] == x and points[key][1] > y, key
     elif stem == "bytes":
         for i in range(4):
-            x = points[f"address{i}"][0]
-            assert points[f"little{i}"][0] == points[f"big{i}"][0] == x
-            for order in ("little", "big"):
-                assert abs(points[f"{order}{i}"][1] - points[order + "Label"][1]) <= 3
-            assert points[f"little{i}"][1] < points[f"big{i}"][1]
+            key = f"address{i}"
+            x, y = points[key]
+            assert abs(y - points["address"][1]) <= 3 and y < points["littleLabel"][1], key
+            for order, centre in (("little", 128), ("big", 194)):
+                cell = f"{order}{i}"
+                cx, cy = points[cell]
+                assert cx == x and abs(cy - points[order + "Label"][1]) <= 3, cell
+                assert abs(cx - (156 + 67 * i)) < 27 and abs(cy - centre) < 24, cell
             if i:
                 assert x > points[f"address{i - 1}"][0]
     elif stem == "push":
-        for name, x, y in (("beforeFree", 104, 98), ("pushedValue", 296, 103), ("beforeValue", 104, 164),
+        for name, x, y in (("beforeTitle", 104, 34), ("afterTitle", 296, 34),
+                           ("beforeFree", 104, 98), ("pushedValue", 296, 103), ("beforeValue", 104, 164),
                            ("afterValue", 296, 164), ("upperAddress", 200, 99), ("lowerAddress", 200, 160),
                            ("beforeSP", 104, 217), ("afterSP", 296, 217)):
             assert points[name] == (x, y), name
     else:
         assert stem == "calls"
-        for name, x in (("main", 62), ("pack", 200), ("seal", 338)):
-            assert all(points[name + part][0] == x for part in ("Name", "Address", "Step", "Result"))
+        assert points["mainName"][0] < points["packName"][0] < points["sealName"][0]
+        for name in ("main", "pack", "seal"):
+            column = [points[name + part] for part in ("Name", "Address", "Step", "Result")]
+            assert all(x == column[0][0] for x, _ in column), name
+            ys = [points["callOrder"][1], *(y for _, y in column), points["returnOrder"][1]]
+            assert all(a < b for a, b in zip(ys, ys[1:])), name + " order"
+
+
+def challenge_positions(stem, points):
+    """Move labels in the common layout. Matching the other picture alone would accept each edit."""
+    swaps = {
+        "push": [("beforeTitle", "afterTitle", "beforeTitle")],
+        "bytes": [("address0", "little0", "address0")],
+        "stall": [("loadOp", "addOp", "loadOp"), ("executeKey", "memoryKey", "executeKey")],
+        "calls": [("callOrder", "returnOrder", "main order")],
+    }
+    for first, second, reason in swaps[stem]:
+        try:
+            positions(stem, {**points, first: points[second], second: points[first]})
+        except AssertionError as error:
+            assert error.args == (reason,), error
+        else:
+            raise AssertionError(("accepted exchanged positions", first, second))
 
 
 def disagreements(actual, answer):
@@ -190,8 +225,15 @@ def check(program, stem, original, changed):
     source = (HERE / (stem + ".glide")).read_bytes()
     manual = (HERE / (stem + ".svg")).read_bytes()
 
-    def request(verb, data, *args):
-        run = subprocess.run([program, verb, "-", *args], input=data, capture_output=True, check=True, timeout=30)
+    def request(verb, data, *args, error=None):
+        run = subprocess.run([program, verb, "-", *args], input=data, capture_output=True, timeout=30)
+        if error:
+            assert run.returncode == 1 and not run.stdout, (args, run.returncode)
+            report = json.loads(run.stderr)
+            assert report["ok"] is False and report["schema"] == "glide-trial/1"
+            assert report["diagnostics"][0]["code"] == error, report
+            return
+        run.check_returncode()
         assert not run.stderr
         if verb == "render":
             return run.stdout
@@ -225,16 +267,26 @@ def check(program, stem, original, changed):
             assert points[key] == (mark["at"]["x"], mark["at"]["y"]), key
             assert mark["offset"] == {"x": 0, "y": 0}
         positions(stem, points)
+        if variant == "original":
+            challenge_positions(stem, points)
 
         key = expected.address
         focus = request("inspect", data, "--at", "1", key)
         match, = focus["frames"][0]["marks"]
         assert match["path"] == key and match["text"] == (expected.wrong if wrong else expected.labels[key])
         for theme in ("light", "dark"):
-            svg = request("render", data, "--width", "448", "--theme", theme)
-            page(svg, report, 448, theme)
-            words = ET.fromstring(svg).findall(NS + "text")
-            assert "".join(w.text for w in words if w.get("font-size") == "18") == expected.caption
+            widths = (448,)
+            if stem == "stall" and variant == "original":
+                request("render", data, "--width", "386", "--theme", theme, error="render_limit")
+                widths = (387, 448)
+            for width in widths:
+                svg = request("render", data, "--width", str(width), "--theme", theme)
+                page(svg, report, width, theme)
+                root = ET.fromstring(svg)
+                words = root.findall(NS + "text")
+                assert "".join(w.text for w in words if w.get("font-size") == "18") == expected.caption
+                if width == 448:
+                    assert int(root.get("height")) == PAGE_HEIGHT[stem]
         print(stem, variant, key, match["text"], "contradicts the reading" if wrong else "agrees")
 
     # Equal pictures can share a mistake, and a late rectangle can hide valid text.

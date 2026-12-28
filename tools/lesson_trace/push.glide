@@ -68,4 +68,4 @@ frame 400 236 fill paper {
   stepSize = text "−8 bytes" at (200,217) size 14 fill ink
   afterSP = text "SP = 792" at (296,217) size 16 fill coral
 }
-say "Push 42. The stack pointer (SP) moves from 800 to 792, one 8-byte word lower. Address 800 still holds 17."
+say "Push 42. The stack pointer (SP) moves from 800 to 792, 8 bytes lower in memory and one row up. Address 800 still holds 17."

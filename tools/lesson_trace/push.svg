@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="400" height="236" viewBox="0 0 400 236" role="img" aria-labelledby="title" aria-describedby="desc">
   <title id="title">Stack push</title>
-  <desc id="desc">Push 42. The stack pointer (SP) moves from 800 to 792, one 8-byte word lower. Address 800 still holds 17.</desc>
+  <desc id="desc">Push 42. The stack pointer (SP) moves from 800 to 792, 8 bytes lower in memory and one row up. Address 800 still holds 17.</desc>
   <rect width="400" height="236" fill="#FAF9F4"/>
   <g fill="none" stroke-linecap="butt">
     <path id="pushShaft" d="M164 37 L236 37" stroke="#A13F31" stroke-width="2"/>

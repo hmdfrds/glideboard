@@ -1,6 +1,6 @@
 # Can a drawing give the wrong address?
 
-This stack grows towards lower addresses. Push 42 onto it. The stack pointer moves from 800 to 792. If the new label says 793, the picture is easy to print and wrong by one byte.
+This stack grows towards lower addresses. Push 42 onto it. The stack pointer moves from 800 to 792. The smaller address is in the upper row. If the new label says 793, the picture is easy to print and wrong by one byte.
 
 ![Stack push. The word at 792 now holds 42. The word at 800 stays 17.](../../tools/lesson_trace/push.svg)
 
@@ -46,6 +46,6 @@ glide inspect tools/lesson_trace/push.glide --at 1 upperAddress
 glide render tools/lesson_trace/push.glide --width 448 --theme dark > push-dark.svg
 ```
 
-The check builds the teaching program offline in a temporary workspace, compares its output with the saved bytes, then checks the originals, the intended edits and the wrong-address copies in memory. It verifies every text mark in both drawings against independent calculations and expected words. It checks the selected address, the layout of the cells, both themes and the reading. Changing the two row headings together must fail even if the pictures still agree. The independent program output has SHA-256 `eb71d6b39a5e039c796d36840749f423ef1d57976f2d0627a03bdb51b45ae9a7`.
+The check builds the teaching program offline in a temporary workspace, compares its output with the saved bytes, then checks the originals, the intended edits and the wrong-address copies in memory. It verifies every text mark in both drawings against independent calculations and expected words. It checks the selected address, the layout of the cells, both themes and the reading. Swapping LOAD and ADD in both pictures must fail even when the two drawings still match. Each operation has to share its address’s row. The check also exchanges the stage meanings, the stack headings, an address with a byte and the call and return headings. It tests the 386 and 387 width boundary in both themes. The independent program output has SHA-256 `eb71d6b39a5e039c796d36840749f423ef1d57976f2d0627a03bdb51b45ae9a7`.
 
 The [study record](https://github.com/hmdfrds/glideboard/issues/112) tracks a separate comparison of the intended edit in each format, label boxes, visible ink and arrow directions in a browser. A browser test cannot establish what a learner would notice or how a screen reader speaks the result.

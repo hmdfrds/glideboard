@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="400" height="236" viewBox="0 0 400 236"
      role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
   <title id="title">Byte order</title>
-  <desc id="desc">At decimal address 640, 0x12345678 starts with 78 in little endian and 12 in big endian. At addresses 641, 642 and 643, the remaining bytes are 56, 34, 12 in little endian and 34, 56, 78 in big endian.</desc>
+  <desc id="desc">At decimal address 640, 0x12345678 starts with 0x78 in little endian and 0x12 in big endian. At addresses 641, 642 and 643, the remaining bytes are 56, 34, 12 in little endian and 34, 56, 78 in big endian.</desc>
   <rect width="400" height="236" fill="#FAF9F4"/>
   <g fill="none" stroke="#152F38" stroke-linecap="butt">
     <path id="rule" d="M14 47 H386" stroke-width="1"/>

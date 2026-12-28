@@ -40,4 +40,4 @@ frame 400 236 fill paper {
   big2 = text "56" at (290,202) size 24 fill ink
   big3 = text "78" at (357,202) size 24 fill coral
 }
-say "At decimal address 640, 0x12345678 starts with 78 in little endian and 12 in big endian."
+say "At decimal address 640, 0x12345678 starts with 0x78 in little endian and 0x12 in big endian."
