@@ -1,0 +1,66 @@
+/// A change goes to the scene that says the value, also when all scenes say the same (#79).
+namespace boardview
+
+/// One value of card a in each scene.
+priv fn each(s: State, key: str) -> str {
+    let all: Vec<str> = []
+    for z in s.board.scenes { for n in z.nodes { if n.id == "a" { all.push(match key { "fill" => n.color.clone(), "label" => n.label.clone(), _ => "${(n.left ?? 0.0).to_u32()},${(n.top ?? 0.0).to_u32()}" }) } } }
+    std.text.join(all, " | ")
+}
+
+priv fn late_of(text: str) -> State {
+    let s = State.of(text)
+    assert s.on(.Scene(1)) is .None && s.light("a")
+    s
+}
+
+test "painting a scene that says its colour itself leaves the others alone" {
+    for (own, want) in [("a.style.fill: red", "red | blue | red"), ("a.style.fill: green", "red | blue | red"), ("a: { style.fill: red }", "red | blue | red"), ("a.style.stroke: red", "red | blue | red"), ("c", "blue | blue | blue")] {
+        let text = "a: Oak { style.fill: red }\nscenarios: { late: { ${own} }; next: { d } }"
+        let s = late_of(text)
+        let out = s.on(.Paint { color: "blue" })
+        assert out is .Some(.Write(edits)) && board.edited(text, edits) == s.text
+        std.test.assert_eq_str(own, each(s, "fill"), want)
+        // The same colour once more is no change.
+        assert s.on(.Paint { color: "blue" }) is .None
+    }
+}
+
+test "naming a card in a scene that says its name itself leaves the others alone" {
+    for (own, want) in [("a: Oak", "Oak | Pine | Oak"), ("a.label: Oak", "Oak | Pine | Oak"), ("a: \"\"", "Oak | Pine | Oak"), ("a: {}", "Pine | Pine | Pine"), ("a", "Pine | Pine | Pine")] {
+        let s = late_of("a: Oak\nscenarios: { late: { ${own} }; next: { d } }")
+        assert s.on(.Name { words: "Pine" }) is .Some(.Write(_))
+        std.test.assert_eq_str(own, each(s, "label"), want)
+    }
+}
+
+test "a name can be typed through every word on its way" {
+    let s = late_of("a: Oak\nscenarios: { late: { c } }")
+    for words in ["n", "nu", "nul", "null", "nulla", "null", "", "n"] {
+        assert s.on(.Name { words: words.clone() }) is .Some(.Write(_)) && s.at == "a"
+        std.test.assert_eq_str(words, each(s, "label"), "${words} | ${words}")
+    }
+}
+
+test "a card pulled in a scene that says one side of its place gets both sides there" {
+    for (own, want) in [("a.left: 10", "10,20 | 40,70 | 10,20"), ("a.top: 20", "10,20 | 40,70 | 10,20"), ("c", "40,70 | 40,70 | 40,70")] {
+        let s = late_of("a.left: 10\na.top: 20\nscenarios: { late: { ${own} }; next: { d } }")
+        assert s.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 10.0, top: 20.0, cam: Cam {} }) is .None && s.on(.Pull { x: 30.0, y: 50.0 }) is .None
+        let out = s.on(.Drop)
+        assert out is .Some(.Write(edits)) && edits.len() == 2
+        std.test.assert_eq_str(own, each(s, "place"), want)
+    }
+}
+
+test "a change that cannot be said is not handed out, and nothing is seen of it" {
+    let text = "\"East; West\": Stall\nb: Bud"
+    let s = State.of(text)
+    s.at = "East; West"
+    assert s.on(.Name { words: "New" }) is .None && s.on(.Paint { color: "blue" }) is .None && s.text == text && s.now().nodes.len() == 2
+    assert s.on(.Hold { id: "East; West", x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None && s.on(.Pull { x: 30.0, y: 50.0 }) is .None
+    assert s.on(.Drop) is .None && s.text == text && s.hand is .None
+    // A scene without a name cannot be meant.
+    let text = "a: Oak\nscenarios: { \"\": { a: Oak } }"
+    let s = late_of(text)
+    assert s.on(.Name { words: "Pine" }) is .None && s.text == text
+}

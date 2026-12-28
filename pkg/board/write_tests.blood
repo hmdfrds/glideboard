@@ -118,3 +118,64 @@ test "a change counts also when a later line with more in it says the same" {
     let block = "a.label: |\n Seeds\n|"
     assert put(block, "a", "label", "One") == "${block}\na.label: One"
 }
+
+test "a change for all scenes counts wherever the card was said before" {
+    for (text, key, value) in [
+        ("a: One; scenarios: { late: { c: Two } }", "label", "New"), ("a: One { left: 2 }; scenarios: { late: { c: Two } }", "left", "7"),
+        ("a.left: 1\nscenarios: { late: { c } }\nb: Bud; a.left: 2", "left", "7"), ("scenarios: { late: { c } }\na: One", "label", "New"),
+        ("a: Oak\nb: Grove {\n  a: Elm\n}; scenarios: { dusk: { c: Ash } }", "label", "Pine")
+    ] {
+        let one = put(text, "a", key, value)
+        let (b, was) = (read(one), read(text))
+        assert b.bad.len() == 0 && b.scenes.len() == was.scenes.len()
+        for s in b.scenes {
+            let .Some(ix) = s.nodes.find_index(|n| n.id == "a") else { assert false; return }
+            std.test.assert_eq_str(one, if key == "label" { s.nodes[ix].label.clone() } else { "${(s.nodes[ix].left ?? 0.0).to_u32()}" }, value)
+        }
+        assert put(one, "a", key, value) == one
+    }
+}
+
+test "a scene in one line does not grow with each change" {
+    let text = "a: One\nscenarios: { late: { c: Two } }"
+    let one = put(text, "a", "left", "7", "late")
+    assert one == text.replace("Two }", "Two; a.left: 7 }")
+    assert put(one, "a", "left", "8", "late") == one.replace("7", "8")
+}
+
+test "a remark and the ends of the lines stay" {
+    let text = "seed.label: Early; # keep spelling\r\npot: Pot\r\nsteps: {\r\n  late: {\r\n    c: Two\r\n  }\r\n}\r\n"
+    assert put(text, "seed", "label", "Late") == text.replace("Early", "Late")
+    assert put(text, "pot", "left", "7") == text.replace("steps", "pot.left: 7\r\nsteps")
+    assert put(text, "pot", "left", "7", "late") == text.replace("Two\r\n", "Two\r\n    pot.left: 7\r\n")
+    assert put("a: One\r\nb: Two", "a", "left", "7") == "a: One\r\nb: Two\r\na.left: 7"
+}
+
+test "null between quotation marks is a word, and without them it takes away" {
+    let one = put("a: One\nb", "a", "label", "null")
+    assert one == "a: One\nb\na.label: \"null\"" && read(one).scenes[0].nodes[0].label == "null"
+    // D2 takes a card away with any spelling of it, this reader only with small letters.
+    assert put("a: One", "a", "label", "NULL") == "a: One\na.label: \"NULL\""
+    assert read("a: One\na: \"null\"").scenes[0].nodes[0].label == "null" && read("a: One\na: null").scenes[0].nodes.len() == 0
+}
+
+test "a place that is no number is mended by the next one, and other lines that cannot be read stay" {
+    let text = "a.left: wide\nb: { shape: blob }"
+    let one = put(text, "a", "left", "7")
+    assert one == text.replace("wide", "7") && read(text).bad.len() == 2 && read(one).bad.len() == 1
+}
+
+test "a scene keeps the side of a place that it says itself" {
+    let b = read(edited("a.left: 1\na.top: 1\nscenarios: { late: { a.left: 5 } }", [.Set { scene: "", id: "a", key: "left", value: "40" }, .Set { scene: "", id: "a", key: "top", value: "70" }]))
+    assert b.scenes[0].nodes[0].left == .Some(40.0) && b.scenes[1].nodes[0].left == .Some(5.0) && b.scenes[1].nodes[0].top == .Some(70.0)
+}
+
+test "words that may be a remark are never written over" {
+    for (text, key, value) in [("a.left: 5 # half way", "left", "7"), ("a.label: Early # keep", "label", "Late")] {
+        let one = put(text, "a", key, value)
+        assert one == "${text}\na.${key}: ${value}" && put(one, "a", key, "9") == "${text}\na.${key}: 9"
+    }
+    // Written by an edit it is no remark.
+    let one = put("a", "a", "label", "Pot #1")
+    assert one == "a\na.label: \"Pot #1\"" && put(one, "a", "label", "Pot #2") == one.replace("#1", "#2")
+}
