@@ -80,7 +80,9 @@ A changed formula can give the same picture and reading at 42 m yet fail at 47 m
 
 ### Library construction
 
-A private field in `Composition` means external Blood packages can no longer build a `glide.Composition {}` literal. Use the evaluation calls above for a picture and `Option<glide.Composition>` for a slot with no picture yet. A public record of the source could be replaced along with the statement and could give a misleading answer. Keeping one private statement also prevents two copies on the picture from disagreeing.
+The new private field changes how other packages use `glide.Composition` in Blood 0.0.25. Obtain a picture from `compose` or `sample`. Use `Option<glide.Composition>` for a slot with no picture yet. Construction with `glide.Composition {}`, struct updates with `..picture` and destructuring with `let glide.Composition { frames, .. } = picture` now fail the compiler’s privacy check. Read public fields directly, for example `picture.frames.len()`.
+
+The private record keeps the source and classification together. If a caller could replace both, a complete answer from one source could appear to belong to another.
 
 The optional `budget` on `compare` counts grid positions after validation. Even with zero budget, the starting picture must be evaluated. When the loop reaches that setting it reuses the initial picture. A budget below the number of settings cannot produce an answer.
 
