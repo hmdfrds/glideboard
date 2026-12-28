@@ -38,8 +38,48 @@ priv fn slot_width(width: u64, columns: u64) -> f64 {
     (width + ART_GAP).to_f64() / columns.to_f64() - ART_GAP.to_f64()
 }
 
-priv fn tile_factor(f: ArtFrame, room: f64) -> f64 {
-    std.num.min(room / f.width, ART_HEIGHT.to_f64() / f.height)
+/// A decimal frame uses the same rational scale for both dimensions
+/// and every label. A host may also supply off-grid, unlabelled artwork.
+@derive(Copy)
+priv struct PrintRatio { w: u64, h: u64, numerator: u64, denominator: u64 }
+priv struct PrintSize { width: f64, height: f64, factor: f64, exact: Option<PrintRatio> = .None }
+
+/// Never round a detached value to an authored dimension.
+priv fn print_ticks(x: f64) -> Option<u64> {
+    if !drawing_size(x) { return .None }
+    let ticks = std.f64.round(x * ONE.to_f64()).to_i64()
+    if local_units(ticks) != x { return .None }
+    .Some(ticks.to_u64())
+}
+
+/// Keep the drawing transform for marks. Compare decimal extents before
+/// division so that an exact one-point clip cannot disappear. The largest
+/// product is 540 * 8 * 10^9.
+priv fn print_size(f: ArtFrame, width: u64, count: u64) -> Option<PrintSize> {
+    if !drawing_size(f.width) || !drawing_size(f.height) || width < 272 || width > 1600 ||
+       count == 0 || count > MAX_ART_FRAMES || (width + ART_GAP) / count < 288 { return .None }
+    let room = slot_width(width, count)
+    let factor = std.num.min(room / f.width, ART_HEIGHT.to_f64() / f.height)
+    let projected_w = f.width * factor
+    let projected_h = f.height * factor
+    if print_ticks(f.width) is .Some(w) && print_ticks(f.height) is .Some(h) {
+        let available = width - ART_GAP * (count - 1)
+        let across = available * h <= ART_HEIGHT * count * w
+        let p = if across { available } else { ART_HEIGHT }
+        let d = if across { count * w } else { h }
+        let scaled_w = p * w
+        let scaled_h = p * h
+        if scaled_w < d || scaled_h < d { return .None }
+        let ratio = PrintRatio { w, h, numerator: p, denominator: d }
+        .Some(PrintSize {
+            width: if scaled_w == d { 1.0 } else { projected_w }
+            height: if scaled_h == d { 1.0 } else { projected_h }
+            factor, exact: .Some(ratio)
+        })
+    } else {
+        if projected_w < 1.0 || projected_h < 1.0 { return .None }
+        .Some(PrintSize { width: projected_w, height: projected_h, factor })
+    }
 }
 
 /// Look up literals at their declaration. A changed snapshot cannot put
@@ -61,10 +101,10 @@ priv fn label_overlap(a: ArtBox, b: ArtBox) -> bool {
 
 /// A caption cannot float across two backgrounds. Paint a solid panel
 /// behind each label, and refuse it if the panel would hide another label.
-priv fn place_label(f: ArtFrame, tile: ArtTile, index: u64, ink: u32, prior: u64) -> Option<ArtLabel> {
+priv fn place_label(f: ArtFrame, tile: ArtTile, plan: PrintSize, index: u64, ink: u32, prior: u64) -> Option<ArtLabel> {
     let .Label { text, at, offset, size } = f.marks[index].shape else { return .None }
     if !drawing_position(at) || !drawing_position(offset) || !label_contrast(ink, tile.ground) { return .None }
-    let scale = label_projection(f, tile, size) ?? return .None
+    let scale = label_projection(plan, size) ?? return .None
     let point = art_baseline(at, offset, f.width, f.height) ?? return .None
     let advance = label_advance(text) ?? return .None
     let p = Position { x: point.x * tile.factor, y: point.y * tile.factor }
@@ -77,15 +117,9 @@ priv fn place_label(f: ArtFrame, tile: ArtTile, index: u64, ink: u32, prior: u64
 /// cannot hide an overlap. A fixed colour must still be the declared RGB.
 pub fn art_labels_match(f: ArtFrame, tile: ArtTile) -> bool {
     let n = f.marks.len()
-    // A detached tile can be internally proportional but wider than its
-    // slot. Check the slot once, including when there are no labels.
-    let width = tile.strip_width
-    let count = tile.columns
-    if !drawing_size(f.width) || !drawing_size(f.height) || width < 272 || width > 1600 ||
-       count == 0 || count > MAX_ART_FRAMES || (width + ART_GAP) / count < 288 ||
-       tile.factor != tile_factor(f, slot_width(width, count)) { return false }
-    if tile.labels.len() > n || tile.colours.len() != n || tile.ground > 0xffffffu32 ||
-       tile.bounds.width != f.width * tile.factor || tile.bounds.height != f.height * tile.factor { return false }
+    let plan = print_size(f, tile.strip_width, tile.columns) ?? return false
+    if tile.factor != plan.factor || tile.bounds.width != plan.width || tile.bounds.height != plan.height ||
+       tile.labels.len() > n || tile.colours.len() != n || tile.ground > 0xffffffu32 { return false }
     if f.ground.rgb is .Some(paper) && paper != tile.ground { return false }
     let start = n - tile.labels.len()
     for i in 0..start { if f.marks[i].shape is .Label { .. } { return false } }
@@ -94,7 +128,7 @@ pub fn art_labels_match(f: ArtFrame, tile: ArtTile) -> bool {
         let ink = tile.colours[index]
         if ink > 0xffffffu32 { return false }
         if f.marks[index].ink.rgb is .Some(fixed) && ink != fixed { return false }
-        let expected = place_label(f, tile, index, ink, j) ?? return false
+        let expected = place_label(f, tile, plan, index, ink, j) ?? return false
         let label = tile.labels[j]
         let a = label.bounds
         let b = expected.bounds
@@ -116,15 +150,12 @@ priv fn drawable_mark(shape: Artwork) -> bool {
 }
 
 priv fn art_tile(c: Composition, f: ArtFrame, dark: bool, x: f64, y: f64, width: u64, columns: u64) -> Option<ArtTile> {
-    if !drawing_size(f.width) || !drawing_size(f.height) || f.marks.len() == 0 { return .None }
+    if f.marks.len() == 0 { return .None }
+    let plan = print_size(f, width, columns) ?? return .None
     let ground = paint_value(c, f.ground, dark) ?? return .None
-    let room = slot_width(width, columns)
-    let factor = tile_factor(f, room)
-    let w = f.width * factor
-    let h = f.height * factor
-    if w < 1.0 || h < 1.0 { return .None }
-    let bounds = ArtBox { left: x + (room - w) * 0.5, top: y, width: w, height: h }
-    let tile = ArtTile { bounds, factor, ground, strip_width: width, columns }
+    let bounds = ArtBox { left: x + (slot_width(width, columns) - plan.width) * 0.5, top: y,
+        width: plan.width, height: plan.height }
+    let tile = ArtTile { bounds, factor: plan.factor, ground, strip_width: width, columns }
     let paths: Vec<str> = []
     for i in 0..f.marks.len() {
         let m = f.marks[i]
@@ -132,7 +163,7 @@ priv fn art_tile(c: Composition, f: ArtFrame, dark: bool, x: f64, y: f64, width:
         paths.push(m.path.clone())
         let ink = paint_value(c, m.ink, dark) ?? return .None
         if m.shape is .Label { .. } {
-            let label = place_label(f, tile, i, ink, tile.labels.len()) ?? return .None
+            let label = place_label(f, tile, plan, i, ink, tile.labels.len()) ?? return .None
             tile.labels.push(label)
         } else if tile.labels.len() != 0 || !drawable_mark(m.shape) { return .None }
         tile.colours.push(ink)
@@ -141,7 +172,7 @@ priv fn art_tile(c: Composition, f: ArtFrame, dark: bool, x: f64, y: f64, width:
 }
 
 /// Try a strip of prints only when each gets at least a narrow page.
-/// Retry as a single column if the strip would make a label too small.
+/// Retry as a single column if a frame or its labels cannot fit.
 priv fn art_strip(c: Composition, dark: bool, width: u64, columns: u64) -> Option<ArtLayout> {
     let gap = ART_GAP.to_f64()
     let room = slot_width(width, columns)
