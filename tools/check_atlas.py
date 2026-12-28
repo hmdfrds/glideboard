@@ -121,6 +121,10 @@ def defaults(run, prepared):
         return run.json(data, verb, *flags)
 
     assert set(prepared) == set(CASES)
+    assert prepared["classes"] == run.document("classes", "--lists-per-task", "1")
+    assert prepared["messages"] == run.document("messages", "--lanes", "Desk", "Store", "Bay",
+                                                "--order", "call", "reply", "signal")
+    assert prepared["progress"] == run.document("progress", "--delivered", "7")
     for case in CASES:
         data = prepared[case]
         assert run.document(case) == data, case

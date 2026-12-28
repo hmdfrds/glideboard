@@ -32,4 +32,4 @@ frame 272 160 fill paper {
   number4 = text "4" at step4.centre offset (-28,6) size 16 fill ink
   title4 = text "Review" at step4.centre offset (110,6) size 16 fill ink
 }
-say "1. Draft, 2. Review, 3. Pack, 4. Review."
+say "4 steps. 1. Draft, 2. Review, 3. Pack, 4. Review."

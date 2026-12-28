@@ -55,7 +55,9 @@ glideatlas steps --select 4 --delete --append Review --select 4 --rename Approve
 
 The first command must refuse with `selection`. A replacement can look identical at the same position. The second explicitly selects it. The [step tests](../cmd/atlas/steps_tests.blood) cover every initial selection and up to four insertions, appends or deletions before one rename. For that test only appends are allowed after deletion. See the tests for the separate reselection case.
 
-Use `--select N` from 1, `--before NAME`, `--append NAME`, `--delete` and `--rename NAME` in order. Keep one to eight steps. A name takes one argument, including a literal such as `--delete`. Use visible single-line names of up to 32 UTF-8 bytes. A shorter name may still be too wide. The title backing must leave room for the dots at the narrow width.
+Use `--select N` from 1, `--before NAME`, `--append NAME`, `--delete` and `--rename NAME` in order. Keep one to eight steps. A name takes one argument, including a literal such as `--delete`. Use visible single-line names of up to 32 UTF-8 bytes. A shorter name may still be too wide. The title backing must leave room for the dots at the narrow width. The [reader’s whitespace check](conditions.md#check-what-each-row-can-say) accepts a zero-width space. Check how the name appears in the intended font.
+
+The caption starts with the step count. In the reading, a title containing a comma or a double quote goes in double quotes. An embedded double quote becomes two. The mark keeps the original title. Compare a fourth step called `A, 5. B` with two steps called A and B. The captions start with “4 steps” and “5 steps” even if speech skips punctuation.
 
 ### Follow the List end
 
@@ -80,6 +82,12 @@ Revisit this example when [measured endpoints](https://github.com/hmdfrds/glideb
 Only the eighth interior fills. The other nine squares keep their ink. For a count, prefer the prepared input and `glide set`. The number already drives the reading and the mask. `glideatlas progress --delivered 8` provides the same source as accepting that one edit. A stale expectation, 7.5 or 11 must fail.
 
 The strip starts filled. A paper rectangle hides the remaining interiors. Restoring the borders and gaps last keeps ten outlines at every count from 0 through 10. The [paint check](../tools/atlas_progress.py) partitions the drawing at every rectangle edge, then compares each region with ten separate squares. An eighth square left empty and a ninth filled would keep the same total ink. For contributions with separate identities see [#77](https://github.com/hmdfrds/glideboard/issues/77).
+
+## Choose how to edit
+
+Keep the prepared file for reading, for a one-off change or whenever the source contains your own work. In the progress example, changing one number already updates the geometry and caption. There is no reason to regenerate the file.
+
+Use the command when one choice changes several related facts. Moving a step can change its number, position, incoming line and caption. Moving the boxes or lanes rewires endpoints and label offsets. Changing Garden from 1 to 14 affects the row, condition, label and line endpoint. The command handles those dependencies for the five starting examples only. This costs a second program and a check that its defaults still match the files. Prefer the ordinary reader when one source edit can keep all the parts together.
 
 ## Repeat the comparison
 

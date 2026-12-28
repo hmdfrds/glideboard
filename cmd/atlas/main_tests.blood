@@ -26,7 +26,7 @@ test "a title stays literal in both the mark and the interpolated reading" {
     }
     let page = glide.compose(text, glide.RowPick {})
     assert page.ok()
-    assert page.caption() == "1. Draft, 2. $name, 3. Pack, 4. Review."
+    assert page.caption() == "4 steps. 1. Draft, 2. \"a\"\"{day.x}\\\", 3. Pack, 4. Review."
     let labels = page.frames[0].marks
     let .Some(i) = labels.find_index(|mark| mark.path == "title2") else { assert false; return }
     let .Label { text: title, .. } = labels[i].shape else { assert false; return }

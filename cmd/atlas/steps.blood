@@ -44,6 +44,14 @@ priv fn step_edit(mut list: StepList, action: str, value: str) -> str {
     ""
 }
 
+/// Keep an embedded comma from starting a new item in the reading.
+/// Double any quotes inside a quoted title. The mark keeps the literal name.
+priv fn step_words(name: str) -> str {
+    if !name.contains(",") && !name.contains("\"") { return name.clone() }
+    let inside = name.replace("\"", "\"\"")
+    "\"$inside\""
+}
+
 priv fn step_page(items: Vec<Step>) -> str {
     let out = "glide trial 1\n\npart marker() {\n"
     out.push("  dot = circle (0,0) radius 6 fill teal\n")
@@ -63,14 +71,14 @@ priv fn step_page(items: Vec<Step>) -> str {
         out.push("  left$id = line ${target}.left ${target}.tip stroke ink width 2\n")
         out.push("  right$id = line ${target}.right ${target}.tip stroke ink width 2\n")
     }
-    let caption = ""
+    let caption = if items.len() == 1 { "1 step. " } else { "${items.len()} steps. " }
     for i in 0..items.len() {
         let id = items[i].id
         let title = quote(items[i].title, false)
         out.push("  number$id = text \"${i + 1}\" at step${id}.centre offset (-28,6) size 16 fill ink\n")
         out.push("  title$id = text $title at step${id}.centre offset (110,6) size 16 fill ink\n")
         if i > 0 { caption.push(", ") }
-        caption.push("${i + 1}. ${items[i].title}")
+        caption.push("${i + 1}. ${step_words(items[i].title)}")
     }
     caption.push(".")
     out.push("}\nsay ${quote(caption, true)}\n")
