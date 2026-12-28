@@ -65,6 +65,7 @@ def placement(root, width, scale, frame_width, height, baseline, px):
     assert set(rect.attrib) == {"width", "height"}
     near([rect.get("width"), rect.get("height")], [float(frame_width * scale), float(height * scale)])
     backing = clip[1]
+    assert clip.tag == NS + "g" and set(clip.attrib) == {"clip-path"}
     assert len(clip) == 3 and clip[2] is label
     # A relative displacement can move the visible letter while x and y still match.
     assert set(label.attrib) == {"id", "data-path", "x", "y", "font-size", "text-anchor", "fill",
@@ -169,7 +170,12 @@ def check(run, before):
                     rect.set("x", str(width))
                     must_fail(placement, root, *metrics)
                     del rect.attrib["x"]
-                    label = group[2][2]
+                    clip = group[2]
+                    clip.tag = NS + "defs"
+                    must_fail(placement, root, *metrics)
+                    clip.tag = NS + "g"
+                    placement(root, *metrics)
+                    label = clip[2]
                     for key, value in [("opacity", "0"), ("transform", "translate(0 24)"),
                                        ("dx", "24"), ("dy", "24")]:
                         label.set(key, value)
