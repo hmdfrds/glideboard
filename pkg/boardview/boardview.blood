@@ -217,9 +217,7 @@ pub fn State.on(mut s: State, move msg: Msg) -> Option<Out> {
         }
         .Tidy => return s.write([.Tidy])
         .Paint { color } => if s.at != "" { let e = s.edit(s.at, "style.fill", color) ?? return .None; return s.write([e]) }
-        // The field sends each letter. On the way to `6" Pot` stands `6" `, which the notation cannot say, and a refused letter would vanish from
-        // the field. So a typed `"` becomes `'` here, where it is seen at once.
-        .Name { words } => if s.at != "" { let e = s.edit(s.at, "label", words.replace("\"", "'")) ?? return .None; return s.write([e]) }
+        .Name { words } => if s.at != "" { let e = s.edit(s.at, "label", words) ?? return .None; return s.write([e]) }
     }
     .None
 }

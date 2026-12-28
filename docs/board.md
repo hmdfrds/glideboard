@@ -258,9 +258,9 @@ Paint the bed blue in `late`. The other two scenes stay red.
 
 A change of a value keeps every remark. Tidy still takes a whole line away, also with a remark behind its `;` ([#88](https://github.com/hmdfrds/glideboard/issues/88)). A line with a remark behind its value is not replaced but followed by a new one, for the reader still takes such a remark for a part of the value. What a remark is follows D2: any `#`, except inside of a value that stands in quotation marks as a whole, and except one that begins the value with a letter right behind it, as in `#ff0000`. A new line ends like the first line of the text.
 
-`board.applied` writes a `"` inside of a label as it is: `6" Pot`. In v0.1.2 it became `'`. The name field of the view still turns a typed `"` into `'`, where it is seen at once. It sends each letter, and a name that ends with a space on its way cannot be written with a `"` in it.
+`board.applied` writes a `"` inside of a label as it is: `6" Pot`. In v0.1.2 it became `'`. A `.Name` that a host sends to `State.on` is taken as it is or refused in the same way. Only the name field of the view still turns a typed `"` into `'`, where it is seen at once. It sends each letter, and a name that ends with a space on its way cannot be written with a `"` in it. [#163](https://github.com/hmdfrds/glideboard/issues/163) is about a way to write it.
 
-**When no try works**, `edited` returns the text as it was and `applied` returns `.None`. `State.on` then gives no `Write`. This holds for all edits of one call together, so a card never gets half a place. These are refused:
+**When no try works**, `edited` returns the text as it was and `applied` returns `.None`. `State.on` then gives no `Write`. It gives none either when the text says so already. So after a save that failed, call `s.take` with the text of the file. Then the same action gives a `Write` again. This holds for all edits of one call together, so a card never gets half a place. These are refused:
 
 - a card or a scene that is gone, and an edit for a scene whose name is there twice or stands in another scene or card. The view also refuses it for a scene without a name,
 - a card whose name has `;`, `{`, `}` or ` #` in it, begins with `#`, begins or ends with a space, or is `style`. [#146](https://github.com/hmdfrds/glideboard/issues/146) is about names in quotation marks,

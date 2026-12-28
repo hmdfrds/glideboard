@@ -1,10 +1,10 @@
 /// A change goes to the scene that says the value, also when all scenes say the same (#79).
 namespace boardview
 
-/// One value of card a in each scene.
-priv fn each(s: State, key: str) -> str {
+/// One value of a card in each scene.
+priv fn each(s: State, key: str, id: str = "a") -> str {
     let all: Vec<str> = []
-    for z in s.board.scenes { for n in z.nodes { if n.id == "a" { all.push(match key { "fill" => n.color.clone(), "label" => n.label.clone(), _ => "${(n.left ?? 0.0).to_u32()},${(n.top ?? 0.0).to_u32()}" }) } } }
+    for z in s.board.scenes { for n in z.nodes { if n.id == id { all.push(match key { "fill" => n.color.clone(), "label" => n.label.clone(), _ => "${(n.left ?? 0.0).to_u32()},${(n.top ?? 0.0).to_u32()}" }) } } }
     std.text.join(all, " | ")
 }
 
@@ -52,6 +52,42 @@ test "a card pulled in a scene that says one side of its place gets both sides t
     }
 }
 
+test "the side that a hand left alone is said too, so a later pull in all scenes does not move the card there" {
+    let s = late_of("a.left: 10\na.top: 20\nscenarios: { late: { a.left: 10 } }")
+    let pulls: Vec<(u64, f32, f32, str)> = [(1, 30.0, 0.0, "10,20 | 40,20"), (0, 5.0, 40.0, "15,60 | 40,20")]
+    for (scene, x, y, want) in pulls {
+        let _ = s.on(.Scene(scene))
+        assert s.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 10.0, top: 20.0, cam: Cam {} }) is .None && s.on(.Pull { x, y }) is .None
+        assert s.on(.Drop) is .Some(.Write(_))
+        std.test.assert_eq_str("${scene}", each(s, "place"), want)
+    }
+}
+
+test "only the card and the scene that are meant change" {
+    // A card in another card, beside one with the same last word.
+    let s = State.of("tray: { pot: Pot }\npot: Other\nscenarios: { late: { tray.pot: Pot }; next: { d } }")
+    let _ = s.on(.Scene(1))
+    s.at = "tray.pot"
+    assert s.on(.Name { words: "New" }) is .Some(.Write(_))
+    std.test.assert_eq_str("tray.pot", each(s, "label", "tray.pot"), "Pot | New | Pot")
+    std.test.assert_eq_str("pot", each(s, "label", "pot"), "Other | Other | Other")
+    // From a scene without a colour of its own the change is for all, except those that say theirs.
+    let s = State.of("a: Oak { style.fill: red }\nscenarios: { late: { a.style.fill: red }; next: { a.style.fill: green }; last: { d } }")
+    let _ = s.on(.Scene(3))
+    s.at = "a"
+    assert s.on(.Paint { color: "blue" }) is .Some(.Write(_))
+    std.test.assert_eq_str("last", each(s, "fill"), "blue | red | green | blue")
+    // Scenes under both words.
+    let s = State.of("a: Oak\nsteps: { one: { c: Two } }\nscenarios: { two: { a: Oak } }")
+    let names: Vec<(u64, str, str)> = [(1, "c", "New"), (2, "a", "Oak | Oak | New")]
+    for (scene, id, want) in names {
+        let _ = s.on(.Scene(scene))
+        s.at = id.clone()
+        assert s.on(.Name { words: "New" }) is .Some(.Write(_))
+        std.test.assert_eq_str(id, each(s, "label", id), want)
+    }
+}
+
 test "a change that cannot be said is not handed out, and nothing is seen of it" {
     let text = "\"East; West\": Stall\nb: Bud"
     let s = State.of(text)
@@ -65,13 +101,34 @@ test "a change that cannot be said is not handed out, and nothing is seen of it"
     assert s.on(.Name { words: "Pine" }) is .None && s.text == text
 }
 
-test "each letter of a name with a quotation mark stays in the field, and the mark is seen as an apostrophe" {
-    let s = late_of("a: Oak\nscenarios: { late: { c } }")
-    for (typed, seen) in [("\"", "'"), ("'B", "'B"), ("'B\"", "'B'"), ("6", "6"), ("6\"", "6'"), ("6\" ", "6' "), ("6' P", "6' P"), ("6\"; c", "6'; c")] {
-        let was = s.text.clone()
-        let out = s.on(.Name { words: typed.clone() })
-        // What is handed out makes the same text from the one before.
-        assert out is .Some(.Write(edits)) && board.applied(was, edits) == .Some(s.text.clone()) && s.at == "a"
-        std.test.assert_eq_str(typed, each(s, "label"), "${seen} | ${seen}")
+test "a name that comes as a whole is taken as it is, or refused and nothing is seen of it" {
+    let text = "a: Oak\nscenarios: { late: { c } }"
+    for words in ["6\" Pot", "Tom's", "6\"", "East \"B\" side"] {
+        let s = late_of(text)
+        assert s.on(.Name { words: words.clone() }) is .Some(.Write(edits)) && board.applied(text, edits) == .Some(s.text.clone())
+        std.test.assert_eq_str(words, each(s, "label"), "${words} | ${words}")
     }
+    // These cannot be said until #163.
+    for words in ["\"East\"", "6\"; c", "6\" "] {
+        let s = late_of(text)
+        assert s.on(.Name { words: words.clone() }) is .None && s.text == text && s.at == "a"
+        std.test.assert_eq_str(words, each(s, "label"), "Oak | Oak")
+    }
+}
+
+test "each letter that is typed into the name field stays there, and a quotation mark is seen as an apostrophe" {
+    let text = "a: 6\nscenarios: { late: { c } }"
+    let d = room(text)
+    d.send(.Scene(1))
+    pull(mut d, "a", 1.0)
+    assert d.s.s.at == "a" && d.s.outs.len() == 0
+    d.give(.Focus { id: board_id().child("bar").child("name") })
+    d.key(.End)
+    for (typed, seen) in [("\"", "6'"), (" ", "6' "), ("P", "6' P"), ("\"", "6' P'"), (";", "6' P';"), (" ", "6' P'; "), ("c", "6' P'; c")] {
+        d.give(.Commit { text: typed.clone() })
+        // What is handed out makes the same text as the one that is seen.
+        assert kept(d, text) == d.s.s.text && d.s.s.at == "a"
+        std.test.assert_eq_str(typed, each(d.s.s, "label"), "${seen} | ${seen}")
+    }
+    assert d.s.outs.len() == 7
 }

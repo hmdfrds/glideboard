@@ -61,7 +61,9 @@ pub fn large(mut v: ui.View<Msg>, s: State, w: f32, h: f32, held: Held) {
             if s.about != "" { say(mut v, "about", s.about, style.small, ui.FACE_REGULAR, ui.Color.from_rgb(style.ink.soft, 1.0)) }
             if now.nodes.find_index(|n| s.editable() && n.id == s.at) is .Some(ix) {
                 let field = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(style.ink.side, 1.0)), radius: 4.0, border_w: 1.0, border: .Some(ui.Color.from_rgb(style.ink.line, 1.0)), font: ui.Font.sized(style.code, ui.FACE_REGULAR), color: .Some(ui.Color.from_rgb(style.ink.ink, 1.0)) })
-                v.field("name", "Name", now.nodes[ix].label, ui.FieldSpec { w: .Fixed(200.0), h: .Fixed(30.0), style: field }, |move next| .Name { words: move next })
+                // The field sends each letter. On the way to `6" Pot` stands `6" `, which the notation cannot say, and a refused letter would vanish
+                // from the field. So a typed `"` becomes `'` here, where it is seen at once, until #163. A `.Name` from elsewhere is taken as it is.
+                v.field("name", "Name", now.nodes[ix].label, ui.FieldSpec { w: .Fixed(200.0), h: .Fixed(30.0), style: field }, |move next| .Name { words: next.replace("\"", "'") })
                 for n in NAMES {
                     let on = now.nodes[ix].color == n.0
                     v.rect(n.0, ui.Box { w: .Fixed(20.0), h: .Fixed(20.0), style: v.style(ui.Style { corners: .Circle, bg: .Some(ui.Color.from_rgb(n.1, 1.0)), border_w: 2.0, border: .Some(ui.Color.from_rgb(if on { style.ink.ink } else { style.ink.page }, 1.0)), hover_border: .Some(ui.Color.from_rgb(style.ink.soft, 1.0)) }) })
