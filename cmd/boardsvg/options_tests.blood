@@ -1,0 +1,28 @@
+namespace boardsvg
+
+test "a request names one board, and everything unknown or doubled is refused" {
+    let .Some(c) = options(["two words.board", "--theme", "dark", "--scene", "later"]) else { assert false; return }
+    assert c.path == "two words.board" && c.dark && c.scene == "later"
+    let .Some(plain) = options(["-"]) else { assert false; return }
+    assert plain.path == "-" && !plain.dark && plain.scene == ""
+    let bad: Vec<Vec<str>> = [
+        [], ["a.glide"], ["--theme.board"], ["a.board", "b.board"], ["a.board", "--theme"], ["a.board", "--theme", "auto"]
+        ["a.board", "--scene", "bad\u{202e}"], ["-", "--scene", "later\nsecond"],
+        ["a.board", "--scene", ""], ["a.board", "--scene", "--theme"], ["a.board", "--out", "x.svg"]
+        ["a.board", "--theme", "dark", "--theme", "light"]
+    ]
+    for args in bad { assert options(args) is .None }
+}
+
+test "the source is bounded before it is read" {
+    assert source_fits("a -> b") && source_fits("x".repeat(MAX_BYTES))
+    assert !source_fits("x".repeat(MAX_BYTES + 1))
+    assert source_fits(";".repeat(MAX_MARKS)) && !source_fits(";".repeat(MAX_MARKS + 1))
+}
+
+test "a scene is chosen by its name, and a name that two scenes have is refused" {
+    let b = board.read("a\nscenarios: {\n  late: Late { b }\n  twice: One { c }\n  twice: Two { d }\n}")
+    assert b.scenes.len() == 4
+    assert scene_at(b, "") == .Some(0u64) && scene_at(b, "late") == .Some(1u64)
+    assert scene_at(b, "twice") is .None && scene_at(b, "Late") is .None && scene_at(b, "early") is .None
+}

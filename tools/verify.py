@@ -37,16 +37,17 @@ def verify(command, env):
 # Python check. Its arguments refer only to binaries built for this run.
 TARGETS = {
     "glide": "glidecli", "glideview": "glideview", "order-proof": "glideorder",
-    "glidestore": "glidestore",
+    "glidestore": "glidestore", "boardsvg": "boardsvg",
 }
 CLI = ("glide",)
 VIEW = ("glideview",)
 BOTH = VIEW + CLI
-BROWSER_CHECKS = ("check_print_browser", "check_rows_browser")
+BROWSER_CHECKS = {"check_print_browser": "glide", "check_rows_browser": "glide", "check_board_pictures": "boardsvg"}
 GROUPS = {
     "native": {"test_verify": (), "test_record": (), "test_consumer": (),
                "test_board_headers": (), "test": ()},
-    "author": {"smoke": CLI, "check_agent": CLI, "check_svg": CLI, "check_view": VIEW},
+    "author": {"smoke": CLI, "check_agent": CLI, "check_svg": CLI, "check_view": VIEW,
+               "check_board_svg": ("boardsvg",)},
     "observations": {"check_rows": CLI, "check_rows_svg": CLI, "check_rows_view": BOTH,
                      "check_choices": CLI, "check_choices_view": BOTH},
     "print": {"check_composition": CLI, "check_reuse": CLI, "check_art_svg": CLI,
@@ -106,7 +107,7 @@ def arguments(argv):
     action.add_argument("--group", choices=GROUPS, action="append", help="run one group, repeat to select more")
     parser.add_argument("--records", type=Path, metavar="DIR", help="save one new local record per passed group")
     parser.add_argument("--offline", action="store_true", help="use cached locked dependencies only")
-    parser.add_argument("--browser-shell", type=Path, help="measure prints and observation points with a local Chromium headless shell")
+    parser.add_argument("--browser-shell", type=Path, help="measure prints, observation points and board pictures with a local Chromium headless shell")
     args = parser.parse_args(argv)
     if (args.listing or args.coverage) and (args.records or args.browser_shell or args.offline):
         parser.error("Use inspection options without run options.")
@@ -175,8 +176,8 @@ def run(args):
                     client(step, *(binary(dep) for dep in deps))
             browser = group == "print" and args.browser_shell is not None
             if browser:
-                for step in BROWSER_CHECKS:
-                    client(step, binary("glide"), str(args.browser_shell.resolve()))
+                for step, name in BROWSER_CHECKS.items():
+                    client(step, binary(name), str(args.browser_shell.resolve()))
             if args.records:
                 if records.snapshot(ROOT) != revision:
                     raise ValueError("The checkout changed during verification.")
@@ -194,7 +195,7 @@ def main(argv=None):
     args = arguments(argv)
     if args.listing:
         print(json.dumps({"schema": "glide-verification-plan/1", "compiler": COMPILER, "groups": plan(),
-                          "optional": {"print": BROWSER_CHECKS}}))
+                          "optional": {"print": list(BROWSER_CHECKS)}}))
     elif args.coverage:
         revision = records.snapshot(ROOT)
         summary = records.coverage(args.coverage, revision, COMPILER, plan())

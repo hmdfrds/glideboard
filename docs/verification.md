@@ -14,7 +14,7 @@ To migrate an older checkout, install the [pinned compiler](https://github.com/a
 
 Both jobs run the review tool's offline tests and install [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25) using a pinned installer and archive digest. The [serial trial](https://github.com/hmdfrds/glideboard/actions/runs/52304787440) spent 374 seconds in the six groups and another 250 seconds before failing at the last board comparison. Running the two sets together saves time without rebuilding the CLI or viewer for each group.
 
-- **Windows build and tests** runs all six groups with the image's LLVM, Chrome and software renderer. Require a complete report for this merge, positive native execution and both browser probes. A default run without Chrome can finish with `browser: false` and fails this requirement.
+- **Windows build and tests** runs all six groups with the image's LLVM, Chrome and software renderer. Require a complete report for this merge, positive native execution and all three browser probes. A default run without Chrome can finish with `browser: false` and fails this requirement.
 - **Windows board compatibility** installs [both board packages](board.md#check-a-pinned-consumer) at the tested merge commit from the public upstream repository into an empty cache. It compares each fetched Blood file with the checkout, checks permissions and runs an external test and both captures. A released tag would miss changes in the PR. The [release check](review.md#verify-the-merge-and-close-the-issue) separately requires both reviewed package hashes and the annotated tag. It also fetches the workspace dependencies for the PR and runs the board header, code spacing, comparison sign and drag checks offline.
 
 The desktop caller checks every byte of both [variable-font references](board.md#desktop-lettering). During the upgrade from 0.0.21 to 0.0.25 the 880 × 472 nursery changed by 2,173 pixels in Light and 2,183 in Dark on a Windows desktop with Segoe UI Variable Text. A repeat with v0.1.1 and 0.0.21 on that PC matched the [original references](board.md#what-moved). To isolate the change, we built two temporary workspaces with the same 0.0.25 UI sources and software renderer. The default build matched the new pair. Omitting only the [variable-font preference](https://github.com/anomalyco/blood/blob/427981f4d5a53da52eaa1f70b75170bd23c2de46/pkg/ui/win/text_win.c#L935-L938) reproduced both old PNGs byte for byte. The released dependencies keep the upstream defaults. Substituting either old image must fail.
@@ -40,13 +40,13 @@ Run the examples from the checkout root. `--list` and `--coverage` never invoke 
 | Group | What a failure can affect |
 |---|---|
 | `native` | Verifier and record tests, saved fixtures for the consumer and board headers, and native Blood tests |
-| `author` | Agent and human commands, discovery, SVG, viewer |
+| `author` | Agent and human commands, discovery, SVG, viewer, [board SVG](board-svg.md#check-it) |
 | `observations` | Typed tables, selected cells, missing data and choices |
 | `print` | Composition, [frame and label boundaries](label-edges.md), repeated artwork, fixed paint and drawing order |
 | `models` | Sampling, moving parts, conditions and linked explanations |
 | `store` | Glide 1 private sessions, conflicts and recovery |
 
-Each run checks the Blood version, fetches locked dependencies, type-checks the workspace and builds only the programs it needs. Groups in one run share temporary binaries. Use `--offline` if all locked dependencies are cached. Include `print` to use `--browser-shell PATH` for both [composition prints](inspect-composition.md#recheck-text-in-a-browser) and [observation outlines](read-observations.md). With this option the print record requires both browser checks.
+Each run checks the Blood version, fetches locked dependencies, type-checks the workspace and builds only the programs it needs. Groups in one run share temporary binaries. Use `--offline` if all locked dependencies are cached. Include `print` to use `--browser-shell PATH` for [composition prints](inspect-composition.md#recheck-text-in-a-browser), [observation outlines](read-observations.md) and [board pictures](board-svg.md#check-it). With this option the print record requires all three browser checks.
 
 ## Save a local record
 

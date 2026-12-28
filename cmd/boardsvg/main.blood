@@ -1,0 +1,67 @@
+/// The command. A refusal writes no picture. The input is never written.
+namespace boardsvg
+
+priv fn refuse(words: str, status: u8) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(words)
+    status
+}
+
+priv fn emit(text: str) -> u8 needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(text)?
+        0
+    } catch {
+        std.sys.IoError { .. } => refuse("The result could not be written.", 3)
+    }
+}
+
+priv fn run(cmd: Request, source: str) -> u8 needs { ui.WindowHost, std.sys.Stdio } {
+    if !source_fits(source) { return refuse("The board is over $MAX_BYTES bytes or $MAX_MARKS separators.", 1) }
+    // A line of code would keep the first half of a Windows line end.
+    let normalized = source.replace("\r\n", "\n")
+    if !writable(normalized) { return refuse("The board has a control character.", 1) }
+    let b = board.read(normalized)
+    if b.bad.len() > 0 {
+        for line in b.bad { std.sys.Stdio.eprintln("Line ${line.0 + 1}: ${line.1}") }
+        return refuse("Nothing was exported. Correct the lines above.", 1)
+    }
+    let .Some(at) = scene_at(b, cmd.scene) else {
+        let names = [z.name.clone() for z in b.scenes if z.name != ""]
+        let known = std.text.join(names, ", ")
+        return refuse("There is no single scene \"${cmd.scene}\". Scenes: $known", 1)
+    }
+    let scene = b.scenes[at].clone()
+    if scene.nodes.len() == 0 { return refuse("The scene has no boxes.", 1) }
+    if scene.nodes.len() > MAX_BOXES || scene.edges.len() > MAX_ARROWS {
+        return refuse("The scene has over $MAX_BOXES boxes or $MAX_ARROWS arrows.", 1)
+    }
+    let .Some(f) = paint_frame(scene, cmd.dark) else {
+        return refuse("The scene could not be painted off screen.", 3)
+    }
+    let made = page_svg(scene, f, title_of(b, at), cmd.dark)
+    if made.why != "" { return refuse(made.why, 1) }
+    for n in made.notes { std.sys.Stdio.eprintln(n) }
+    emit(made.text)
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let args: Vec<str> = []
+    for raw in std.os.args_bytes() {
+        let word = try { std.text.from_utf8_slice(raw.view_of())? } catch {
+            std.Malformed { .. } => return refuse("Use UTF-8 for command arguments.", 2)
+        }
+        args.push(word)
+    }
+    if args.len() == 1 && (args[0] == "help" || args[0] == "--help" || args[0] == "-h") { return emit(usage()) }
+    let .Some(cmd) = options(args) else { return refuse(usage(), 2) }
+    let bytes = try {
+        if cmd.path == "-" { std.sys.Stdio.read_all_bytes(MAX_BYTES)? }
+        else { std.sys.Fs.read_regular_bounded(cmd.path, MAX_BYTES)? }
+    } catch {
+        std.sys.IoError { kind, .. } => return refuse("Expected a board up to $MAX_BYTES bytes. ${kind.message()}", 3)
+    }
+    let source = try { std.text.from_utf8_slice(bytes.view_of())? } catch {
+        std.Malformed { .. } => return refuse("The board is not UTF-8.", 1)
+    }
+    provide { ui.WindowHost } { run(cmd, source) }
+}

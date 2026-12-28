@@ -1,0 +1,124 @@
+/// The real painter, without a window. OutlineText gives every letter one width, so these
+/// tests are about places and order. tools/check_board_svg.py checks with the real fonts.
+namespace boardsvg
+
+/// What the painter does with this scene. The font values are small and made up.
+fn still(s: board.Scene, dark: bool) -> Option<Frame> {
+    let scene = ui.Scene.new<boardview.Msg>(ROOM, ROOM)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let sheet = sheet_of(s, dark)
+    let _ = scene.step_with(sheet, mut shell, ui.OutlineText {}, draw_sheet)
+    let f = frame_of(scene.slab.v.decl) ?? return .None
+    for i in 0..f.names.len() { f.names[i].advance = 1.0; f.names[i].rise = 5.0 }
+    for i in 0..f.faces.len() { f.faces[i].advance = 1.0; f.faces[i].rise = 5.0 }
+    for i in 0..f.said.len() { f.said[i].advance = 1.0; f.said[i].rise = 5.0 }
+    .Some(f)
+}
+
+fn first(text: str) -> board.Scene {
+    let b = board.read(text)
+    assert b.bad.len() == 0
+    b.scenes[0].clone()
+}
+
+const MIXED: str = "g: Group { in: Inside; also: Also }\nt: Rows { shape: sql_table; item: int; name: text }\nc: |java\n  a();\n\n  b();\n|\nn: |md\n  A short note.\n|\np: Person { shape: person }\ng.in -> t: fill\nt <-> p\nn -- p\np -> c: runs { style.stroke-dash: 3 }"
+
+test "every box of a scene has its place, also a table with its second outline" {
+    let s = first(MIXED)
+    for dark in [false, true] {
+        let .Some(f) = still(s, dark) else { assert false; return }
+        let .Some(areas) = areas_of(s, f) else { assert false; return }
+        assert areas.len() == s.nodes.len() && full_size(f) && checked_words(s, f, areas) is .Some(_)
+        // The two cards in the group lie inside of it.
+        for ix in 1..3u64 {
+            assert areas[ix].x > areas[0].x && areas[ix].y > areas[0].y
+            assert areas[ix].x + areas[ix].w < areas[0].x + areas[0].w && areas[ix].y + areas[ix].h < areas[0].y + areas[0].h
+        }
+    }
+}
+
+test "a box, a second outline or a text that is missing or left over is noticed" {
+    let s = first(MIXED)
+    let .Some(f) = still(s, false) else { assert false; return }
+    let more = f.cards.clone()
+    more.push(f.cards[0])
+    assert areas_of(s, Frame { cards: more, groups: f.groups.clone() }) is .None
+    let fewer = f.cards.clone()
+    fewer.truncate(fewer.len() - 1)
+    assert areas_of(s, Frame { cards: fewer, groups: f.groups.clone() }) is .None
+    assert areas_of(s, Frame { cards: f.cards.clone() }) is .None
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    assert checked_words(s, Frame { names: f.names.clone(), said: f.said.clone() }, areas) is .None
+    let wide = f.names.clone()
+    wide[0].advance = wide[0].w + 2.0
+    assert checked_words(s, Frame { names: wide, faces: f.faces.clone(), said: f.said.clone() }, areas) is .None
+}
+
+test "a board that the room makes smaller is noticed" {
+    let s = first("a: One { left: 0; top: 0 }\nb: Two { left: 9000; top: 0 }")
+    let .Some(f) = still(s, false) else { assert false; return }
+    assert !full_size(f)
+    let .Some(near) = still(first("a: One { left: 0; top: 0 }\nb: Two { left: 6000; top: 0 }"), false) else { assert false; return }
+    assert full_size(near)
+}
+
+test "a place given by hand is the place in the picture" {
+    let s = first("a: Seed { left: 0; top: 40 }\nb: Tray { left: 260; top: 90 }")
+    let .Some(f) = still(s, false) else { assert false; return }
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    assert (areas[1].x - areas[0].x - 260.0).abs() < 0.01 && (areas[1].y - areas[0].y - 50.0).abs() < 0.01
+}
+
+test "card names cannot swap owners even when both labels survive" {
+    let s = first("a: One { left: 10; top: 15 }\nb: Two { left: 210; top: 15 }")
+    let .Some(f) = still(s, false) else { assert false; return }
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    assert checked_words(s, f, areas) is .Some(_) && f.faces.len() == 2
+    let swapped = f.faces.clone()
+    swapped[0].text = "Two"
+    swapped[1].text = "One"
+    assert checked_words(s, Frame { faces: swapped }, areas) is .None
+    let moved = f.faces.clone()
+    moved[0].x = f.faces[1].x
+    assert checked_words(s, Frame { faces: moved }, areas) is .None
+}
+
+test "negative pins can clip a card even when a different one fits" {
+    for x in ["-9000", "-100"] {
+        let s = first("a: West { left: $x; top: 0 }\nb: East { left: 0; top: 0 }")
+        let .Some(f) = still(s, false) else { assert false; return }
+        assert full_size(f) == (x == "-100")
+    }
+}
+
+test "a group cannot hide columns and an ellipsis cannot replace another note" {
+    let sheet = "t: Stock { shape: sql_table; crates: int }"
+    assert drawing(sheet, false).why == ""
+    let nested = drawing("${sheet}\nt.child: Receipt", false)
+    assert nested.why != "" && nested.text == ""
+    let s = first("n: |md\n  Wait\n|")
+    let .Some(f) = still(s, false) else { assert false; return }
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    assert checked_words(s, f, areas) is .Some(_)
+    let bad = f.faces.clone()
+    bad[0].text = "Stop…"
+    assert checked_words(s, Frame { faces: bad }, areas) is .None
+}
+
+test "a transformed or restyled word must never be exported at its unmodified size" {
+    let view = ui.Scene.new<boardview.Msg>(ROOM, ROOM)
+    view.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let sheet = sheet_of(first("a: Seed"), false)
+    let _ = view.step_with(sheet, mut shell, ui.OutlineText {}, draw_sheet)
+    assert view.slab.v.decl.paint_texts.len() == 1
+    assert frame_of(view.slab.v.decl) is .Some(_)
+    view.slab.v.decl.paint_texts[0].scale = 0.5
+    assert frame_of(view.slab.v.decl) is .None
+    view.slab.v.decl.paint_texts[0].scale = 1.0
+    view.slab.v.decl.paint_texts[0].run_style = 512u32 << 8u32
+    assert frame_of(view.slab.v.decl) is .None
+    view.slab.v.decl.paint_texts[0].run_style = 0u32
+    assert frame_of(view.slab.v.decl) is .Some(_)
+}
