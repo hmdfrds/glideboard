@@ -50,9 +50,16 @@ priv fn box_line(s: board.Scene, names: Vec<str>, ix: u64) -> str {
     out
 }
 
+/// Keep an authored "to" or "and" inside its own endpoint. Escape punctuation
+/// before XML encoding so a name cannot supply the closing quotation mark.
+priv fn endpoint(name: str) -> str {
+    let escaped = name.replace("\\", "\\\\").replace("\"", "\\\"")
+    "\"$escaped\""
+}
+
 priv fn arrow_line(s: board.Scene, names: Vec<str>, k: u64) -> str {
     let e = s.edges[k]
-    let (a, b) = (names[e.from], names[e.to])
+    let (a, b) = (endpoint(names[e.from]), endpoint(names[e.to]))
     let out = if e.plain { "Line between $a and $b" } else if e.back { "Arrow both ways between $a and $b" } else { "Arrow from $a to $b" }
     if e.label != "" { out.push(": ${e.label}") }
     out.push(".")
@@ -78,8 +85,8 @@ priv fn left_out(s: board.Scene, cuts: Vec<u64>) -> Vec<str> {
 }
 
 priv fn title_of(b: board.Board, at: u64) -> str {
-    // "Now" is the reader's own name for a first scene without a title.
-    let root = if b.scenes[0].label == "Now" { "Board" } else { b.scenes[0].label.clone() }
+    // The reader gives an untitled board the same name as an explicit "Now".
+    let root = b.scenes[0].label.clone()
     if at == 0 { return root }
     "$root · ${b.scenes[at].label}"
 }

@@ -14,7 +14,7 @@ Use `-` to read UTF-8 from stdin. The SVG goes to stdout and the input is never 
 
 | Exit | Meaning |
 |---|---|
-| 0 | The SVG is complete. Anything the picture leaves out is named on stderr and in its description. |
+| 0 | The SVG is complete. Missing images, icons, links, hidden arrows and shortened notes have a notice on stderr and in the description. |
 | 1 | The board was refused. Nothing is on stdout. |
 | 2 | The command was not understood. |
 | 3 | Reading, painting or writing failed. |
@@ -26,7 +26,7 @@ A line that the reader cannot understand stops the export and is named by number
 - Icons, photos and links. The description names the box, never the file or the address.
 - An arrow from a box to itself, or between a box and one inside it. The window does not draw it either ([#93](https://github.com/hmdfrds/glideboard/issues/93)).
 - The end of a long note. The window cuts it too. The description has the whole text.
-- Movement. The light on a flowing arrow stands still.
+- Movement. The calm version shows a fixed highlight in the middle of a flowing arrow. This styling does not generate an omission warning.
 
 The exporter treats labels as literal text. It never fetches images or emits active links, scripts, animation or style sheets. A label can itself spell a URL. Fonts are not embedded. A reader without Segoe UI or Cascadia Mono sees another font, held to the same line widths by `textLength`.
 
@@ -34,9 +34,11 @@ The input limits are 65,536 bytes and 1,024 separators. After reading, the selec
 
 ## Read the drawing
 
-The title gives the board and chosen scene. The description follows the boxes and their contents, then the relations. Two boxes labelled `Till` get their source names, such as `Till (a)`. If an author also named a third box `Till (a)`, the description numbers the whole list. A line of code keeps its line ending so that a comment cannot swallow the next statement.
+The title gives the board and chosen scene. The reader uses `Now` for an untitled board too. The description follows the boxes and their contents, then the relations. Two boxes labelled `Till` get their source names, such as `Till (a)`. If an author also named a third box `Till (a)`, the description numbers the whole list. Quoted arrow endpoints keep a label such as `A to A` distinct from the direction word. A line of code keeps its line ending so that a comment cannot swallow the next statement.
 
 Reversing an arrow in an automatically arranged board can change its ranks. Pin the positions to compare just the direction. The [nursery](../examples/boards/nursery.board) uses three pinned cards. The [market](../examples/boards/market.board) includes groups, columns, code, a note and two separate sales.
+
+The capture uses an 8,192-point square with a 16-point inset. It refuses boards that touch the far fit boundary, since a reduced drawing may also end there. It also refuses hidden table or block contents when a box doubles as a group.
 
 ## Decision
 
@@ -62,4 +64,16 @@ python tools/check_board_svg.py ./boardsvg.exe
 
 The `author` verification group builds the command and runs this check. The check turns one arrow around and requires that only that arrow, its words and its sentence change. It also breaks a good page in several ways and requires that each one is noticed.
 
-It does not compare pixels. For that, capture the same scene from the window, open the SVG in a browser at the same scale and compare the two in Light and Dark.
+### Compare with a PNG and words
+
+Use this description alongside a nursery PNG. Plant the seed in the nursery tray, then watch the first leaf grow. The arrows lead from Seed to Nursery tray and from Nursery tray to First leaf. Both labels belong to arrows. Now reverse the first arrow. A reader who relies on the same description still gets the old direction. The SVG generates new words from the same scene as the drawing. A PNG with updated words can also convey the change, but its labels are pixels.
+
+Run the following with a local Chromium headless shell. The [print verification group](verification.md) includes this comparison when given `--browser-shell`.
+
+```sh
+python tools/check_board_pictures.py ./boardsvg.exe PATH_TO_HEADLESS_SHELL
+```
+
+A separate window host paints the nursery and market at 1× and 2× in Light and Dark. It saves a PNG and reports the settled geometry for each. Align the first outline once, then compare rectangle bounds, text origins, advances, baselines and arrow tips within 0.02 points for rounding. A shifted box, deleted label or missing head must fail. A browser selects the SVG text and checks for visible ink in both images around words of at least three letters. A blank canvas must fail the ink requirement.
+
+These checks allow font rasterization to vary. They do not prove identical pixels, a reader's understanding or assistive technology support.

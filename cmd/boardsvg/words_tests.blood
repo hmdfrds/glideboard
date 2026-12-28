@@ -4,14 +4,14 @@ test "the description names every box, what it lies in, and the way of every arr
     let s = first("farm: Farm { tap: Tap }\nstock: Stock { shape: sql_table; item: text; crates: int }\nn: |md\n  Water early.\n|\nfarm.tap -> stock: fill\nstock <-> n\nn -- farm: about")
     let want: Vec<str> = [
         "Group Farm.", "Box Tap in Farm.", "Table Stock: item text, crates int.", "Note n: Water early."
-        "Arrow from Tap to Stock: fill.", "Arrow both ways between Stock and n.", "Line between n and Farm: about."
+        "Arrow from \"Tap\" to \"Stock\": fill.", "Arrow both ways between \"Stock\" and \"n\".", "Line between \"n\" and \"Farm\": about."
     ]
     assert description(s, []) == std.text.join(want, "\n")
 }
 
 test "two boxes with the same words are told apart by their names in the source" {
     let s = first("a: Till\nb: Till\na -> b")
-    assert description(s, []) == "Box Till (a).\nBox Till (b).\nArrow from Till (a) to Till (b)."
+    assert description(s, []) == "Box Till (a).\nBox Till (b).\nArrow from \"Till (a)\" to \"Till (b)\"."
 }
 
 test "what the picture leaves out is said, without a file name or an address" {
@@ -20,7 +20,7 @@ test "what the picture leaves out is said, without a file name or an address" {
     let all = notes_for(s, f)
     assert all == [
         "The icon of Boat is not included.", "The link of Boat is not included.", "The picture of Quay is not included."
-        "Not drawn, because one end is the other or lies in it: Arrow from Kiln to Kiln: again."
+        "Not drawn, because one end is the other or lies in it: Arrow from \"Kiln\" to \"Kiln\": again."
     ]
     let about = description(s, all)
     assert !about.contains("example.com") && !about.contains("quay.png") && about.contains("again")
@@ -40,7 +40,9 @@ test "a note that is cut says so, and one with the sign in its own words does no
 test "the title is the one of the board, and of the scene behind it" {
     let b = board.read("title: Tides\na\nscenarios: { late: Late { b } }")
     assert title_of(b, 0) == "Tides" && title_of(b, 1) == "Tides · Late"
-    assert title_of(board.read("a"), 0) == "Board"
+    assert title_of(board.read("a"), 0) == "Now"
+    assert title_of(board.read("title: Now\na"), 0) == "Now"
+    assert title_of(board.read("title: Today\na"), 0) == "Today"
 }
 
 fn notes_for(s: board.Scene, f: Frame) -> Vec<str> {
@@ -53,10 +55,10 @@ test "a literal label can look like a disambiguated name without merging endpoin
     let prefix = "a: Till\nb: Till\nc: Till (a)\n"
     let forward = description(first("${prefix}a -> c"), [])
     let backward = description(first("${prefix}c -> a"), [])
-    assert forward.contains("Arrow from [1] Till to [3] Till (a).")
-    assert backward.contains("Arrow from [3] Till (a) to [1] Till.")
+    assert forward.contains("Arrow from \"[1] Till\" to \"[3] Till (a)\".")
+    assert backward.contains("Arrow from \"[3] Till (a)\" to \"[1] Till\".")
     let other = description(first("a: Till\nb: Till\nc: Dock\na -> c"), [])
-    assert other.contains("Arrow from Till (a) to Dock.")
+    assert other.contains("Arrow from \"Till (a)\" to \"Dock\".")
 }
 
 test "an ellipsis on another card is never evidence of shortening a note" {
@@ -70,4 +72,13 @@ test "the description keeps a comment and the next statement on separate lines" 
     assert s.nodes[0].lines.len() == 2
     let whole = std.text.join(s.nodes[0].lines, "\n")
     assert description(s, []).contains(whole)
+}
+
+test "an endpoint containing direction words cannot conceal a reversal" {
+    let prefix = "a: A\nb: A to A\n"
+    let x = description(first("${prefix}a -> b"), [])
+    let y = description(first("${prefix}b -> a"), [])
+    assert x.contains("Arrow from \"A\" to \"A to A\".")
+    assert y.contains("Arrow from \"A to A\" to \"A\".") && x != y
+    assert endpoint("a\"b\\c") == "\"a\\\"b\\\\c\""
 }

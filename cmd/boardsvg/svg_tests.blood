@@ -18,10 +18,10 @@ test "turning one arrow changes that arrow, its words and its sentence, and noth
         assert x.len() == y.len()
         let changed = [k for k in 0..x.len() if x[k] != y[k]]
         for k in changed {
-            assert x[k].starts_with("<g id=\"arrow-1\">") || x[k].starts_with("<g id=\"label-1\">") || x[k].contains("Arrow from Seed to Tray: plant.")
+            assert x[k].starts_with("<g id=\"arrow-1\">") || x[k].starts_with("<g id=\"label-1\">") || x[k].contains("Arrow from &quot;Seed&quot; to &quot;Tray&quot;: plant.")
         }
         assert changed.any(|k| x[k].starts_with("<g id=\"arrow-1\">"))
-        assert changed.any(|k| y[k].contains("Arrow from Tray to Seed: plant."))
+        assert changed.any(|k| y[k].contains("Arrow from &quot;Tray&quot; to &quot;Seed&quot;: plant."))
     }
 }
 

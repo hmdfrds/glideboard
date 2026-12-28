@@ -255,6 +255,24 @@ priv fn note_cut(n: board.Node, a: ui.Rect, runs: Vec<Run>, mut at: u64) -> Opti
     }
     if whole == note_words(std.text.join(lines, " ")) { return .Some(false) }
     if !elided { return .None }
+    // Each displayed line must begin at the next unread word. Only the
+    // painter's ellipsis may discard the rest of a word or the final tail.
+    let start = 0u64
+    for line in lines {
+        if start >= whole.len { return .None }
+        let clean = note_words(line)
+        let cut = clean.ends_with("…")
+        let kept = if cut { clean[0..clean.len - "…".len].trim().clone() } else { clean.clone() }
+        if kept == "" || !whole[start..whole.len].starts_with(kept) { return .None }
+        start += kept.len
+        if cut {
+            let raw: [u8] = whole
+            while start < raw.len && raw[start] != ' ' { start += 1 }
+        }
+        if start < whole.len {
+            if whole[start..whole.len].starts_with(" ") { start += 1 } else { return .None }
+        }
+    }
     .Some(true)
 }
 
@@ -269,6 +287,9 @@ priv fn checked_words(s: board.Scene, f: Frame, areas: Vec<ui.Rect>) -> Option<V
         let n = s.nodes[ix]
         let a = areas[ix]
         if holds(s, ix) {
+            // A container is painted as a title and outline, never as a
+            // table, code block or note. Refuse a hidden payload.
+            if n.columns.len() > 0 || n.lines.len() > 0 { return .None }
             if !take_run(f.names, mut group, n.label, a, a.y + 10.0) { return .None }
             continue
         }

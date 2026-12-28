@@ -82,6 +82,11 @@ def audit(text):
     for node in page.iter():
         if node.tag not in (SVG + "svg", SVG + "g"):
             assert not list(node)
+    for item in layer(page, "labels"):
+        assert item.tag == SVG + "g" and [part.tag for part in item] == [SVG + "rect", SVG + "text"]
+    for kind in ("groups", "cards"):
+        parts = [node.tag for node in layer(page, kind)]
+        assert parts == [SVG + "rect"] * parts.count(SVG + "rect") + [SVG + "text"] * parts.count(SVG + "text")
     for group in layer(page, "arrows"):
         assert group.tag == SVG + "g" and len(group) > 0
         for part in group:
@@ -119,12 +124,26 @@ def words(page):
     return [t.text for t in page.iter(SVG + "text")]
 
 
+def require_heads(page, expected):
+    counts = [sum(node.get("fill") != "none" for node in group) for group in layer(page, "arrows")]
+    assert counts == expected, ("arrowheads", counts, expected)
+
+
 def controls(text):
     """Break one good page in every way that `audit` has to notice."""
     box = re.search(r'<rect x="[^"]*" y="[^"]*" width="', text).group()
     paper = re.search(r'<rect width="[^"]+" height="[^"]+" fill="#[a-f0-9]+"/>', text).group()
     bad_head = re.sub(r'M([^ "]+) ([^L"]+)L[^"]+Z"', r'M\1 \2L\1 \2L\1 \2Z"', text, count=1)
+    missing = re.sub(r'(<g id="arrow-2">[^\n]*?)<path d="M[^"]+Z" fill="#[0-9a-f]{6}"/>', r'\1', text, count=1)
+    assert missing != text and arrows(audit(missing)) == ["arrow-1", "arrow-2"]
+    try:
+        require_heads(audit(missing), [1, 1])
+    except AssertionError as e:
+        assert e.args[0][0] == "arrowheads"
+    else:
+        raise AssertionError("a missing second arrowhead passed")
     broken = {
+        "hidden by a label": text.replace("</text></g>", "</text>" + paper + "</g>", 1),
         "collapsed head": bad_head,
         "occluded drawing": text.replace("</svg>", paper + "</svg>", 1),
         "unlinked title": text.replace('id="title"', 'id="other"', 1),
@@ -149,7 +168,7 @@ def controls(text):
         except (AssertionError, ET.ParseError):
             continue
         raise AssertionError(f"The check does not notice: {name}")
-    return len(broken)
+    return len(broken) + 1
 
 
 def nursery(program):
@@ -161,8 +180,9 @@ def nursery(program):
         page = audit(text)
         assert page[0].text == "Seed to shoot"
         assert sentences(page) == ["Box Seed.", "Box Nursery tray.", "Box First leaf.",
-                                   "Arrow from Seed to Nursery tray: plant.", "Arrow from Nursery tray to First leaf: grow."]
+                                   "Arrow from \"Seed\" to \"Nursery tray\": plant.", "Arrow from \"Nursery tray\" to \"First leaf\": grow."]
         assert arrows(page) == ["arrow-1", "arrow-2"]
+        require_heads(page, [1, 1])
         assert words(page) == ["Seed", "Nursery tray", "First leaf", "plant", "grow"]
         # The places written in the source, on the page at full size.
         cards = [r for r in layer(page, "cards").findall(SVG + "rect") if r.get("stroke")]
@@ -174,8 +194,9 @@ def nursery(program):
     later, _ = export(program, path, "--scene", "later")
     page = audit(later)
     assert page[0].text == "Seed to shoot · Later"
-    assert "Box Young shoot." in sentences(page) and sentences(page)[-1] == "Arrow from First leaf to Young shoot."
+    assert "Box Young shoot." in sentences(page) and sentences(page)[-1] == "Arrow from \"First leaf\" to \"Young shoot\"."
     assert arrows(page) == ["arrow-1", "arrow-2", "arrow-3"]
+    require_heads(page, [1, 1, 1])
     refused(program, 1, "Scenes: later", path, "--scene", "sooner")
     return seen[0][0]
 
@@ -189,9 +210,9 @@ def reversal(program):
     assert len(before) == len(after)
     changed = [(a, b) for a, b in zip(before, after) if a != b]
     for a, _ in changed:
-        assert a.startswith(('<g id="arrow-1">', '<g id="label-1">')) or "Arrow from Seed to Tray: plant." in a, a
+        assert a.startswith(('<g id="arrow-1">', '<g id="label-1">')) or "Arrow from &quot;Seed&quot; to &quot;Tray&quot;: plant." in a, a
     assert any(a.startswith('<g id="arrow-1">') for a, _ in changed)
-    assert any("Arrow from Tray to Seed: plant." in b for _, b in changed)
+    assert any("Arrow from &quot;Tray&quot; to &quot;Seed&quot;: plant." in b for _, b in changed)
     # The head of an arrow is its last path, and the first point there is the tip.
     tips = []
     for page in pages:
@@ -209,10 +230,12 @@ def market(program):
         said = sentences(page)
         for want in ("Group Harbour.", "Box Fishing boat in Harbour.", "Group Market hall.", "Box Till in Market hall.",
                      "Table Stock: item text, crates int, landed date.", "Box Market keeper.",
-                     "Arrow from Ice house to Scales: cart.", "Arrow both ways between Stock and Market keeper: check.",
-                     "Line between rule and Market keeper.", "Arrow from Market keeper to count: runs."):
+                     "Arrow from \"Ice house\" to \"Scales\": cart.", "Arrow both ways between \"Stock\" and \"Market keeper\": check.",
+                     "Line between \"rule\" and \"Market keeper\".", "Arrow from \"Market keeper\" to \"count\": runs."):
             assert want in said, (want, said)
         assert arrows(page) == [f"arrow-{k}" for k in range(1, 11)]
+        require_heads(page, [1, 1, 1, 1, 1, 1, 1, 2, 0, 1])
+        assert words(page).count("sell") == 2
         assert [g.get("id") for g in layer(page, "labels")] == [f"label-{k}" for k in (1, 2, 3, 4, 5, 6, 7, 8, 10)]
         shown = words(page)
         for want in ("Harbour", "Quay", "Market hall", "Bread stall", "Stock", "crates", "date", "Market keeper"):
@@ -225,7 +248,7 @@ def omissions(program):
     text, notes = export(program, "-", data=source)
     said = sentences(audit(text))
     for want in ("The icon of Boat is not included.", "The link of Boat is not included.",
-                 "Not drawn, because one end is the other or lies in it: Arrow from Quay to Quay: again."):
+                 "Not drawn, because one end is the other or lies in it: Arrow from \"Quay\" to \"Quay\": again."):
         assert want in said and want in notes.splitlines(), want
     assert "example.com" not in text and arrows(ET.fromstring(text)) == ["arrow-1"]
 
@@ -234,12 +257,18 @@ def hostile(program):
     text, _ = export(program, "-", data=b'a: "<script>alert(1)</script> & more"\nb: "]]> &lt;"\na -> b\n')
     assert "<script>alert(1)</script> & more" in words(audit(text)) and "]]> &lt;" in words(ET.fromstring(text))
     assert "<script" not in text
-    for way, reading in (("a -> c", "Arrow from [1] Till to [3] Till (a)."),
-                         ("c -> a", "Arrow from [3] Till (a) to [1] Till.")):
+    for way, reading in (("a -> c", "Arrow from \"[1] Till\" to \"[3] Till (a)\"."),
+                         ("c -> a", "Arrow from \"[3] Till (a)\" to \"[1] Till\".")):
         page, _ = export(program, "-", data=("a: Till\nb: Till\nc: Till (a)\n" + way).encode())
         assert reading in sentences(audit(page))
     page, notes = export(program, "-", data="n: |md\n  Wait\n|\na: Wait…".encode())
     assert not notes and "Note n: Wait." in sentences(audit(page))
+    table = b"t: Stock { shape: sql_table; crates: int }"
+    assert "crates" in words(audit(export(program, "-", data=table)[0]))
+    refused(program, 1, "match its box", "-", data=table + b"\nt.child: Receipt")
+    for way, reading in (("a -> b", 'Arrow from "A" to "A to A".'), ("b -> a", 'Arrow from "A to A" to "A".')):
+        svg, _ = export(program, "-", data=("a: A\nb: A to A\n" + way).encode())
+        assert reading in sentences(audit(svg))
     page, _ = export(program, "-", data=b'c: |java\n  // comment\n  run();\n|')
     assert re.search(r"// comment\n[ \t]*run\(\);", audit(page)[1].text)
     bad = run(program, "-", data="a: { shape: bad\u202evalue }".encode())

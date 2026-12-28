@@ -91,3 +91,17 @@ test "negative pins can clip a card even when a different one fits" {
         assert full_size(f) == (x == "-100")
     }
 }
+
+test "a group cannot hide columns and an ellipsis cannot replace another note" {
+    let sheet = "t: Stock { shape: sql_table; crates: int }"
+    assert drawing(sheet, false).why == ""
+    let nested = drawing("${sheet}\nt.child: Receipt", false)
+    assert nested.why != "" && nested.text == ""
+    let s = first("n: |md\n  Wait\n|")
+    let .Some(f) = still(s, false) else { assert false; return }
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    assert checked_words(s, f, areas) is .Some(_)
+    let bad = f.faces.clone()
+    bad[0].text = "Stop…"
+    assert checked_words(s, Frame { faces: bad }, areas) is .None
+}
