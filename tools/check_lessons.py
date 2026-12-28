@@ -9,7 +9,7 @@ import sys
 import tempfile
 from xml.etree import ElementTree as ET
 
-from check_art_svg import NS, colour, page
+from check_art_svg import NS, PALETTE, colour, coords, page
 
 HERE = Path(__file__).resolve().parent / "lesson_trace"
 STAGES = (("F", "Fetch"), ("D", "Decode"), ("X", "Execute"), ("M", "Memory"), ("W", "Write"))
@@ -184,6 +184,136 @@ def positions(stem, points):
             assert all(a < b for a, b in zip(ys, ys[1:])), name + " order"
 
 
+def check_shapes(stem, art, frame, points):
+    """Check the geometry that carries the lesson independently of the words."""
+    shapes = [m for m in frame["marks"] if m["kind"] != "text"]
+    by_name = {m["path"]: m for m in shapes}
+    assert len(by_name) == len(shapes)
+    paths = list(art.iter(NS + "path"))
+
+    def stroke(key, ink, width, *coords):
+        mark = by_name[key]
+        names = ("a", "b") if len(coords) == 4 else ("a", "control", "b")
+        assert mark["kind"] == ("line" if len(coords) == 4 else "quad"), key
+        assert mark["width"] == width and mark["ink"]["name"] == ink and "hex" not in mark["ink"], key
+        assert tuple(mark[name][axis] for name in names for axis in "xy") == coords, ("geometry", key)
+
+    if stem in ("push", "stall"):
+        # Each hand path corresponds to one named stroke. The CLI's own
+        # rendered paths are compared with the same inspection by page().
+        assert len(paths) == len(shapes) == (46 if stem == "push" else 21)
+        for path, mark in zip(paths, shapes):
+            assert mark["kind"] in ("line", "quad")
+            key = mark["path"]
+            assert path.get("id") == key and path.get("stroke") == colour(mark["ink"], "light"), key
+            assert float(path.get("stroke-width")) == mark["width"], key
+            a, b = mark["a"], mark["b"]
+            via = "L" if mark["kind"] == "line" else "Q{x:g} {y:g} ".format(**mark["control"])
+            assert path.get("d") == f'M{a["x"]:g} {a["y"]:g} {via}{b["x"]:g} {b["y"]:g}', key
+
+    if stem == "push":
+        pointer_rows(stroke, points)
+    elif stem == "stall":
+        load_dependency(stroke, points)
+    elif stem == "calls":
+        call_arrows(stroke, points, paths)
+    else:
+        assert stem == "bytes"
+        byte_cells(stroke, art)
+
+
+def pointer_rows(stroke, points):
+    # The address baselines sit six points below the word centres.
+    for prefix, label, ink, sign, x in (("old", "lowerAddress", "teal", 1, 22),
+                                         ("new", "upperAddress", "coral", -1, 378)):
+        y = points[label][1] - 6
+        bend, tip = x + 10 * sign, x + 25 * sign
+        stroke(prefix + "Tip", ink, 2.5, bend, y, tip, y)
+        stroke(prefix + "Lead", ink, 2.5, x + 24 * sign, 211, bend, 211)
+        stroke(prefix + "Elbow", ink, 2.5, bend, 211, x, 211, x, 201)
+        stroke(prefix + "Rise", ink, 2.5, x, 201, x, y + 10)
+        stroke(prefix + "Turn", ink, 2.5, x, y + 10, x, y, bend, y)
+        for side, dy in (("Upper", -6), ("Lower", 6)):
+            stroke(prefix + side, ink, 2.5, tip - 8 * sign, y + dy, tip + .5 * sign, y - dy / 12)
+
+
+def load_dependency(stroke, points):
+    x, y = points["loadM"]
+    end, baseline = points["addX"]
+    bottom = baseline + 10
+    assert points["addHold"] == (x, baseline) and x < end
+    stroke("forwardOut", "teal", 2, x, y + 10, x, 115, 262, 115)
+    stroke("forwardIn", "teal", 2, 262, 115, end, 115, end, baseline - 22)
+    stroke("arrowLeft", "teal", 2, end - 5, baseline - 27, end, baseline - 22)
+    stroke("arrowRight", "teal", 2, end, baseline - 22, end + 5, baseline - 27)
+    stroke("holdTop", "coral", 2, x - 28, bottom - 30, x + 28, bottom - 30)
+    stroke("holdBottom", "coral", 2, x - 28, bottom, x + 28, bottom)
+    for side, edge in (("Start", x - 27), ("End", x + 27)):
+        stroke("hold" + side, "coral", 2, edge, bottom - 30, edge, bottom)
+
+
+def call_arrows(stroke, points, paths):
+    # Two gaps, each with a rightward call above a leftward return.
+    arrows = [p for p in paths if p.get("stroke-width") == "2.5"]
+    assert len(arrows) == 2 and len(paths) == 6
+    for path, key, ink in zip(arrows, ("call", "back"), ("teal", "coral")):
+        parts = []
+        for gap, caller, callee in (("mainPack", "main", "pack"), ("packSeal", "pack", "seal")):
+            left, top = points[caller + "Name"]
+            right, other = points[callee + "Name"]
+            assert top == other == 70 and right - left == 138, gap
+            a, b, y = left + 58, right - 58, top - 6
+            if key == "back":
+                _, row = points[caller + "Result"]
+                assert row == points[callee + "Result"][1] == 177, gap
+                a, b, y = b, a, row - 12
+            name = gap + "." + key
+            stroke(name, ink, 2.5, a, y, b, y)
+            parts.append(f"M{a:g} {y:g} H{b:g}")
+            tail = b - 7 if a < b else b + 7
+            for side, wing in (("Top", y - 6), ("Base", y + 6)):
+                stroke(name + side, ink, 2.5, tail, wing, b, y)
+                parts.append(f"M{tail:g} {wing:g} L{b:g} {y:g}")
+        assert path.get("d") == " ".join(parts) and path.get("stroke") == PALETTE["light"][ink], key
+
+
+def byte_cells(stroke, art):
+    # A 56 by 50 rectangle with a 2-point border has a 58 by 52
+    # exterior and a 54 by 48 opening, centred on the same byte.
+    border, = [g for g in art.findall(NS + "g") if g.findall(NS + "rect")]
+    assert border.get("stroke-width") == "2" and border.get("fill") == "none"
+    boxes = {r.get("id"): r for r in border.findall(NS + "rect")}
+    assert len(border) == len(boxes) == 8 and all("stroke-width" not in r.attrib for r in border)
+    for order, row in (("little", 128), ("big", 194)):
+        for i in range(4):
+            key = f"{order}Box{i}"
+            x = 156 + i * 67
+            ink = ("coral", "ink", "ink", "teal")[i if order == "little" else 3 - i]
+            box = boxes[key]
+            assert box.get("stroke") == PALETTE["light"][ink], key
+            assert coords(box, "x", "y", "width", "height") == [x - 28, row - 25, 56, 50], key
+            stroke(key + ".edge", ink, 52, x - 29, row, x + 29, row)
+            stroke(key + ".face", "paper", 48, x - 27, row, x + 27, row)
+
+
+def wrong_pointer(request, source, manual, points):
+    """Move just the last bend and tip down one word in both originals."""
+    data = source.decode("utf-8")
+    svg = manual.decode("utf-8")
+    for x, y, count in ((378, 103, 2), (378, 93, 1), (368, 93, 2), (353, 93, 1),
+                        (361, 87, 1), (352.5, 93.5, 1), (361, 99, 1), (352.5, 92.5, 1)):
+        assert data.count(f"({x},{y})") == svg.count(f"{x} {y}") == count
+        data = data.replace(f"({x},{y})", f"({x},{y + 61})")
+        svg = svg.replace(f"{x} {y}", f"{x} {y + 61}")
+    frame, = request("inspect", data.encode("utf-8"))["frames"]
+    try:
+        check_shapes("push", ET.fromstring(svg), frame, points)
+    except AssertionError as error:
+        assert error.args == (("geometry", "newTip"),), error
+    else:
+        raise AssertionError("The new pointer aims at 800 instead of 792")
+
+
 def challenge_positions(stem, points):
     """Move labels in the common layout. Matching the other picture alone would accept each edit."""
     swaps = {
@@ -267,8 +397,11 @@ def check(program, stem, original, changed):
             assert points[key] == (mark["at"]["x"], mark["at"]["y"]), key
             assert mark["offset"] == {"x": 0, "y": 0}
         positions(stem, points)
+        check_shapes(stem, art, frame, points)
         if variant == "original":
             challenge_positions(stem, points)
+            if stem == "push":
+                wrong_pointer(request, source, manual, points)
 
         key = expected.address
         focus = request("inspect", data, "--at", "1", key)

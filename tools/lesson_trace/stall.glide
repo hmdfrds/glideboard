@@ -1,13 +1,6 @@
 glide trial 1
 # One teaching schedule. The curved arrow follows the loaded value.
 frame 400 236 fill paper {
-  leftWire = line (10,21) (96,21) stroke teal width 2
-  leftPin = circle (10,21) radius 4 fill teal
-  leftPause = line (88,14) (88,28) stroke coral width 3
-  rightWire = line (304,21) (390,21) stroke teal width 2
-  rightPin = circle (390,21) radius 4 fill teal
-  rightPause = line (312,14) (312,28) stroke coral width 3
-
   rule = line (6,68) (394,68) stroke ink width 1
   focus = line (221,68) (261,68) stroke coral width 4
   loadBarF = line (98,106) (126,106) stroke teal width 4

@@ -25,10 +25,12 @@ Each new address is legal text. All four inconsistent Glide inputs passed `check
 |---|---:|---:|---:|---:|---:|---|
 | Stack · [Glide](../../tools/lesson_trace/push.glide) · [manual SVG](../../tools/lesson_trace/push.svg) | 71 | 72 | 2 | 59 | 13 | 448 × 416 |
 | Bytes · [Glide](../../tools/lesson_trace/bytes.glide) · [manual SVG](../../tools/lesson_trace/bytes.svg) | 43 | 43 | 4 | 37 | 17 | 448 × 390 |
-| Pipeline · [Glide](../../tools/lesson_trace/stall.glide) · [manual SVG](../../tools/lesson_trace/stall.svg) | 71 | 73 | 3 | 61 | 34 | 448 × 390 |
+| Pipeline · [Glide](../../tools/lesson_trace/stall.glide) · [manual SVG](../../tools/lesson_trace/stall.svg) | 64 | 66 | 3 | 55 | 34 | 448 × 390 |
 | Calls · [Glide](../../tools/lesson_trace/calls.glide) · [manual SVG](../../tools/lesson_trace/calls.svg) | 44 | 29 | 4 | 41 | 14 | 448 × 442 |
 
 Each count includes comments and blank lines. The changed lines include both the visible values and the caption or description. Each deliberately wrong address changes just one line. The count measures these sources, with each text mark written on a separate line. It cannot predict how quickly a person will edit them.
+
+In the two rows of bytes, coral marks the least significant byte and teal the most significant byte. Read the address above the box to see which byte comes first. The pipeline uses the curved arrow for the value forwarded from M in cycle 4 to X in cycle 5. The red box marks the wait for that value.
 
 The hand-written pictures are 400 × 236. In the 448-wide Light and Dark exports, the inner drawing is 400 × 236 too. Fitting the entire taller page into the same space shrinks the text. The smallest pipeline label is size 13. At page width 386 the scaled size is 10.985, below 11, and export fails. At 387 it is 11.0175 and fits. [A direct frame export](https://github.com/hmdfrds/glideboard/issues/108) has a different job from laying out the whole sheet.
 
@@ -46,6 +48,10 @@ glide inspect tools/lesson_trace/push.glide --at 1 upperAddress
 glide render tools/lesson_trace/push.glide --width 448 --theme dark > push-dark.svg
 ```
 
-The check builds the teaching program offline in a temporary workspace, compares its output with the saved bytes, then checks the originals, the intended edits and the wrong-address copies in memory. It verifies every text mark in both drawings against independent calculations and expected words. It checks the selected address, the layout of the cells, both themes and the reading. Swapping LOAD and ADD in both pictures must fail even when the two drawings still match. Each operation has to share its address’s row. The check also exchanges the stage meanings, the stack headings, an address with a byte and the call and return headings. It tests the 386 and 387 width boundary in both themes. The independent program output has SHA-256 `eb71d6b39a5e039c796d36840749f423ef1d57976f2d0627a03bdb51b45ae9a7`.
+The check builds the teaching program offline in a temporary workspace, compares its output with the saved bytes, then checks the originals, the intended edits and the wrong-address copies in memory. It verifies every text mark in both drawings against independent calculations and expected words. It checks the selected address, the layout of the cells, both themes and the reading. Swapping LOAD and ADD in both pictures must fail even when the two drawings still match. Each operation has to share its address’s row. The check also exchanges the stage meanings, the stack headings, an address with a byte and the call and return headings. It tests the 386 and 387 width boundary in both themes.
+
+The check compares the drawn pointer with the row that belongs to each address. It moves the final bend and tip down by one word in both versions. Both still say `SP = 792`, but now point to 800. The comparison must fail at `newTip`. It also checks the forwarding arrow, the four sides of the HOLD box, both directions across each call gap and the edges and openings of the eight byte boxes.
+
+The independent program output has SHA-256 `eb71d6b39a5e039c796d36840749f423ef1d57976f2d0627a03bdb51b45ae9a7`.
 
 The [study record](https://github.com/hmdfrds/glideboard/issues/112) tracks a separate comparison of the intended edit in each format, label boxes, visible ink and arrow directions in a browser. A browser test cannot establish what a learner would notice or how a screen reader speaks the result.

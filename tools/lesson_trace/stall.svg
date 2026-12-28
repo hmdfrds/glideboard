@@ -3,13 +3,6 @@
   <desc id="desc">LOAD at byte 120 supplies ADD at byte 124. ADD holds in cycle 4 and executes in cycle 5. The five stages are fetch, decode, execute, memory and write. LOAD advances through them in cycles 1 to 5. ADD fetches in 2, decodes in 3, waits for the load in 4, then completes the last three stages in cycles 5 to 7.</desc>
   <rect width="400" height="236" fill="#FAF9F4"/>
   <g fill="none" stroke-linecap="butt">
-    <path id="leftWire" d="M10 21 L96 21" stroke="#006967" stroke-width="2"/>
-    <circle id="leftPin" cx="10" cy="21" r="4" fill="#006967"/>
-    <path id="leftPause" d="M88 14 L88 28" stroke="#A13F31" stroke-width="3"/>
-    <path id="rightWire" d="M304 21 L390 21" stroke="#006967" stroke-width="2"/>
-    <circle id="rightPin" cx="390" cy="21" r="4" fill="#006967"/>
-    <path id="rightPause" d="M312 14 L312 28" stroke="#A13F31" stroke-width="3"/>
-
     <path id="rule" d="M6 68 L394 68" stroke="#152F38" stroke-width="1"/>
     <path id="focus" d="M221 68 L261 68" stroke="#A13F31" stroke-width="4"/>
     <path id="loadBarF" d="M98 106 L126 106" stroke="#006967" stroke-width="4"/>
