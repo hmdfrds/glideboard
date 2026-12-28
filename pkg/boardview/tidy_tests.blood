@@ -1,0 +1,19 @@
+/// The view offers Tidy up only where it changes the text (#88).
+namespace boardview
+
+priv fn offers(d: Trial) -> bool { std.text.from_utf8_lossy(d.scene.slab.v.decl.bytes).contains("Tidy up") }
+
+test "Tidy up is offered for a place that it can take away, also after a change of the text" {
+    for (text, offered) in [("a: One\na.left: 40", true), ("a: One", false), ("a -> gate.left: 5", false), ("a { left: 5 }", false), ("title.left: 5\nb", false), ("\"v1.left\": 5\nb: Two", false), ("t: { shape: sql_table }\nb\nb.top: 1; # why", false)] {
+        let d = trial(Room { s: State.of(text) })
+        d.wait(30)
+        assert offers(d) == offered
+        d.send(.Tidy)
+        // What is offered does something, and what does something is offered.
+        assert (d.s.outs.len() == 1) == offered && !offers(d)
+        d.s.s.take("b: Two\nb.top: 7")
+        d.scene.invalidate()
+        d.wait(30)
+        assert offers(d)
+    }
+}

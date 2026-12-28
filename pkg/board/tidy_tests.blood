@@ -1,0 +1,71 @@
+/// Tidy takes away the places that a hand gave, and nothing else (#88).
+namespace board
+
+/// Tidy makes `want` of it. A second time it changes nothing, and `placed` says so before and after.
+priv fn tidied_to(text: str, want: str) needs { std.test.Asserts } {
+    std.test.assert_eq_str(text, edited(text, [.Tidy]), want)
+    assert placed(text) == (text != want) && !placed(want) && applied(want, [.Tidy]) == .Some(want.clone())
+}
+
+test "what only looks like a place stays" {
+    for text in [
+        // The words of an arrow, a column, a style, something the reader leaves out, the name of a scene, code and a remark.
+        "a -> gate.left: 5\nb <- gate.top: 4\nc -- d.left: 5", "t: {\n  shape: sql_table\n  c.top: 3\n}", "a.style.top: 8\nstyle.left: 1", "vars: {\n  a.left: 5\n}\nb",
+        "x -> y: {\n  z.left: 5\n}", "a\nsteps: {\n  dawn.left: 3\n}", "a: |js\n  a.left: 5\n|", "a\n# a.top: 7", "a.left: wide\nb", ".left: 5\nb", "a -> b.left: 5\nc",
+        // Names in quotation marks belong to #146. Until then such a line stays.
+        "\"v1.left\": 5\nb: Two", "\"a: b\".left: 5"
+    ] { tidied_to(text, text) }
+    let table = "steps: {\n  late: {\n    ledger: {\n      gate.left: 4\n    }\n    garden: {\n      gate.left: 4\n    }\n  }\n}\nledger: { shape: sql_table }\ngarden: { gate: Gate }"
+    // The same words are a column above and a place below.
+    tidied_to(table, table.replace("    garden: {\n      gate.left: 4\n", "    garden: {\n"))
+}
+
+test "a place in brackets, beside another statement or before a remark stays" {
+    let text = "a: {\r\n  left: 3\r\n}\r\na.left: 1; a.top: 2\r\na.left: 3; # why\r\na.top: 4 # why\r\nsteps: { late: { a.top: 4 } }\r\n"
+    tidied_to(text, text)
+    tidied_to("${text}a.top: 6;  \r\na.left: 7\r\n", text)
+    // The place in brackets counts again.
+    tidied_to("a { left: 5 }\na.left: 9", "a { left: 5 }")
+}
+
+test "a card that a place made stays, and all cards keep their order" {
+    tidied_to("b.left: 40", "b")
+    tidied_to("a.x.top: 1\r\nb.x\r\na.x", "a.x\r\nb.x\r\na.x")
+    tidied_to("bed {\r\n   a.top: 1\r\n   a.left: 3\r\n}", "bed {\r\n   a\r\n}")
+    tidied_to("a: One\na.left: 5\nscenarios: {\n  late: {\n    a.left: 5\n    c.top: 2\n  }\n}", "a: One\nscenarios: {\n  late: {\n    c\n  }\n}")
+    // The next line makes the same card.
+    tidied_to("a.left: 1\na: One", "a: One")
+}
+
+test "a line stays when the card it made has no name that could stand alone, and the other places go" {
+    for card in ["title", "direction", "vars", "classes", "scenarios", "steps", "a.label", "\"v1.2\""] {
+        tidied_to("${card}.left: 5", "${card}.left: 5")
+        tidied_to("${card}.left: 5\nb.top: 1\nc: Can\nc.left: 3", "${card}.left: 5\nb\nc: Can")
+    }
+    tidied_to("bed: {\n  shape.left: 5\n}", "bed: {\n  shape.left: 5\n}")
+}
+
+test "each line is judged alone, so a card can keep one side of its place" {
+    tidied_to("title.left: 5\ntitle.top: 3", "title.left: 5")
+    tidied_to("a.left: 3; # why\na.top: 4", "a.left: 3; # why")
+    // One card needs its name, so each line that made a card keeps it. The board is the same.
+    tidied_to("a.left: 1\na: One\nb.left: 2", "a\na: One\nb")
+}
+
+test "a place that the scene and all scenes say goes from both, and the ends of the lines stay" {
+    tidied_to("a: One\na.left: 5\nsteps: {\n  late: {\n    a.left: 5\n    b\n  }\n}", "a: One\nsteps: {\n  late: {\n    b\n  }\n}")
+    tidied_to("a: One\r\na.left: 5\r\nb: Two\r\na.top: 7", "a: One\r\nb: Two")
+    tidied_to("a: One\r\na.left: 0\r\n", "a: One\r\n")
+}
+
+test "Tidy never brings a byte order mark to the start of the text" {
+    let table = "\u{feff}t: { shape: sql_table }\n\u{feff}t: {\n  c.top: 3\n}"
+    // The name of the card stays in front of it.
+    tidied_to("a.left: 1\n${table}", "a\n${table}")
+    // This card is gone in the end, so nothing could stay in front: refused.
+    let text = "a.left: 1\n${table}\na: null"
+    assert applied(text, [.Tidy]) is .None && !placed(text)
+    std.test.assert_eq_str("refused", edited(text, [.Tidy]), text)
+    // One that was there stays there.
+    tidied_to("\u{feff}a: One\n\u{feff}a.left: 1", "\u{feff}a: One")
+}
