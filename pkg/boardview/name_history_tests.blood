@@ -1,0 +1,97 @@
+/// Name is the one field in the bar. Find it as drawn, without relying on how it is keyed.
+namespace boardview
+
+priv fn Trial.choose_card(mut d: Trial, id: str) {
+    let (x, y) = middle_of(mut d, id)
+    d.give(.Down { x, y })
+    d.give(.Up { x, y })
+    assert d.s.s.at == id
+}
+
+priv fn Trial.focus_name(mut d: Trial) {
+    assert d.scene.slab.v.fields.len() == 1
+    let id = d.scene.slab.v.fields[0].id
+    let r = d.at(id)
+    assert r.w > 0.0 && r.h > 0.0
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    d.give(.Down { x, y })
+    d.give(.Up { x, y })
+    d.key(.End)
+    assert d.scene.focused() == id
+}
+
+priv fn Trial.history(mut d: Trial, redo: bool) {
+    assert d.scene.slab.v.fields.len() == 1 && d.scene.focused() == d.scene.slab.v.fields[0].id
+    d.give(.Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true, shift: redo } })
+}
+
+/// Check both what the board shows and what the caller would save.
+priv fn Trial.writes(d: Trial, text: str, count: u64, want: str) needs { std.test.Asserts } {
+    std.test.assert_eq_str("board", d.s.s.text, want)
+    std.test.assert_eq_str("caller", kept(d, text), want)
+    assert d.s.outs.len() == count
+}
+
+priv fn plural(text: str) -> Trial {
+    let d = room(text)
+    d.choose_card("a")
+    d.focus_name()
+    d.give(.Commit { text: "s" })
+    assert d.s.s.at == "a" && d.s.outs.len() == 1 && kept(d, text) == d.s.s.text
+    d
+}
+
+test "undo on a differently named card stays put, and the next letters are its own" {
+    let text = "a: Oak\nb: Pine"
+    let d = plural(text)
+    d.choose_card("b")
+    d.focus_name()
+    d.history(false)
+    d.writes(text, 1, "${text}\na.label: Oaks")
+    d.give(.Commit { text: "s" })
+    d.give(.Commit { text: "!" })
+    d.writes(text, 3, "${text}\na.label: Oaks\nb.label: Pines!")
+}
+
+test "undo and redo follow an inherited name even when the scene gives the card a colour" {
+    let last = "scenarios: { late: { a.style.fill: red } }"
+    let text = "a: Oak\n${last}"
+    let d = plural(text)
+    d.send(.Scene(1))
+    assert d.s.s.scene == 1 && d.s.s.at == "a"
+    d.history(false)
+    d.writes(text, 2, "a: Oak\na.label: Oak\n${last}")
+    d.history(true)
+    d.writes(text, 3, "a: Oak\na.label: Oaks\n${last}")
+}
+
+test "undo cannot carry a change to another card even when the names match" {
+    let text = "a: Oak\nb: Oaks"
+    let d = plural(text)
+    d.choose_card("b")
+    d.focus_name()
+    d.history(false)
+    d.writes(text, 1, "${text}\na.label: Oaks")
+}
+
+test "redo cannot follow an undo to a second card with the same name" {
+    let text = "a: Oak\nb: Oak"
+    let d = plural(text)
+    d.history(false)
+    d.writes(text, 2, "${text}\na.label: Oak")
+    d.choose_card("b")
+    d.focus_name()
+    d.history(true)
+    d.writes(text, 2, "${text}\na.label: Oak")
+}
+
+test "undo cannot change an equal name that the scene says for itself" {
+    let last = "scenarios: { own: { a: Oaks } }"
+    let text = "a: Oak\n${last}"
+    let d = plural(text)
+    d.send(.Scene(1))
+    assert d.s.s.scene == 1 && d.s.s.at == "a"
+    d.focus_name()
+    d.history(false)
+    d.writes(text, 1, "a: Oak\na.label: Oaks\n${last}")
+}

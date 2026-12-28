@@ -279,7 +279,7 @@ priv fn with_inner() -> Trial {
 }
 
 /// The middle of a box, in the window.
-priv fn middle_of(mut d: Trial, id: str) -> (f32, f32) {
+fn middle_of(mut d: Trial, id: str) -> (f32, f32) {
     let p = d.s.s.plan(mut d.scene.slab.v, 0, d.s.held)
     let ix = p.scene.nodes.find_index(|n| n.id == id) ?? 0
     let (w, h) = (d.s.w, d.s.h - BAR)
