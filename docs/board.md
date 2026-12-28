@@ -222,7 +222,7 @@ The tips of a group are all painted in its first canvas. There they lie under ev
 Two limits stay.
 
 - **The whole window.** The Windows host keeps 4,096 strokes of a frame and drops the later ones without a word ([#153](https://github.com/hmdfrds/glideboard/issues/153)). Strokes that a full canvas dropped before now count there too, so a very large board can lose other strokes than before.
-- **Time.** Each curve is worked out twice whenever the view is built. Reconsider the choice if that time matters on a large board. The next way to try is one canvas node for each group that Blood fills in several portions (`canvas_begin` and `canvas_finish`). By its source it needs no counting and keeps the tips below the lines. It was not chosen because Blood documents several canvases for this case and uses those two functions only inside its own ones.
+- **Time.** Each curve is worked out twice whenever the view is built. Reconsider the choice if that time matters on a large board. The next way to try is one canvas node for each group that Blood fills in several portions (`canvas_begin` and `canvas_finish`). By its source it needs no counting and keeps the tips below the lines, but it has not been tried. It was not chosen because Blood documents several canvases for this case and uses those two functions only inside its own ones.
 
 ## Cancellation and release
 
