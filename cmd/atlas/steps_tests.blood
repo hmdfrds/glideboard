@@ -1,0 +1,99 @@
+namespace glideatlas
+
+// Each prefix is a case. Operations 0 and 1 insert before the selection,
+// 2 and 3 append, and 4 deletes. Only appends remain legal after deletion.
+priv fn step_histories(mut all: Vec<Vec<u64>>, prefix: Vec<u64>) {
+    all.push(prefix.clone())
+    if prefix.len() == 4 { return }
+    for op in 0..5u64 {
+        if prefix.contains(4u64) && op != 2 && op != 3 { continue }
+        let longer = prefix.clone()
+        longer.push(op)
+        step_histories(mut all, longer)
+    }
+}
+
+priv fn check_step_history(pick: u64, history: Vec<u64>) {
+    let original = ["Draft", "Review", "Pack", "Review"]
+    let actions = ["--before", "--before", "--append", "--append", "--delete"]
+    let values = ["Review", "Seal", "Review", "Seal", ""]
+    let list = initial_steps()
+    assert step_edit(mut list, "--select", "$pick") == ""
+    assert list.selected == pick
+
+    // Build the expected order in sections without searching or shifting a selection.
+    let expected: Vec<Step> = []
+    let tail: Vec<Step> = []
+    for i in 0..(pick - 1) { expected.push(Step { id: i + 1, title: original[i].clone() }) }
+    let id = 5u64
+    for op in history {
+        assert step_edit(mut list, actions[op], values[op]) == ""
+        if op == 4 {
+            assert list.selected == 0
+            continue
+        }
+        let added = Step { id, title: values[op].clone() }
+        if op < 2 { expected.push(move added) }
+        else { tail.push(move added) }
+        id += 1
+    }
+    if history.contains(4u64) {
+        assert list.selected == 0
+        assert step_edit(mut list, "--rename", "Confirm") == "selection"
+    } else {
+        assert list.selected == pick
+        assert step_edit(mut list, "--rename", "Confirm") == ""
+        expected.push(Step { id: pick, title: "Confirm" })
+    }
+    for i in pick..original.len() { expected.push(Step { id: i + 1, title: original[i].clone() }) }
+    for item in tail { expected.push(item.clone()) }
+    assert list.items.len() == expected.len()
+    for i in 0..expected.len() {
+        assert list.items[i].id == expected[i].id
+        assert list.items[i].title == expected[i].title
+    }
+}
+
+test "every selection survives up to four insertions and appends or expires on deletion" {
+    let histories: Vec<Vec<u64>> = []
+    step_histories(mut histories, [])
+    let live = 0u64
+    let stale = 0u64
+    for pick in 1..5u64 {
+        for history in histories {
+            check_step_history(pick, history)
+            if history.contains(4u64) { stale += 1 }
+            else { live += 1 }
+        }
+    }
+    assert live == 1364 && stale == 620
+}
+
+test "a replacement Review at the same position needs a new selection" {
+    let list = initial_steps()
+    assert step_edit(mut list, "--select", "4") == ""
+    assert step_edit(mut list, "--delete", "") == ""
+    assert step_edit(mut list, "--append", "Review") == ""
+    assert step_edit(mut list, "--rename", "Confirm") == "selection"
+    assert list.items[3].id == 5 && list.items[3].title == "Review"
+    assert step_edit(mut list, "--select", "4") == ""
+    assert list.selected == 5
+    assert step_edit(mut list, "--rename", "Confirm") == ""
+    assert [s.title.clone() for s in list.items] == ["Draft", "Review", "Pack", "Confirm"]
+}
+
+test "a step list keeps its last item and refuses a ninth" {
+    let list = initial_steps()
+    for _ in 0..3 {
+        assert step_edit(mut list, "--select", "1") == ""
+        assert step_edit(mut list, "--delete", "") == ""
+    }
+    assert step_edit(mut list, "--select", "1") == ""
+    assert step_edit(mut list, "--delete", "") == "range"
+    assert list.items.len() == 1 && list.items[0].id == 4
+    for _ in 0..7 { assert step_edit(mut list, "--append", "Review") == "" }
+    assert step_edit(mut list, "--select", "1") == ""
+    assert step_edit(mut list, "--append", "Seal") == "range"
+    assert step_edit(mut list, "--before", "Seal") == "range"
+    assert [s.id for s in list.items] == [4u64, 5, 6, 7, 8, 9, 10, 11]
+}

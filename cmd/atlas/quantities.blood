@@ -1,0 +1,56 @@
+/// Two ways to draw counts. The trial guards copied marks. The strip
+/// binds its changing edge directly to the editable number.
+namespace glideatlas
+
+priv fn quantity_args(args: Vec<str>, flag: str) -> bool {
+    args.len() == 1 || (args.len() == 3 && args[1] == flag && !args[2].starts_with("--"))
+}
+
+priv fn observations(args: Vec<str>) -> Draft {
+    if !quantity_args(args, "--garden") { return refuse("usage") }
+    let garden = 1u64
+    if args.len() == 3 { garden = whole(args[2], 999) ?? return refuse("range") }
+
+    let out = "glide trial 1\n"
+    out.push("rows seeds(roof number, garden number, pond number, well number?) {\n")
+    out.push("  today 999 $garden 0 _\n")
+    out.push("}\npick day from seeds at today\n\n")
+    out.push("test fresh = day.roof == 999 and day.garden == $garden\n\n")
+    out.push("part counts() {\n")
+    out.push("  roof = line (36,48) (235.8,48) stroke ink width 12\n")
+    if garden > 0 {
+        // Each seed adds two tenths. Keep even one seed on the same scale.
+        let end = "${36 + garden / 5}.${garden % 5 * 2}"
+        out.push("  garden = line (36,98) ($end,98) stroke ink width 12\n")
+    }
+    out.push("  roofLabel = text \"Roof 999\" at (136,24) size 16 fill ink\n")
+    out.push("  gardenLabel = text \"Garden $garden\" at (136,76) size 16 fill ink\n")
+    out.push("}\n\nframe 272 128 fill paper {\n")
+    out.push("  axis = line (36,118) (236,118) stroke ink width 2\n")
+    out.push("  bars = if fresh then counts() at (0,0) else omit\n")
+    out.push("}\nsay \"Seed counts. Roof {day.roof}, Garden {day.garden}, Pond {day.pond}, Well {day.well}.\"\n")
+    out.push("say if fresh then \"Bars compare Roof and Garden.\" else \"Stale copy. Counts changed, so no bars are shown.\"\n")
+    source(out)
+}
+
+priv fn progress(args: Vec<str>) -> Draft {
+    if !quantity_args(args, "--delivered") { return refuse("usage") }
+    let delivered = 7u64
+    if args.len() == 3 { delivered = whole(args[2], 10) ?? return refuse("range") }
+
+    let out = "glide 1\n"
+    out.push("delivered = input $delivered in 0..10 step 1\n")
+    out.push("frame 272 40 {\n")
+    out.push("  slots = scale 0..10 to 10..262\n")
+    out.push("  strip = rect (8,9) (264,31) fill ink\n")
+    out.push("  remaining = rect (slots(delivered),11) (262,29) fill paper\n")
+    // Restore the two rims and clear the gap at each internal boundary.
+    for j in 0..9 {
+        let x = 28 + 26 * j
+        let n = j + 1
+        out.push("  divider$n = rect ($x,9) (${x + 8},31) fill ink\n")
+        out.push("  gap$n = rect (${x + 2},9) (${x + 6},31) fill paper\n")
+    }
+    out.push("}\nsay \"{delivered} of 10 delivered. Count filled squares from the left.\"\n")
+    source(out)
+}

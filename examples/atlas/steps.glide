@@ -1,0 +1,35 @@
+glide trial 1
+
+part marker() {
+  dot = circle (0,0) radius 6 fill teal
+  anchor centre = (0,0)
+  anchor exit = (0,9)
+  anchor tip = (0,-10)
+  anchor left = (-5,-16)
+  anchor right = (5,-16)
+}
+
+frame 272 160 fill paper {
+  step1 = marker() at (48,20)
+  step2 = marker() at (48,60)
+  step3 = marker() at (48,100)
+  step4 = marker() at (48,140)
+  from1 = line step1.exit step2.tip stroke ink width 2
+  left1 = line step2.left step2.tip stroke ink width 2
+  right1 = line step2.right step2.tip stroke ink width 2
+  from2 = line step2.exit step3.tip stroke ink width 2
+  left2 = line step3.left step3.tip stroke ink width 2
+  right2 = line step3.right step3.tip stroke ink width 2
+  from3 = line step3.exit step4.tip stroke ink width 2
+  left3 = line step4.left step4.tip stroke ink width 2
+  right3 = line step4.right step4.tip stroke ink width 2
+  number1 = text "1" at step1.centre offset (-28,6) size 16 fill ink
+  title1 = text "Draft" at step1.centre offset (110,6) size 16 fill ink
+  number2 = text "2" at step2.centre offset (-28,6) size 16 fill ink
+  title2 = text "Review" at step2.centre offset (110,6) size 16 fill ink
+  number3 = text "3" at step3.centre offset (-28,6) size 16 fill ink
+  title3 = text "Pack" at step3.centre offset (110,6) size 16 fill ink
+  number4 = text "4" at step4.centre offset (-28,6) size 16 fill ink
+  title4 = text "Review" at step4.centre offset (110,6) size 16 fill ink
+}
+say "4 steps. 1. Draft, 2. Review, 3. Pack, 4. Review."

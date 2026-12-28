@@ -18,6 +18,7 @@ WORKSPACE = 'Workspace {\n    members: ["pkg/*", "cmd/*"]\n    toolchain: "0.0.2
 UNIT = "....\n----------------------------------------------------------------------\nRan 4 tests in 0.007s\n\nOK\n"
 CRANK = "PASS  361 crank poses, both lengths, positive branch, extrema and impossible rod\n"
 LANTERN = "PASS  Seven lantern cues, guide comparison from the inspected positions\n"
+ATLAS = "PASS  Five atlas edits, both themes, source traces and wrong answers.\n"
 EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 
 # Independent expectation. Each argument names its build entry point, so swapping
@@ -34,7 +35,7 @@ REQUIRED = {
               ("check_lessons", CLI), ("check_art_svg", CLI),
               ("check_print_view", VIEW, CLI), ("check_label_edges", VIEW, CLI), ("check_frame_edges", VIEW, CLI),
               ("check_weave", CLI), ("check_weave_view", VIEW),
-              ("check_order", "glideorder.main")],
+              ("check_order", "glideorder.main"), ("check_atlas", "glideatlas.main", CLI)],
     "models": [("check_sampling", CLI), ("check_mechanism", CLI), ("check_sampling_view", VIEW, CLI),
                ("check_conditions", CLI), ("check_branches_view", VIEW, CLI)],
     "store": [("check_store", STORE), ("check_session", STORE, CLI), ("check_recovery", STORE)],
@@ -81,7 +82,8 @@ class Verification(unittest.TestCase):
         if args[0] == sys.executable:
             name = Path(args[1]).stem
             default = UNIT if name.startswith("test_") else "PASS  fixture\n"
-            known = {"check_mechanism": CRANK + LANTERN, "check_cli_parity": EXPORTS}
+            known = {"check_mechanism": CRANK + LANTERN, "check_cli_parity": EXPORTS,
+                     "check_atlas": ATLAS}
             text = self.reports.get(name, known.get(name, default))
         else:
             text = self.banner if args == ["blood", "--version"] else self.report if args == ["blood", "test"] else ""
@@ -174,6 +176,9 @@ class Verification(unittest.TestCase):
             ("author", "check_cli_parity", ""),
             ("author", "check_cli_parity", "PASS  fixture"),
             ("author", "check_cli_parity", EXPORTS * 2),
+            ("print", "check_atlas", ""),
+            ("print", "check_atlas", "PASS  fixture"),
+            ("print", "check_atlas", ATLAS * 2),
             ("models", "check_conditions", ""),
             ("models", "check_conditions", "PASS  preliminary\nstopped"),
             ("models", "check_mechanism", CRANK),
@@ -200,6 +205,7 @@ class Verification(unittest.TestCase):
         verify.confirm_client("test_board_headers", UNIT + "dark.png changed pixels\n")
         verify.confirm_client("check_mechanism", CRANK + LANTERN)
         verify.confirm_client("check_cli_parity", EXPORTS)
+        verify.confirm_client("check_atlas", ATLAS)
         verify.confirm_client("check_reuse", "same paths\nmore detail\nPASS  fixture\n")
 
     def test_temporary_revision_change_stops_at_the_build(self):

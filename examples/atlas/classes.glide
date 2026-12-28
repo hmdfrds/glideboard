@@ -1,0 +1,22 @@
+glide trial 1
+
+part box() {
+  north = line (-34,-28) (34,-28) stroke ink width 2
+  east = line (34,-28) (34,28) stroke ink width 2
+  south = line (34,28) (-34,28) stroke ink width 2
+  west = line (-34,28) (-34,-28) stroke ink width 2
+  anchor left = (-34,0)
+  anchor right = (34,0)
+  anchor name = (0,6)
+}
+
+frame 272 104 fill paper {
+  task = box() at (43,52)
+  list = box() at (229,52)
+  membership = line task.right list.left stroke ink width 2
+  taskName = text "Task" at task.name size 16 fill ink
+  listName = text "List" at list.name size 16 fill ink
+  taskCount = text "0..*" at task.right offset (29,-12) size 14 fill ink
+  listCount = text "1" at list.left offset (-29,-12) size 14 fill ink
+}
+say "Each task belongs to exactly one list. A list can have zero or more tasks."
