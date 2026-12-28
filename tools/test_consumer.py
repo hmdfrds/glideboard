@@ -45,16 +45,16 @@ class BoardPins(unittest.TestCase):
         hashes = dict(zip(("board", "boardview"), HASHES))
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
             root = Path(tmp)
-            client = root / "caller"
+            cache = root / "cache"
             for name, digest in hashes.items():
-                folder = client / ".blood" / "pkgs" / digest.removeprefix("blake3:")
+                folder = cache / digest.removeprefix("blake3:")
                 for path in (root / "pkg" / name, folder):
                     path.mkdir(parents=True)
                     (path / "package.blood").write_bytes(name.encode())
                     (path / "source.blood").write_bytes(b"reviewed")
-            match_sources(root, client, hashes)
+            match_sources(root, cache, hashes)
             for name, digest in hashes.items():
-                folder = client / ".blood" / "pkgs" / digest.removeprefix("blake3:")
+                folder = cache / digest.removeprefix("blake3:")
                 for change in ("missing", "different", "extra"):
                     with self.subTest(package=name, change=change):
                         path = folder / ("shadow.blood" if change == "extra" else "source.blood")
@@ -63,7 +63,7 @@ class BoardPins(unittest.TestCase):
                         else:
                             path.write_bytes(b"stale")
                         with self.assertRaisesRegex(SystemExit, f"fetched {name} sources"):
-                            match_sources(root, client, hashes)
+                            match_sources(root, cache, hashes)
                         if change == "extra":
                             path.unlink()
                         else:

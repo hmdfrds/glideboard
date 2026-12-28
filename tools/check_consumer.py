@@ -53,14 +53,14 @@ def check_lock(lock, commit, version, tag, hashes):
     return seen
 
 
-def match_sources(checkout, client, hashes):
+def match_sources(checkout, cache, hashes):
     """Compare the published Blood sources, including manifests, with the tested tree."""
     def sources(folder):
         return {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*.blood") if p.is_file()}
 
     for name in PACKAGES:
         wanted = sources(checkout / "pkg" / name)
-        actual = sources(client / ".blood" / "pkgs" / hashes[name].removeprefix("blake3:"))
+        actual = sources(cache / hashes[name].removeprefix("blake3:"))
         if Path("package.blood") not in wanted or actual != wanted:
             raise SystemExit(f"The fetched {name} sources differ from this checkout.")
         print(f"{name} matches {len(wanted)} checked-out source files.", flush=True)
@@ -104,6 +104,9 @@ def exercise(folder, commit, version, tag, hashes, windows_2022, match_checkout)
     manifest = (FIXTURE / "package.blood.in").read_text(encoding="utf-8")
     (client / "package.blood").write_bytes(manifest.replace("PIN", pin).encode())
 
+    lock = client / "package.lock"
+    initial = None
+
     def run(*args):
         print("+", *args, flush=True)
         result = subprocess.run(args, cwd=client, env=env, stdin=subprocess.DEVNULL,
@@ -112,18 +115,19 @@ def exercise(folder, commit, version, tag, hashes, windows_2022, match_checkout)
         print(output.rstrip(), flush=True)
         if result.returncode:
             raise SystemExit(result.returncode)
+        if initial is not None and lock.read_bytes() != initial:
+            raise SystemExit(f"The lock changed during {args[0]}.")
         return output
 
     banner = run("blood", "--version").strip()
     if len(banner.splitlines()) != 1 or banner.split()[:2] != ["blood", "0.0.25"]:
         raise SystemExit("Use Blood 0.0.25.")
-    lock = client / "package.lock"
     run("blood", "pkg", "lock")
     initial = lock.read_bytes()
     resolved = check_lock(initial, commit, version, tag, hashes)
     run("blood", "pkg", "fetch", "--frozen")
     if match_checkout:
-        match_sources(ROOT, client, resolved)
+        match_sources(ROOT, Path(env["BLOOD_PKG_CACHE"]), resolved)
     run("blood", "check")
     report = run("blood", "test")
     if "executed=1 passed=1 failed=0 skipped=0 refused=0" not in report:
@@ -139,8 +143,6 @@ def exercise(folder, commit, version, tag, hashes, windows_2022, match_checkout)
             show_star(path)
         check_capture(theme, path.read_bytes(), windows_2022)
     run("blood", "pkg", "lock", "--offline")
-    if lock.read_bytes() != initial:
-        raise SystemExit("The lock changed on the offline repeat.")
     print("PASS  Independent board consumer, both captures and offline lock.")
 
 

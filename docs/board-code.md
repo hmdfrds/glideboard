@@ -20,13 +20,13 @@ The commands below produce the other three comparisons in Light and Dark at 1× 
 
 ## Repeat the check
 
-Use the pinned Blood toolchain, the local package cache and software rendering. On the shared PC, run each command through the [one-core queue](../HANDOFF.md#working-on-this-pc). Choose a new output directory. For this comparison, use the tested revision in [#103](https://github.com/hmdfrds/glideboard/issues/103) and pass a clean checkout of [the earlier board](https://github.com/hmdfrds/glideboard/commit/a16384cb47209513c821cfd8e5d41863294294c2) to `--before`. Use the tested revision's fixture and checker for both runs. Only the board sources and their workspace come from the earlier checkout for the first set.
+Use the pinned Blood toolchain, the local package cache and software rendering. On the shared PC, run each command through the [one-core queue](../HANDOFF.md#working-on-this-pc). Choose a new output directory. For the historical comparison, use Blood 0.0.21 and the tested revision in [#103](https://github.com/hmdfrds/glideboard/issues/103) and pass a clean checkout of [the earlier board](https://github.com/hmdfrds/glideboard/commit/a16384cb47209513c821cfd8e5d41863294294c2) as `--before PATH_TO_OLD_CHECKOUT`. Use the tested revision's fixture and checker for both runs. Only the board sources and their workspace come from the earlier checkout for the first set.
 
 ```sh
 blood test pkg/boardview
-python tools/check_board_code.py .wt/code --before PATH_TO_OLD_CHECKOUT
+python tools/check_board_code.py .wt/code
 ```
 
-In the output directory, `before-layout.json` describes the four `before-` images. `layout.json` describes the four revised images. Each entry names the PNG beside it and gives its SHA-256 digest. Swapping those digests must fail even when the theme and dimensions match. Check the process exit code before using a report. A failed run can leave partial files.
+For an old and new comparison, `before-layout.json` describes the four `before-` images. `layout.json` describes the four revised images. Each entry names the PNG beside it and gives its SHA-256 digest. Swapping those digests must fail even when the theme and dimensions match. Check the process exit code before using a report. A failed run can leave partial files.
 
 The [board tests](../pkg/boardview/code_tests.blood) check the six-point boundary, fractional zoom, accented text, a long line and the bands behind signed comparison rows. The [standalone host](../tools/board_code/capture.blood) draws each panel in Light and Dark at 1× and 2×. Its [checker](../tools/check_board_code.py) compares submitted origins with native measurements, probes pixels through the final punctuation and rejects a word moved by two pixels. It uses the same font on the same Windows renderer for both measurements. This check cannot establish legibility on other backends, fonts or physical displays.
