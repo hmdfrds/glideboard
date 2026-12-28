@@ -119,7 +119,7 @@ A cancelled press cannot count toward opening a linked card on the next click. A
 | `Hold`, `Pull` and `Drop` on the ground | The view moves. Before the release, `Cancel` and `Escape` put it back. A press without a movement ends the choice. |
 | All others, such as `Scene`, `Look`, `Fit` and `Leave` | As on any board. `Ask` and `Enter` answer too, but the view offers no control for them here. |
 
-On a comparison the view itself sends the ground for every press, also for one over a card. On every board, a `Hold` with a name that the scene does not have ends the last press and holds nothing.
+In the large view of a comparison, a press on the board is always sent as the ground, also over a card. On every board, a `Hold` with a name that the scene does not have ends the last press and holds nothing.
 
 `State.take` is a call, not a message. The newer text itself changes nothing. Any other text replaces both, and the signs are gone. The board stays read-only in both cases. Make a new state with `State.both` when one of the two texts changes, or with `State.of` to leave the comparison.
 
