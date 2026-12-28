@@ -27,6 +27,7 @@ priv fn Trial.focus_name(mut d: Trial) {
 priv fn Trial.history(mut d: Trial, redo: bool) {
     assert d.scene.focused() == d.name_field()
     d.give(.Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true, shift: redo } })
+    assert d.scene.key_handled && d.scene.focused() == d.name_field()
 }
 
 /// Check both what the board shows and what the caller would save.
@@ -76,6 +77,10 @@ test "undo cannot carry a change to another card even when the names match" {
     d.focus_name()
     d.history(false)
     d.writes(text, 1, "${text}\na.label: Oaks")
+    d.give(.Commit { text: "!" })
+    d.writes(text, 2, "${text}\na.label: Oaks\nb.label: Oaks!")
+    d.history(false)
+    d.writes(text, 3, "${text}\na.label: Oaks\nb.label: Oaks")
 }
 
 test "redo cannot follow an undo to a second card with the same name" {
@@ -142,24 +147,26 @@ test "the same local edit survives a change of scene order, but redo stays behin
     d.writes(next, 1, restored)
 }
 
-test "a separator in a scene name cannot count as part of the card name" {
-    // Both pairs would read Café/b/c if joined with a slash.
-    let text = "scenarios: { Café: { b/c: Oak }; Café/b: { c: Oaks } }"
-    let d = room(text)
-    assert d.s.s.light("b/c") && d.s.s.scene == 1
-    d.scene.invalidate()
-    d.show()
-    d.focus_name()
-    d.give(.Commit { text: "s" })
-    let changed = "scenarios: { Café: { b/c: Oak; b/c.label: Oaks }; Café/b: { c: Oaks } }"
-    d.writes(text, 1, changed)
-    assert d.s.s.light("c") && d.s.s.scene == 2
-    d.scene.invalidate()
-    d.show()
-    assert d.scene.focused().is_none()
-    d.focus_name()
-    d.history(false)
-    d.writes(text, 1, changed)
+test "neither joining nor separating with a slash can identify a label" {
+    // Both flatten to Café/b/c in the first pair, and Cafébc in the second.
+    for (id, other) in [("b/c", "Café/b"), ("bc", "Caféb")] {
+        let text = "scenarios: { Café: { ${id}: Oak }; ${other}: { c: Oaks } }"
+        let d = room(text)
+        assert d.s.s.light(id) && d.s.s.scene == 1
+        d.scene.invalidate()
+        d.show()
+        d.focus_name()
+        d.give(.Commit { text: "s" })
+        let changed = "scenarios: { Café: { ${id}: Oak; ${id}.label: Oaks }; ${other}: { c: Oaks } }"
+        d.writes(text, 1, changed)
+        assert d.s.s.light("c") && d.s.s.scene == 2
+        d.scene.invalidate()
+        d.show()
+        assert d.scene.focused().is_none()
+        d.focus_name()
+        d.history(false)
+        d.writes(text, 1, changed)
+    }
 }
 
 test "an unnamed local scene cannot borrow focus from the base" {
@@ -182,4 +189,82 @@ test "choosing the same card after closing Name starts a fresh history" {
     d.focus_name()
     d.history(false)
     d.writes(text, 1, "${text}\na.label: Oaks")
+}
+
+/// A repeated scene name cannot be the destination of an edit. When just the second
+/// scene remains, its field must have no history from the first one.
+priv fn repeated_name(redo: bool) needs { std.test.Asserts } {
+    let text = "a: Elm\nscenarios: { late: First { a: Oak } }"
+    let d = room(text)
+    d.send(.Scene(1))
+    pull(mut d, "a", 1.0)
+    d.focus_name()
+    d.give(.Commit { text: "s" })
+    if redo { d.history(false) }
+    let word = if redo { "Oak" } else { "Oaks" }
+    d.writes(text, if redo { 2u64 } else { 1u64 }, "a: Elm\nscenarios: { late: First { a: Oak; a.label: ${word} } }")
+    let both = "a: Elm\nscenarios: { late: First { a: ${word} }; late: Second { a: ${word} } }"
+    d.replace_file(both)
+    d.send(.Scene(2))
+    assert d.s.s.now().label == "Second" && d.s.s.at == "a"
+    let next = "a: Elm\nscenarios: { late: Second { a: ${word} } }"
+    d.replace_file(next)
+    d.focus_name()
+    d.history(redo)
+    d.writes(next, 0, next)
+}
+
+test "a repeated scene name breaks undo between two local labels" { repeated_name(false) }
+test "a repeated scene name breaks redo between two local labels" { repeated_name(true) }
+
+test "a repeated scene name keeps undo and redo on an inherited label" {
+    let last = "scenarios: { late: First { a.style.fill: blue }; late: Second { a.style.fill: red } }"
+    let text = "a: Oak\n${last}"
+    let d = plural(text)
+    d.send(.Scene(2))
+    d.history(false)
+    d.writes(text, 2, "a: Oak\na.label: Oak\n${last}")
+    d.history(true)
+    d.writes(text, 3, "a: Oak\na.label: Oaks\n${last}")
+}
+
+test "the second letter still goes to the inherited name when the first scene says its own" {
+    let last = "scenarios: { late: First { a: Oaks }; late: Second { a.style.fill: red } }"
+    let text = "a: Oak\n${last}"
+    let d = room(text)
+    d.send(.Scene(2))
+    pull(mut d, "a", 1.0)
+    d.focus_name()
+    d.give(.Commit { text: "s" })
+    d.writes(text, 1, "a: Oak\na.label: Oaks\n${last}")
+    d.give(.Commit { text: "!" })
+    d.writes(text, 2, "a: Oak\na.label: Oaks!\n${last}")
+    assert d.s.s.scene == 2 && d.scene.focused() == d.name_field()
+}
+
+test "a host can keep the selection and distinguish documents with identical IDs and words" {
+    for fresh in [false, true] {
+        let d = plural("a: Oak")
+        let next = "a: Oaks\nb: Elm"
+        if fresh { d.s.doc = "other" }
+        d.replace_file(next)
+        assert d.s.s.at == "a"
+        if fresh {
+            assert d.scene.focused().is_none()
+            d.focus_name()
+        }
+        d.history(false)
+        if fresh { d.writes(next, 0, next) } else { d.writes(next, 1, "${next}\na.label: Oak") }
+    }
+}
+
+test "reparsing a checked edit compares the chosen scene to itself and cancels a pending drag" {
+    let text = "a: Oak\nscenarios: { late: First { a: null; b: Pine }; late: Second { c: Fir } }"
+    let s = State.of(text)
+    assert s.on(.Scene(2)) is .None && s.light("a")
+    assert s.on(.Hold { id: "c", x: 40.0, y: 50.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None
+    assert s.on(.Pull { x: 70.0, y: 60.0 }) is .None && s.hand is .Some(_)
+    assert s.on(.Name { words: "Oaks" }) is .Some(.Write(edits)) && board.edited(text, edits) == s.text
+    assert s.scene == 2 && s.at == "a" && s.fresh.len() == 0
+    assert s.grab is .None && s.hand is .None && s.on(.Drop) is .None
 }
