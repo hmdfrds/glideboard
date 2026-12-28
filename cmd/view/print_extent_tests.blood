@@ -40,6 +40,9 @@ priv fn check_print_extent(frame: str, ends: str, w: f64, h: f64) {
     let above = std.f64.from_bits(one.to_bits() + 1)
     if h == 1.0 { bad.bounds.height = above } else { bad.bounds.width = above }
     reject_print_extent(f, bad)
+    bad = tile.clone()
+    bad.factor = std.f64.from_bits(tile.factor.to_bits() + 1)
+    reject_print_extent(f, bad)
 
     // Internally proportional bounds still have to respect the strip and height cap.
     bad = tile.clone()
@@ -61,4 +64,27 @@ priv fn check_print_extent(frame: str, ends: str, w: f64, h: f64) {
 test "a one-point print keeps its centre line at the strip and height limits" {
     check_print_extent("13328 49", "(0,24.5) (13328,24.5)", 272.0, 1.0)
     check_print_extent("49 26460", "(24.5,0) (24.5,26460)", 1.0, 540.0)
+}
+
+test "native preflight accepts both the five-frame strip and its column fallback" {
+    for short in ["48.999", "49", "49.001"] {
+        let source = "glide trial 1\nframe 13328 $short fill paper {\n band = line (0,24) (13328,24) stroke ink width 16\n}\n"
+        for i in 0..4u64 {
+            source.push("frame 272 100 fill paper {\n dot$i = circle (50,50) radius 25 fill ink\n}\n")
+        }
+        source.push("say \"A series.\"")
+        let c = glide.compose(source, glide.RowPick {})
+        assert c.ok() && c.frames.len() == 5
+        for dark in [false, true] {
+            let v = ui.View.empty<Msg>(1424.0, 980.0)
+            let .Some(plan) = print_plan(mut v, c, dark, 1424.0) else { assert false; return }
+            assert plan.frames.len() == 5
+            if short == "48.999" {
+                assert plan.frames[0].columns == 1 && plan.frames[1].bounds.top > 16.0
+            } else {
+                assert plan.frames[0].columns == 5 && plan.frames[4].bounds.left == 1152.0
+                assert plan.frames[4].bounds.top == 0.0
+            }
+        }
+    }
 }

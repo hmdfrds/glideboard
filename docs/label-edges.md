@@ -93,7 +93,9 @@ frame 13328 49 fill paper {
 say "One narrow strip."
 ```
 
-The [layout](../pkg/glide/art_layout.blood) chooses one ratio `P/Q` for the frame and its labels. Using the thousandths and available width above, take the smaller of `A / (c × w)` and `540 / h`. Both `P × w` and `P × h` must reach `Q`. Set the corresponding bound to exactly one on equality. Keep the drawing transform for strokes and interior extents. Native preflight recomputes the plan and rejects even a one-step change to the clip. Unlabelled frames supplied off the decimal grid retain their floating dimensions.
+The [layout](../pkg/glide/art_layout.blood) chooses one ratio `P/Q` for the frame and its labels. Using the thousandths and available width above, take the smaller of `A / (c × w)` and `540 / h`. Both `P × w` and `P × h` must reach `Q`. Set the corresponding bound to exactly one on equality. Keep the drawing transform for strokes and interior extents.
+
+Hosts that build their own tiles should call `art_layout` for the bounds. The public `art_labels_match` check now rejects a sub-point frame even when its dimensions are proportional and it has no labels. Native preflight recomputes the plan and rejects even a one-step change to the clip. Unlabelled frames supplied off the decimal grid retain their floating dimensions.
 
 | Short side | Single frame at 320 | Beside four 272 × 100 frames at 1472 |
 | --- | --- | --- |
@@ -101,7 +103,7 @@ The [layout](../pkg/glide/art_layout.blood) chooses one ratio `P/Q` for the fram
 | 49 | Print at one point | Keep one row |
 | 49.001 | Print above one point | Keep one row |
 
-Rounding the displayed size would keep a 29366.667 × 100 frame in a three-column strip at page width 961. Each slot has 881/3 points. The projected height is only 88000000/88000001, so the frames must stack. A width of 29366.666 fits. Even a tolerance of one billionth would wrongly admit 998466.667 × 3400. Revisit the integer bounds if the language changes its decimal precision or dimension limits.
+Rounding the displayed size would keep a 29366.667 × 100 frame in a three-column strip at page width 961. Each slot has 881/3 points. The projected height is only 88100000/88100001, so the frames must stack. A width of 29366.666 fits. Even a tolerance of one billionth would wrongly admit 998466.667 × 3400. Revisit the integer bounds if the language changes its decimal precision or dimension limits.
 
 For the frame comparison use Blood 0.0.25 and fresh matched builds as above. Run the [same check](../tools/check_frame_edges.py) from the proposed checkout for both pairs.
 
@@ -110,4 +112,4 @@ python tools/check_frame_edges.py OLD_VIEWER OLD_GLIDE --before
 python tools/check_frame_edges.py NEW_VIEWER NEW_GLIDE
 ```
 
-The earlier printers must refuse both exact singles and stack the five frames at equality. Check the neighbours in both themes. For each exact axis, change only the colour of a wide stroke and measure its clipped run in the native images. An unchanged image pair and a shortened SVG clip must fail their probes. Pixels cannot establish an exact decimal extent. The [layout tests](../pkg/glide/art_extent_tests.blood) check the fractional slots and retry earlier labels when the last frame forces a column. The [viewer tests](../cmd/view/print_extent_tests.blood) check the declared clip and reject inconsistent plans before painting.
+The earlier printers must refuse both exact singles and stack the five frames at equality. Check the neighbours in both themes. Compare the original stroke with one in the paper colour. For each exact axis, change only the colour of a wide stroke and measure its clipped run in the native images. An unchanged image pair and a shortened or shifted SVG clip must fail their probes. Pixels cannot establish an exact decimal extent. The [layout tests](../pkg/glide/art_extent_tests.blood) check the fractional slots and retry earlier labels when the last frame forces a column. The [viewer tests](../cmd/view/print_extent_tests.blood) check the declared clip and reject inconsistent plans before painting.

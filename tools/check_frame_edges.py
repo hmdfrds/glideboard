@@ -32,22 +32,30 @@ def rule(short, vertical):
             f" band = line {ends} stroke teal width 147\n}}\n").encode()
 
 
-def band(teal, coral, vertical):
+def band(original, alternate, vertical, hairline=False):
     """Locate changed ink independently of the toolbar, theme and system font."""
     changed = []
-    for y, (a, b) in enumerate(zip(rgb_rows(teal), rgb_rows(coral))):
+    for y, (a, b) in enumerate(zip(rgb_rows(original), rgb_rows(alternate))):
         if a == b:
             continue
         for x in range(WIDTH):
             offset = 3 * x
-            if b[offset] - a[offset] > 8 and a[offset + 1] - b[offset + 1] > 8:
+            red = b[offset] - a[offset]
+            green = b[offset + 1] - a[offset + 1]
+            # Ink to paper changes both channels together. Teal to coral reverses green.
+            if hairline:
+                hit = abs(red) > 8 and abs(green) > 8 and red * green > 0
+            else:
+                hit = red > 8 and green < -8
+            if hit:
                 changed.append((x, y))
     assert changed, "identical or missing line"
     xs, ys = map(set, zip(*changed))
     if vertical:
         assert xs <= {159, 160} and 268 <= len(ys) <= 272 and max(ys) - min(ys) <= 271
     else:
-        assert set(range(93, 227)) <= xs <= set(range(91, 229))
+        left, right = (24, 296) if hairline else (92, 228)
+        assert set(range(left + 1, right - 1)) <= xs <= set(range(left - 1, right + 1))
         assert max(ys) - min(ys) <= 1
 
 
@@ -57,10 +65,18 @@ def origin(group):
     return tuple(map(float, move[10:-1].split()))
 
 
+def local_rects(group):
+    rects = group[0][0][0], group[1]
+    for rect in rects:
+        assert rect.tag == NS + "rect"
+        assert float(rect.get("x", 0)) == 0 and float(rect.get("y", 0)) == 0
+    return rects
+
+
 def placement(root, projected, vertical):
     group, = root.findall(NS + "g")
     assert root[-1] is group and root.get("viewBox") == f"0 0 {WIDTH} {root.attrib['height']}"
-    clip, ground, scaled = group[0][0][0], group[1], group[2][0]
+    scaled = group[2][0]
     mark, = scaled
     assert mark.tag == NS + "path" and mark.get("data-path") == "band"
     for node in root.iter():
@@ -68,8 +84,8 @@ def placement(root, projected, vertical):
         if node is not group and node is not scaled:
             assert "transform" not in node.attrib
     assert float(scaled.attrib["transform"][6:-1]) == 1 / 49
+    clip, ground = local_rects(group)
     for rect in (clip, ground):
-        assert rect.tag == NS + "rect"
         extent = float(rect.attrib["width" if vertical else "height"])
         if projected == 1:
             assert extent == 1
@@ -108,11 +124,18 @@ def draw(run, data, prior, vertical, short):
             raw = run.output.read_bytes()
             run.output.unlink()
             assert png_size(raw) == (WIDTH, HEIGHT)
-            if projected == 1 and b"teal" in data:
-                alternate = run.capture(data.replace(b"teal", b"coral"), width=WIDTH, height=HEIGHT, theme=theme)
-                band(raw, alternate, vertical)
-                must_fail(band, raw, raw, vertical)
-                root.find(NS + "g")[0][0][0].set("width" if vertical else "height", "0.9999999999999999")
+            if projected == 1:
+                hairline = data == ORIGINAL
+                other = data.replace(b"stroke ink", b"stroke paper") if hairline else data.replace(b"teal", b"coral")
+                alternate = run.capture(other, width=WIDTH, height=HEIGHT, theme=theme)
+                band(raw, alternate, vertical, hairline)
+                must_fail(band, raw, raw, vertical, hairline)
+                clip = root.find(NS + "g")[0][0][0]
+                axis = "x" if vertical else "y"
+                clip.set(axis, "1")
+                must_fail(placement, root, projected, vertical)
+                del clip.attrib[axis]
+                clip.set("width" if vertical else "height", "0.9999999999999999")
                 must_fail(placement, root, projected, vertical)
         assert set(run.folder.iterdir()) == {run.path}
     axis = "width" if vertical else "height"
@@ -135,7 +158,7 @@ def strip(run, frames, width, across):
             frame_checks(group, frame, theme)
             near(origin(group), [float(x), float(y)])
             height = room * Fraction(str(frame["height"])) / Fraction(str(frame["width"]))
-            for rect in (group[0][0][0], group[1]):
+            for rect in local_rects(group):
                 near([rect.get("width"), rect.get("height")], [float(room), float(height)])
                 if height == 1:
                     assert float(rect.attrib["height"]) == 1
