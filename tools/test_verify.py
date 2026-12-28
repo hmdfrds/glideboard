@@ -18,6 +18,7 @@ WORKSPACE = 'Workspace {\n    members: ["pkg/*", "cmd/*"]\n    toolchain: "0.0.2
 UNIT = "....\n----------------------------------------------------------------------\nRan 4 tests in 0.007s\n\nOK\n"
 CRANK = "PASS  361 crank poses, both lengths, positive branch, extrema and impossible rod\n"
 LANTERN = "PASS  Seven lantern cues, guide comparison from the inspected positions\n"
+RULERS = "PASS  Journey scales, keyed readings, paint origins, contrast and print legends.\n"
 ATLAS = "PASS  Five atlas edits, both themes, source traces and wrong answers.\n"
 EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 
@@ -30,7 +31,7 @@ REQUIRED = {
     "author": [("smoke", CLI), ("check_agent", CLI), ("check_svg", CLI), ("check_cli_parity", CLI),
                ("check_view", VIEW), ("check_board_svg", "boardsvg.main")],
     "observations": [("check_rows", CLI), ("check_rows_svg", CLI), ("check_rows_view", VIEW, CLI),
-                     ("check_choices", CLI), ("check_choices_view", VIEW, CLI)],
+                     ("check_choices", CLI), ("check_choices_view", VIEW, CLI), ("check_rulers", CLI)],
     "print": [("check_composition", CLI), ("check_reuse", CLI),
               ("check_lessons", CLI), ("check_art_svg", CLI),
               ("check_print_view", VIEW, CLI), ("check_label_edges", VIEW, CLI), ("check_frame_edges", VIEW, CLI),
@@ -83,7 +84,7 @@ class Verification(unittest.TestCase):
             name = Path(args[1]).stem
             default = UNIT if name.startswith("test_") else "PASS  fixture\n"
             known = {"check_mechanism": CRANK + LANTERN, "check_cli_parity": EXPORTS,
-                     "check_atlas": ATLAS}
+                     "check_rulers": RULERS, "check_atlas": ATLAS}
             text = self.reports.get(name, known.get(name, default))
         else:
             text = self.banner if args == ["blood", "--version"] else self.report if args == ["blood", "test"] else ""
@@ -176,6 +177,9 @@ class Verification(unittest.TestCase):
             ("author", "check_cli_parity", ""),
             ("author", "check_cli_parity", "PASS  fixture"),
             ("author", "check_cli_parity", EXPORTS * 2),
+            ("observations", "check_rulers", ""),
+            ("observations", "check_rulers", "PASS  fixture"),
+            ("observations", "check_rulers", RULERS * 2),
             ("print", "check_atlas", ""),
             ("print", "check_atlas", "PASS  fixture"),
             ("print", "check_atlas", ATLAS * 2),
@@ -205,6 +209,7 @@ class Verification(unittest.TestCase):
         verify.confirm_client("test_board_headers", UNIT + "dark.png changed pixels\n")
         verify.confirm_client("check_mechanism", CRANK + LANTERN)
         verify.confirm_client("check_cli_parity", EXPORTS)
+        verify.confirm_client("check_rulers", RULERS)
         verify.confirm_client("check_atlas", ATLAS)
         verify.confirm_client("check_reuse", "same paths\nmore detail\nPASS  fixture\n")
 

@@ -1,0 +1,74 @@
+namespace glideview
+
+// The same note occurs in the table. Read only the lines under this heading or caption.
+priv fn market_lines(scene: ui.Scene<Msg>, path: ui.Id) -> str {
+    let words = ""
+    for i in 0..16u64 {
+        let line = path.child("line $i")
+        if scene.slab.v.decl.find(line) is .None { break }
+        words.push(shown_text(scene, line))
+    }
+    words
+}
+
+test "a short window follows the selected Market key through a long caption and back" {
+    let note = "Cross the bridge and follow the river past the old mill. At the fountain turn left and walk to the last green gate beside the flower stalls"
+    let source = "glide rows 1\nrows trips(time min, title text, note text) {\n"
+    source.push("west 18 \"Market\" \"Go\"\neast 18 \"Market\" \"$note\"\n}\npick now from trips at west\n")
+    source.push("frame 100 100 {\nu = scale 0..24 min to 10..90\neach r in trips {\n")
+    source.push("dot = circle (u(r.time),u(r.time)) radius 3 fill ink select now\n}\n}\nsay \"At {now.title}. {now.note}.\"")
+    for scheme in ["light", "dark"] {
+        let o = glide.observe(source, glide.RowPick {})
+        assert o.ok() && o.pick.key == "west" && o.caption() == "At Market. Go."
+        let s = RowView { source: source.clone(), o, theme: scheme.clone(), hint: .None }
+        let scene = ui.Scene.new<Msg>(320.0, 320.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let scroll = ui.key("root").child("scroll")
+        let selection = scroll.child("figure").child("selection")
+        let caption = scroll.child("figure").child("caption")
+        let next = ui.key("root").child("navigation").child("next")
+        let .Some(view) = scene.rect_of(scroll) else { assert false; return }
+        let .Some(short) = scene.rect_of(caption) else { assert false; return }
+        assert short.y >= view.y && short.y + short.h <= view.y + view.h
+        assert market_lines(scene, selection) == "trips    /    Selected · west"
+        assert market_lines(scene, caption) == "At Market. Go." && scene.rect_of(caption.child("line 1")) is .None
+        let first = scene.a11y.speak(next)
+        assert first.contains("Selected west, row 1 of 2.") && first.contains("At Market. Go.")
+
+        for _ in 0..8 {
+            if scene.focused() == next { break }
+            row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+        }
+        assert scene.focused() == next
+        row_event(mut s, mut scene, mut shell, .Key { key: .Right })
+        assert s.source == source && s.o.pick.key == "east" && s.o.caption() == "At Market. $note."
+        assert market_lines(scene, selection) == "trips    /    Selected · east"
+        assert market_lines(scene, caption) == "At Market. $note."
+        let second = scene.a11y.speak(next)
+        assert second.contains("Selected east, row 2 of 2.") && second.contains("At Market. $note.")
+        let .Some(wrapped) = scene.rect_of(caption) else { assert false; return }
+        assert wrapped.y >= view.y && wrapped.h > short.h && wrapped.y + wrapped.h > view.y + view.h
+        let .Some(line) = scene.rect_of(caption.child("line 1")) else { assert false; return }
+        assert line.y > wrapped.y && line.y + line.h <= view.y + view.h
+        assert !visit(mut s, "Market") && s.o.pick.key == "east"
+
+        for _ in 0..4 {
+            if wrapped.y + wrapped.h - scene.scroll_of(scroll) <= view.y + view.h { break }
+            row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+        }
+        let .Some(page) = scene.rect_of(caption) else { assert false; return }
+        assert scene.scroll_of(scroll) > 0.0 && page.y + page.h > view.y && page.y + page.h <= view.y + view.h
+        let .Some(button) = scene.rect_of(next) else { assert false; return }
+        let (x, y) = (button.x + button.w * 0.5, button.y + button.h * 0.5)
+        row_event(mut s, mut scene, mut shell, .Down { x, y })
+        row_event(mut s, mut scene, mut shell, .Up { x, y })
+        assert s.source == source && s.o.pick.key == "west" && s.o.caption() == "At Market. Go."
+        assert scene.scroll_of(scroll) == 0.0 && scene.rect_of(caption) == .Some(short)
+        assert market_lines(scene, selection) == "trips    /    Selected · west"
+        assert market_lines(scene, caption) == "At Market. Go." && scene.rect_of(caption.child("line 1")) is .None
+        let restored = scene.a11y.speak(next)
+        assert restored.contains("Selected west, row 1 of 2.") && restored.contains("At Market. Go.")
+    }
+}
