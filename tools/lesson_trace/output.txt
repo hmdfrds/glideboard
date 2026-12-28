@@ -1,0 +1,12 @@
+original push before SP=800 [792]=empty [800]=17 after SP=792 [792]=42 [800]=17
+original store 0x12345678 little [640..643]=78 56 34 12
+original store 0x12345678 big [640..643]=12 34 56 78
+original load@120 F1 D2 X3 M4 W5
+original add@124 F2 D3 hold4 X5 M6 W7
+original calls main@912 -> pack@896 -> seal@880 returns seal=3 pack=4 main=8
+changed push before SP=800 [792]=empty [800]=17 after SP=792 [792]=43 [800]=17
+changed store 0x12345679 little [640..643]=79 56 34 12
+changed store 0x12345679 big [640..643]=12 34 56 79
+changed load@220 F1 D2 X3 M4 W5
+changed add@224 F2 D3 hold4 X5 M6 W7
+changed calls main@912 -> pack@896 -> seal@880 returns seal=4 pack=5 main=10

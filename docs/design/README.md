@@ -87,4 +87,4 @@ Two people arrive back at the same quay. They disagree about taking the ferry ou
 
 A lock, flower, family tree or source-code map should be an author's composition. Adding a subject should not require another built-in chart type. A finished product still needs evidence of usability, accuracy, accessibility, safe saves and speed.
 
-[Why these choices](council.md) · [Review and recovery record](review.md) · [Independent checks](checks.md) · [Existing systems and constraints](starting-point.md) · [Experiments in Blood](experiments.md) · [Transfer rules](../../HANDOFF.md)
+[Why these choices](council.md) · [Review and recovery record](review.md) · [Independent checks](checks.md) · [Existing systems and constraints](starting-point.md) · [Experiments in Blood](experiments.md) · [Four computing drawings](lesson-drawings.md) · [Transfer rules](../../HANDOFF.md)

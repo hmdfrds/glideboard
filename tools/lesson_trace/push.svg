@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="236" viewBox="0 0 400 236" role="img" aria-labelledby="title" aria-describedby="desc">
+  <title id="title">Stack push</title>
+  <desc id="desc">Push 42. The stack pointer (SP) moves from 800 to 792, 8 bytes lower in memory and one row up. Address 800 still holds 17.</desc>
+  <rect width="400" height="236" fill="#FAF9F4"/>
+  <g fill="none" stroke-linecap="butt">
+    <path id="pushShaft" d="M164 37 L236 37" stroke="#A13F31" stroke-width="2"/>
+    <path id="pushUpper" d="M227 31 L236.5 37.5" stroke="#A13F31" stroke-width="2"/>
+    <path id="pushLower" d="M227 43 L236.5 36.5" stroke="#A13F31" stroke-width="2"/>
+
+    <path id="emptyTop1" d="M55.25 62 L67 62" stroke="#152F38" stroke-width="1.5"/>
+    <path id="emptyTop2" d="M73 62 L84 62" stroke="#152F38" stroke-width="1.5"/>
+    <path id="emptyTop3" d="M90 62 L101 62" stroke="#152F38" stroke-width="1.5"/>
+    <path id="emptyTop4" d="M107 62 L118 62" stroke="#152F38" stroke-width="1.5"/>
+    <path id="emptyTop5" d="M124 62 L135 62" stroke="#152F38" stroke-width="1.5"/>
+    <path id="emptyTop6" d="M141 62 L152.75 62" stroke="#152F38" stroke-width="1.5"/>
+    <path id="emptyL1" d="M56 62 L56 72" stroke="#152F38" stroke-width="1.5"/>
+    <path id="emptyL2" d="M56 77 L56 87" stroke="#152F38" stroke-width="1.5"/>
+    <path id="emptyL3" d="M56 92 L56 102" stroke="#152F38" stroke-width="1.5"/>
+    <path id="emptyL4" d="M56 107 L56 117" stroke="#152F38" stroke-width="1.5"/>
+    <path id="emptyR1" d="M152 62 L152 72" stroke="#152F38" stroke-width="1.5"/>
+    <path id="emptyR2" d="M152 77 L152 87" stroke="#152F38" stroke-width="1.5"/>
+    <path id="emptyR3" d="M152 92 L152 102" stroke="#152F38" stroke-width="1.5"/>
+    <path id="emptyR4" d="M152 107 L152 117" stroke="#152F38" stroke-width="1.5"/>
+
+    <path id="beforeTop" d="M55 123 L153 123" stroke="#006967" stroke-width="2"/>
+    <path id="beforeLeft" d="M56 123 L56 184" stroke="#006967" stroke-width="2"/>
+    <path id="beforeRight" d="M152 123 L152 184" stroke="#006967" stroke-width="2"/>
+    <path id="beforeBase" d="M55 184 L153 184" stroke="#006967" stroke-width="2"/>
+    <path id="afterLeft" d="M248 123 L248 184" stroke="#006967" stroke-width="2"/>
+    <path id="afterRight" d="M344 123 L344 184" stroke="#006967" stroke-width="2"/>
+    <path id="afterBase" d="M247 184 L345 184" stroke="#006967" stroke-width="2"/>
+    <path id="newTop" d="M246.5 62 L345.5 62" stroke="#A13F31" stroke-width="3"/>
+    <path id="newLeft" d="M248 62 L248 123" stroke="#A13F31" stroke-width="3"/>
+    <path id="newRight" d="M344 62 L344 123" stroke="#A13F31" stroke-width="3"/>
+    <path id="newBase" d="M246.5 123 L345.5 123" stroke="#A13F31" stroke-width="3"/>
+
+    <path id="upperWest" d="M161 93 L172 93" stroke="#152F38" stroke-width="1"/>
+    <path id="upperEast" d="M228 93 L239 93" stroke="#152F38" stroke-width="1"/>
+    <path id="lowerWest" d="M161 154 L172 154" stroke="#152F38" stroke-width="1"/>
+    <path id="lowerEast" d="M228 154 L239 154" stroke="#152F38" stroke-width="1"/>
+
+    <path id="oldLead" d="M46 211 L32 211" stroke="#006967" stroke-width="2.5"/>
+    <path id="oldElbow" d="M32 211 Q22 211 22 201" stroke="#006967" stroke-width="2.5"/>
+    <path id="oldRise" d="M22 201 L22 164" stroke="#006967" stroke-width="2.5"/>
+    <path id="oldTurn" d="M22 164 Q22 154 32 154" stroke="#006967" stroke-width="2.5"/>
+    <path id="oldTip" d="M32 154 L47 154" stroke="#006967" stroke-width="2.5"/>
+    <path id="oldUpper" d="M39 148 L47.5 154.5" stroke="#006967" stroke-width="2.5"/>
+    <path id="oldLower" d="M39 160 L47.5 153.5" stroke="#006967" stroke-width="2.5"/>
+    <path id="newLead" d="M354 211 L368 211" stroke="#A13F31" stroke-width="2.5"/>
+    <path id="newElbow" d="M368 211 Q378 211 378 201" stroke="#A13F31" stroke-width="2.5"/>
+    <path id="newRise" d="M378 201 L378 103" stroke="#A13F31" stroke-width="2.5"/>
+    <path id="newTurn" d="M378 103 Q378 93 368 93" stroke="#A13F31" stroke-width="2.5"/>
+    <path id="newTip" d="M368 93 L353 93" stroke="#A13F31" stroke-width="2.5"/>
+    <path id="newUpper" d="M361 87 L352.5 93.5" stroke="#A13F31" stroke-width="2.5"/>
+    <path id="newLower" d="M361 99 L352.5 92.5" stroke="#A13F31" stroke-width="2.5"/>
+  </g>
+  <g text-anchor="middle" font-family="sans-serif">
+    <text id="beforeTitle" x="104" y="34" font-size="20" fill="#152F38">Before</text>
+    <text id="operation" x="200" y="25" font-size="15" fill="#A13F31">Push</text>
+    <text id="afterTitle" x="296" y="34" font-size="20" fill="#152F38">After</text>
+    <text id="addresses" x="200" y="66" font-size="13" fill="#152F38">Address</text>
+    <text id="beforeFree" x="104" y="98" font-size="16" fill="#152F38">empty</text>
+    <text id="upperAddress" x="200" y="99" font-size="18" fill="#152F38">792</text>
+    <text id="pushedValue" x="296" y="103" font-size="28" fill="#A13F31">42</text>
+    <text id="beforeValue" x="104" y="164" font-size="28" fill="#006967">17</text>
+    <text id="lowerAddress" x="200" y="160" font-size="18" fill="#152F38">800</text>
+    <text id="afterValue" x="296" y="164" font-size="28" fill="#006967">17</text>
+    <text id="beforeSP" x="104" y="217" font-size="16" fill="#006967">SP = 800</text>
+    <text id="stepSize" x="200" y="217" font-size="14" fill="#152F38">−8 bytes</text>
+    <text id="afterSP" x="296" y="217" font-size="16" fill="#A13F31">SP = 792</text>
+  </g>
+</svg>

@@ -1,0 +1,5 @@
+Package {
+    name: "lessontrace"
+    entry: "lessontrace.main"
+    caps: [.Stdio]
+}
