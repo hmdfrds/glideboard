@@ -93,25 +93,37 @@ flowchart LR
 
 ## Text behind a block
 
-A block is one value: a note in `|md` or code such as `|js`, up to the next `|`. What follows that `|` in the same line is read like any other text of a board. Both trays below end before Leaf, and Leaf stands outside.
+A block is one value: a note in `|md`, or code such as `|js`. A longer block ends at the first line that begins with a bar. The rest of that line is read like any other text of a board. Both trays below end before Leaf, so Leaf stands outside.
+
+With the bracket on its own line:
 
 ```text
-tray: {                 tray: {
-  note: |md               note: |md
-    Seeds                   Seeds
-  |                       | }
-}                       leaf: Leaf
+tray: {
+  note: |md
+    Seeds
+  |
+}
+leaf: Leaf
+```
+
+With the bracket behind the bar:
+
+```text
+tray: {
+  note: |md
+    Seeds
+  | }
 leaf: Leaf
 ```
 
 ```mermaid
 flowchart LR
  E["The bar that ends a block"] --> N{"What follows?"}
- N -->|"Nothing or a # remark"| L["Next line"]
- N -->|"A closing bracket"| C["Its box ends here"]
+ N -->|"Nothing or a remark"| L["Next line"]
+ N -->|"A closing bracket"| C["The box around the block ends"]
  N -->|"An opening bracket"| O["Settings of the block's box"]
  N -->|"A semicolon"| S["The next statement"]
- N -->|"Other words"| B["Named as unreadable. Brackets still count."]
+ N -->|"Other words"| B["Reported and left out"]
 ```
 
 | Text | Reading |
@@ -119,22 +131,33 @@ flowchart LR
 | `\| }` | Ends the block and the box around it. |
 | `\| { style.fill: green }` | Colours the note. |
 | `\|; pot: Pot` | Adds a second card. |
-| `\| pot: Pot }` | Reports the line. Leaves out Pot and still closes the box. |
-| `note: \|md Seeds \| }` | A block in one line ends at the first bar with one of these behind it. In `\|js x \|\| y \|` that is the last one. |
+| `\| pot: Pot }` | Reports the line and leaves Pot out. The bracket still closes the box. |
+| `note: \|md Seeds \| }` | A block in one line. It ends at the first bar followed by nothing, a bracket, `;` or `#`. |
+| `\|\|md` … `\|\|` | Two bars end at two bars, so lines inside may begin with one bar, as a Markdown table does. |
 
-An edit never replaces, removes or splits a line that ends a block. A change of one scene goes in front of that scene's closing bracket. A change of all scenes goes to the end of the text when `scenarios` does not begin its own line. In both cases the block keeps its words.
+Put `;` before a further statement on the same line. In `note: |md Seeds | pot: Pot` the bar ends nothing, so the block goes on to the next line that begins with a bar. A bar inside a value, as in `title: Smile :|`, is a letter.
+
+An edit never replaces or removes a line that ends a block. It can add a setting on that line, in front of the closing bracket of the scene it changes. When something stands before `scenarios` on its line, a change of all scenes goes between the two. The words of a block stay as they are.
 
 ### Why one reading of the line
 
-[#92](https://github.com/hmdfrds/glideboard/issues/92) began with a lost bracket: the reader dropped everything behind the closing bar, so Leaf moved into the tray. Three ways were compared on that example.
+[#92](https://github.com/hmdfrds/glideboard/issues/92) began with a lost bracket. The reader dropped everything behind the closing bar, so Leaf moved into the tray. Three ways were compared on that example.
 
 | Choice | Result |
 |---|---|
-| Look only for a closing bracket behind the bar | Repairs the example. The next statement, a remark or an opening bracket would each need another exception. |
-| Accept brackets and report everything after a semicolon | Safe for edits. Rejects text that D2 accepts. |
+| Look only for a closing bracket behind the bar | Repairs the example. The next statement, a remark and an opening bracket would each need another exception. |
+| Accept brackets, report everything behind a semicolon | Safe for edits. Rejects text that D2 accepts. |
 | **Cut the rest of the line with the same function as every other line** | One rule for remarks, brackets, names and the next block. Edits must know which lines end a block. |
 
-The third follows [D2](https://github.com/terrastruct/d2/blob/v0.12.0/d2parser/parse.go), where a block string is an ordinary value. After any value, its `parseMap` accepts a new line, `;`, `}` or `#` and reports other text up to the next of them. One difference stays: a line of a longer block that begins with a bar ends it, so a Markdown table needs another form. Reconsider the choice if a real board needs a bar at the beginning of a line.
+The third follows [D2 0.12.0](https://github.com/terrastruct/d2/blob/v0.12.0/d2parser/parse.go). There a block is an ordinary value, and a new line, `;`, `}` or `#` may follow any value. Other text is reported.
+
+Three differences from D2 stay:
+
+- D2 ends a block at the first closing bar, also in the middle of a line. This reader keeps `|js x || y |` whole, as it did before, because code often holds bars.
+- Behind unreadable words, `{` still opens the block's box here, so that each bracket has its pair.
+- D2 also allows other signs beside the bar, as in a bar with a backtick. This reader knows bars only.
+
+Reconsider the choice if boards have to be exchanged with D2 in both directions.
 
 ## Cancellation and release
 

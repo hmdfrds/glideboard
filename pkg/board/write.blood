@@ -23,8 +23,10 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> str {
     let all = parts(text, mut bad)
     let heads: Vec<str> = []
     let old: Option<u64> = .None
-    let scenes: Option<u64> = .None
+    // The line of the scenes, and where they begin in it when something else stands before them.
+    let scenes: Option<(u64, u64)> = .None
     let close: Option<(u64, u64)> = .None
+    // Where the statement before ended.
     let busy: Option<u64> = .None
     for p in all {
         let home = if scene == "" { heads.len() == 0 } else { heads.len() == 2 && (heads[0] == "scenarios" || heads[0] == "steps") && heads[1] == scene }
@@ -34,9 +36,9 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> str {
             busy = .Some(p.last)
             continue
         }
-        if home && p.head == name && alone(all, p) { old = .Some(p.line) }
-        // Where something ends in the line of the scenes, a new line before it could fall into a box or a block. Then it goes to the end.
-        if heads.len() == 0 && scenes is .None && opens_scenes(p) && busy != .Some(p.line) { scenes = .Some(p.line) }
+        // The last one counts. When it shares its line, the new one has to come behind it.
+        if home && p.head == name { old = if alone(all, p) { .Some(p.line) } else { .None } }
+        if heads.len() == 0 && scenes is .None && opens_scenes(p) { scenes = .Some((p.line, if busy == .Some(p.line) { p.from } else { 0 })) }
         busy = .Some(p.last)
         if p.opens { heads.push(p.head.clone()) }
     }
@@ -54,7 +56,14 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> str {
         at = row
         line = "${indent(lines[row])}  ${line}"
     } else {
-        if scenes is .Some(row) { at = row }
+        if scenes is .Some((row, col)) {
+            if col > 0 {
+                // A line above could fall into the box or the block that ends in this one.
+                lines[row] = "${lines[row][0..col]} ${line};${lines[row][col..lines[row].len]}"
+                return std.text.join(lines, "\n")
+            }
+            at = row
+        }
         while at > 0 && lines[at - 1].trim() == "" { at -= 1 }
     }
     let next = [l.clone() for l in lines[0..at]]

@@ -27,9 +27,9 @@ pub struct Scene { name: str, label: str, way: str = "", nodes: Vec<Node> = [], 
 
 pub struct Board { scenes: Vec<Scene> = [], bad: Vec<(u64, str)> = [] }
 
-/// One statement: `head: value`, and whether a `{` opens behind it. `at`: where in its line it ends. `block`: the lines between two `|`.
+/// One statement: `head: value`, and whether a `{` opens behind it. `from`, `at`: where in its line it begins and ends. `block`: the lines between two `|`.
 /// `last`: the line it ends in, another than `line` only for a block.
-struct Part { head: str, value: str, opens: bool, closes: bool, line: u64, last: u64, at: u64, block: Vec<str>, tongue: str }
+struct Part { head: str, value: str, opens: bool, closes: bool, line: u64, last: u64, from: u64, at: u64, block: Vec<str>, tongue: str }
 
 /// What the lines inside of a `{` belong to.
 enum Within { Root, Node(u64), Edge(u64), Style, Scenes, Skip }
@@ -271,43 +271,46 @@ priv fn Part.as_number(p: Part, mut bad: Vec<(u64, str)>) -> Option<f32> {
 fn parts(text: str, mut bad: Vec<(u64, str)>) -> Vec<Part> {
     let all: Vec<Part> = []
     let lines: Vec<str> = []
-    for l in text.split("\n") { lines.push(l.clone()) }
+    for l in text.split("\n") { lines.push(if l.ends_with("\r") { l[0..l.len - 1].clone() } else { l.clone() }) }
     let row = 0u64
     // Where the rest of this line begins, when a block ended in it.
     let from = 0u64
     while row < lines.len() {
         let line = row
-        let l = lines[row].clone()
-        let .Some((begin, pipe)) = cut(l, line, from, mut all) else { row += 1; from = 0; continue }
-        let words = l[begin..pipe].trim().clone()
-        let rest = l[pipe + 1..l.len].clone()
-        let tongue = rest.trim().clone()
+        let .Some((begin, pipe)) = cut(lines[row], line, from, mut all) else { row += 1; from = 0; continue }
+        let words = lines[row][begin..pipe].trim().clone()
+        // As many `|` as begin a block end it, so `||md` can hold lines that begin with one.
+        let start = pipe
+        while start < lines[row].len && lines[row][start..lines[row].len].starts_with("|") { start += 1 }
+        let fence = lines[row][pipe..start].clone()
         let block: Vec<str> = []
-        if one_line(rest) is .Some(end) {
-            let own = rest[0..end].trim().clone()
+        let tongue = ""
+        if one_line(lines[row], start, fence) is .Some(end) {
+            let own = lines[row][start..end].trim().clone()
             let gap = own.find(" ") ?? own.len
             block.push(own[gap..own.len].trim().clone())
             tongue = own[0..gap].clone()
-            from = pipe + end + 2
+            from = end + fence.len
         } else {
+            tongue = lines[row][start..lines[row].len].trim().clone()
             row += 1
-            while row < lines.len() && !lines[row].trim().starts_with("|") { block.push(lines[row].clone()); row += 1 }
-            if row < lines.len() { from = lines[row].len - lines[row].trim_start().len + 1 } else { bad.push((line, "the block has no \"|\" at its end")) }
+            while row < lines.len() && !lines[row].trim().starts_with(fence) { block.push(lines[row].clone()); row += 1 }
+            if row < lines.len() { from = filled(lines[row], 0) + fence.len } else { bad.push((line, "the block has no \"${fence}\" at its end")) }
         }
         let last = std.num.min(row, lines.len() - 1)
-        all.push(Part { head: unquoted(words[0..words.len - 1].trim()), value: "", opens: false, closes: false, line, last, at: l.len, block: unindented(block), tongue })
+        all.push(Part { head: unquoted(words[0..words.len - 1].trim()), value: "", opens: false, closes: false, line, last, from: begin, at: lines[line].len, block: unindented(block), tongue })
         if row < lines.len() { from = behind(lines[row], row, from, mut all, mut bad) }
     }
     all
 }
 
-/// Where a block that begins and ends in one line ends: at the first `|` behind which a statement can end. So `|js x || y |` is whole.
-fn one_line(rest: str) -> Option<u64> {
-    let b: [u8] = rest
-    for at in 0..rest.len {
-        if b[at] != '|' { continue }
-        let next = at + 1 + rest[at + 1..rest.len].len - rest[at + 1..rest.len].trim_start().len
-        if next == rest.len || parts_here(b[next]) { return .Some(at) }
+/// Where a block that begins and ends in one line ends: at the first `fence` behind which a statement can end. So `|js x || y |` is whole.
+fn one_line(l: str, start: u64, fence: str) -> Option<u64> {
+    let b: [u8] = l
+    for at in start..l.len {
+        if b[at] != '|' || !l[at..l.len].starts_with(fence) { continue }
+        let next = filled(l, at + fence.len)
+        if next == l.len || parts_here(b[next]) { return .Some(at) }
     }
     .None
 }
@@ -316,9 +319,9 @@ fn one_line(rest: str) -> Option<u64> {
 /// left out, and a `}` behind them still closes its box, as in D2 (v0.12.0, d2parser/parse.go, parseMap).
 fn behind(l: str, line: u64, from: u64, mut all: Vec<Part>, mut bad: Vec<(u64, str)>) -> u64 {
     let b: [u8] = l
-    let at = l.len - l[from..l.len].trim_start().len
+    let at = filled(l, from)
     if at < l.len && !parts_here(b[at]) {
-        bad.push((line, "text behind the \"|\" that ends a block needs a \";\" before it"))
+        bad.push((line, "text behind the end of a block needs a \";\" before it"))
         while at < l.len && !parts_here(b[at]) { at += 1 }
     }
     if at < l.len && b[at] == '{' {
@@ -331,6 +334,16 @@ fn behind(l: str, line: u64, from: u64, mut all: Vec<Part>, mut bad: Vec<(u64, s
 
 fn parts_here(c: u8) -> bool { c == ';' || c == '{' || c == '}' || c == '#' }
 
+fn white(c: u8) -> bool { c == ' ' || c == '\t' }
+
+/// The first place from `at` on that is not white. Walks instead of `trim`, which copies the rest of the line for each block in it.
+fn filled(l: str, at: u64) -> u64 {
+    let b: [u8] = l
+    let to = at
+    while to < l.len && white(b[to]) { to += 1 }
+    to
+}
+
 fn unindented(lines: Vec<str>) -> Vec<str> {
     let least = 99u64
     for l in lines { if l.trim() != "" { least = std.num.min(least, l.len - l.trim_start().len) } }
@@ -342,27 +355,34 @@ fn cut(l: str, line: u64, begin: u64, mut all: Vec<Part>) -> Option<(u64, u64)> 
     let b: [u8] = l
     let from = begin
     let quoted = false
+    // Whether this statement has its `:`, and whether only white stands behind that, or behind its beginning.
+    let named = false
+    let bare = true
     for at in begin..l.len + 1 {
         let c: u8 = if at < l.len { b[at] } else { ';' }
-        if c == '"' && at < l.len { quoted = !quoted }
+        if c == '"' && at < l.len { quoted = !quoted; bare = false }
         if quoted && at < l.len { continue }
-        if c == '|' && l[from..at].trim().ends_with(":") { return .Some((from, at)) }
-        let ends = c == ';' || c == '{' || c == '}' || c == '#' && remark(l[from..at])
-        if !ends { continue }
+        // Only a value that begins with `|` is a block: in `title: Smile :|` it is a letter.
+        if c == '|' && named && bare { return .Some((from, at)) }
+        // `#` begins a remark where a statement begins, or behind a name and a gap. In a value it is a letter.
+        let ends = c == ';' || c == '{' || c == '}' || c == '#' && !named && (bare || white(b[at - 1]))
+        if !ends {
+            if c == ':' && !named { named = true; bare = true } else if !white(c) { bare = false }
+            continue
+        }
         let words = l[from..at].trim().clone()
-        from = at + 1
         if words != "" || c == '{' {
             let colon = words.find(":") ?? words.len
             let value = if colon < words.len { words[colon + 1..words.len].trim().clone() } else { "" }
-            all.push(Part { head: unquoted(words[0..colon].trim()), value: unquoted(value), opens: c == '{', closes: false, line, last: line, at, block: [], tongue: "" })
+            all.push(Part { head: unquoted(words[0..colon].trim()), value: unquoted(value), opens: c == '{', closes: false, line, last: line, from, at, block: [], tongue: "" })
         }
-        if c == '}' { all.push(Part { head: "", value: "", opens: false, closes: true, line, last: line, at, block: [], tongue: "" }) }
+        if c == '}' { all.push(Part { head: "", value: "", opens: false, closes: true, line, last: line, from: at, at, block: [], tongue: "" }) }
         if c == '#' { return .None }
+        from = at + 1
+        named = false
+        bare = true
     }
     .None
 }
-
-/// Whether a `#` behind these words of its statement begins a remark: where a statement begins, or behind a name and a gap. In a value it is a letter.
-fn remark(before: str) -> bool { before.trim() == "" || (before.ends_with(" ") || before.ends_with("\t")) && !before.contains(":") }
 
 fn unquoted(text: str) -> str { if text.len > 1 && text.starts_with("\"") && text.ends_with("\"") { text[1..text.len - 1].clone() } else { text.clone() } }

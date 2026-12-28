@@ -63,13 +63,25 @@ test "a line that ends a block is never replaced or taken away" {
 }
 
 test "a change of all scenes never falls into a block or a box that ends in the line of the scenes" {
-    for start in ["note: |md\n Seeds\n|; ", "tray: {\n note: |md\n Seeds\n| }; ", "tray: {\n pot: Pot\n}; "] {
-        let text = "a: One\n${start}scenarios: { late: { b: Two } }"
-        let one = put(text, "a", "left", "7")
-        assert one == "${text}\na.left: 7"
-        let b = read(one)
-        assert b.bad.len() == 0 && b.scenes[0].nodes[0].left == .Some(7.0) && b.scenes[1].nodes[0].left == .Some(7.0)
-        assert b.scenes[0].nodes.len() + 1 == b.scenes[1].nodes.len()
-        assert put(one, "a", "left", "8") == one.replace("7", "8")
+    for start in ["note: |md\n Seeds\n|;", "tray: {\n note: |md\n Seeds\n| };", "tray: {\n pot: Pot\n}", "b: Bud;"] {
+        for rest in ["", "\ny: |md\n Sown"] {
+            let text = "a: One\n${start} scenarios: { late: { c: Two } }${rest}"
+            let one = put(text, "a", "left", "7")
+            assert one == text.replace("${start} scen", "${start} a.left: 7; scen")
+            let b = read(one)
+            assert b.bad.len() == read(text).bad.len() && b.scenes[0].nodes.len() == read(text).scenes[0].nodes.len()
+            assert b.scenes[0].nodes[0].left == .Some(7.0) && b.scenes[1].nodes[0].left == .Some(7.0)
+            assert read(put(one, "a", "left", "8")).scenes[1].nodes[0].left == .Some(8.0)
+        }
     }
+}
+
+test "a change counts also when a later line with more in it says the same" {
+    for text in ["a.left: 1\nx: |md Seeds |; a.left: 2", "a.left: 1\nb: Bud; a.left: 2"] {
+        let one = put(text, "a", "left", "7")
+        assert one == "${text}\na.left: 7" && read(one).scenes[0].nodes[0].left == .Some(7.0)
+        assert put(one, "a", "left", "8") == "${text}\na.left: 8"
+    }
+    let block = "a.label: |\n Seeds\n|"
+    assert put(block, "a", "label", "One") == "${block}\na.label: One"
 }
