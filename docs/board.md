@@ -281,7 +281,11 @@ A change of a value keeps every remark. Tidy still takes a whole line away, also
 
 Type `s` after `Oak` on card `a`. Choose card `b`, also called `Oaks`, click Name and press Ctrl+Z. Both cards should still say `Oaks`. The caller receives only the edit to `a`.
 
-The [field](../pkg/boardview/draw.blood) keeps its focus, undo and redo while the same label is being edited. If a host changes scenes with Name still open, a scene that inherits the label continues the edit. A scene that declares its own label starts a new field even when the words match. Focus it before typing again. Closing the field ends the history. Give separate documents separate UI scopes.
+[Name](../pkg/boardview/draw.blood) keeps focus, undo and redo when a host changes to a scene that inherits the same label. A scene that declares its own equal label starts a new field. Focus it before typing. Closing the field ends the history. If two scenes have the same name, neither can receive a local write. History for a local label ends even if the ambiguity lasts only one redraw. An inherited label still belongs to the base.
+
+A checked `Set` preserves scene order. The view keeps the selected scene by position through that edit so consecutive letters reach the same place. After an external `take` or Tidy the view still looks up the scene by name.
+
+**For hosts.** Use a separate enclosing UI key for each open document and deliver `Msg.Name` immediately to the state that drew the field. Equal card IDs, owners and words within one UI scope look like a continuing edit, even in a replacement file. A queued `Msg.Name` carries only the words. The field's internal key has changed.
 
 **Decision ([#175](https://github.com/hmdfrds/glideboard/issues/175)).** Use the full card ID and the scene that [receives the edit](../pkg/boardview/boardview.blood). Count the scene name in bytes so a slash in either name cannot move the boundary. A single field key let a matching label keep the previous card's history. Clearing on every scene switch would lose undo on an inherited label. A key based on the text would lose focus after one letter. [Native tests](../pkg/boardview/name_history_tests.blood) check focus and replay the writes.
 

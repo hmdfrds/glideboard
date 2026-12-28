@@ -63,7 +63,10 @@ pub fn large(mut v: ui.View<Msg>, s: State, w: f32, h: f32, held: Held) {
                 let field = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(style.ink.side, 1.0)), radius: 4.0, border_w: 1.0, border: .Some(ui.Color.from_rgb(style.ink.line, 1.0)), font: ui.Font.sized(style.code, ui.FACE_REGULAR), color: .Some(ui.Color.from_rgb(style.ink.ink, 1.0)) })
                 // Keep focus and history on the same edit target, even through a scene that inherits the label.
                 // Scene names and card IDs can both contain separators. Count the scene bytes, then take the whole ID.
-                let key = if s.scene_owns(now.nodes[ix], "label") { "name/local/${now.name.len}:${now.name}${s.at}" } else { "name/base/${s.at}" }
+                let key = match s.edit_scene(now.nodes[ix], "label") {
+                    .Some(owner) => "name/${owner.len}:${owner}${s.at}"
+                    .None => "name/blocked/${s.scene}:${s.at}"
+                }
                 // The field sends each letter. On the way to `6" Pot` stands `6" `, which the notation cannot say, and a refused letter would vanish
                 // from the field. So a typed `"` becomes `'` here, where it is seen at once, until #163. A name that holds a `"` already, from the file or
                 // a host, must keep it: its words go on as they are, and a step that cannot be written with it is refused.

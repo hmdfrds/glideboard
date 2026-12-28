@@ -205,10 +205,12 @@ priv fn repeated_name(redo: bool) needs { std.test.Asserts } {
     d.writes(text, if redo { 2u64 } else { 1u64 }, "a: Elm\nscenarios: { late: First { a: Oak; a.label: ${word} } }")
     let both = "a: Elm\nscenarios: { late: First { a: ${word} }; late: Second { a: ${word} } }"
     d.replace_file(both)
+    assert d.scene.focused().is_none()
     d.send(.Scene(2))
     assert d.s.s.now().label == "Second" && d.s.s.at == "a"
     let next = "a: Elm\nscenarios: { late: Second { a: ${word} } }"
     d.replace_file(next)
+    assert d.s.s.now().label == "Second" && d.scene.focused().is_none()
     d.focus_name()
     d.history(redo)
     d.writes(next, 0, next)
@@ -223,8 +225,10 @@ test "a repeated scene name keeps undo and redo on an inherited label" {
     let d = plural(text)
     d.send(.Scene(2))
     d.history(false)
+    assert d.s.s.scene == 2
     d.writes(text, 2, "a: Oak\na.label: Oak\n${last}")
     d.history(true)
+    assert d.s.s.scene == 2
     d.writes(text, 3, "a: Oak\na.label: Oaks\n${last}")
 }
 
