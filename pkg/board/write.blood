@@ -23,17 +23,29 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> str {
     let all = parts(text, mut bad)
     let heads: Vec<str> = []
     let old: Option<u64> = .None
-    let scenes: Option<u64> = .None
+    // The line of the scenes, and where they begin in it when the new line has to stand right before them.
+    let scenes: Option<(u64, u64)> = .None
     let close: Option<(u64, u64)> = .None
+    // Where the statement before ended, and the last line that begins outside of every box and block.
+    let busy: Option<u64> = .None
+    let clean: Option<u64> = .None
+    // The last line that says it already together with something else.
+    let shared: Option<u64> = .None
     for p in all {
         let home = if scene == "" { heads.len() == 0 } else { heads.len() == 2 && (heads[0] == "scenarios" || heads[0] == "steps") && heads[1] == scene }
         if p.closes {
             if home && scene != "" { close = .Some((p.line, p.at)) }
             if heads.len() > 0 { heads.truncate(heads.len() - 1) }
+            busy = .Some(p.last)
             continue
         }
-        if home && p.head == name && alone(all, p) { old = .Some(p.line) }
-        if heads.len() == 0 && scenes is .None && opens_scenes(p) { scenes = .Some(p.line) }
+        // The last one counts. When it shares its line, the new one has to come behind it. Below the scenes it would not (#79).
+        if home && p.head == name {
+            if alone(all, p) { old = .Some(p.line) } else { shared = .Some(p.line); if scene != "" || scenes is .None { old = .None } }
+        }
+        if heads.len() == 0 && busy != .Some(p.line) { clean = .Some(p.line) }
+        if heads.len() == 0 && scenes is .None && opens_scenes(p) { scenes = .Some((p.line, if clean == .Some(p.line) && shared != .Some(p.line) { 0 } else { p.from })) }
+        busy = .Some(p.last)
         if p.opens { heads.push(p.head.clone()) }
     }
     let line = "${name}: ${quoted(value)}"
@@ -43,6 +55,11 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> str {
         // No such scene any more: nothing to say it about.
         let .Some((row, col)) = close else { return text.clone() }
         let before = lines[row][0..col].trim_end().clone()
+        if before != "" && all.any(|o| o.block.len() > 0 && o.line == row && o.last == row) {
+            // Behind a block of one line no other bar may stand, and the new words may have one. So they get a line of their own.
+            lines[row] = "${before}\n${indent(lines[row])}  ${line}\n${indent(lines[row])}${lines[row][col..lines[row].len]}"
+            return std.text.join(lines, "\n")
+        }
         if before != "" {
             lines[row] = "${before}${if before.ends_with("{") { " " } else { "; " }}${line} ${lines[row][col..lines[row].len]}"
             return std.text.join(lines, "\n")
@@ -50,7 +67,14 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> str {
         at = row
         line = "${indent(lines[row])}  ${line}"
     } else {
-        if scenes is .Some(row) { at = row }
+        if scenes is .Some((row, col)) {
+            if col > 0 {
+                // A line before this one would fall into a box or a block that ends here, or say less than this one. So it stands between.
+                lines[row] = "${lines[row][0..col].trim_end()}\n${line}\n${lines[row][col..lines[row].len].trim_start()}"
+                return std.text.join(lines, "\n")
+            }
+            at = row
+        }
         while at > 0 && lines[at - 1].trim() == "" { at -= 1 }
     }
     let next = [l.clone() for l in lines[0..at]]
@@ -70,8 +94,8 @@ priv fn tidy(text: str) -> str {
 /// Whether the text has a place that a hand gave.
 pub fn placed(text: str) -> bool { tidy(text) != text }
 
-/// Nothing else stands in the line of this statement.
-priv fn alone(all: Vec<Part>, p: Part) -> bool { !p.opens && p.tongue == "" && [o.line for o in all if o.line == p.line].len() == 1 }
+/// Nothing else stands in the line of this statement, also not the end of a block.
+priv fn alone(all: Vec<Part>, p: Part) -> bool { !p.opens && p.tongue == "" && p.last == p.line && [o.line for o in all if o.line == p.line || o.last == p.line].len() == 1 }
 
 priv fn indent(line: str) -> str { line[0..line.len - line.trim_start().len].clone() }
 

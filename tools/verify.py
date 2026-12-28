@@ -51,7 +51,7 @@ GROUPS = {
     "observations": {"check_rows": CLI, "check_rows_svg": CLI, "check_rows_view": BOTH,
                      "check_choices": CLI, "check_choices_view": BOTH},
     "print": {"check_composition": CLI, "check_reuse": CLI, "check_art_svg": CLI,
-              "check_print_view": BOTH, "check_label_edges": BOTH,
+              "check_print_view": BOTH, "check_label_edges": BOTH, "check_frame_edges": BOTH,
               "check_weave": CLI, "check_weave_view": VIEW,
               "check_order": ("order-proof",)},
     "models": {"check_sampling": CLI, "check_mechanism": CLI, "check_sampling_view": BOTH,

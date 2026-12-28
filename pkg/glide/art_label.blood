@@ -10,39 +10,23 @@ priv struct LabelProjection {
     right: i64, bottom: i64
 }
 
-/// Frame dimensions and label sizes are literals. Never round a detached
-/// value onto the decimal grid to make an otherwise invalid label fit.
-priv fn label_ticks(x: f64) -> Option<u64> {
-    if !drawing_size(x) { return .None }
-    let ticks = std.f64.round(x * ONE.to_f64()).to_i64()
-    if local_units(ticks) != x { return .None }
-    .Some(ticks.to_u64())
-}
-
-/// Choose the tighter limit without dividing. Products here fit in
-/// 540 * 8 * 10^9. At the endpoints use exactly 11 or 128. Keep the
-/// normal floating projection for the interior, just like strokes.
-priv fn label_projection(f: ArtFrame, tile: ArtTile, size: f64) -> Option<LabelProjection> {
-    let width = tile.strip_width
-    let count = tile.columns
-    // art_layout constructs the slot. art_labels_match verifies it on reentry.
-    let w = label_ticks(f.width) ?? return .None
-    let h = label_ticks(f.height) ?? return .None
-    let s = label_ticks(size) ?? return .None
-    let available = width - ART_GAP * (count - 1)
-    let across = available * h <= ART_HEIGHT * count * w
-    let p = if across { available } else { ART_HEIGHT }
+/// A label requires an exact ratio. Use exactly 11 and 128 at the
+/// endpoints and the drawing transform for every interior value.
+priv fn label_projection(plan: PrintSize, size: f64) -> Option<LabelProjection> {
+    let .Some(ratio) = plan.exact else { return .None }
+    let s = print_ticks(size) ?? return .None
+    let p = ratio.numerator
+    let d = ratio.denominator
     let n = p * s
-    let d = if across { count * w } else { h }
     if n < MIN_LABEL_SIZE * d || n > MAX_LABEL_SIZE * d { return .None }
     let pixels = if n == MIN_LABEL_SIZE * d { MIN_LABEL_SIZE.to_f64() }
                  else if n == MAX_LABEL_SIZE * d { MAX_LABEL_SIZE.to_f64() }
-                 else { size * tile.factor }
+                 else { size * plan.factor }
     // Advances are in hundredths of an em. Doubling the denominator
     // lets us centre the backing without splitting a grid unit.
     let step = 200 * p.to_i64()
     .Some(LabelProjection { pixels, step, denominator: 200 * d.to_i64(), em: n.to_i64(),
-        right: step * w.to_i64(), bottom: step * h.to_i64() })
+        right: step * ratio.w.to_i64(), bottom: step * ratio.h.to_i64() })
 }
 
 priv fn label_advance(text: str) -> Option<u64> {
