@@ -110,18 +110,18 @@ A cancelled press cannot count toward opening a linked card on the next click. A
 
 ## Read-only comparisons
 
-`State.both` shows two texts in one picture. No message can change its text or its signs, also none that a host sends without a control. v0.1.2 does not have this rule yet. With that release, a host must not send edit messages to a comparison.
+`State.both` shows two texts in one picture. No message can change its text or its signs, also none that a host sends without a control. v0.1.2 does not have this rule yet. With that release, a host must not send `Tidy`, `Paint`, `Name` or a `Hold` with a card's name to a comparison.
 
 | Message on a comparison | Result |
 |---|---|
 | `Tidy`, `Paint`, `Name` | No `Write`. Text, marks and selection stay. |
-| `Hold`, `Pull` and `Drop` on a card | The card stays and nothing is written. A press without a movement chooses it, or lets it go if it was chosen. |
+| A `Hold` with a card's name, then `Pull` and `Drop` | The card stays and nothing is written. A press without a movement chooses it, or lets it go if it was chosen. |
 | `Hold`, `Pull` and `Drop` on the ground | The view moves. Before the release, `Cancel` and `Escape` put it back. A press without a movement ends the choice. |
 | All others, such as `Scene`, `Look`, `Fit` and `Leave` | As on any board. `Ask` and `Enter` answer too, but the view offers no control for them here. |
 
-On every board, a `Hold` with a name that the scene does not have ends the last press and holds nothing.
+On a comparison the view itself sends the ground for every press, also for one over a card. On every board, a `Hold` with a name that the scene does not have ends the last press and holds nothing.
 
-`State.take` is a call, not a message. It puts one plain text in the place of both and the signs are gone. Call `State.both` again when one of the two texts changes.
+`State.take` is a call, not a message. The newer text itself changes nothing. Any other text replaces both, and the signs are gone. The board stays read-only in both cases. Make a new state with `State.both` when one of the two texts changes, or with `State.of` to leave the comparison.
 
 **Decision ([#78](https://github.com/hmdfrds/glideboard/issues/78)).** `State.editable` is the one rule for changes. The tools, the drawing of a card on its way and `State.write` ask it. Hiding the tools alone was not enough, because the message handler is public. Returning early for every message would also stop panning and choosing. A check only in `State.write` comes too late, because a dragged card would already move on the screen. A separate type for comparisons would make a wrong call impossible to write, but it changes the calls that hosts use. That would be a question for [#94](https://github.com/hmdfrds/glideboard/issues/94).
 

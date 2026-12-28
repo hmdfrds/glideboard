@@ -66,8 +66,10 @@ test "a removed card stays where it is, and a cancelled drag of a compared card 
             let before = left_drawn(s, id)
             assert s.on(.Hold { id: id.clone(), x: 0.0, y: 0.0, left: 10.0, top: 20.0, cam: Cam {} }) is .None
             assert s.on(.Pull { x: 30.0, y: 50.0 }) is .None && left_drawn(s, id) == before
-            assert s.on(ending.clone()) is .None && s.on(.Drop) is .None
-            assert s.grab is .None && s.hand is .None && s.at == "" && left_drawn(s, id) == before
+            // Looked at before the late release, which would clear a forgotten drag too. Only a cancelled one shows all again.
+            assert s.on(ending.clone()) is .None && s.grab is .None && s.hand is .None
+            assert s.fit == !(ending is .Drop)
+            assert s.on(.Drop) is .None && s.at == "" && left_drawn(s, id) == before
             comparison_intact(s)
         }
     }
@@ -209,4 +211,14 @@ test "a chosen card of a comparison has no tools, and on a board that can be cha
         assert d.scene.rect_of(bar.child("back")) is .Some(_)
         for tool in ["name", "blue", "ask", "tidy"] { assert (d.scene.rect_of(bar.child(tool)) is .None) == compared }
     }
+}
+
+test "another text takes the signs away, and the board stays read-only" {
+    let s = State.both(WAS_BOARD, NOW_BOARD)
+    // The newer one of the two is there already.
+    s.take(NOW_BOARD)
+    comparison_intact(s)
+    s.take("d: Other\nd.left: 5")
+    assert s.compared && !s.board.marked() && s.light("d")
+    assert s.on(.Tidy) is .None && s.on(.Name { words: "Pine" }) is .None && s.text == "d: Other\nd.left: 5"
 }
