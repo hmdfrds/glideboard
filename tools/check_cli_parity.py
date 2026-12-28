@@ -9,8 +9,8 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from check_rows import lock_geometry, spelling, trace
-from check_rows_svg import check_samples, transform
-from check_svg import NS, page as svg_page
+from check_rows_svg import check_readings, check_samples, check_selection
+from check_svg import NS, ROLES, page as svg_page
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -35,20 +35,39 @@ def lock(data, report, page, level, boat, dot):
     cell, = [c for c in row["cells"] if c["column"] == "level"]
     assert cell["unit"] == "m" and cell["value"] == spelling(data, cell["span"]) == level
     assert report["caption"] == f"At 4 min the chamber reads {level} m. Gates — Both shut."
-    assert report["caption"] in page.findtext(NS + "desc")
+    description = page.findtext(NS + "desc")
+    assert report["caption"] in description
+    text = page.findall(NS + "text")
+    header = ["Observations · Light", "lock · now = wait", report["caption"]]
+    assert [t.text for t in text[:3]] == header, "visible lock caption"
+    assert text[2].get("fill") == ROLES["light"][1] and text[2].get("font-size") == "18"
+    assert description.endswith(check_readings(text, report["table"]["rows"], "wait", 960))
     assert lock_geometry(report, boat) == {"enter": (20, 154), "shut": (74, 154), "wait": (236, dot), "go": (290, 46)}
     items = {e.get("id"): e for e in page.iter() if e.get("id")}
     line = items["mark-0-boat"]
     assert line.get("y1") == line.get("y2") == str(boat)
     _, plot = [g for g in page.findall(NS + "g") if g.find(NS + "defs") is not None]
     check_samples(plot, report["frames"][1], 1, items, "light")
-    assert [name for name in items if name.startswith("selected-")] == ["selected-1-wait"]
-    fixed, cue, _ = plot.findall(NS + "g")
-    assert cue is items["selected-1-wait"]
-    scale, = transform(fixed.find(NS + "g"), "scale", 1)
-    x, y = transform(cue, "translate", 2)
-    assert abs(x - 236 * scale) < 1e-6 and abs(y - dot * scale) < 1e-6
+    check_selection(plot, report["frames"][1], 1, "wait", items, "light")
     return cell["span"]
+
+
+def reject_broken_lock(data, report, svg):
+    """Keep the description and cue placement correct while breaking only the print."""
+    for defect in ("selection rings", "visible lock caption"):
+        page = svg_page(svg, 960, "light")
+        if defect == "selection rings":
+            cue, = [e for e in page.iter() if e.get("id") == "selected-1-wait"]
+            del cue[:]
+        else:
+            caption, = [t for t in page.iter(NS + "text") if t.text == report["caption"]]
+            caption.text = caption.text.replace("3.5 m", "4 m")
+        try:
+            lock(data, report, page, "3.5", 197, 64)
+        except AssertionError as error:
+            assert error.args == (defect,), error
+        else:
+            raise AssertionError(f"Accepted a broken {defect} control")
 
 
 def check(program, folder):
@@ -105,6 +124,8 @@ def check(program, folder):
     report, page, altered, original = export(lower, *args, changed=True)
     assert source.read_bytes() == data and original == expected
     lock(lower, report, page, "3.5", 197, 64)
+    reject_broken_lock(lower, report, altered)
+    print("Rejected missing selection circles and a stale visible caption.")
     try:
         require_same(altered, expected)
     except ValueError:

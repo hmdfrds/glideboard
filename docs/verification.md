@@ -41,7 +41,7 @@ Run the [same checker](../tools/check_cli_parity.py) on both hosts. The Windows 
 | [Wheels](../examples/composition/wheels.glide) | `exhibit dune` selects eight vanes and a recorded reach of 52 cm | [Dark at 960](design/pictures/wheels-dark-960.svg) |
 | [Lock](../examples/observations/lock.glide) | `now wait` gives 4 m after 4 min | [Light at 960](design/pictures/lock-wait.svg) |
 
-The checker changes only the inspected `wait.level` span to `3.5` in memory. The boat moves from y = 180 to 197. The selected dot moves from y = 46 to 64 and the ring follows. The `go` dot stays at 46. The checker must reject the changed SVG against the original reference. Compare the changed hashes across both logs too.
+The checker changes only the inspected `wait.level` span to `3.5` in memory. The boat moves from y = 180 to 197. The selected dot moves from y = 46 to 64 and the ring follows. The `go` dot stays at 46. The checker must reject the changed SVG against the original reference. In separate copies, remove both selection circles and restore the old visible caption. Both copies must fail even when the description and selection coordinates are correct. Compare the changed hashes across both logs too.
 
 For a mismatch, first repeat the [CLI steps](cli.md#build-on-linux) on the same revision. Compare the source bytes, then the indicated offset, numbers, labels and geometry. Preserve the originals while investigating. Reconsider direct transfer only if a useful case cannot have a reviewed reference. This checks three exports and a control. It does not cover the Linux viewer, raster output or every document.
 
