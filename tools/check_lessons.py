@@ -219,10 +219,13 @@ def check_shapes(stem, art, frame, points):
         call_arrows(stroke, points, paths)
     else:
         assert stem == "bytes"
-        byte_cells(stroke, art)
+        byte_cells(stroke, art, shapes)
 
 
 def pointer_rows(stroke, points):
+    stroke("pushShaft", "coral", 2, 164, 37, 236, 37)
+    stroke("pushUpper", "coral", 2, 227, 31, 236.5, 37.5)
+    stroke("pushLower", "coral", 2, 227, 43, 236.5, 36.5)
     # The address baselines sit six points below the word centres.
     for prefix, label, ink, sign, x in (("old", "lowerAddress", "teal", 1, 22),
                                          ("new", "upperAddress", "coral", -1, 378)):
@@ -277,19 +280,22 @@ def call_arrows(stroke, points, paths):
         assert path.get("d") == " ".join(parts) and path.get("stroke") == PALETTE["light"][ink], key
 
 
-def byte_cells(stroke, art):
+def byte_cells(stroke, art, shapes):
+    layers = [f"{row}Box{i}.{part}" for row in ("little", "big") for i in range(4) for part in ("edge", "face")]
+    assert [mark["path"] for mark in shapes[4:]] == layers, "box order"
     # A 56 by 50 rectangle with a 2-point border has a 58 by 52
     # exterior and a 54 by 48 opening, centred on the same byte.
     border, = [g for g in art.findall(NS + "g") if g.findall(NS + "rect")]
     assert border.get("stroke-width") == "2" and border.get("fill") == "none"
     boxes = {r.get("id"): r for r in border.findall(NS + "rect")}
-    assert len(border) == len(boxes) == 8 and all("stroke-width" not in r.attrib for r in border)
+    assert len(border) == len(boxes) == 8
     for order, row in (("little", 128), ("big", 194)):
         for i in range(4):
             key = f"{order}Box{i}"
             x = 156 + i * 67
             ink = ("coral", "ink", "ink", "teal")[i if order == "little" else 3 - i]
             box = boxes[key]
+            assert set(box.attrib) == {"id", "x", "y", "width", "height", "stroke"}, key
             assert box.get("stroke") == PALETTE["light"][ink], key
             assert coords(box, "x", "y", "width", "height") == [x - 28, row - 25, 56, 50], key
             stroke(key + ".edge", ink, 52, x - 29, row, x + 29, row)
@@ -312,6 +318,29 @@ def wrong_pointer(request, source, manual, points):
         assert error.args == (("geometry", "newTip"),), error
     else:
         raise AssertionError("The new pointer aims at 800 instead of 792")
+
+
+def challenge_cells(art, frame, points):
+    # The edge still has the right size and colour when it hides the opening.
+    marks = frame["marks"].copy()
+    first = next(i for i, m in enumerate(marks) if m["path"] == "littleBox0.edge")
+    marks[first], marks[first + 1] = marks[first + 1], marks[first]
+    try:
+        check_shapes("bytes", art, {**frame, "marks": marks}, points)
+    except AssertionError as error:
+        assert error.args == ("box order",), error
+    else:
+        raise AssertionError("Accepted an edge painted over its opening")
+
+    # An opaque fill can also conceal the matching byte in the hand drawing.
+    hidden = ET.fromstring(ET.tostring(art))
+    hidden.find(".//*[@id='littleBox1']").set("fill", PALETTE["light"]["ink"])
+    try:
+        check_shapes("bytes", hidden, frame, points)
+    except AssertionError as error:
+        assert error.args == ("littleBox1",), error
+    else:
+        raise AssertionError("Accepted a hidden byte")
 
 
 def challenge_positions(stem, points):
@@ -402,6 +431,8 @@ def check(program, stem, original, changed):
             challenge_positions(stem, points)
             if stem == "push":
                 wrong_pointer(request, source, manual, points)
+            elif stem == "bytes":
+                challenge_cells(art, frame, points)
 
         key = expected.address
         focus = request("inspect", data, "--at", "1", key)
