@@ -95,9 +95,9 @@ flowchart LR
 
 ## Letters in names
 
-Names and words can use any letters. `Größe -> Töpfe` joins two cards. The releases v0.1.0, v0.1.1 and v0.1.2 stop the program on such a name beside an arrow ([#144](https://github.com/hmdfrds/glideboard/issues/144)).
+Names and words can use any letters. `Größe -> Töpfe` joins two cards. The reader of v0.1.2 stops the program on such a name beside an arrow ([#144](https://github.com/hmdfrds/glideboard/issues/144)). v0.1.0 and v0.1.1 have the same code there. They were not run.
 
-The reader looks at each byte and cuts the text only at `<` or `-`, where an arrow can begin. In UTF-8 these two bytes are never part of another letter. A search for each arrow sign on its own would walk the text four times and need a rule for which sign comes first. Reconsider this if an arrow sign outside ASCII is added.
+To find an arrow, the reader looks at each byte and cuts the text only at `<` or `-`, where one can begin. In UTF-8 these two bytes are never part of another letter. A search for each arrow sign on its own would walk the text four times and need a rule for which sign comes first. Reconsider this if an arrow sign outside ASCII is added.
 
 ## Text behind a block
 
