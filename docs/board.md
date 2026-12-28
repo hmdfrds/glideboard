@@ -204,7 +204,7 @@ Reconsider the choice if boards have to be exchanged with D2 in both directions.
 
 ## Many arrows in one picture
 
-Every arrow is drawn whole, however many columns it passes. A canvas of Blood keeps 256 strokes and drops the rest without a word. In v0.1.2 a long arrow could lose its end in the view, and the SVG export refused such a board.
+No arrow loses its end to a full canvas, however many columns it passes. A canvas of Blood keeps 256 strokes and drops the rest without a word. Up to v0.1.2 a long arrow could lose its end in the view. The SVG export, which came later, refused a board that lost strokes at its own size.
 
 Three arrows share a canvas. When the next curve does not fit any more, it begins another canvas, also in the middle of an arrow. A board whose groups of three all fit is painted in the same canvases and in the same order as before.
 
@@ -213,12 +213,16 @@ Three arrows share a canvas. When the next curve does not fit any more, it begin
 | Way | Large view, 13 cards in a row, three long arrows | Boards that fitted before |
 |---|---|---|
 | Three arrows for each canvas, as in v0.1.2 | 164 strokes lost | – |
-| 16 curves for each canvas, the documented most of 16 strokes each | None lost, 9 canvases | Most are parted without need, and a tip can change places with a line that it crosses |
+| 16 curves for each canvas, the documented most of 16 strokes each | None lost, 9 canvases by a model, not run | A group of more than 16 curves is parted even when it fits |
+| One canvas for each arrow or each curve | One arrow alone can need more than 256 strokes. For each curve: none lost | A tip can change places with a line of its group that it crosses |
 | **Count on a spare canvas** | None lost, 6 canvases | Unchanged |
 
 The tips of a group are all painted in its first canvas. There they lie under every line of the group, also when the group is parted. Blood would lay a tip in a later canvas over the lines of the earlier ones.
 
-Two limits stay. The Windows host keeps 4,096 strokes for the whole window ([#153](https://github.com/hmdfrds/glideboard/issues/153)). Each curve is worked out twice for a frame. Reconsider the choice if that time matters on a large board.
+Two limits stay.
+
+- **The whole window.** The Windows host keeps 4,096 strokes of a frame and drops the later ones without a word ([#153](https://github.com/hmdfrds/glideboard/issues/153)). Strokes that a full canvas dropped before now count there too, so a very large board can lose other strokes than before.
+- **Time.** Each curve is worked out twice whenever the view is built. Reconsider the choice if that time matters on a large board. The next way to try is one canvas node for each group that Blood fills in several portions (`canvas_begin` and `canvas_finish`). By its source it needs no counting and keeps the tips below the lines. It was not chosen because Blood documents several canvases for this case and uses those two functions only inside its own ones.
 
 ## Cancellation and release
 

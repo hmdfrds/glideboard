@@ -568,7 +568,7 @@ priv struct Sheet { tips: Vec<u64> = [], curves: Vec<(u64, u64)> = [] }
 /// its first canvas: there they lie under all its lines, as they would if one canvas held everything. They always fit: six at most, and it
 /// holds 128. How many strokes a curve becomes is for Blood to say: each is painted on a spare canvas first, by the same function.
 /// Tests: arrows_tests.blood.
-priv fn sheets(scene: board.Scene, shot: Shot, t: Tones, at: str, calm: bool) -> Vec<Sheet> {
+priv fn sheets(scene: board.Scene, shot: Shot, t: Tones, inks: Vec<ui.Color>, calm: bool) -> Vec<Sheet> {
     let all: Vec<Sheet> = []
     let spare = ui.canvas.Ctx.new(ui.Rect.zero(), 0)
     let (first, used) = (0u64, 0u64)
@@ -577,7 +577,7 @@ priv fn sheets(scene: board.Scene, shot: Shot, t: Tones, at: str, calm: bool) ->
         all[first].tips.push(n)
         for ix in 0..shot.routes[n].curves.len() {
             spare.begin()
-            stretch(mut spare, scene, shot, t, at, calm, n, ix)
+            stretch(mut spare, scene, shot, t, inks[n], calm, n, ix)
             if used + spare.len() > ui.canvas.CTX_STROKES { used = 0; all.push(Sheet {}) }
             let last = all.len() - 1
             all[last].curves.push((n, ix))
@@ -588,11 +588,13 @@ priv fn sheets(scene: board.Scene, shot: Shot, t: Tones, at: str, calm: bool) ->
 }
 
 priv fn arrows(mut v: ui.View<Msg>, scene: board.Scene, shot: Shot, t: Tones, at: str, w: f32, h: f32, calm: bool) {
-    let all = sheets(scene, shot, t, at, calm)
+    // Once for each arrow, not for each of its curves: with a chosen card it compares names.
+    let inks = [edge_ink(scene, shot, scene.edges[r.edge], t, at) for r in shot.routes]
+    let all = sheets(scene, shot, t, inks, calm)
     for part in 0..all.len() {
         v.canvas("arrows ${part}", ui.Size { w, h }) { mut c, _ =>
-            for n in all[part].tips { tips(mut c, scene, shot, t, at, n) }
-            for (n, ix) in all[part].curves { stretch(mut c, scene, shot, t, at, calm, n, ix) }
+            for n in all[part].tips { tips(mut c, scene, shot, inks[n], n) }
+            for (n, ix) in all[part].curves { stretch(mut c, scene, shot, t, inks[n], calm, n, ix) }
         }
     }
 }
@@ -600,20 +602,18 @@ priv fn arrows(mut v: ui.View<Msg>, scene: board.Scene, shot: Shot, t: Tones, at
 /// How thick arrows are at this size of the board.
 priv fn thick(zoom: f32) -> f32 { std.num.clamp(zoom, 0.45, 1.2) }
 
-priv fn tips(mut c: ui.canvas.Ctx, scene: board.Scene, shot: Shot, t: Tones, at: str, n: u64) {
+priv fn tips(mut c: ui.canvas.Ctx, scene: board.Scene, shot: Shot, ink: ui.Color, n: u64) {
     let r = shot.routes[n]
     let e = scene.edges[r.edge]
-    let ink = edge_ink(scene, shot, e, t, at)
     let tip = 10.0 * thick(shot.zoom)
     if !e.plain { head(mut c, r.tip, r.into, tip, ink) }
     if e.back { head(mut c, r.start, r.out, tip, ink) }
 }
 
 /// One curve of an arrow with its light.
-priv fn stretch(mut c: ui.canvas.Ctx, scene: board.Scene, shot: Shot, t: Tones, at: str, calm: bool, n: u64, ix: u64) {
+priv fn stretch(mut c: ui.canvas.Ctx, scene: board.Scene, shot: Shot, t: Tones, ink: ui.Color, calm: bool, n: u64, ix: u64) {
     let r = shot.routes[n]
     let e = scene.edges[r.edge]
-    let ink = edge_ink(scene, shot, e, t, at)
     let k = thick(shot.zoom)
     let tip = 10.0 * k
     let q = r.curves[ix]
