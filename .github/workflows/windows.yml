@@ -12,7 +12,7 @@ concurrency:
 jobs:
   verify:
     name: Windows build and tests
-    runs-on: windows-2025
+    runs-on: windows-2022
     timeout-minutes: 45
     env:
       BLOOD_UI_FORCE_WARP: '1'
@@ -37,7 +37,10 @@ jobs:
             throw 'Expected the PR test merge with the event base and head.'
           }
           python --version
-          python -B .agents/skills/glideboard-review/scripts/test_snapshot.py
+          python -B .agents/skills/glideboard-review/scripts/test_snapshot.py 2>&1 | ForEach-Object { "$_" } | Tee-Object -Variable tests
+          if (@($tests -cmatch '^Ran [1-9][0-9]* tests? in [0-9.]+s$').Count -ne 1 -or @($tests)[-1] -cne 'OK') {
+            throw 'Expected a positive review test count and a clean result.'
+          }
 
       - name: Install Blood 0.0.21 and locate LLVM
         run: |
@@ -61,8 +64,6 @@ jobs:
       - name: Build and verify all groups with Chrome
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          # Match the single-processor Windows reference run for pixel comparisons.
-          (Get-Process -Id $PID).ProcessorAffinity = [IntPtr]1
           $chrome = Get-Item -LiteralPath "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
           Write-Host "Chrome $($chrome.VersionInfo.ProductVersion)"
           Get-ChildItem "$env:WINDIR\Fonts" -Include arial*.ttf,segoe*.ttf -Recurse -Name
@@ -70,27 +71,27 @@ jobs:
           python -B tools/verify.py --browser-shell $chrome.FullName --records $records
           $report = python -B tools/verify.py --coverage $records | ConvertFrom-Json
           $report | ConvertTo-Json
-          if ($report.schema -cne 'glide-coverage/1' -or
+          if ($report.schema -isnot [string] -or $report.schema -cne 'glide-coverage/1' -or
               $report.complete -isnot [bool] -or !$report.complete -or
               $report.browser -isnot [bool] -or !$report.browser -or
-              $report.executed -lt 1 -or $report.revision -ne $env:GITHUB_SHA) {
+              ($report.executed -isnot [long] -and $report.executed -isnot [int]) -or $report.executed -lt 1 -or
+              $report.revision -isnot [string] -or $report.revision -cne $env:GITHUB_SHA) {
             throw 'Missing test or browser evidence for the PR merge.'
           }
 
       - name: Check offline rendering, drag feedback and public installation
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          (Get-Process -Id $PID).ProcessorAffinity = [IntPtr]1
-          function Invoke-GlideClient {
+          function Invoke-GlideClient($expected) {
             python -B @args | Tee-Object -Variable output
-            if (!$output -or @($output)[-1] -cnotmatch '^PASS  \S') {
+            if (!$output -or !(@($output)[-1].StartsWith("PASS  $expected"))) {
               throw "No completion message from $($args[0])."
             }
           }
-          Invoke-GlideClient tools/check_board_headers.py "$env:RUNNER_TEMP\headers"
-          Invoke-GlideClient tools/check_board_code.py "$env:RUNNER_TEMP\code"
-          Invoke-GlideClient tools/check_board_signs.py "$env:RUNNER_TEMP\signs"
-          Invoke-GlideClient tools/check_drag.py "$env:RUNNER_TEMP\drag"
-          Invoke-GlideClient tools/check_consumer.py 2149dd3da1d58879aa2f4f47858b3ec0e36a4e09 --version 0.1.1 --tag --hashes `
+          Invoke-GlideClient 'Market table headings' tools/check_board_headers.py "$env:RUNNER_TEMP\headers"
+          Invoke-GlideClient 'Linked code' tools/check_board_code.py "$env:RUNNER_TEMP\code"
+          Invoke-GlideClient '132 signs' tools/check_board_signs.py "$env:RUNNER_TEMP\signs"
+          Invoke-GlideClient 'Two themes and two captions' tools/check_drag.py "$env:RUNNER_TEMP\drag"
+          Invoke-GlideClient 'Independent board consumer' tools/check_consumer.py 2149dd3da1d58879aa2f4f47858b3ec0e36a4e09 --version 0.1.1 --tag --hashes `
             blake3:2adc8f7d54c95a2a0725e20c653056cc2d41c729774081ce5e5acc0fb201b05b `
             blake3:7df230b3231ec4879b7e9e07e68e38075ae6fad0eddc85a3f5cb51fe2faeac48
