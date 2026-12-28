@@ -91,8 +91,8 @@ Use the command when one choice changes several related facts. Moving a step can
 
 ## Repeat the comparison
 
-Run `python tools/check_atlas.py PATH_TO_GLIDEATLAS PATH_TO_GLIDE` with the two programs built from the same checkout. The [print group](verification.md#find-a-group) does this on a clean build. The check compares generated and prepared bytes, reads the selected paths or cells, checks both themes at 320 and 960, and challenges each result with a wrong answer. It also tries a nonexistent step, end, message, row or input.
+Run `python tools/check_atlas.py PATH_TO_GLIDEATLAS PATH_TO_GLIDE` with the two programs built from the same checkout. The Windows [print group](verification.md#find-a-group) does this on a clean build. The separate [Linux check](verification.md#compare-the-linux-and-windows-cli) covers three other CLI exports. The check compares generated and prepared bytes, reads the selected paths or cells, checks both themes at 320 and 960, and challenges each result with a wrong answer. It also tries a nonexistent step, end, message, row or input.
 
 Use `glideatlas --help` for the accepted flags. Integers use decimal digits without signs or leading zeros. Garden takes 0 through 999. The command accepts up to 64 arguments of at most 256 bytes each. A refusal returns 2 with an explanation on standard error. A write failure returns 3.
 
-These examples cover [five cases across 49 families](atlas-families.md). [Discovery](https://github.com/hmdfrds/glideboard/issues/67), [unfamiliar tasks with people](https://github.com/hmdfrds/glideboard/issues/70) and [devices and speech](https://github.com/hmdfrds/glideboard/issues/25) need separate evidence.
+The [family index](atlas-families.md) distinguishes these five examples from the other 223 forms in the study. Use the [trial kit](https://github.com/hmdfrds/glideboard/issues/70) to prepare unfamiliar tasks. [Discovery](https://github.com/hmdfrds/glideboard/issues/67), [reader results](https://github.com/hmdfrds/glideboard/issues/17) and [devices and speech](https://github.com/hmdfrds/glideboard/issues/25) need separate evidence.
