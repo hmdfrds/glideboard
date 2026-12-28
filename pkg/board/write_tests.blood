@@ -198,6 +198,8 @@ test "null between quotation marks is a word, and without them it takes away" {
     // D2 takes a card away with any spelling of it, this reader only with small letters.
     assert put("a: One", "a", "label", "NULL") == "a: One\na.label: \"NULL\""
     assert read("a: One\na: \"null\"").scenes[0].nodes[0].label == "null" && read("a: One\na: null").scenes[0].nodes.len() == 0
+    let arrow = read("a -> b\na -> b: \"null\"").scenes[0]
+    assert arrow.edges.len() > 0 && arrow.edges[arrow.edges.len() - 1].label == "null" && read("a -> b\na -> b: null").scenes[0].edges.len() == 0
 }
 
 test "a place that is no number is mended by the next one, and other lines that cannot be read stay" {

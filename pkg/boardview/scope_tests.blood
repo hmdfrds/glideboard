@@ -94,7 +94,7 @@ test "a change that cannot be said is not handed out, and nothing is seen of it"
     s.at = "East; West"
     assert s.on(.Name { words: "New" }) is .None && s.on(.Paint { color: "blue" }) is .None && s.text == text && s.now().nodes.len() == 2
     assert s.on(.Hold { id: "East; West", x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None && s.on(.Pull { x: 30.0, y: 50.0 }) is .None
-    assert s.on(.Drop) is .None && s.text == text && s.hand is .None
+    assert s.on(.Drop) is .None && s.text == text && s.hand is .None && s.grab is .None
     // A scene without a name cannot be meant.
     let text = "a: Oak\nscenarios: { \"\": { a: Oak } }"
     let s = late_of(text)
@@ -116,16 +116,24 @@ test "a name that comes as a whole is taken as it is, or refused and nothing is 
     }
 }
 
-test "each letter that is typed into the name field stays there, and a quotation mark is seen as an apostrophe" {
-    let text = "a: 6\nscenarios: { late: { c } }"
-    let d = room(text)
-    d.send(.Scene(1))
+/// Chooses card a and puts the caret behind its name.
+priv fn Trial.into_name(mut d: Trial) {
     pull(mut d, "a", 1.0)
     assert d.s.s.at == "a" && d.s.outs.len() == 0
     d.give(.Focus { id: board_id().child("bar").child("name") })
     d.key(.End)
+}
+
+/// One letter, as a window hands it on: the space is a key of its own.
+priv fn Trial.types(mut d: Trial, letter: str) { if letter == " " { d.key(.Space) } else { d.give(.Commit { text: letter.clone() }) } }
+
+test "each letter that is typed into the name field stays there, and a quotation mark is seen as an apostrophe" {
+    let text = "a: 6\nscenarios: { late: { c } }"
+    let d = room(text)
+    d.send(.Scene(1))
+    d.into_name()
     for (typed, seen) in [("\"", "6'"), (" ", "6' "), ("P", "6' P"), ("\"", "6' P'"), (";", "6' P';"), (" ", "6' P'; "), ("c", "6' P'; c")] {
-        d.give(.Commit { text: typed.clone() })
+        d.types(typed)
         // What is handed out makes the same text as the one that is seen.
         assert kept(d, text) == d.s.s.text && d.s.s.at == "a"
         std.test.assert_eq_str(typed, each(d.s.s, "label"), "${seen} | ${seen}")
@@ -133,25 +141,29 @@ test "each letter that is typed into the name field stays there, and a quotation
     assert d.s.outs.len() == 7
 }
 
-test "a quotation mark that a name holds already stays while somebody types, and a letter that cannot stand with it is refused" {
-    // The space at the end cannot be written until #163. The next letter comes behind what the field shows then.
-    for (name, steps) in [
-        ("6\" Pot", [("s", "6\" Pots"), (" ", "6\" Pots"), ("x", "6\" Potsx"), ("\"", "6\" Potsx\"")]),
-        ("Tom's", [(" ", "Tom's "), ("\"", "Tom's '"), ("s", "Tom's 's")])
-    ] {
-        let text = "a: ${name}\nb: Bud"
-        let d = room(text)
-        pull(mut d, "a", 1.0)
-        d.give(.Focus { id: board_id().child("bar").child("name") })
-        d.key(.End)
-        for (typed, seen) in steps {
-            d.give(.Commit { text: typed.clone() })
-            std.test.assert_eq_str("${name} ${typed}", each(d.s.s, "label"), seen)
-            assert kept(d, text) == d.s.s.text
-        }
-        assert d.s.outs.len() == 3
-        // Taking a letter away is a change like any other.
-        d.key(.Backspace)
-        assert d.s.outs.len() == 4 && kept(d, text) == d.s.s.text
+/// Types behind this name, and looks at the card after each step.
+priv fn typed_behind(name: str, steps: Vec<(str, str)>) {
+    let text = "a: ${name}\nb: Bud"
+    let d = room(text)
+    d.into_name()
+    for (typed, seen) in steps {
+        d.types(typed)
+        std.test.assert_eq_str("${name} ${typed}", each(d.s.s, "label"), seen)
+        assert kept(d, text) == d.s.s.text
     }
+    assert d.s.outs.len() == 3
+}
+
+test "a quotation mark that a name holds already stays while somebody types, and a step that cannot stand with it is refused" {
+    // A space at the end cannot be written until #163. The next letter comes behind what the field shows then.
+    typed_behind("6\" Pot", [("s", "6\" Pots"), (" ", "6\" Pots"), ("x", "6\" Potsx"), ("\"", "6\" Potsx\"")])
+    typed_behind("Tom's", [(" ", "Tom's "), ("\"", "Tom's '"), ("s", "Tom's 's")])
+    // Deleting stops for the same reason where a space would stand at the end.
+    let d = room("a: 6\" Pot")
+    d.into_name()
+    for seen in ["6\" Po", "6\" P", "6\" P"] {
+        d.key(.Backspace)
+        std.test.assert_eq_str(seen, each(d.s.s, "label"), seen)
+    }
+    assert d.s.outs.len() == 2
 }
