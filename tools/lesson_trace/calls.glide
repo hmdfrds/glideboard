@@ -1,0 +1,44 @@
+glide trial 1
+
+# Each box is one live function frame. The lower half shows its later return.
+part slot() {
+  left = line (-53,0) (-53,156) stroke ink width 1.5
+  right = line (53,0) (53,156) stroke ink width 1.5
+  entry = line (-54,0) (54,0) stroke teal width 4
+  rule = line (-40,73) (40,73) stroke ink width 1
+  exit = line (-54,156) (54,156) stroke coral width 4
+}
+
+part flow() {
+  call = line (0,0) (22,0) stroke teal width 2.5
+  callTop = line (15,-6) (22,0) stroke teal width 2.5
+  callBase = line (15,6) (22,0) stroke teal width 2.5
+  back = line (22,101) (0,101) stroke coral width 2.5
+  backTop = line (7,95) (0,101) stroke coral width 2.5
+  backBase = line (7,107) (0,101) stroke coral width 2.5
+}
+
+frame 400 236 fill paper {
+  mainFrame = slot() at (62,38)
+  packFrame = slot() at (200,38)
+  sealFrame = slot() at (338,38)
+  mainPack = flow() at (120,64)
+  packSeal = flow() at (258,64)
+
+  callOrder = text "Call order" at (200,23) size 16 fill teal
+  mainName = text "main" at (62,70) size 19 fill ink
+  packName = text "pack" at (200,70) size 19 fill ink
+  sealName = text "seal" at (338,70) size 19 fill ink
+  mainAddress = text "@912" at (62,96) size 14 fill ink
+  packAddress = text "@896" at (200,96) size 14 fill ink
+  sealAddress = text "@880" at (338,96) size 14 fill ink
+
+  sealStep = text "start" at (338,138) size 14 fill ink
+  packStep = text "add 1" at (200,138) size 14 fill ink
+  mainStep = text "double" at (62,138) size 14 fill ink
+  sealResult = text "3" at (338,177) size 24 fill coral
+  packResult = text "4" at (200,177) size 24 fill coral
+  mainResult = text "8" at (62,177) size 24 fill coral
+  returnOrder = text "Return order" at (200,226) size 16 fill coral
+}
+say "main@912 calls pack@896, which calls seal@880. The frames are 16 bytes apart. seal returns 3. pack adds 1 and returns 4. main doubles the result and returns 8."
