@@ -57,7 +57,7 @@ Run the examples from the checkout root. `--list` and `--coverage` never invoke 
 |---|---|
 | `native` | Verifier and record tests, saved fixtures for the consumer and board headers, and native Blood tests |
 | `author` | Agent and human commands, discovery, SVG, [CLI comparisons](#compare-the-linux-and-windows-cli), viewer, [board SVG](board-svg.md#check-it) |
-| `observations` | Typed tables, selected cells, missing data and choices |
+| `observations` | Typed tables, selected cells, missing data, choices and [ruler and paint comparisons](rulers.md#repeat-the-study) |
 | `print` | Composition, [frame and label boundaries](label-edges.md), [four computing diagrams and their program output](design/lesson-drawings.md), [five drawing edits](atlas.md#repeat-the-comparison), repeated artwork, fixed paint and drawing order |
 | `models` | Sampling, moving parts, conditions and linked explanations |
 | `store` | Glide 1 private sessions, conflicts and recovery |
