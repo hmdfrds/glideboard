@@ -11,15 +11,16 @@ priv fn has_occurrence(c: glide.Composition, frame: u64, path: str) -> bool {
         page.branches.find_index(|item| item.path == path) is .Some(_)
 }
 
-priv fn art_reading(c: glide.Composition, frame: u64, path: str) -> str {
+priv fn art_reading(source: str, c: glide.Composition, frame: u64, path: str,
+                    query: Option<Query> = .None) -> Option<str> {
     let out = "Composition  •  ${c.frames.len()} frames\n"
     if c.pick.name != "" {
-        let i = c.table.row(c.pick.key) ?? return ""
-        let detail = glide.row_details(c.table, i) ?? return ""
+        let i = c.table.row(c.pick.key) ?? return .None
+        let detail = glide.row_details(c.table, i) ?? return .None
         out.push("Selected  ${c.pick.name} = ${c.pick.key}  •  $detail\n")
     }
     if c.sample is .Some(s) {
-        let line = glide.sample_reading(s) ?? return ""
+        let line = glide.sample_reading(s) ?? return .None
         out.push("$line\n")
         for i in 1..s.terms.len() {
             let t = s.terms[i]
@@ -27,6 +28,23 @@ priv fn art_reading(c: glide.Composition, frame: u64, path: str) -> str {
         }
     }
     out.push("${c.caption()}\n")
+    if c.classification() is .Some(q) {
+        if !trace_classification(source, c, q) { return .None }
+        // The JSON path performs this spelling check in write_evidence.
+        for e in [q.low.clone(), q.high.clone(), q.input.clone()] {
+            if !trace_span(source, e.span) ||
+               !e.matches_spelling(source[e.span.start..e.span.end], c.table.name, c.pick.name) { return .None }
+        }
+        out.push("${glide.class_reading(q)}\n")
+    }
+    if query is .Some(active) {
+        let a = read_query(active, source, c) ?? return .None
+        out.push("${glide.comparison_summary(active.answer)}\n")
+        for i in 0..a.rows.len() {
+            let line = glide.comparison_line(active.answer, i) ?? return .None
+            out.push("  $line\n")
+        }
+    }
     for d in c.decisions {
         out.push("Test ${d.name} — ${result_name(d.result)} · line ${d.span.line}\n")
     }
@@ -57,7 +75,7 @@ priv fn art_reading(c: glide.Composition, frame: u64, path: str) -> str {
             out.push("  ${mark.path}  ${mark.ink.name}$painted  •  line ${mark.span.line}\n")
         }
     }
-    out
+    .Some(out)
 }
 
 priv fn run_art(cmd: Request, bytes: [u8]) -> u8 needs { std.sys.Env, std.sys.Stdio } {
@@ -69,18 +87,36 @@ priv fn run_art(cmd: Request, bytes: [u8]) -> u8 needs { std.sys.Env, std.sys.St
     if cmd.frame > 0 && !has_occurrence(c, cmd.frame, cmd.focus) {
         return fault("unknown_occurrence", "Copy the frame number and occurrence path from this selection.", cmd.text, 1, TRIAL_SCHEMA)
     }
+    let source = try { std.text.from_utf8_slice(bytes)? } catch {
+        std.Malformed { .. } => return fault("invalid_utf8", "Use UTF-8.", false, 1, TRIAL_SCHEMA)
+    }
+    let query: Option<Query> = .None
+    if cmd.compare != "" {
+        let request = glide.Question { name: cmd.compare.clone(), goal: cmd.goal, generation: 1,
+            pick: cmd.pick.clone(), setting: cmd.sample.clone() }
+        if cmd.verb == "render" {
+            match glide.comparison_svg(source, request, theme_of(cmd), cmd.width) {
+                .Page(svg) => return emit(svg, false, TRIAL_SCHEMA)
+                .Incomplete(u) => return comparison_failure(u, false)
+                .Limit => return fault("render_limit", "Check label placement, colours and frame dimensions at this width.", false, 1, TRIAL_SCHEMA)
+            }
+        }
+        match glide.compare(source, request) {
+            .Complete(a) => query = .Some(Query { request, answer: a.clone() })
+            .Incomplete(u) => return comparison_failure(u, cmd.text)
+        }
+    }
     if cmd.verb == "render" {
         let .Some(svg) = glide.art_svg(c, theme_of(cmd), cmd.width) else {
             return fault("render_limit", "Check label placement, colours and frame dimensions at this width.", false, 1, TRIAL_SCHEMA)
         }
         return emit(svg, false, TRIAL_SCHEMA)
     }
-    if cmd.text { return emit(art_reading(c, cmd.frame, cmd.focus), true, TRIAL_SCHEMA) }
-    let source = try { std.text.from_utf8_slice(bytes)? } catch {
-        std.Malformed { .. } => return fault("invalid_utf8", "Use UTF-8.", false, 1, TRIAL_SCHEMA)
+    let output = if cmd.text { art_reading(source, c, cmd.frame, cmd.focus, query) }
+        else { art_inspection(source, c, cmd.verb == "inspect", cmd.frame, cmd.focus, query) }
+    let .Some(report) = output else {
+        return fault("invalid_output", "Check the source and the selected occurrence.", cmd.text, 1, TRIAL_SCHEMA)
     }
-    let .Some(report) = art_inspection(source, c, cmd.verb == "inspect", cmd.frame, cmd.focus) else {
-        return fault("invalid_output", "Check the source and the selected occurrence.", false, 1, TRIAL_SCHEMA)
-    }
+    if cmd.text { return emit(report, true, TRIAL_SCHEMA) }
     emit(report.concat("\n"), false, TRIAL_SCHEMA)
 }

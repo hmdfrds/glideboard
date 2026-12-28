@@ -6,6 +6,7 @@ priv struct Request {
     selection: glide.Selection = glide.Selection {}
     scene_given: bool = false, pick: glide.RowPick = glide.RowPick {}
     frame: u64 = 0, focus: str = "", sample: Option<glide.Setting> = .None
+    compare: str = "", goal: glide.Goal = .Change
     edit: Option<glide.Edit> = .None
     width: u64 = DEFAULT_WIDTH, theme: str = "auto"
 }
@@ -23,8 +24,9 @@ priv fn usage() -> str {
     help.push("  glide render  FILE [--pick PICK KEY] [--theme auto|light|dark] [--width 320..1600]\n\n")
     help.push("Glide trial 1   •   Read-only compositions.\n")
     help.push("  glide check   FILE [--text]\n")
-    help.push("  glide inspect FILE [--pick PICK KEY] [--sample NAME VALUE] [--at FRAME PATH] [--text]\n")
-    help.push("  glide render  FILE [--pick PICK KEY] [--sample NAME VALUE] [--theme auto|light|dark] [--width 320..1600]\n")
+    help.push("  glide inspect FILE [--pick PICK KEY] [--sample NAME VALUE] [--compare NAME change|all|none] [--at FRAME PATH] [--text]\n")
+    help.push("  glide render  FILE [--pick PICK KEY] [--sample NAME VALUE] [--compare NAME change|all|none] [--theme auto|light|dark] [--width 320..1600]\n")
+    help.push("  Use the classification name and an explicit goal. Example   --compare coverage change\n")
     help.push("  Frame numbers start at 1. Repeat indices start at 0. Example   --at 3 \"flower.leaf[1].tip\"\n\n")
     help.push("Use a .glide file or - for UTF-8 on stdin. The default scene is base.\n")
     help.push("JSON goes to stdout. Errors go to stderr. --source emits a proposal. render emits SVG.\n")
@@ -48,10 +50,18 @@ priv fn schema() -> str {
     w.finish()
 }
 
+/// The goal "none" is a valid request. An absent goal is a usage error.
+priv fn comparison_goal(value: str) -> Option<glide.Goal> {
+    for goal in comparison_goals() {
+        if value == glide.goal_name(goal) { return .Some(goal) }
+    }
+    .None
+}
+
 priv fn options(args: Vec<str>) -> Option<Request> {
     if args.len() < 2 { return .None }
     let verb = args[0]
-    let format = if args.contains("--at") || args.contains("--sample") { TRIAL_SCHEMA }
+    let format = if args.contains("--at") || args.contains("--sample") || args.contains("--compare") { TRIAL_SCHEMA }
         else if args.contains("--pick") { ROWS_FORMAT } else { GLIDE_FORMAT }
     let spec = command(verb, format) ?? return .None
     if spec.args.len() == 0 || args.len() - 1 < spec.args.len() { return .None }
@@ -89,6 +99,11 @@ priv fn options(args: Vec<str>) -> Option<Request> {
                 if !glide.valid_name(args[i]) { return .None }
                 let value = glide.decimal(args[i + 1]) ?? return .None
                 cmd.sample = .Some(glide.Setting { name: args[i].clone(), value })
+            }
+            "--compare" => {
+                if !glide.valid_name(args[i]) { return .None }
+                cmd.goal = comparison_goal(args[i + 1]) ?? return .None
+                cmd.compare = args[i].clone()
             }
             "--at" => {
                 let frame = std.text.parse_u64(args[i]) ?? return .None

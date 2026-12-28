@@ -1,0 +1,110 @@
+/// The caller supplies a source and a question. Never use a table
+/// constructed or partially filled by a caller as export evidence.
+namespace glide
+
+pub enum ComparisonPrint { Page(str), Limit, Incomplete(Unavailable) }
+
+/// Format the completed search. A host displaying a saved answer should
+/// check Answer.read with the current source and request before presenting it.
+pub fn comparison_summary(a: Answer) -> str { answer_summary(a.table) }
+
+priv fn answer_unit(a: AnswerTable) -> str {
+    let unit = a.driver.initial.unit
+    if unit == "" { "" } else { " $unit" }
+}
+
+priv fn answer_summary(a: AnswerTable) -> str {
+    let unit = answer_unit(a)
+    let start = extent_name(a.classification.result)
+    let out = "Start · ${a.driver.name} at ${number_text(a.current)}$unit · $start qualify. ${goal_text(a.question.goal)}."
+    if a.nearest.len() == 0 {
+        out.push(" No setting matches.")
+    } else if a.distance is .Some(n) {
+        out.push(" Nearest ")
+        for i in 0..a.nearest.len() {
+            if i > 0 { out.push(" and ") }
+            out.push("${number_text(a.nearest[i])}$unit")
+        }
+        if n == 0 { out.push(" · already satisfied.") }
+        else if n == 1 { out.push(" · 1 step.") }
+        else { out.push(" · $n steps.") }
+    }
+    out.push(" Checked all ${a.rows.len()} settings.")
+    out
+}
+
+priv fn comparison_match(a: AnswerTable, index: u64) -> str {
+    let row = a.rows[index]
+    if a.nearest.contains(row.value) { "Best" } else if row.matches { "Yes" } else { "No" }
+}
+
+/// Index into the same completed grid as the summary, starting at zero.
+pub fn comparison_line(a: Answer, index: u64) -> Option<str> {
+    if index >= a.table.rows.len() { return .None }
+    let row = a.table.rows[index]
+    let text = "${number_text(row.value)}${answer_unit(a.table)} · ${extent_name(row.result)}"
+    let steps = if row.distance == 1 { "1 step" } else { "${row.distance} steps" }
+    .Some("$text · $steps · ${comparison_match(a.table, index)}")
+}
+
+priv fn comparison_cells(mut page: SvgPage, cells: Vec<str>, strong: bool, muted: bool) -> bool {
+    let full = page.inner
+    let top = page.y
+    let bottom = top
+    let width = std.num.min(full, 620u64)
+    let offsets = [0u64, 39, 61, 82, 100]
+    let weight = if strong { 600u64 } else { 400u64 }
+    let colour = if strong { "teal" } else { "ink" }
+    let ink = ink_hex(page.dark, colour)
+    let size = if full < 420 { 12u64 } else { 16u64 }
+    // A quiet rule separates rows. Matching and nearest are also written
+    // out so that the table survives monochrome printing.
+    let opacity = if muted { "0.12" } else { "0.32" }
+    page.body.push("<path d=\"M24 $top h$width\" stroke=\"$ink\" stroke-opacity=\"$opacity\"/>\n")
+    for i in 0..4u64 {
+        let start = width * offsets[i] / 100
+        let end = width * offsets[i + 1] / 100
+        page.inner = end - start - 4
+        page.y = top + 5
+        if !svg_words(mut page, cells[i], size, weight, ink, 24 + start) { return false }
+        bottom = std.num.max(bottom, page.y)
+    }
+    page.y = bottom + 2
+    page.inner = full
+    svg_fits(page)
+}
+
+priv fn comparison_table(mut page: SvgPage, a: AnswerTable) -> bool {
+    let ink = ink_hex(page.dark, "ink")
+    page.y += 20
+    if !svg_words(mut page, answer_summary(a), 17, 600, ink) { return false }
+    let unit = if a.driver.initial.unit == "" { "" } else { " in ${a.driver.initial.unit}" }
+    let note = "Value$unit. Steps from the current input. Best marks each nearest match."
+    if !svg_words(mut page, note, 14, 400, ink) { return false }
+    page.y += 6
+    page.body.push("<g id=\"comparison\">\n")
+    if !comparison_cells(mut page, ["Value", "Class", "Steps", "Goal"], true, false) { return false }
+    for i in 0..a.rows.len() {
+        let row = a.rows[i]
+        let best = a.nearest.contains(row.value)
+        let cells: Vec<str> = [number_text(row.value), extent_name(row.result), "${row.distance}", comparison_match(a, i)]
+        if !comparison_cells(mut page, cells, best, !best) { return false }
+    }
+    page.body.push("</g>\n")
+    svg_fits(page)
+}
+
+pub fn comparison_svg(source: str, request: Question, dark: bool, width: u64) -> ComparisonPrint {
+    if width < 320 || width > 1600 { return .Limit }
+    match compare(source, request) {
+        .Incomplete(u) => .Incomplete(u.clone())
+        .Complete(a) => {
+            let c = sample(source, request.pick, request.setting)
+            let .Some(table) = a.for_picture(source, request, c) else {
+                return .Incomplete(Unavailable { reason: "stale_request", checked: a.table.rows.len() })
+            }
+            let page = print_composition(c, dark, width, .Some(table)) ?? return .Limit
+            .Page(page)
+        }
+    }
+}

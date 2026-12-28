@@ -37,7 +37,8 @@ REQUIRED = {
               ("check_weave", CLI), ("check_weave_view", VIEW),
               ("check_order", "glideorder.main"), ("check_atlas", "glideatlas.main", CLI)],
     "models": [("check_sampling", CLI), ("check_mechanism", CLI), ("check_sampling_view", VIEW, CLI),
-               ("check_conditions", CLI), ("check_branches_view", VIEW, CLI)],
+               ("check_conditions", CLI), ("check_branches_view", VIEW, CLI),
+               ("check_questions", CLI)],
     "store": [("check_store", STORE), ("check_session", STORE, CLI), ("check_recovery", STORE)],
 }
 EXPECTED_PLAN = {name: ["check", *(step[0] for step in steps)] for name, steps in REQUIRED.items()}
@@ -179,6 +180,7 @@ class Verification(unittest.TestCase):
             ("print", "check_atlas", ""),
             ("print", "check_atlas", "PASS  fixture"),
             ("print", "check_atlas", ATLAS * 2),
+            ("models", "check_questions", ""),
             ("models", "check_conditions", ""),
             ("models", "check_conditions", "PASS  preliminary\nstopped"),
             ("models", "check_mechanism", CRANK),

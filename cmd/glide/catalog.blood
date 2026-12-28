@@ -12,10 +12,10 @@ priv struct Verb {
 
 priv fn command(verb: str, format: str) -> Option<Verb> {
     if format == TRIAL_SCHEMA && verb == "inspect" {
-        return .Some(Verb { args: ["FILE"], flags: ["--pick", "--sample", "--at", "--text"] })
+        return .Some(Verb { args: ["FILE"], flags: ["--pick", "--sample", "--compare", "--at", "--text"] })
     }
     if format == TRIAL_SCHEMA && verb == "render" {
-        return .Some(Verb { args: ["FILE"], flags: ["--pick", "--sample", "--theme", "--width"], stdout: "svg" })
+        return .Some(Verb { args: ["FILE"], flags: ["--pick", "--sample", "--compare", "--theme", "--width"], stdout: "svg" })
     }
     if format == ROWS_FORMAT || format == TRIAL_SCHEMA {
         return match verb {
@@ -48,6 +48,7 @@ priv fn arguments_of(verb: str, flag: str) -> Vec<str> {
         "--preview" => ["NAME", "NUMBER"]
         "--pick" => ["PICK", "KEY"]
         "--sample" => ["NAME", "VALUE"]
+        "--compare" => ["NAME", "GOAL"]
         "--at" => ["FRAME", "PATH"]
         "--width" => ["WIDTH"]
         "--theme" => ["THEME"]
@@ -67,6 +68,11 @@ priv fn string_list(mut w: std.json.Writer, key: str, values: Vec<str>) {
     w.end_array()
 }
 
+/// Discovery and parsing use the same three spellings from the library.
+priv fn comparison_goals() -> Vec<glide.Goal> {
+    [glide.Goal.Change, glide.Goal.All, glide.Goal.None]
+}
+
 priv fn describe_flag(mut w: std.json.Writer, verb: str, flag: str) {
     w.key(flag)
     w.begin_object()
@@ -84,7 +90,16 @@ priv fn describe_flag(mut w: std.json.Writer, verb: str, flag: str) {
         "--sample" => {
             w.field_str("default", "declared input")
             w.field_str("value", "a decimal on the inclusive grid, in the declared unit")
-            w.field_str("result", "one temporary pose, without sampling other grid points")
+            w.field_str("result", "one temporary pose. Add --compare to test the complete grid.")
+        }
+        "--compare" => {
+            let goals: Vec<str> = []
+            for goal in comparison_goals() { goals.push(glide.goal_name(goal)) }
+            string_list(mut w, "goals", goals)
+            w.field_str("name", "classification.name from the starting inspection")
+            w.field_str("goal", "change asks for a different class. all asks where every value in the interval qualifies. none asks where no value qualifies.")
+            w.field_str("distance", "absolute grid steps from the starting setting, including zero for a satisfied target")
+            w.field_str("result", "All nearest settings in ascending order and every checked setting. A missing endpoint returns missing_evidence for every goal, including none. An inspection with --at still checks the full grid.")
         }
         "--at" => {
             w.field_u64("first_frame", 1)
@@ -174,6 +189,12 @@ priv fn catalog(mut w: std.json.Writer) {
     w.field_u64("min_choices", 2)
     w.field_str("missing", "_ in optional fields, returned with kind missing and JSON null. A quoted underscore is text.")
     w.field_u64("max_choices", glide.MAX_CHOICES)
+    w.field_u64("max_candidates", glide.MAX_CANDIDATES)
+    w.field_u64("max_comparison_rows", glide.MAX_COMPARE_ROWS)
+    w.field_u64("max_comparison_bytes", glide.MAX_COMPARE_BYTES)
+    w.field_str("comparison_limits", "Count every grid setting. Multiply that count by the source bytes and separately by the number of table rows, counting at least one row.")
+    w.field_str("classification", "One inclusive interval against a drive in matching units. Read low, high, operator, input and result. Possible results are all, some, none and missing.")
+    w.field_str("comparison", "Read the starting result separately from the goal. Fields current, nearest[] and rows[].value use exact decimal strings. A complete empty nearest list has null distance. No settings are applied.")
     w.field_u64("max_tests", glide.MAX_TESTS)
     w.field_u64("max_comparisons_per_test", glide.MAX_CLAUSES)
     w.field_str("test", "Compare exact literals, keyed cells, picked cells and the drive. Join with and. Missing evidence takes precedence over no.")

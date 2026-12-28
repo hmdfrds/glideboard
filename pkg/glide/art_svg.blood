@@ -93,6 +93,10 @@ priv fn svg_swatches(mut page: SvgPage, swatches: Vec<Swatch>, ink: str) -> bool
 }
 
 pub fn art_svg(c: Composition, dark: bool, width: u64) -> Option<str> {
+    print_composition(c, dark, width, .None)
+}
+
+priv fn print_composition(c: Composition, dark: bool, width: u64, answer: Option<AnswerTable>) -> Option<str> {
     if width < 320 || width > 1600 || c.words.len() > MAX_ITEMS || c.table.rows.len() > MAX_ROWS { return .None }
     let plan = art_layout(c, dark, width - 48) ?? return .None
     let page = SvgPage { dark, inner: width - 48, y: 16 }
@@ -121,11 +125,15 @@ pub fn art_svg(c: Composition, dark: bool, width: u64) -> Option<str> {
         words.push(part.text)
     }
     if !svg_words(mut page, words, 18, 400, ink) { return .None }
+    if c.classification() is .Some(q) {
+        if !q.consistent(c) || !svg_words(mut page, class_reading(q), 16, 600, ink) { return .None }
+    }
     page.y += 14
     for i in 0..c.frames.len() {
         if !svg_print(mut page, c.frames[i], plan.frames[i], i + 1) { return .None }
     }
     page.y += plan.height
+    if answer is .Some(a) && !comparison_table(mut page, a) { return .None }
     if !svg_swatches(mut page, c.swatches, ink) { return .None }
     page.y += 24
     if !svg_fits(page) { return .None }

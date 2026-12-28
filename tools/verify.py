@@ -56,7 +56,8 @@ GROUPS = {
               "check_weave": CLI, "check_weave_view": VIEW,
               "check_order": ("order-proof",), "check_atlas": ("glideatlas", "glide")},
     "models": {"check_sampling": CLI, "check_mechanism": CLI, "check_sampling_view": BOTH,
-               "check_conditions": CLI, "check_branches_view": BOTH},
+               "check_conditions": CLI, "check_branches_view": BOTH,
+               "check_questions": CLI},
     "store": {"check_store": ("glidestore",), "check_session": ("glidestore", "glide"),
               "check_recovery": ("glidestore",)},
 }
