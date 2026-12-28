@@ -18,6 +18,24 @@ test "the observation export includes the current selection and every row at eit
     assert rows_svg(o, true, 1601) is .None
 }
 
+test "a tiny sample keeps its measured radius while its outline stays visible in either theme" {
+    // The frame doubles in size. A 1.25 unit outline radius needs 0.625 local units.
+    let source = short_plot().replace("100 100", "272 100").replace("radius 2", "radius 0.125")
+    let o = observe(source, RowPick {})
+    for dark in [false, true] {
+        let .Some(svg) = rows_svg(o, dark, 592) else { assert false; return }
+        let paper = ink_hex(dark, "paper")
+        let ink = ink_hex(dark, "ink")
+        let fill = "id=\"mark-0-dot-a\" cx=\"26\" cy=\"26\" r=\"0.125\" fill=\"$ink\"/>\n"
+        let rim = "<g transform=\"translate(26 26)\" fill=\"none\" aria-hidden=\"true\" pointer-events=\"none\">"
+        assert svg.contains("$fill$rim")
+        assert svg.contains("r=\"0.625\" stroke=\"$paper\" stroke-width=\"1.5\"")
+        assert svg.contains("r=\"0.625\" stroke=\"$ink\" stroke-width=\"0.75\"")
+        assert svg.contains("id=\"selected-0-a\" transform=\"translate(52 52)\"")
+        assert svg.contains("r=\"5.25\" stroke=\"$paper\"")
+    }
+}
+
 test "a narrow table keeps measured fields together and retains its wide reading" {
     let o = observe(lock_data(), follow("wait"))
     let .Some(narrow) = rows_svg(o, false, 320) else { assert false; return }
@@ -73,7 +91,7 @@ test "a changed snapshot cannot repeat a row or put a selected ring outside the 
     let changed = o.clone()
     for point in [Position { x: 236.0, y: 290.0 }, Position { x: 5.99, y: 6.0 },
                   Position { x: 304.001, y: 46.0 }, Position { x: 6.0, y: 5.999 }] {
-        changed.frames[1].marks[2].geometry = Geometry.Circle { centre: point.clone(), radius: 6.0, fill: "ink" }
+        changed.frames[1].marks[2].geometry = Geometry.Circle { centre: point, radius: 6.0, fill: "ink" }
         assert rows_svg(changed, false, 960) is .None
     }
     changed = o.clone()

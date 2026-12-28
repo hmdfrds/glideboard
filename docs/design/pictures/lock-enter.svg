@@ -43,12 +43,16 @@
 <line id="mark-1-low" x1="20" y1="154" x2="290" y2="154" stroke="#72DED3" stroke-width="0.75"/>
 <line id="mark-1-high" x1="20" y1="46" x2="290" y2="46" stroke="#72DED3" stroke-width="0.75"/>
 </g></g>
-<g id="selected-1-enter" transform="translate(23.548387096774196 181.3225806451613)" fill="none"><title>Selected · enter</title><circle r="12.064516129032258" stroke="#102630" stroke-width="5"/><circle r="12.064516129032258" stroke="#F6F2E7" stroke-width="2.5"/></g>
+<g id="selected-1-enter" transform="translate(23.548387096774196 181.3225806451613)" fill="none" aria-hidden="true" pointer-events="none"><circle r="12.064516129032258" stroke="#102630" stroke-width="5"/><circle r="12.064516129032258" stroke="#F6F2E7" stroke-width="2.5"/></g>
 <g clip-path="url(#clip-1)"><g transform="scale(1.1774193548387097)">
-<circle id="mark-1-dot-enter" stroke="#F6F2E7" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="20" cy="154" r="6" fill="#F6F2E7"/>
-<circle id="mark-1-dot-shut" stroke="#F6F2E7" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="74" cy="154" r="6" fill="#F6F2E7"/>
-<circle id="mark-1-dot-wait" stroke="#F6F2E7" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="236" cy="46" r="6" fill="#F6F2E7"/>
-<circle id="mark-1-dot-go" stroke="#F6F2E7" stroke-width="1.5" vector-effect="non-scaling-stroke" cx="290" cy="46" r="6" fill="#F6F2E7"/>
+<circle id="mark-1-dot-enter" cx="20" cy="154" r="6" fill="#F6F2E7"/>
+<g transform="translate(20 154)" fill="none" aria-hidden="true" pointer-events="none"><circle r="6" stroke="#102630" stroke-width="2.547945205479452"/><circle r="6" stroke="#F6F2E7" stroke-width="1.273972602739726"/></g>
+<circle id="mark-1-dot-shut" cx="74" cy="154" r="6" fill="#F6F2E7"/>
+<g transform="translate(74 154)" fill="none" aria-hidden="true" pointer-events="none"><circle r="6" stroke="#102630" stroke-width="2.547945205479452"/><circle r="6" stroke="#F6F2E7" stroke-width="1.273972602739726"/></g>
+<circle id="mark-1-dot-wait" cx="236" cy="46" r="6" fill="#F6F2E7"/>
+<g transform="translate(236 46)" fill="none" aria-hidden="true" pointer-events="none"><circle r="6" stroke="#102630" stroke-width="2.547945205479452"/><circle r="6" stroke="#F6F2E7" stroke-width="1.273972602739726"/></g>
+<circle id="mark-1-dot-go" cx="290" cy="46" r="6" fill="#F6F2E7"/>
+<g transform="translate(290 46)" fill="none" aria-hidden="true" pointer-events="none"><circle r="6" stroke="#102630" stroke-width="2.547945205479452"/><circle r="6" stroke="#F6F2E7" stroke-width="1.273972602739726"/></g>
 </g></g>
 </g>
 <text x="571" y="395" font-size="14" font-weight="400" fill="#F6F2E7" xml:space="preserve">time  0 to 5 min  ·  left to right</text>

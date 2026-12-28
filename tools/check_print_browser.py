@@ -85,14 +85,14 @@ def cases(program, work):
     yield render("quoted", quoted, "light", 960)
 
 
-def measure(program, shell, work):
-    pages = list(cases(program, work))
+def run_probe(shell, work, pages, script):
+    """Render local data URLs with one temporary browser profile and read a JSON result."""
     doc = work / "measure.html"
     doc.write_text(
         '<!doctype html><meta charset="utf-8">'
         '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
         'img-src data:; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'">'
-        '<body><script>const cases = ' + json.dumps(pages) + ";\n" + PROBE + "</script>",
+        '<body><script>const cases = ' + json.dumps(pages) + ";\n" + script + "</script>",
         encoding="utf-8",
     )
     args = [
@@ -105,7 +105,12 @@ def measure(program, shell, work):
     assert run.returncode == 0, run.stderr[:300]
     result = re.search(r"<pre>(.+?)</pre>", run.stdout.decode("utf-8", "replace"))
     assert result, run.stdout[-200:]
-    checked = json.loads(html.unescape(result.group(1)))
+    return json.loads(html.unescape(result.group(1)))
+
+
+def measure(program, shell, work):
+    pages = list(cases(program, work))
+    checked = run_probe(shell, work, pages, PROBE)
     assert [item[0] for item in checked] == [p[0] for p in pages] and len(checked) == 16
     for name, count, problems in checked:
         assert count > 0 and not problems, (name, problems)

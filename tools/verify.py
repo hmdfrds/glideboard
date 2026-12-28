@@ -42,6 +42,7 @@ TARGETS = {
 CLI = ("glide",)
 VIEW = ("glideview",)
 BOTH = VIEW + CLI
+BROWSER_CHECKS = ("check_print_browser", "check_rows_browser")
 GROUPS = {
     "native": {"test_verify": (), "test_record": (), "test_consumer": (),
                "test_board_headers": (), "test": ()},
@@ -104,7 +105,7 @@ def arguments(argv):
     action.add_argument("--group", choices=GROUPS, action="append", help="run one group, repeat to select more")
     parser.add_argument("--records", type=Path, metavar="DIR", help="save one new local record per passed group")
     parser.add_argument("--offline", action="store_true", help="use cached locked dependencies only")
-    parser.add_argument("--browser-shell", type=Path, help="also measure the prints with a local Chromium headless shell")
+    parser.add_argument("--browser-shell", type=Path, help="measure prints and observation points with a local Chromium headless shell")
     args = parser.parse_args(argv)
     if (args.listing or args.coverage) and (args.records or args.browser_shell or args.offline):
         parser.error("Use inspection options without run options.")
@@ -173,7 +174,8 @@ def run(args):
                     client(step, *(binary(dep) for dep in deps))
             browser = group == "print" and args.browser_shell is not None
             if browser:
-                client("check_print_browser", binary("glide"), str(args.browser_shell.resolve()))
+                for step in BROWSER_CHECKS:
+                    client(step, binary("glide"), str(args.browser_shell.resolve()))
             if args.records:
                 if records.snapshot(ROOT) != revision:
                     raise ValueError("The checkout changed during verification.")
@@ -191,7 +193,7 @@ def main(argv=None):
     args = arguments(argv)
     if args.listing:
         print(json.dumps({"schema": "glide-verification-plan/1", "compiler": COMPILER, "groups": plan(),
-                          "optional": {"print": ["check_print_browser"]}}))
+                          "optional": {"print": BROWSER_CHECKS}}))
     elif args.coverage:
         revision = records.snapshot(ROOT)
         summary = records.coverage(args.coverage, revision, COMPILER, plan())

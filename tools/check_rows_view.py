@@ -57,7 +57,49 @@ def unfilter(data, stride, pixel_bytes):
         yield row
 
 
-def check_pixels(raw, report, dark=False, vacant=None):
+def paper_bands(pixel, x, y, radius, paper, ink):
+    """Mean paper coverage on either side of the ink edge, in page pixels."""
+    delta = [p - i for p, i in zip(paper, ink)]
+    norm = sum(d * d for d in delta)
+    values = [[], [], []]
+    for py in range(int(y - radius - 2), int(y + radius + 3)):
+        for px in range(int(x - radius - 2), int(x + radius + 3)):
+            distance = math.hypot(px + .5 - x, py + .5 - y) - radius
+            for band, offset in zip(values, (-1.125, 0, 1.125)):
+                if abs(distance - offset) < .375:
+                    band.append(sum((c - i) * d for c, i, d in zip(pixel(px, py), ink, delta)) / norm)
+    assert all(len(band) >= 12 for band in values)
+    return tuple(sum(band) / len(band) for band in values)
+
+
+def visible_rim(bands):
+    inside, seam, outside = bands
+    return min(inside, outside) > .25 and min(inside, outside) > seam + .15
+
+
+def small_bands(pixel, x, y, radius, paper, ink):
+    """Return mean paper colour at the ink edge and just outside it."""
+    # The smallest outline has only a handful of pixel centres. Average
+    # their antialiasing weights before testing the ink, not a vote per pixel.
+    edge = max(1.25, radius)
+    delta = [p - i for p, i in zip(paper, ink)]
+    norm = sum(d * d for d in delta)
+    seam, outside = [], []
+    for py in range(int(y) - 5, int(y) + 6):
+        for px in range(int(x) - 5, int(x) + 6):
+            distance = math.hypot(px + .5 - x, py + .5 - y) - edge
+            if abs(distance) <= .5 or .75 <= distance <= 1.5:
+                band = seam if abs(distance) <= .5 else outside
+                band.append(sum((c - i) * d for c, i, d in zip(pixel(px, py), ink, delta)) / norm)
+    assert len(seam) >= 6 and len(outside) >= 6
+    return sum(seam) / len(seam), sum(outside) / len(outside)
+
+
+def small_rim(seam, outside):
+    return 1 - seam > .65 and outside > seam + .15
+
+
+def check_pixels(raw, report, dark=False, vacant=None, on_ink=None):
     """Project the CLI marks independently onto the viewer's split or stacked canvases."""
     art, plot = report["frames"]
     marks = {m["name"]: m for m in art["marks"]}
@@ -133,6 +175,7 @@ def check_pixels(raw, report, dark=False, vacant=None):
         if notice["code"] in {"outside_domain", "outside_frame"}:
             expected.difference_update(notice["keys"])
     assert dots.keys() == expected, (context, "dots", dots.keys(), expected)
+    assert on_ink is None or on_ink in dots
     selected = centre(dots[key]) if key in dots else None
     for name, mark in dots.items():
         x, y = centre(mark)
@@ -141,7 +184,20 @@ def check_pixels(raw, report, dark=False, vacant=None):
             fill = {"ink": ink, "moss": moss}[mark["fill"]]
             assert matches(x, y, fill), (context, name, "fill", pixel(x, y))
         else:
-            assert ink_fraction(x, y, 1.25) > .65, (context, name, "tiny outline")
+            seam, outside = small_bands(pixel, x, y, radius, paper, ink)
+            assert 1 - seam > .65, (context, name, "tiny outline", seam)
+        if name == on_ink:
+            assert name != key and matches(x + radius + 3, y, ink)
+            if radius < 3:
+                assert small_rim(seam, outside), (context, name, "tiny point lost on ink", seam, outside)
+                for flat in (paper, ink):
+                    assert not small_rim(*small_bands(lambda px, py: flat, x, y, radius, paper, ink))
+                print("Tiny point over ink", context, round(seam, 3), round(outside, 3))
+                continue
+            bands = paper_bands(pixel, x, y, radius, paper, ink)
+            assert visible_rim(bands), (context, name, "lost edge", bands)
+            print("Native paper coverage", context, [round(value, 3) for value in bands])
+            continue  # The artwork is already ink at the selection radius.
         ring = ink_fraction(x, y, radius + 5)
         # Coincident keys share a ring. An omitted key has no ring anywhere.
         if (x, y) == selected:
@@ -228,6 +284,18 @@ def check(viewer, cli, folder):
         for measured in (water_low - water, boat_low - boat):
             assert abs(measured - (282 - 180) * scale) < 2, (width, measured)
         check_pixels(capture(lock, width=width, theme="dark"), initial, dark=True)
+
+    each = b"  each row in lock {"
+    bed = lock.replace(each, b"  bed = rect (260,20) (305,75) fill ink\n" + each)
+    on_ink = inspect(bed, *wait)
+    for theme in ("light", "dark"):
+        check_pixels(capture(bed, *wait, theme=theme), on_ink, dark=theme == "dark", on_ink="go")
+    for radius in (1, 6):
+        variant = bed.replace(b"radius 6 fill ink select", f"radius {radius} fill moss select".encode())
+        assert variant != bed
+        report = inspect(variant, *wait)
+        for theme in ("light", "dark"):
+            check_pixels(capture(variant, *wait, width=320, theme=theme), report, dark=theme == "dark", on_ink="go")
 
     # Mutate just one typed cell by its original byte range, even on CRLF.
     row = next(r for r in initial["table"]["rows"] if r["key"] == "wait")
