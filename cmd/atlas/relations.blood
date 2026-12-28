@@ -117,7 +117,7 @@ priv fn messages(args: Vec<str>) -> Draft {
     let desk = lanes.find_index(|name| name == "Desk") ?? return refuse("range")
     let store = lanes.find_index(|name| name == "Store") ?? return refuse("range")
     let bay = lanes.find_index(|name| name == "Bay") ?? return refuse("range")
-    let rows = [Message { kind: "call", sender: "desk", target: "store", right: desk < store,
+    let rows: Vec<Message> = [Message { kind: "call", sender: "desk", target: "store", right: desk < store,
         word: "Hold", sentence: "Desk calls Hold on Store." }]
     let reply = Message { kind: "reply", sender: "store", target: "desk", right: store < desk,
         word: "Held", sentence: "Store replies Held to Desk." }

@@ -46,10 +46,13 @@ def check_steps(run):
         assert edges == [("Draft", start), (start, "Pack"), ("Pack", finish)]
         assert len({name for pair in edges for name in pair}) == count
 
-    def draw(steps, *actions):
+    def draw(steps, *actions, guide=False):
         data = run.document("steps", *actions)
         report = run.inspect(data)
         sequence(report, steps)
+        if guide:
+            text = run.call(run.glide, ("inspect", "-", "--at", "1", "title4", "--text"), data).decode()
+            assert report["caption"] in text and "title4" in text and "title2" not in text
         for width, theme, root in run.pages(data, report):
             frame, = root.findall(NS + "g")
             scale = float(frame[1].get("width")) / 272
@@ -62,8 +65,9 @@ def check_steps(run):
                     assert x + w <= scale * 36, (width, theme)
         return report
 
-    draw(ORIGINAL)
+    draw(ORIGINAL, guide=True)
     pick = ("--select", "4")
+    draw(ORIGINAL[:3] + [(5, "Seal"), (4, "Approve")], *pick, "--before", "Seal", "--rename", "Approve", guide=True)
     inserted = ORIGINAL[:3] + [(5, "Review"), (4, "Approve"), (6, "Review")]
     result = draw(inserted, *pick, "--before", "Review", "--append", "Review", "--rename", "Approve")
     stale = deepcopy(result)
