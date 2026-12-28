@@ -37,7 +37,7 @@ def verify(command, env):
 # Python check. Its arguments refer only to binaries built for this run.
 TARGETS = {
     "glide": "glidecli", "glideview": "glideview", "order-proof": "glideorder",
-    "glidestore": "glidestore", "boardsvg": "boardsvg",
+    "glidestore": "glidestore", "boardsvg": "boardsvg", "glideatlas": "glideatlas",
 }
 CLI = ("glide",)
 VIEW = ("glideview",)
@@ -53,7 +53,7 @@ GROUPS = {
     "print": {"check_composition": CLI, "check_reuse": CLI, "check_art_svg": CLI,
               "check_print_view": BOTH, "check_label_edges": BOTH, "check_frame_edges": BOTH,
               "check_weave": CLI, "check_weave_view": VIEW,
-              "check_order": ("order-proof",)},
+              "check_order": ("order-proof",), "check_atlas": ("glideatlas", "glide")},
     "models": {"check_sampling": CLI, "check_mechanism": CLI, "check_sampling_view": BOTH,
                "check_conditions": CLI, "check_branches_view": BOTH},
     "store": {"check_store": ("glidestore",), "check_session": ("glidestore", "glide"),
@@ -77,6 +77,12 @@ def native_count(report):
     return executed
 
 
+EXACT_REPORTS = {
+    "check_cli_parity": "PASS  Three CLI exports matched and the changed lock was rejected.",
+    "check_atlas": "PASS  Five atlas edits, both themes, source traces and wrong answers.",
+}
+
+
 def confirm_client(step, report):
     """Every local client has a completion signal beyond its exit status."""
     lines = report.strip().splitlines()
@@ -89,9 +95,8 @@ def confirm_client(step, report):
             raise ValueError(f"Missing or incomplete unit test result for {step}.")
     elif not lines or not re.fullmatch(r"PASS  \S.*", lines[-1]):
         raise ValueError(f"Missing completion message from {step}.")
-    elif (step == "check_cli_parity" and
-          lines[-1] != "PASS  Three CLI exports matched and the changed lock was rejected."):
-        raise ValueError("Expected all exports and the negative control from check_cli_parity.")
+    elif step in EXACT_REPORTS and lines[-1] != EXACT_REPORTS[step]:
+        raise ValueError(f"Incomplete result from {step}.")
     elif step == "check_mechanism":
         # The client reports two independent experiments in sequence.
         results = [line.partition(",")[0] for line in lines if line.startswith("PASS  ")]

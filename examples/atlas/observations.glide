@@ -1,0 +1,21 @@
+glide trial 1
+rows seeds(roof number, garden number, pond number, well number?) {
+  today 999 1 0 _
+}
+pick day from seeds at today
+
+test fresh = day.roof == 999 and day.garden == 1
+
+part counts() {
+  roof = line (36,48) (235.8,48) stroke ink width 12
+  garden = line (36,98) (36.2,98) stroke ink width 12
+  roofLabel = text "Roof 999" at (136,24) size 16 fill ink
+  gardenLabel = text "Garden 1" at (136,76) size 16 fill ink
+}
+
+frame 272 128 fill paper {
+  axis = line (36,118) (236,118) stroke ink width 2
+  bars = if fresh then counts() at (0,0) else omit
+}
+say "Seed counts. Roof {day.roof}, Garden {day.garden}, Pond {day.pond}, Well {day.well}."
+say if fresh then "Bars compare Roof and Garden." else "Stale copy. Counts changed, so no bars are shown."

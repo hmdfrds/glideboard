@@ -1,0 +1,118 @@
+/// Each invocation starts with one example. Only complete, readable
+/// documents may leave the command. Editing a saved file is up to the caller.
+namespace glideatlas
+
+priv enum Draft {
+    Source { text: str }
+    Refused { why: str }
+}
+
+priv fn source(text: str) -> Draft { .Source { text: text.clone() } }
+priv fn refuse(why: str) -> Draft { .Refused { why: why.clone() } }
+
+priv fn whole(token: str, limit: u64) -> Option<u64> {
+    let n = std.text.parse_u64(token) ?? return .None
+    if n > limit || token != "$n" { return .None }
+    .Some(n)
+}
+
+/// A say sentence interprets braces. A literal label does not.
+priv fn quote(value: str, caption: bool) -> str {
+    let escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
+    let words = if caption { escaped.replace("{", "{{").replace("}", "}}") } else { escaped.clone() }
+    "\"$words\""
+}
+
+priv fn draft(args: Vec<str>) -> Draft {
+    if args.len() == 0 { return refuse("usage") }
+    match args[0] {
+        "steps" => steps(args)
+        "classes" => classes(args)
+        "messages" => messages(args)
+        "observations" => observations(args)
+        "progress" => progress(args)
+        _ => refuse("usage")
+    }
+}
+
+priv fn readable(name: str, text: str) -> bool {
+    if name == "progress" {
+        let doc = glide.read(text)
+        if !doc.ok() { return false }
+        let pic = glide.evaluate(doc, glide.Selection {})
+        return pic.ok() && glide.svg(pic, false, 320) is .Some(_)
+    }
+    let c = glide.compose(text, glide.RowPick {})
+    if !c.ok() || c.frames.len() != 1 { return false }
+    // The renderer rejects overlapping labels, but not labels covering
+    // the diagram. Keep the title column clear of the dots and arrows.
+    if name == "steps" {
+        let .Some(plan) = glide.art_layout(c, false, 272) else { return false }
+        let tile = plan.frames[0]
+        for label in tile.labels {
+            let path = c.frames[0].marks[label.index].path
+            if path.starts_with("title") && label.bounds.left < 60.0 * tile.factor { return false }
+        }
+    }
+    glide.art_svg(c, false, 320) is .Some(_)
+}
+
+priv fn usage() -> str {
+    let out = "Generate a .glide example on standard output. Each command starts fresh.\n"
+    out.push("glideatlas steps [--select N] [--before NAME] [--rename NAME] [--append NAME] [--delete]\n")
+    out.push("  Apply edits in order. Keep 1 to 8 steps. Select by position from 1.\n")
+    out.push("  Names take 1 to 32 UTF-8 bytes on one line. Deleting clears the selection.\n")
+    out.push("glideatlas classes [--lists-per-task 1|0..1] [--swap]\n")
+    out.push("glideatlas messages [--lanes Desk Store Bay] [--order call reply signal]\n")
+    out.push("  Reorder all three lanes or exchange the reply and signal. Keep the call first.\n")
+    out.push("glideatlas observations [--garden 0..999]\n")
+    out.push("glideatlas progress [--delivered 0..10]\n")
+    out
+}
+
+priv fn explanation(code: str) -> str {
+    match code {
+        "selection" => "Select a current step with --select N before editing it."
+        "title" => "Give the step a name of 1 to 32 UTF-8 bytes on one line."
+        "range" => "Check the value or order against glideatlas --help."
+        "layout" => "Check the drawing and its labels. Step names must be visible and fit beside the arrows."
+        "output" => "Could not write the result."
+        _ => "Check the example, flags and arguments. Run glideatlas --help."
+    }
+}
+
+priv fn error_message(code: str) -> u8 needs { std.sys.Stdio } {
+    let message = explanation(code)
+    std.sys.Stdio.eprintln("[$code] $message")
+    if code == "output" { 3 } else { 2 }
+}
+
+priv fn emit(text: str) -> u8 needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(text)?
+        0
+    } catch {
+        std.sys.IoError { .. } => error_message("output")
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let args: Vec<str> = []
+    for raw in std.os.args_bytes() {
+        let word = try { std.text.from_utf8_slice(raw.view_of())? } catch {
+            std.Malformed { .. } => return error_message("usage")
+        }
+        if args.len() >= 64 || word.len > 256 { return error_message("usage") }
+        args.push(word)
+    }
+    if args.len() == 0 || (args.len() == 1 && (args[0] == "--help" || args[0] == "help")) {
+        return emit(usage())
+    }
+    match draft(args) {
+        .Refused { why } => error_message(why)
+        .Source { text } => {
+            if !readable(args[0], text) { return error_message("layout") }
+            emit(text)
+        }
+    }
+}

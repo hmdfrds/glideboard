@@ -1,0 +1,135 @@
+/// Keep the ends of a relationship attached to their owners when they move.
+namespace glideatlas
+
+priv fn classes(args: Vec<str>) -> Draft {
+    if args.len() == 0 || args[0] != "classes" { return refuse("usage") }
+    let swap = false
+    let count = "1"
+    let given = false
+    let i = 1u64
+    while i < args.len() {
+        match args[i] {
+            "--swap" => {
+                if swap { return refuse("usage") }
+                swap = true
+            }
+            "--lists-per-task" => {
+                i += 1
+                if given || i == args.len() || args[i].starts_with("--") { return refuse("usage") }
+                given = true
+                count = args[i].clone()
+            }
+            _ => return refuse("usage")
+        }
+        i += 1
+    }
+    if count != "1" && count != "0..1" { return refuse("range") }
+    let reading = if count == "1" { "exactly one" } else { "zero or one" }
+    let task = if swap { "task.left" } else { "task.right" }
+    let list = if swap { "list.right" } else { "list.left" }
+    let x = if swap { 229u64 } else { 43u64 }
+    let task_dx = if swap { "-29" } else { "29" }
+    let list_dx = if swap { "29" } else { "-29" }
+    let out = "glide trial 1\n\npart box() {\n"
+    out.push("  north = line (-34,-28) (34,-28) stroke ink width 2\n")
+    out.push("  east = line (34,-28) (34,28) stroke ink width 2\n")
+    out.push("  south = line (34,28) (-34,28) stroke ink width 2\n")
+    out.push("  west = line (-34,28) (-34,-28) stroke ink width 2\n")
+    out.push("  anchor left = (-34,0)\n  anchor right = (34,0)\n  anchor name = (0,6)\n")
+    out.push("}\n\nframe 272 104 fill paper {\n")
+    out.push("  task = box() at ($x,52)\n  list = box() at (${272 - x},52)\n")
+    out.push("  membership = line $task $list stroke ink width 2\n")
+    out.push("  taskName = text \"Task\" at task.name size 16 fill ink\n")
+    out.push("  listName = text \"List\" at list.name size 16 fill ink\n")
+    out.push("  taskCount = text \"0..*\" at $task offset ($task_dx,-12) size 14 fill ink\n")
+    out.push("  listCount = text \"$count\" at $list offset ($list_dx,-12) size 14 fill ink\n")
+    out.push("}\nsay \"Each task belongs to $reading list. A list can have zero or more tasks.\"\n")
+    source(out)
+}
+
+/// Message kind identifies a row even when the words repeat or the order changes.
+priv struct Message {
+    kind: str, sender: str, target: str, right: bool, word: str, sentence: str
+}
+
+priv fn message_lane(mut out: str, name: str, rows: Vec<Message>) {
+    out.push("part ${name}Lane() {\n")
+    out.push("  life = line (0,40) (0,216) stroke ink width 2\n  anchor name = (0,25)\n")
+    for i in 0..rows.len() {
+        let m = rows[i]
+        if name != m.sender && name != m.target { continue }
+        let y = 80 + 60 * i
+        out.push("  anchor ${m.kind} = (0,$y)\n")
+        if name == m.target {
+            let back = if m.right { "-10" } else { "10" }
+            out.push("  anchor ${m.kind}Upper = ($back,${y - 5})\n")
+            out.push("  anchor ${m.kind}Lower = ($back,${y + 5})\n")
+        }
+    }
+    out.push("}\n\n")
+}
+
+priv fn message_drawing(desk: u64, store: u64, bay: u64, rows: Vec<Message>) -> Draft {
+    let out = "glide trial 1\n\n"
+    for name in ["desk", "store", "bay"] { message_lane(mut out, name, rows) }
+    out.push("frame 272 224 fill paper {\n")
+    out.push("  desk = deskLane() at ($desk,0)\n")
+    out.push("  store = storeLane() at ($store,0)\n")
+    out.push("  bay = bayLane() at ($bay,0)\n")
+    for m in rows {
+        let tip = "${m.target}.${m.kind}"
+        out.push("  ${m.kind} = line ${m.sender}.${m.kind} $tip stroke ink width 2\n")
+        out.push("  ${m.kind}Upper = line ${tip}Upper $tip stroke ink width 2\n")
+        out.push("  ${m.kind}Lower = line ${tip}Lower $tip stroke ink width 2\n")
+    }
+    out.push("  deskName = text \"Desk\" at desk.name size 16 fill ink\n")
+    out.push("  storeName = text \"Store\" at store.name size 16 fill ink\n")
+    out.push("  bayName = text \"Bay\" at bay.name size 16 fill ink\n")
+    for m in rows {
+        // Even across two lanes the label stays in the first gap.
+        let dx = if m.right { "48" } else { "-48" }
+        out.push("  ${m.kind}Label = text \"${m.kind} ${m.word}\" at ${m.sender}.${m.kind} offset ($dx,-14) size 12 fill ink\n")
+    }
+    let words = std.text.join([m.sentence.clone() for m in rows], " ")
+    out.push("}\nsay \"$words\"\n")
+    source(out)
+}
+
+priv fn messages(args: Vec<str>) -> Draft {
+    if args.len() == 0 || args[0] != "messages" { return refuse("usage") }
+    let lanes = ["Desk", "Store", "Bay"]
+    let order = ["call", "reply", "signal"]
+    let seen: Vec<str> = []
+    let i = 1u64
+    while i < args.len() {
+        let flag = args[i]
+        if (flag != "--lanes" && flag != "--order") || seen.contains(flag) || i + 3 >= args.len() {
+            return refuse("usage")
+        }
+        seen.push(flag.clone())
+        for k in 0..3u64 {
+            let value = args[i + 1 + k]
+            if value.starts_with("--") { return refuse("usage") }
+            if flag == "--lanes" { lanes[k] = value.clone() } else { order[k] = value.clone() }
+        }
+        i += 4
+    }
+    let desk = lanes.find_index(|name| name == "Desk") ?? return refuse("range")
+    let store = lanes.find_index(|name| name == "Store") ?? return refuse("range")
+    let bay = lanes.find_index(|name| name == "Bay") ?? return refuse("range")
+    let rows = [Message { kind: "call", sender: "desk", target: "store", right: desk < store,
+        word: "Hold", sentence: "Desk calls Hold on Store." }]
+    let reply = Message { kind: "reply", sender: "store", target: "desk", right: store < desk,
+        word: "Held", sentence: "Store replies Held to Desk." }
+    let signal = Message { kind: "signal", sender: "store", target: "bay", right: store < bay,
+        word: "Held", sentence: "Store signals Held to Bay." }
+    if order[0] != "call" { return refuse("range") }
+    if order[1] == "reply" && order[2] == "signal" {
+        rows.push(reply)
+        rows.push(signal)
+    } else if order[1] == "signal" && order[2] == "reply" {
+        rows.push(signal)
+        rows.push(reply)
+    } else { return refuse("range") }
+    message_drawing(40 + desk * 96, 40 + store * 96, 40 + bay * 96, rows)
+}

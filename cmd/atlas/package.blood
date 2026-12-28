@@ -1,0 +1,7 @@
+/// Generate a small, checked example on standard output. No file access.
+Package {
+    name: "glideatlas"
+    entry: "glideatlas.main"
+    caps: [.Env, .Stdio]
+    deps: [Dep { name: "glide" }]
+}
