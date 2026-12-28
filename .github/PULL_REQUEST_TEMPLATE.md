@@ -32,7 +32,10 @@
 | GitHub reviews and outstanding discussions | |
 | Remaining checks, limits and follow-up issues | |
 
+- [ ] I checked the request, files and earlier handoffs for untracked work. The issue names a destination for every accepted output. Pending items have an owner, next action and any blocker.
 - [ ] I checked the base, branch and full diff for unrelated changes.
 - [ ] An independent reviewer repeated the decisive check on this head against this base.
 - [ ] All required checks passed and outstanding review requests and discussions are resolved.
 - [ ] I rechecked the live base and head against the evidence before marking this ready.
+
+After merge, [verify the destination](https://github.com/hmdfrds/glideboard/blob/main/CONTRIBUTING.md#account-for-each-outcome) before reporting delivery.
