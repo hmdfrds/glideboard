@@ -5,7 +5,7 @@ The [source index](https://github.com/hmdfrds/glideboard/issues/124#issuecomment
 Use [the study](rulers.md) for the drawing, commands and evidence. A check here accepts only the stated test. The original tool, syntax and broader design have separate limits. The [print palette comparison](rulers.md#fixed-inks) sits outside the 96 entries.
 
 - **Check or arithmetic** (9) links each retained control to [#124](https://github.com/hmdfrds/glideboard/issues/124) and the [executable comparison](../tools/check_rulers.py). Two arithmetic examples test only the calculation. The other checks use outputs of the compiled reader.
-- **Open** (37) names the next measurement that could change the decision.
+- **Open** (37) names the next measurement that could change the decision. Links to other issues show related work. These proposals stay here until the owners agree to take them on.
 - **Defer** (50) gives the reason to wait and the condition for another look.
 
 ## Start with one common ruler
@@ -17,7 +17,7 @@ Use [the study](rulers.md) for the drawing, commands and evidence. A check here 
 | 62 · Fixed category spacing | Defer | No category step is needed for the pair. Reopen if a fourth 24-point slot in 80 must report a 16-point deficit. |
 | 85 · Distance per unit | [Check](../tools/rulers/bars.py) · [#124](https://github.com/hmdfrds/glideboard/issues/124) | Measure 90 and 60 page units for 18 and 12 min. Contrast the false tie with a truncated baseline that preserves order but loses the ratio. |
 | 86 · Stacked comparisons | Open | [#113](https://github.com/hmdfrds/glideboard/issues/113) needs a constant scale when space runs out. Compare stacked and aligned layouts with the same keys and long labels, then measure added height. |
-| 87 · Navigable explanation | Open | [#25](https://github.com/hmdfrds/glideboard/issues/25) needs a reader to reach the summary and each table header separately. A complete SVG description cannot demonstrate navigation. |
+| 87 · Navigable explanation | Open | In a reader trial related to [#25](https://github.com/hmdfrds/glideboard/issues/25), try reaching the summary and each table header separately. A complete SVG description cannot demonstrate navigation. |
 
 ## Give layout a finite box
 
@@ -27,7 +27,7 @@ Use [the study](rulers.md) for the drawing, commands and evidence. A check here 
 | 02 · Shared proportional columns | Defer | No authored column weights in the trial. Revisit when a minimum visibly defeats a requested 1 to 2 split. |
 | 03 · Panel queries | Defer | A single measured panel suffices. Revisit when two legends need different layouts at the same viewport width. |
 | 12 · Weighted remainder | Defer | No weighted tracks. Reopen when a fixed legend leaves a remainder that authors confuse with the total width. |
-| 13 · Label space across scenes | Open | [#113](https://github.com/hmdfrds/glideboard/issues/113) needs a long caption beside a short one. Compare fixed and measured label widths and inspect any change in units per minute. |
+| 13 · Label space across scenes | Open | For [#113](https://github.com/hmdfrds/glideboard/issues/113), try a long caption beside a short one. Compare fixed and measured label widths and inspect any change in units per minute. |
 | 16 · Padded label background | Defer | There is one backing rule. Reopen if changing the covered padding alone moves a connector. |
 | 18 · Outer and inner boxes | Open | [#108](https://github.com/hmdfrds/glideboard/issues/108) needs the requested box and the fitted rectangle at 400 × 236. Compare a centred square with a stretched one and trace both bounds. |
 | 19 · Constraint ancestry | Defer | One frame has one enclosing limit. Reopen if removing a centring group changes a label bound without an explanation. |
@@ -45,7 +45,7 @@ Use [the study](rulers.md) for the drawing, commands and evidence. A check here 
 
 | ID and idea | Decision | Check or next step |
 | --- | --- | --- |
-| 10 · Explicit override | Open | [#64](https://github.com/hmdfrds/glideboard/issues/64) can distinguish an override from an inherited property. Test removal and parent edits in that model before adopting inheritance. |
+| 10 · Explicit override | Open | [#64](https://github.com/hmdfrds/glideboard/issues/64) proposes tracing a mark and its paint argument. Before adopting inheritance, compare the owners after a parent edit with and without an equal override. |
 | 21 · Three station colours | Defer | Neither trip uses a marker with a letter and an adjacent name. Reopen when all three must stay legible together in both themes. |
 | 22 · Local ink stack | Defer | Explicit arguments have lexical scope. Revisit when a nested override is needed and can leak onto the next label. |
 | 24 · Inherited label width | Defer | Only paint is forwarded here. Reopen for a parent width change that must spare a locally sized inset. |
@@ -87,16 +87,16 @@ Use [the study](rulers.md) for the drawing, commands and evidence. A check here 
 | 64 · Reflowing explanation | Open | Check a complete reading at 320 CSS pixels and actual zoom. An SVG viewBox alone cannot establish access without sideways scrolling. |
 | 79 · Text contrast rounding | [Check](../tools/rulers/contrast.py) · [#124](https://github.com/hmdfrds/glideboard/issues/124) | Flag a label ratio just below 4.5 even though it displays as 4.50. Inspect both inputs and export the passing neighbour. |
 | 80 · Contrast beside an arrow | [Check](../tools/rulers/contrast.py) · [#124](https://github.com/hmdfrds/glideboard/issues/124) | Evaluate three arrow strokes against the band beneath them. Catch a missing or narrower band. Other marks still need separate checks. |
-| 81 · Forced colours | Open | [#25](https://github.com/hmdfrds/glideboard/issues/25) needs a forced-colour run with a visible selected key after decoration is removed. Two authored palettes cannot stand in for that mode. |
-| 83 · Keyboard focus | Open | [#25](https://github.com/hmdfrds/glideboard/issues/25) needs Tab and reverse Tab at each zoom with a fixed toolbar. Check both the focused target and its indicator. |
-| 84 · Pointer bounds | Open | [#25](https://github.com/hmdfrds/glideboard/issues/25) needs measured click regions and adjacent actions at different zoom levels. A large drawing alone cannot establish pointer access. |
+| 81 · Forced colours | Open | Compare the [#25](https://github.com/hmdfrds/glideboard/issues/25) device checks with a forced-colour run. Check that the selected key remains visible after removing decoration. Two authored palettes cannot stand in for that mode. |
+| 83 · Keyboard focus | Open | Try Tab and Shift+Tab from [#25](https://github.com/hmdfrds/glideboard/issues/25) at several zoom levels with a fixed toolbar. Check both the focused target and its indicator. |
+| 84 · Pointer bounds | Open | Alongside the [#25](https://github.com/hmdfrds/glideboard/issues/25) pointer checks, measure click regions and adjacent actions at different zoom levels. A large drawing alone cannot establish pointer access. |
 | 89 · Pan or crop | Open | Compare a 30-unit pan in a preview with a fixed export. Vertical reading scroll cannot establish that a drawing is pannable. |
 
 ## Keep drawing bounds honest
 
 | ID and idea | Decision | Check or next step |
 | --- | --- | --- |
-| 59 · Shape and text clearance | Open | [#96](https://github.com/hmdfrds/glideboard/issues/96) needs a longer label near a sibling. Check the text box and arrow contact before inferring clearance from the shape alone. |
+| 59 · Shape and text clearance | Open | Try a longer label near a sibling in [#96](https://github.com/hmdfrds/glideboard/issues/96). Check the text box and arrow contact before inferring clearance from the shape alone. |
 | 67 · Dash cycles | Defer | The examples use continuous lines. Reopen for a route that needs an odd-length dash pattern and test both halves of its cycle. |
 | 68 · Arrowhead units | Defer | A fixed head is sufficient for the trial. Reopen if one stroke edit must scale some heads while leaving others fixed. |
 | 69 · Constant strokes | Open | [#80](https://github.com/hmdfrds/glideboard/issues/80) checks a point outline in page units. Test a transformed route with moving endpoints and preserved stroke width independently. |
@@ -149,7 +149,7 @@ Use [the study](rulers.md) for the drawing, commands and evidence. A check here 
 | 41 · Competing bindings | Defer | The trial forwards one paint per property. Reopen if two live sources can target the same property and both spans must be reported. |
 | 42 · History-independent threshold | Open | Compare a fresh 201 with a return from 202 on a live threshold. Navigating between two keys alone cannot establish threshold behaviour. |
 | 44 · Ordered style changes | Defer | The proposed sheet in [#113](https://github.com/hmdfrds/glideboard/issues/113) compares independent samples. Revisit with [#114](https://github.com/hmdfrds/glideboard/issues/114) when a sequence needs holding periods and exact change positions. |
-| 82 · Reduced motion | Open | [#114](https://github.com/hmdfrds/glideboard/issues/114) needs a real transition and two motion preferences. Verify the same final words, key and geometry in the static result. |
+| 82 · Reduced motion | Open | Try one requested step in [#114](https://github.com/hmdfrds/glideboard/issues/114) with and without reduced motion. Check that the immediate result preserves the same words, key and geometry. |
 
 ## Preserve context across pages
 
