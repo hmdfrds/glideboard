@@ -102,7 +102,24 @@ test "the corner of a rounded label is clear until it covers the whole tip" {
     assert !covers(p, pill, side)
     let bare = ui.PaintRect { fill: ui.Color.from_rgb(0xabcdef, 0.0), ..pill }
     assert !covers(p, bare, tip)
-    let both = Arrow { edge: 2, tips: [side, tip] }
-    assert hidden_head(p, Frame { cards: [pill] }, [both], []) is .Some(_)
-    assert hidden_head(p, Frame { groups: [pill] }, [both], []) is .None
+    let both: Vec<Arrow> = [Arrow { edge: 2, tips: [side, tip] }]
+    assert hidden_head(p, Frame { cards: [pill] }, both, []) is .Some(_)
+    assert hidden_head(p, Frame { groups: [pill] }, both, []) is .None
+}
+
+test "only the outer edge of the opaque stroke covers the last half point" {
+    let p = Page { x: 0.0, y: 0.0, w: 30, h: 20 }
+    let ink = ui.Color.from_rgb(0xabcdef, 1.0)
+    let card = ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 20.0, 20.0), radius: 3.0, fill: ink, border_w: 1.0, border_color: ink }
+    let tip = Tip { a: Dot { x: 20.0, y: 10.0 }, b: Dot { x: 10.0, y: 5.2 }, c: Dot { x: 10.0, y: 14.8 }, rgb: 0 }
+    assert covers(p, card, tip)
+    assert !covers(p, ui.PaintRect { border_color: ui.Color.from_rgb(0xffffff, 0.0), ..card }, tip)
+    assert !covers(p, card, Tip { a: Dot { x: 20.01, y: 10.0 }, ..tip })
+    let s = "a: A { left: 0; top: 0 }\nb: B { left: 260; top: 0 }\nc: C { left: 160; top: 0 }\na -> b"
+    for dark in [false, true] {
+        let hidden = drawing(s, dark)
+        assert hidden.text == "" && hidden.why.contains("A card hides an arrowhead of arrow 1")
+        let clear = drawing(s.replace("160; top: 0", "160; top: 70"), dark)
+        assert clear.why == "" && clear.text.contains("Arrow from &quot;A&quot; to &quot;B&quot;.")
+    }
 }

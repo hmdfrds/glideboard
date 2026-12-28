@@ -104,19 +104,36 @@ def controls(page, record):
 # Capture visible ink using the same device scale on each side. The two
 # renderers rasterize glyphs differently. A solid fill must fail the probe.
 PROBE = r"""
+const statusLine = document.createElement("pre");
+document.body.appendChild(statusLine);
+let current = {};
+function stage(name, step) {
+  current = {name, step};
+  statusLine.textContent = JSON.stringify(current);
+}
+function loadImage(name, kind, data) {
+  stage(name, kind);
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(Error("image load failed"));
+    image.src = "data:image/" + kind + ";base64," + data;
+  });
+}
 async function measure() {
   const rows = [];
   for (const [name, png, data, encodedScene, dx, dy] of cases) {
+    stage(name, "geometry");
     const scene = JSON.parse(atob(encodedScene));
-    const native = new Image();
-    const picture = new Image();
-    native.src = 'data:image/png;base64,' + png;
-    picture.src = 'data:image/svg+xml;base64,' + data;
-    await Promise.all([native.decode(), picture.decode()]);
+    const native = await loadImage(name, "png", png);
+    const picture = await loadImage(name, "svg+xml", data);
+    stage(name, "inline SVG");
     const xml = new TextDecoder().decode(Uint8Array.from(atob(data), c => c.charCodeAt(0)));
     const svg = document.importNode(new DOMParser().parseFromString(xml, 'image/svg+xml').documentElement, true);
     document.body.appendChild(svg);
+    stage(name, "fonts");
     await document.fonts.ready;
+    stage(name, "selection");
     const labels = [...svg.querySelectorAll("text")];
     const selected = labels.filter(t => {
       const r = document.createRange();
@@ -135,6 +152,7 @@ async function measure() {
       ctx.drawImage(image, 0, 0, c.width, c.height);
       return ctx;
     };
+    stage(name, "ink");
     const a = paint(native, 1), b = paint(picture, s);
     const ink = (ctx, x, y, w, h) => {
       const r = ctx.getImageData(Math.ceil(x * s), Math.ceil(y * s),
@@ -165,11 +183,11 @@ async function measure() {
     svg.remove();
     a.canvas.width = b.canvas.width = 1;
   }
-  const out = document.createElement("pre");
-  out.textContent = JSON.stringify(rows);
-  document.body.replaceChildren(out);
+  statusLine.textContent = JSON.stringify(rows);
 }
-measure();
+measure().catch(error => {
+  statusLine.textContent = JSON.stringify({...current, error: error.message});
+});
 """
 
 
@@ -199,8 +217,14 @@ def probe(program, shell, tmp):
             controls(page, rec)
             shots.append([rec["png"], b64((work / rec["png"]).read_bytes()), b64(raw.encode()),
                           b64(json.dumps(rec, ensure_ascii=True).encode("ascii")), dx, dy])
+        if name == "nursery":
+            broken = work / "bad-png"
+            broken.mkdir()
+            result = run_probe(shell, broken, [["bad.png", b64(b"broken"), *shots[0][2:]]], PROBE)
+            require(result == {"name": "bad.png", "step": "png", "error": "image load failed"},
+                    f"wrong bad PNG diagnostic {result}")
         results = run_probe(shell, work, shots, PROBE)
-        require(len(results) == 4, "missing browser result")
+        require(isinstance(results, list) and len(results) == 4, f"{name} browser check stopped at {results}")
         for result, rec in zip(results, reports):
             png, w, h, selected, visible, failures, blank = result
             require((png, w, h) == (rec["png"], rec["width"], rec["height"]), str(result))

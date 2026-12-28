@@ -104,20 +104,27 @@ priv fn hundredths(x: f32) -> f64 {
     if x < 0.0 { -distance } else { distance }
 }
 
-/// A rounded rectangle is convex. A single opaque fill covering all three
+/// A rounded rectangle is convex. A single opaque card covering all three
 /// vertices hides the whole head, even if the arrow belongs to another label.
 priv fn covers(p: Page, m: ui.PaintRect, tip: Tip) -> bool {
     if m.fill.a < 0.999 { return false }
     let (a, round) = outline(p, m)
     let (x, y) = (hundredths(a.x), hundredths(a.y))
     let (w, h) = (hundredths(a.w), hundredths(a.h))
+    // The border is centred on the box. Its outer arc has the same
+    // centre as the inner one. A square corner keeps its miter.
+    let edge = if m.border_w > 0.0 && m.border_color.a >= 0.999 { hundredths(m.border_w) / 2.0 } else { 0.0 }
     let r = std.num.min(hundredths(round), std.num.min(w, h) / 2.0)
+    let outer = r + edge
     for v in [tip.a, tip.b, tip.c] {
         let u = hundredths(v.x - p.x) - x
         let z = hundredths(v.y - p.y) - y
-        let dx = std.num.max(0.0, std.num.max(r - u, u - (w - r)))
-        let dy = std.num.max(0.0, std.num.max(r - z, z - (h - r)))
-        if dx * dx + dy * dy > r * r { return false }
+        if u < -edge || z < -edge || u > w + edge || z > h + edge { return false }
+        if r > 0.0 {
+            let dx = std.num.max(0.0, std.num.max(r - u, u - (w - r)))
+            let dy = std.num.max(0.0, std.num.max(r - z, z - (h - r)))
+            if dx * dx + dy * dy > outer * outer { return false }
+        }
     }
     true
 }

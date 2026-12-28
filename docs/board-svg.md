@@ -38,7 +38,7 @@ The title gives the board and chosen scene. The reader uses `Now` for an untitle
 
 If a single opaque card or caption background covers all three corners of an arrowhead, the command refuses the picture. Try moving the cards apart or shortening the label. For example, two cards 100 points wide with left edges at 0 and 140 leave only 40 points for the word `warehouse` and the arrow. Moving the second card to 260 clears the head. A warning alone could be missed by a person receiving just the picture.
 
-The check uses the rounded corners in the emitted geometry. It cannot guarantee a clear route. Overlapping shapes can hide parts of a path together and low contrast can obscure a line. See [#96](https://github.com/hmdfrds/glideboard/issues/96) for native routing.
+The check uses the rounded corners and the full extent of an opaque border in the emitted geometry. It cannot guarantee a clear route. Overlapping shapes can hide parts of a path together and low contrast can obscure a line. See [#96](https://github.com/hmdfrds/glideboard/issues/96) for native routing.
 
 Reversing an arrow in an automatically arranged board can change its ranks. Pin the positions to compare just the direction. The [nursery](../examples/boards/nursery.board) uses three pinned cards. The [market](../examples/boards/market.board) includes groups, columns, code, a note and two separate sales.
 
@@ -78,6 +78,8 @@ Run the following with a local Chromium headless shell. The [print verification 
 python tools/check_board_pictures.py ./boardsvg.exe PATH_TO_HEADLESS_SHELL
 ```
 
-A separate window host paints the nursery and market at 1× and 2× in Light and Dark. It saves a PNG and reports the settled geometry for each. Align the first outline once, then compare rectangle bounds, text origins, advances, baselines and arrow tips within 0.02 points for rounding. A shifted box, deleted label or missing head must fail. A browser selects the SVG text and checks for visible ink in both images around words with at least two consecutive ASCII letters. A blank canvas must fail the ink requirement.
+A separate window host paints the nursery and market at 1× and 2× in Light and Dark. It saves a PNG and reports the settled geometry for each. Align the first outline once, then compare rectangle bounds, text origins, advances, baselines and arrow tips within 0.02 points for rounding. A shifted box, deleted label or missing head must fail. A browser selects the SVG text and checks for visible ink in both images around words with at least two consecutive ASCII letters. A blank canvas must fail the ink requirement. A damaged PNG must identify its name and the failed loading stage.
+
+The Chromium probe uses image load events before drawing to a canvas. Waiting on both `decode()` promises left the first pair unfinished in the headless shell with a virtual clock. With the same saved inputs, waiting on load events completed all eight comparisons. Each step records its name before waiting, so a timeout identifies the last operation.
 
 These checks allow font rasterization to vary. They do not prove identical pixels, a reader's understanding or assistive technology support.

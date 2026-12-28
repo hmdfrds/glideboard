@@ -260,6 +260,16 @@ def covered_tips(program):
             assert (tip_x > right if end == "B" else tip_x < left), "wrong or hidden direction"
 
 
+def repeated_name(program):
+    """Repeated names grow much faster in XML than in the source."""
+    note = "n: |md\n  ok\n|\nn.label: " + "&" * 4096 + "\n"
+    lines = [f"n -> n: label{k}\n" for k in range(102)]
+    text, notices = export(program, "-", data=(note + "".join(lines[:100])).encode())
+    assert 4_000_000 < len(text.encode()) <= 4 * 1024 * 1024
+    assert notices.count("Not drawn,") == 100
+    refused(program, 1, "larger than 4 MiB", "-", data=(note + "".join(lines)).encode())
+
+
 def market(program):
     path = str(BOARDS / "market.board")
     for theme in ("light", "dark"):
@@ -346,6 +356,7 @@ def main():
     noticed = controls(page)
     reversal(program)
     covered_tips(program)
+    repeated_name(program)
     market(program)
     omissions(program)
     hostile(program)
