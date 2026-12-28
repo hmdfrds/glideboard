@@ -30,7 +30,7 @@ def glyph(dots, letter, px):
     left, right, top, bottom = min(xs), max(xs), min(ys), max(ys)
     w, h = right - left + 1, bottom - top + 1
     assert .45 * px <= h <= px + 2
-    # A few isolated dots or a substitute rectangle are insufficient.
+    # Sparse pixels cannot establish a stem. I only has one narrow stroke.
     assert len(set(ys)) >= .90 * h
     if letter == "I":
         assert .035 * px <= w <= .22 * px and len(dots) >= .035 * px * h
@@ -53,6 +53,8 @@ def glyph(dots, letter, px):
 
 def placement(root, width, scale, frame_width, height, baseline, px):
     group, = root.findall(NS + "g")
+    # These single-letter pages have no swatch key or other painting after the frame.
+    assert root[-1] is group and len(group) == 3, "later paint could cover the letter"
     label, = group.findall(f".//{NS}text[@data-path='letter']")
     assert root.get("viewBox") == f"0 0 {width} {root.attrib['height']}"
     defs, clip = group[0], group[2]
@@ -63,7 +65,7 @@ def placement(root, width, scale, frame_width, height, baseline, px):
     assert set(rect.attrib) == {"width", "height"}
     near([rect.get("width"), rect.get("height")], [float(frame_width * scale), float(height * scale)])
     backing = clip[1]
-    assert clip[2] is label
+    assert len(clip) == 3 and clip[2] is label
     # A relative displacement can move the visible letter while x and y still match.
     assert set(label.attrib) == {"id", "data-path", "x", "y", "font-size", "text-anchor", "fill",
                                  "{http://www.w3.org/XML/1998/namespace}space"}
@@ -157,6 +159,12 @@ def check(run, before):
                     metrics = (width, scale, frame_width, height, baseline, px)
                     placement(root, *metrics)
                     group, = root.findall(NS + "g")
+                    cover = ET.SubElement(root, NS + "rect", width="100%", height="100%", fill=root[2].attrib["fill"])
+                    must_fail(placement, root, *metrics)
+                    root.remove(cover)
+                    root.insert(3, cover)  # Behind the caption and the frame.
+                    placement(root, *metrics)
+                    root.remove(cover)
                     rect = group[0][0][0]
                     rect.set("x", str(width))
                     must_fail(placement, root, *metrics)
