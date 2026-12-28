@@ -99,6 +99,34 @@ Names and words can use any letters. `Größe -> Töpfe` joins two cards. The re
 
 To find an arrow, the reader looks at each byte and cuts the text only at `<` or `-`, where one can begin. In UTF-8 these two bytes are never part of another letter. A search for each arrow sign on its own would walk the text four times and need a rule for which sign comes first. Reconsider this if an arrow sign outside ASCII is added.
 
+## Names in quotation marks
+
+A name between quotation marks can have any sign in it, and a word such as `left` is then a name like any other.
+
+```text
+"v1.2": Release
+shop: { "East; West": Stall }
+shop."East; West" -> "v1.2": sells
+```
+
+| Written | `Node.id` | Words on the card |
+|---|---|---|
+| `Seed bed` or `"Seed bed"` | `Seed bed` | Seed bed |
+| `"v1.2"` | `"v1.2"` | v1.2 |
+| `v1.2` | `v1.2`, the card `2` in the card `v1` | 2 |
+| `shop."East; West"` | `shop."East; West"` | East; West |
+| `"style"` | `"style"` | style |
+
+An id is the path of the card in one spelling. A name in it has quotation marks when a line such as `name.left: 5` would not reach it without them, or when the name is `style`. So give an edit the id as `read` returns it, and compare ids as they are. For a person use `Node.words`: the words of the card, or its path without quotation marks when it has none. `Board.find` also takes the name without its marks. When both `"v1.2"` and `v1.2` are there, `v1.2` finds the second.
+
+- For dots, colons and arrows, quotation marks open only where a name begins: at the start, behind a dot or behind an arrow. `5" pipe -> can` is an arrow between two cards.
+- For `;`, `{`, `}`, `#` and `|` every quotation mark in the line counts, as before. So one `"` inside a name hides those signs behind it: `19" rack: Rack { a }` is one card with the words `Rack { a }`. [#163](https://github.com/hmdfrds/glideboard/issues/163) is about one rule for both.
+- White space around a name is no part of it. This holds for all white space that Unicode knows, such as a no-break space, and also around a dot: `bed . left: 5` places the card `bed`. Between quotation marks it stays.
+- An edit is refused when a `"` inside a name leaves one of these signs outside of the marks. An example is the label `a; b` for the card `5" pipe`.
+- A card needs a name. `"": x`, `.b: x`, `a.: x` and `a -> ""` are reported, as is a name that ends with a dot, such as `Seeds etc.`
+
+**Decision ([#146](https://github.com/hmdfrds/glideboard/issues/146)).** The id of D2 is a path with quotation marks where they are needed too (v0.12.0, `d2graph/d2graph.go`, `objectID`). It writes `style` bare, where this one keeps the marks, because an edit here is a line of text. Taking the marks off would give `"v1.2"` and the card `2` in `v1` the same id. A list of names as id is clear, but it changes a public type for every caller. One function finds dots, colons and arrows outside of quotation marks for the reader and the editor, so the two agree on them. To learn whether a name needs marks, the reader reads a line with it, so there is no second list of special signs.
+
 ## Where scenes begin
 
 A scene is a changed copy of the board. `scenarios` and `steps` begin scenes only outside of every card. In a card they are names like any other.
@@ -263,7 +291,7 @@ A change of a value keeps every remark. Tidy still takes a whole line away, also
 **When no try works**, `edited` returns the text as it was and `applied` returns `.None`. This holds for all edits of one call together, so a card never gets half a place. `State.on` gives no `Write` then, and none when the text says so already. So after a save that failed, call `s.take` with the text of the file. Then the same action gives a `Write` again. These are refused:
 
 - a card or a scene that is gone, and an edit for a scene whose name is there twice or stands in another scene or card. The view also refuses it for a scene without a name,
-- a card whose name has `;`, `{`, `}` or ` #` in it, begins with `#`, begins or ends with a space, or is `style`. [#146](https://github.com/hmdfrds/glideboard/issues/146) is about names in quotation marks,
+- some changes of a card whose name has a quotation mark in it. [Names in quotation marks](#names-in-quotation-marks) says which,
 - a key other than `label`, `style.fill`, `left` and `top`, a place that is no number (`nan`, `inf` and a number that is too large are none), a label with a line break, and one that begins with `"` or has `"` beside a sign that needs quotation marks around the whole value (`{`, `}`, `;`, `#`, `|`, `:`, a space at an end),
 - a new statement in a scene without its closing bracket, or a line that would fall into a box or a block without its end.
 

@@ -232,3 +232,75 @@ test "scene words directly in a scene are left out, and reported when they have 
     std.test.assert_eq_str("both", std.text.join([told(z) for z in b.scenes], " / "), "a |  / a c |  / a d | ")
     assert b.bad.len() == 0
 }
+
+// Every card with its words, and every arrow with its own.
+fn said(s: Scene) -> str {
+    let all = ["${n.id}=${n.label}" for n in s.nodes]
+    for e in s.edges { all.push("${s.nodes[e.from].id}>${s.nodes[e.to].id}=${e.label}") }
+    std.text.join(all, " / ")
+}
+
+test "names in quotation marks are names of any signs, and marks that nothing needs make no other card" {
+    for (text, want) in [
+        ("\"Seed bed\": One\nSeed bed.left: 5", "Seed bed=One"), ("\"v1.2\": One\nv1.2: Two", "\"v1.2\"=One / v1=v1 / v1.2=Two"),
+        ("shop.\"East; West\".left: 5\nshop: { \"East; West\": Stall }", "shop=shop / shop.\"East; West\"=Stall"), ("\"Bed: north\": Beds", "\"Bed: north\"=Beds"),
+        ("\"a -- b\"", "\"a -- b\"=a -- b"), ("\"a->b\".style.fill: red", "\"a->b\"=a->b"), ("\" a \": One", "\" a \"=One"), ("a.\"b.style.c\": d", "a=a / a.\"b.style.c\"=d"),
+        ("a -> \"b: c\": words", "a=a / \"b: c\"=b: c / a>\"b: c\"=words"), ("\"a -> b\" -> \"c -- d\"", "\"a -> b\"=a -> b / \"c -- d\"=c -- d / \"a -> b\">\"c -- d\"="),
+        ("\"a\" -> \"b\"", "a=a / b=b / a>b="), ("a -- \"b: c\" <- \"d.e\"", "a=a / \"b: c\"=b: c / \"d.e\"=d.e / a>\"b: c\"= / \"d.e\">\"b: c\"="),
+        ("5\" pipe -> 6\" can", "5\" pipe=5\" pipe / 6\" can=6\" can / 5\" pipe>6\" can="), ("a <- \"b: c\"", "a=a / \"b: c\"=b: c / \"b: c\">a="), ("a -> \"b", "a=a / \"b=\"b / a>\"b="),
+        ("\"Seed bed\": One\n\"Seed bed\": null", ""), ("\"v1.2\": One\n\"v1: Two\n\"v1: null", "\"v1.2\"=One"), ("\"v1.2\": |md Beans |", "\"v1.2\"="), ("5\" pipe -> can", "5\" pipe=5\" pipe / can=can / 5\" pipe>can="), ("\"Größe: ö\" -- ö", "\"Größe: ö\"=Größe: ö / ö=ö / \"Größe: ö\">ö=")
+    ] {
+        let b = read(text)
+        assert b.bad.len() == 0
+        std.test.assert_eq_str(text, said(b.scenes[0]), want)
+        // Every id is its own spelling, so what an edit writes is read as the same card.
+        for n in b.scenes[0].nodes { std.test.assert_eq_str(text, path(n.id), n.id) }
+    }
+    for (text, why) in [("\"\": x", "a name is missing before \":\" or beside a \".\""), ("\"\".b: x", "a name is missing before \":\" or beside a \".\""), (".b: x", "a name is missing before \":\" or beside a \".\""), ("a.\"\": x", "a name is missing before \":\" or beside a \".\""), ("a..left: 5", "a name is missing before \":\" or beside a \".\""), ("a -> b.", "an arrow needs a name on both sides"), ("a -> \"\"", "an arrow needs a name on both sides")] {
+        let b = read(text)
+        assert b.bad.len() == 1 && !b.scenes[0].nodes.any(|n| nameless(n.id))
+        std.test.assert_eq_str(text, b.bad[0].1, why)
+    }
+    assert read("\u{a0}\na").bad.len() == 0
+    std.test.assert_eq_str("words", read("shop.\"East; West\": |md Beans |").scenes[0].nodes[1].words(), "shop.East; West")
+}
+
+test "a word has its meaning only without quotation marks" {
+    for (text, want) in [
+        ("\"title\": T\n\"direction\": D\n\"scenarios\": { late: { a } }", "title=T / direction=D / scenarios=scenarios / scenarios.late=late / scenarios.late.a=a"),
+        ("a: { \"left\": 1; \"label\": L; \"shape\": blob }", "a=a / a.left=1 / a.label=L / a.shape=blob"), ("a.\"left\": 1", "a=a / a.left=1"),
+        ("\"style\": Y\n\"style\".left: 3", "\"style\"=Y"), ("a.\"style\".fill: red", "a=a / a.\"style\"=style / a.\"style\".fill=red")
+    ] {
+        let b = read(text)
+        assert b.bad.len() == 0 && b.scenes.len() == 1
+        std.test.assert_eq_str(text, said(b.scenes[0]), want)
+    }
+    let table = read("t: { shape: sql_table; \"left\": int; id: int }").scenes[0].nodes[0].clone()
+    assert [c.0.clone() for c in table.columns] == ["left", "id"] && table.left is .None
+}
+
+test "white space around a name is no part of it, whichever Unicode has" {
+    for gap in [" ", "\t", "\u{a0}", "\u{2003}", "\u{3000}", " \u{a0} "] {
+        std.test.assert_eq_str("line", said(read("a${gap}: One\n${gap}a.left: 5\na${gap}->${gap}b\nc${gap}.${gap}d").scenes[0]), "a=One / b=b / c=c / c.d=d / a>b=")
+    }
+    let spaced = read("a . left: 5\na. style . fill: red\na: { style. fill: blue; b . top: 3 }").scenes[0].clone()
+    std.test.assert_eq_str("settings", said(spaced), "a=a / a.b=b")
+    assert spaced.nodes[0].left == .Some(5.0) && spaced.nodes[0].color == "blue" && spaced.nodes[1].top == .Some(3.0)
+    // Also between an arrow or a dot and the mark that opens there.
+    std.test.assert_eq_str("before marks", said(read("\u{a0}\"a: b\": One\nc ->\u{a0}\"d -> e\"\nc.\u{3000}\"f.g\"").scenes[0]), "\"a: b\"=One / c=c / \"d -> e\"=d -> e / c.\"f.g\"=f.g / c>\"d -> e\"=")
+    // Between marks it stays, and so does a gap inside of a name.
+    std.test.assert_eq_str("marks", said(read("\"a\u{a0}\"\nö\u{a0}ö").scenes[0]), "\"a\u{a0}\"=a\u{a0} / ö\u{a0}ö=ö\u{a0}ö")
+}
+
+// The scene and the card that a name means.
+fn found(b: Board, name: str) -> str { if b.find(name) is .Some(got) { "${got.0} ${got.1}" } else { "nothing" } }
+
+test "a scene and a search know a name with and without its marks" {
+    let b = read("\"v1.2\": One\nscenarios: { \"late; dusk\": { \"v1.2\": Two; \"v1.2\" -> b } }")
+    assert b.scenes[1].name == "late; dusk" && b.scenes[1].label == "late; dusk"
+    std.test.assert_eq_str("scene", said(b.scenes[1]), "\"v1.2\"=Two / b=b / \"v1.2\">b=")
+    for name in ["v1.2", "\"V1.2\"", "one"] { std.test.assert_eq_str(name, found(b, name), "0 \"v1.2\"") }
+    // With both, the whole id counts first.
+    let both = read("\"v1.2\": One\nv1.2: Two")
+    assert found(both, "v1.2") == "0 v1.2" && found(both, "\"v1.2\"") == "0 \"v1.2\""
+}

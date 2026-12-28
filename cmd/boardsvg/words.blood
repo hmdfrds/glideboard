@@ -5,7 +5,7 @@ namespace boardsvg
 /// Qualify repeated labels by source ID. A literal label may already contain
 /// that suffix. Number the entire list in that rare case to keep it unique.
 priv fn names_of(s: board.Scene) -> Vec<str> {
-    let labels = [plain_name(n) for n in s.nodes]
+    let labels = [n.words() for n in s.nodes]
     let names: Vec<str> = []
     for i in 0..labels.len() {
         let repeated = false
@@ -18,8 +18,6 @@ priv fn names_of(s: board.Scene) -> Vec<str> {
     }
     names
 }
-
-priv fn plain_name(n: board.Node) -> str { if n.label != "" { n.label.clone() } else { n.id.clone() } }
 
 priv fn sentence(mut words: str) {
     if !words.ends_with(".") && !words.ends_with("?") && !words.ends_with("!") && !words.ends_with("…") {

@@ -89,11 +89,12 @@ test "only the card and the scene that are meant change" {
 }
 
 test "a change that cannot be said is not handed out, and nothing is seen of it" {
-    let text = "\"East; West\": Stall\nb: Bud"
+    // A new line would fall into the box whose bracket is missing (#156).
+    let text = "a: Stall\nb: {\n  c: Bud"
     let s = State.of(text)
-    s.at = "East; West"
-    assert s.on(.Name { words: "New" }) is .None && s.on(.Paint { color: "blue" }) is .None && s.text == text && s.now().nodes.len() == 2
-    assert s.on(.Hold { id: "East; West", x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None && s.on(.Pull { x: 30.0, y: 50.0 }) is .None
+    s.at = "a"
+    assert s.on(.Name { words: "New" }) is .None && s.on(.Paint { color: "blue" }) is .None && s.text == text && s.now().nodes.len() == 3
+    assert s.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None && s.on(.Pull { x: 30.0, y: 50.0 }) is .None
     assert s.on(.Drop) is .None && s.text == text && s.hand is .None && s.grab is .None
     // A scene without a name cannot be meant.
     let text = "a: Oak\nscenarios: { \"\": { a: Oak } }"
@@ -166,4 +167,14 @@ test "a quotation mark that a name holds already stays while somebody types, and
         std.test.assert_eq_str(seen, each(d.s.s, "label"), seen)
     }
     assert d.s.outs.len() == 2
+}
+
+test "a card with signs in its name can be named, painted and pulled" {
+    let s = State.of("\"East; West\": Stall\nb: Bud")
+    s.at = "\"East; West\""
+    assert s.on(.Name { words: "New" }) is .Some(.Write(_)) && s.on(.Paint { color: "blue" }) is .Some(.Write(_))
+    assert s.on(.Hold { id: s.at.clone(), x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None && s.on(.Pull { x: 30.0, y: 50.0 }) is .None
+    assert s.on(.Drop) is .Some(.Write(_)) && s.now().nodes.len() == 2
+    let n = s.now().nodes[0].clone()
+    assert n.label == "New" && n.color == "blue" && n.left == .Some(30.0) && n.top == .Some(50.0)
 }

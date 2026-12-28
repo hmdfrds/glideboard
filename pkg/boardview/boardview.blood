@@ -180,7 +180,7 @@ pub fn State.on(mut s: State, move msg: Msg) -> Option<Out> {
             s.fit = true
             return .Some(.Enter { link: s.now().nodes[ix].link.clone() })
         }
-        .Ask => if s.now().nodes.find_index(|n| n.id == s.at) is .Some(ix) { let n = s.now().nodes[ix].clone(); return .Some(.Ask { id: n.id.clone(), words: if n.label != "" { n.label.clone() } else { n.id.clone() } }) }
+        .Ask => if s.now().nodes.find_index(|n| n.id == s.at) is .Some(ix) { let n = s.now().nodes[ix].clone(); return .Some(.Ask { id: n.id.clone(), words: n.words() }) }
         .Look(cam) => { s.cam = cam; s.fit = false }
         .Hold { id, x, y, left, top, cam } => {
             // A new press ends the last one, whatever it hits.

@@ -152,7 +152,7 @@ test "a remark and the ends of the lines stay" {
 
 test "what cannot be said without another change is refused, and a batch is made whole or not at all" {
     for (text, scene, id, key, value) in [
-        // The name would end at its `;`, also when a box with the first part of it exists.
+        // The id of this card has quotation marks. Without them there is no such card.
         ("\"East; West\": Stall", "", "East; West", "label", "New"), ("\"East; West\": Stall\nEast; West", "", "East; West", "label", "New"),
         ("a: One", "", "gone", "label", "New"), ("a: One", "", "a", "label", "New\nb: Two"), ("a: One", "", "a", "left", "wide"), ("a: One", "", "a", "shape", "oval"),
         ("a: One\nsteps: { late: { b }; late: { c } }", "late", "a", "left", "7"), ("a: One\nsteps: { late: { a: null } }", "late", "a", "left", "7")
@@ -281,4 +281,40 @@ test "words with a quotation mark are written exactly, or the edit is refused" {
     for words in ["\"", "\"East\"", "\"Big\" pot", "6\"; b", "6\" # x", "6\": x", " 6\"", "6\" "] {
         assert applied(text, [.Set { scene: "", id: "a", key: "label", value: words.clone() }]) is .None && put(text, "a", "label", words) == text
     }
+}
+
+test "every card can be changed by its id, whatever signs its name has" {
+    let text = "Seed bed\n\"v1.2\"\nv1.2\nshop.\"East; West\"\n\"style\"\n\"a -> b\"\n\"Bed: north\"\n\"#1\"\n\"a: x #b\"\n\" a \"\na: { \"left\" }"
+    let was = read(text).scenes[0].clone()
+    assert was.nodes.len() == 14
+    for ix in 0..was.nodes.len() {
+        for (key, first, next) in [("left", "7", "8"), ("style.fill", "red", "blue"), ("label", "New", "Newer")] {
+            let one = put(text, was.nodes[ix].id, key, first)
+            // The next change takes the place of this one.
+            let two = put(one, was.nodes[ix].id, key, next)
+            assert two.split("\n").len() == one.split("\n").len()
+            for (out, value) in [(one, first.clone()), (two, next.clone())] {
+                let b = read(out)
+                assert b.bad.len() == 0 && b.scenes[0].nodes.len() == was.nodes.len()
+                for k in 0..was.nodes.len() {
+                    let (n, o) = (b.scenes[0].nodes[k].clone(), was.nodes[k].clone())
+                    std.test.assert_eq_str(out, n.id, o.id)
+                    let mine = match key { "left" => n.left == number(value), "label" => n.label == value, _ => n.color == value }
+                    assert mine == (k == ix)
+                }
+            }
+        }
+    }
+}
+
+test "a change finds its line and its scene in another spelling" {
+    assert put("\"Seed bed\".left: 5", "Seed bed", "left", "7") == "Seed bed.left: 7"
+    let text = "\"v1.2\"\nscenarios: { \"late; dusk\": { b } }"
+    let b = read(put(text, "\"v1.2\"", "left", "7", "late; dusk"))
+    assert b.scenes[0].nodes[0].left is .None && b.scenes[1].nodes[0].left == .Some(7.0) && b.scenes[1].nodes.len() == 2
+}
+
+test "Tidy leaves a card alone whose name only looks like a place" {
+    let text = "\"v1.left\": 5\na.\"top\": 6"
+    assert edited(text, [.Tidy]) == text && !placed(text) && edited("${text}\n\"v1.left\".left: 7", [.Tidy]) == text
 }

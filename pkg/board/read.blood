@@ -48,7 +48,8 @@ pub struct Scene { name: str, label: str, way: str = "", nodes: Vec<Node> = [], 
 
 pub struct Board { scenes: Vec<Scene> = [], bad: Vec<(u64, str)> = [] }
 
-/// One statement: `head: value`, and whether a `{` opens behind it. `from`, `at`: where in its line it begins and ends. `block`: the lines between two `|`.
+/// One statement: `head: value`, and whether a `{` opens behind it. `head` keeps its quotation marks, so a word such as `left` has its meaning
+/// only without them, as in D2 (v0.12.0, d2ast/keywords.go, Keyword; #146). `from`, `at`: where in its line it begins and ends. `block`: the lines between two `|`.
 /// `last`: the line it ends in, another than `line` only for a block. `quoted`: the value stood between quotation marks. Then it is always
 /// words, also when they are none or `null`, as in D2 (v0.12.0, d2parser/parse.go, parseValue).
 struct Part { head: str, value: str, opens: bool, closes: bool, line: u64, last: u64, from: u64, at: u64, block: Vec<str>, tongue: str, quoted: bool = false }
@@ -76,7 +77,7 @@ pub fn read(text: str) -> Board {
             .Skip => Within.Skip
             .Scenes => {
                 let base = b.scenes[0].clone()
-                b.scenes.push(Scene { name: p.head.clone(), label: if p.value != "" { p.value.clone() } else { p.head.clone() }, way: base.way, nodes: [Node { said: 0, ..n.clone() } for n in base.nodes], edges: base.edges })
+                b.scenes.push(Scene { name: unquoted(p.head), label: if p.value != "" { p.value.clone() } else { unquoted(p.head) }, way: base.way, nodes: [Node { said: 0, ..n.clone() } for n in base.nodes], edges: base.edges })
                 deep = stack.len()
                 Within.Root
             }
@@ -112,8 +113,7 @@ pub fn Board.names(b: Board) -> Vec<(str, str)> {
     for way in 0..3u64 {
         for z in b.scenes {
             for n in z.nodes {
-                let last = try { std.text.rfind(n.id, ".")? + 1 } catch { std.NotFound { .. } => 0 }
-                let own = match way { 0 => n.id.clone(), 1 => n.id[last..n.id.len].clone(), _ => n.label.clone() }
+                let own = match way { 0 => n.id.clone(), 1 => last_name(n.id), _ => n.label.clone() }
                 if own != "" { all.push((std.text.lower(own), n.id.clone())) }
             }
         }
@@ -183,15 +183,14 @@ fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>) -> 
             "height" | "near" | "tooltip" | "class" | "constraint" => return .Skip
             _ => {}
         }
-        if s.nodes[ix].shape is .Table { s.nodes[ix].columns.push((head.clone(), p.value.clone(), false)); return .Skip }
+        if s.nodes[ix].shape is .Table { s.nodes[ix].columns.push((unquoted(head), p.value.clone(), false)); return .Skip }
     } else if head == "direction" { s.way = p.value.clone(); return .Skip
     } else if head == "title" || head == "vars" || head == "classes" { return .Skip }
-    if head == "" { bad.push((p.line, "a name is missing before \":\"")); return .Skip }
+    if nameless(head) { bad.push((p.line, "a name is missing before \":\" or beside a \".\"")); return .Skip }
     // `null` takes a box away, with everything in it: so a scene can say that something is gone.
     if p.value == "null" && !p.quoted { if s.find(here, head) is .Some(ix) { s.drop(ix) }; return .Skip }
     // `signin.style.fill: red` speaks about a box that is there.
-    let styled: Option<u64> = try { .Some(std.text.find_from(head, ".style.", 0)?) } catch { std.NotFound { .. } => .None }
-    if styled is .Some(at) {
+    if outside(head, [".style."]) is .Some((at, _)) {
         let ix = s.need(here, head[0..at].clone(), p.line)
         s.style(.Node(ix), head[at + 7..head.len], p.value)
         return .Skip
@@ -221,8 +220,8 @@ fn Scene.arrow(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>) ->
     let made: Option<u64> = .None
     loop {
         let (at, next) = first_arrow(rest)
-        let name = rest[0..at].trim().clone()
-        if name == "" { bad.push((p.line, "an arrow needs a name on both sides")); return .Skip }
+        let name = trimmed(rest[0..at].clone())
+        if nameless(name) { bad.push((p.line, "an arrow needs a name on both sides")); return .Skip }
         let ix = s.need(here, name, p.line)
         if before is .Some(from) {
             let (a, b) = if sign == "<-" { (ix, from) } else { (from, ix) }
@@ -242,21 +241,89 @@ fn Scene.arrow(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>) ->
     if made is .Some(e) { .Edge(e) } else { .Skip }
 }
 
-fn first_arrow(text: str) -> (u64, str) {
+fn first_arrow(text: str) -> (u64, str) { outside(text, ["<->", "->", "<-", "--"]) ?? (text.len, "") }
+
+fn arrow_in(head: str) -> bool { outside(head, ["->", "<-", " -- "]) is .Some(_) }
+
+/// The first of these signs that does not stand between quotation marks, and where. Arrows, dots, `:` and `.style.` are all found here, so they
+/// cannot disagree about a name. Marks open only where a name begins, as in D2 (v0.12.0, d2parser/parse.go, parseString): at the start, behind a
+/// dot, behind an arrow or any other `>`. And only when a second one follows: `5" pipe -> can` is an arrow. Tests: "names in quotation marks …" (#146).
+fn outside(text: str, signs: Vec<str>) -> Option<(u64, str)> {
     let b: [u8] = text
-    for at in 0..text.len {
-        // Every sign begins with one of these two. At other bytes a cut could fall inside a letter such as `ö`, which stops the program (#144).
-        if b[at] != '<' && b[at] != '-' { continue }
-        for sign in ["<->", "->", "<-", "--"] { if text[at..text.len].starts_with(sign) { return (at, sign.clone()) } }
+    // Where the name between marks ends that was found last.
+    let to = 0u64
+    let begins = true
+    for (at, c) in text.char_indices() {
+        if at < to { continue }
+        if begins && b[at] == '"' {
+            let end = try { std.text.find_from(text, "\"", at + 1)? } catch { std.NotFound { .. } => at }
+            if end > at { to = end + 1; begins = false; continue }
+        }
+        // Every sign is ASCII. At other bytes a cut could fall inside a letter such as `ö`, which stops the program (#144).
+        if b[at] < 128 { for sign in signs { if text[at..text.len].starts_with(sign) { return .Some((at, sign.clone())) } } }
+        if !std.text.is_whitespace(c) { begins = b[at] == '.' || b[at] == '>' || b[at] == '-' && at > 0 && (b[at - 1] == '-' || b[at - 1] == '<') }
     }
-    (text.len, "")
+    .None
 }
 
-fn arrow_in(head: str) -> bool { head.contains("->") || head.contains("<-") || head.contains(" -- ") }
+/// The names of a path as they are written: `shop."v1.2"` has two.
+fn names(written: str) -> Vec<str> {
+    let all: Vec<str> = []
+    let rest = written.clone()
+    while outside(rest, ["."]) is .Some((at, _)) {
+        all.push(trimmed(rest[0..at].clone()))
+        rest = rest[at + 1..rest.len].clone()
+    }
+    all.push(trimmed(rest))
+    all
+}
+
+/// The same path without white space around its dots, so `a . left` places the card `a` as `a.left` does.
+fn tidied(written: str) -> str { std.text.join(names(written), ".") }
+
+/// Whether a name in this path is empty. The view takes the empty id for the ground, and D2 reports a dot with nothing behind it too (v0.12.0,
+/// d2parser/parse.go, parseKeyPath).
+fn nameless(written: str) -> bool { names(written).any(|name| unquoted(name) == "") }
+
+/// What a person reads for this card: its words, or its path without quotation marks when it has none, as a note.
+pub fn Node.words(n: Node) -> str { if n.label != "" { n.label.clone() } else { std.text.join([unquoted(name) for name in names(n.id)], ".") } }
+
+priv fn last_name(written: str) -> str { let all = names(written); unquoted(all[all.len() - 1]) }
+
+/// One spelling for each name, so that `Seed bed` and `"Seed bed"` are one card: without marks, unless the name would then be read as something
+/// else. An edit writes `id.left: 5`, so that is what is tried.
+fn spelled(written: str) -> str {
+    let name = unquoted(written)
+    if name == "style" || !reads_bare(name) { "\"${name}\"" } else { name }
+}
+
+priv fn reads_bare(name: str) -> bool {
+    let all: Vec<Part> = []
+    if cut("${name}.left: 5", 0, 0, mut all) is .Some(_) || all.len() != 1 { return false }
+    !arrow_in(all[0].head) && [unquoted(n) for n in names(all[0].head)] == [name.clone(), "left"]
+}
+
+/// A path in its one spelling. This is what `Node.id` holds.
+fn path(written: str) -> str { std.text.join([spelled(n) for n in names(written)], ".") }
+
+/// Without the white space at both ends, as Unicode counts it. `trim` knows only that of ASCII, and a pasted no-break space would make a second
+/// card that looks the same (#146).
+fn trimmed(text: str) -> str {
+    let from = text.len
+    let to = text.len
+    let gap = true
+    for (at, c) in text.char_indices() {
+        let white = std.text.is_whitespace(c)
+        if !white && from == text.len { from = at }
+        if white && !gap { to = at } else if !white { to = text.len }
+        gap = white
+    }
+    text[from..to].clone()
+}
 
 /// The box with this name, seen from where the line stands, or from the outside.
 fn Scene.find(s: Scene, here: Within, name: str) -> Option<u64> {
-    let full = if here is .Node(ix) { "${s.nodes[ix].id}.${name}" } else { name.clone() }
+    let full = if here is .Node(ix) { "${s.nodes[ix].id}.${path(name)}" } else { path(name) }
     s.nodes.find_index(|n| n.id == full)
 }
 
@@ -264,21 +331,24 @@ fn Scene.find(s: Scene, here: Within, name: str) -> Option<u64> {
 fn Scene.need(mut s: Scene, here: Within, name: str, line: u64) -> u64 {
     if s.find(here, name) is .Some(ix) { return ix }
     let up: Option<u64> = if here is .Node(ix) { .Some(ix) } else { .None }
-    for word in name.split(".") {
+    for written in names(name) {
+        let word = spelled(written)
         let id = if up is .Some(ix) { "${s.nodes[ix].id}.${word}" } else { word.clone() }
         let there = s.nodes.find_index(|n| n.id == id)
-        if there is .None { s.nodes.push(Node { id, up, label: word.clone(), line, said: LABEL | COLOR | LEFT | TOP }) }
+        if there is .None { s.nodes.push(Node { id, up, label: unquoted(written), line, said: LABEL | COLOR | LEFT | TOP }) }
         up = .Some(there ?? s.nodes.len() - 1)
     }
     up ?? 0
 }
 
 fn Scene.drop(mut s: Scene, ix: u64) {
-    let id = s.nodes[ix].id.clone()
-    let below = "${id}."
     let new: Vec<Option<u64>> = []
     let kept: Vec<Node> = []
-    for n in s.nodes { if n.id == id || n.id.starts_with(below) { new.push(.None) } else { new.push(.Some(kept.len())); kept.push(n.clone()) } }
+    // A box always stands behind the one it lies in.
+    for k in 0..s.nodes.len() {
+        let inside = if s.nodes[k].up is .Some(up) { new[up] is .None } else { false }
+        if k == ix || inside { new.push(.None) } else { new.push(.Some(kept.len())); kept.push(s.nodes[k].clone()) }
+    }
     for n in 0..kept.len() { if kept[n].up is .Some(up) { kept[n].up = new[up] } }
     let edges: Vec<Edge> = []
     for e in s.edges { if new[e.from] is .Some(from) && new[e.to] is .Some(to) { edges.push(Edge { from, to, ..e.clone() }) } }
@@ -335,7 +405,7 @@ fn parts(text: str, mut bad: Vec<(u64, str)>) -> Vec<Part> {
             if row < lines.len() { from = filled(lines[row], 0) + fence.len } else { bad.push((line, "the block has no \"${fence}\" at its end")) }
         }
         let last = std.num.min(row, lines.len() - 1)
-        all.push(Part { head: unquoted(words[0..words.len - 1].trim()), value: "", opens: false, closes: false, line, last, from: begin, at: lines[line].len, block: unindented(block), tongue })
+        all.push(Part { head: tidied(words[0..words.len - 1].clone()), value: "", opens: false, closes: false, line, last, from: begin, at: lines[line].len, block: unindented(block), tongue })
         if row < lines.len() { from = behind(lines[row], row, from, mut all, mut bad) }
     }
     all
@@ -420,10 +490,10 @@ fn cut(l: str, line: u64, begin: u64, mut all: Vec<Part>) -> Option<(u64, u64)> 
             continue
         }
         let words = l[from..at].trim().clone()
-        if words != "" || c == '{' {
-            let colon = words.find(":") ?? words.len
+        if trimmed(words) != "" || c == '{' {
+            let (colon, _) = outside(words, [":"]) ?? (words.len, "")
             let value = if colon < words.len { words[colon + 1..words.len].trim().clone() } else { "" }
-            all.push(Part { head: unquoted(words[0..colon].trim()), value: unquoted(value), opens: c == '{', closes: false, line, last: line, from, at, block: [], tongue: "", quoted: unquoted(value) != value })
+            all.push(Part { head: tidied(words[0..colon].clone()), value: unquoted(value), opens: c == '{', closes: false, line, last: line, from, at, block: [], tongue: "", quoted: unquoted(value) != value })
         }
         if c == '}' { all.push(Part { head: "", value: "", opens: false, closes: true, line, last: line, from: at, at, block: [], tongue: "" }) }
         if c == '#' { return .None }

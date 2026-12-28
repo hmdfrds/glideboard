@@ -26,7 +26,7 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str>
     let want = b.with(scene, id, key, value) ?? return .None
     if same(b, want) { return .Some(text.clone()) }
     let words = quoted(value) ?? return .None
-    for next in tries(text, scene, "${id}.${key}", words) { if same(read(next), want) { return .Some(next.clone()) } }
+    for next in tries(text, scene, id, key, words) { if same(read(next), want) { return .Some(next.clone()) } }
     .None
 }
 
@@ -70,10 +70,10 @@ priv fn Board.unnumbered(b: Board) -> Vec<Scene> { [Scene { nodes: [Node { line:
 /// 1. In the last statement that says it, so that the end of the line stays.
 /// 2. Behind everything of its scene; for all scenes: before the scenes.
 /// 3. On a line of its own right before the bracket of its scene; for all scenes: at the end of the text, where nothing comes later.
-priv fn tries(text: str, scene: str, name: str, value: str) -> Vec<str> {
+priv fn tries(text: str, scene: str, id: str, key: str, value: str) -> Vec<str> {
     let lines = [l.clone() for l in text.split("\n")]
     let ending = if lines.len() > 1 && lines[0].ends_with("\r") { "\r\n" } else { "\n" }
-    let line = "${name}: ${value}"
+    let line = "${id}.${key}: ${value}"
     let bad: Vec<(u64, str)> = []
     let heads: Vec<str> = []
     // Each as a line, and where in it.
@@ -85,7 +85,7 @@ priv fn tries(text: str, scene: str, name: str, value: str) -> Vec<str> {
     let busy: Option<u64> = .None
     let clean: Option<u64> = .None
     for p in parts(text, mut bad) {
-        let home = if scene == "" { heads.len() == 0 } else { heads.len() == 2 && (heads[0] == "scenarios" || heads[0] == "steps") && heads[1] == scene }
+        let home = if scene == "" { heads.len() == 0 } else { heads.len() == 2 && (heads[0] == "scenarios" || heads[0] == "steps") && unquoted(heads[1]) == scene }
         if p.closes {
             if home && scene != "" { close = .Some((p.line, p.at)) }
             if heads.len() > 0 { heads.truncate(heads.len() - 1) }
@@ -93,7 +93,7 @@ priv fn tries(text: str, scene: str, name: str, value: str) -> Vec<str> {
             continue
         }
         // A block is no line that can be said anew, and a remark must stay.
-        if home && p.head == name { there = if p.opens || p.block.len() > 0 || remarked(lines[p.line][p.from..p.at]) { .None } else { .Some((p.line, p.from, p.at)) } }
+        if home && p.sets(id, key) { there = if p.opens || p.block.len() > 0 || remarked(lines[p.line][p.from..p.at]) { .None } else { .Some((p.line, p.from, p.at)) } }
         if heads.len() == 0 && busy != .Some(p.line) { clean = .Some(p.line) }
         if heads.len() == 0 && scenes is .None && opens_scenes(p) { scenes = .Some((p.line, if clean == .Some(p.line) { 0 } else { p.from })) }
         busy = .Some(p.last)
@@ -141,7 +141,7 @@ priv fn above(lines: Vec<str>, row: u64, line: str, ending: str) -> str {
 /// second one). A `#` right at the beginning belongs to the value when a letter follows, as in `#ff0000`. `read` takes a remark for a part of
 /// the value. Somebody wrote it as a remark all the same, so an edit must not remove it. Test: "a remark behind a value …".
 priv fn remarked(statement: str) -> bool {
-    let colon = statement.find(":") ?? return false
+    let (colon, _) = outside(statement, [":"]) ?? return false
     let value = statement[colon + 1..statement.len].trim().clone()
     let b: [u8] = value
     let quoted = false
@@ -153,6 +153,9 @@ priv fn remarked(statement: str) -> bool {
     }
     false
 }
+
+/// Whether this statement sets `key` of the card with this id, in whatever spelling its path has.
+priv fn Part.sets(p: Part, id: str, key: str) -> bool { p.head.ends_with(".${key}") && path(p.head[0..p.head.len - key.len - 1].clone()) == id }
 
 priv fn tidy(text: str) -> str {
     let bad: Vec<(u64, str)> = []
