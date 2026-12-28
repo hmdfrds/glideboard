@@ -142,7 +142,7 @@ test "each letter that is typed into the name field stays there, and a quotation
 }
 
 /// Types behind this name, and looks at the card after each step.
-priv fn typed_behind(name: str, steps: Vec<(str, str)>) {
+priv fn typed_behind(name: str, steps: Vec<(str, str)>) needs { std.test.Asserts } {
     let text = "a: ${name}\nb: Bud"
     let d = room(text)
     d.into_name()
