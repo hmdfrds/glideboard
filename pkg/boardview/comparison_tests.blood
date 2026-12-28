@@ -209,7 +209,8 @@ test "a chosen card of a comparison has no tools, and on a board that can be cha
         d.wait(30)
         let bar = board_id().child("bar")
         assert d.scene.rect_of(bar.child("back")) is .Some(_)
-        for tool in ["name", "blue", "ask", "tidy"] { assert (d.scene.rect_of(bar.child(tool)) is .None) == compared }
+        if compared { assert d.scene.slab.v.fields.len() == 0 } else { assert d.scene.rect_of(d.name_field()) is .Some(_) }
+        for tool in ["blue", "ask", "tidy"] { assert (d.scene.rect_of(bar.child(tool)) is .None) == compared }
     }
 }
 

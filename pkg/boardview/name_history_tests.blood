@@ -8,9 +8,13 @@ priv fn Trial.choose_card(mut d: Trial, id: str) {
     assert d.s.s.at == id
 }
 
-priv fn Trial.focus_name(mut d: Trial) {
+fn Trial.name_field(d: Trial) -> ui.Id {
     assert d.scene.slab.v.fields.len() == 1
-    let id = d.scene.slab.v.fields[0].id
+    d.scene.slab.v.fields[0].id
+}
+
+priv fn Trial.focus_name(mut d: Trial) {
+    let id = d.name_field()
     let r = d.at(id)
     assert r.w > 0.0 && r.h > 0.0
     let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
@@ -21,7 +25,7 @@ priv fn Trial.focus_name(mut d: Trial) {
 }
 
 priv fn Trial.history(mut d: Trial, redo: bool) {
-    assert d.scene.slab.v.fields.len() == 1 && d.scene.focused() == d.scene.slab.v.fields[0].id
+    assert d.scene.focused() == d.name_field()
     d.give(.Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true, shift: redo } })
 }
 
@@ -94,4 +98,88 @@ test "undo cannot change an equal name that the scene says for itself" {
     d.focus_name()
     d.history(false)
     d.writes(text, 1, "a: Oak\na.label: Oaks\n${last}")
+}
+
+/// The host replaces the file. Further edits must replay against this revision.
+priv fn Trial.replace_file(mut d: Trial, text: str) {
+    d.s.outs.clear()
+    d.s.s.take(text)
+    d.scene.invalidate()
+    d.show()
+}
+
+test "an equal local name arriving from the file ends the inherited edit" {
+    let text = "a: Oak\nscenarios: { own: { a.style.fill: red } }"
+    let d = plural(text)
+    d.send(.Scene(1))
+    assert d.scene.focused() == d.name_field()
+    let next = "a: Oak\na.label: Oaks\nscenarios: { own: { a.style.fill: red; a.label: Oaks } }"
+    d.replace_file(next)
+    assert d.s.s.scene == 1 && d.s.s.at == "a" && d.scene.focused().is_none()
+    d.focus_name()
+    d.history(false)
+    d.writes(next, 0, next)
+}
+
+test "the same local edit survives a change of scene order, but redo stays behind on a switch" {
+    let text = "a: Elm\nscenarios: { early: { a: Oak }; late: { a: Oak } }"
+    let d = room(text)
+    d.send(.Scene(1))
+    pull(mut d, "a", 1.0)
+    d.focus_name()
+    d.give(.Commit { text: "s" })
+    d.writes(text, 1, "a: Elm\nscenarios: { early: { a: Oak; a.label: Oaks }; late: { a: Oak } }")
+    let next = "a: Elm\nscenarios: { late: { a: Oak }; early: { a: Oak; a.label: Oaks } }"
+    d.replace_file(next)
+    assert d.s.s.scene == 2 && d.s.s.at == "a"
+    d.history(false)
+    let restored = "a: Elm\nscenarios: { late: { a: Oak }; early: { a: Oak; a.label: Oak } }"
+    d.writes(next, 1, restored)
+    d.send(.Scene(1))
+    assert d.scene.focused().is_none()
+    d.focus_name()
+    d.history(true)
+    d.writes(next, 1, restored)
+}
+
+test "a separator in a scene name cannot count as part of the card name" {
+    // Both pairs would read Café/b/c if joined with a slash.
+    let text = "scenarios: { Café: { b/c: Oak }; Café/b: { c: Oaks } }"
+    let d = room(text)
+    assert d.s.s.light("b/c") && d.s.s.scene == 1
+    d.scene.invalidate()
+    d.show()
+    d.focus_name()
+    d.give(.Commit { text: "s" })
+    let changed = "scenarios: { Café: { b/c: Oak; b/c.label: Oaks }; Café/b: { c: Oaks } }"
+    d.writes(text, 1, changed)
+    assert d.s.s.light("c") && d.s.s.scene == 2
+    d.scene.invalidate()
+    d.show()
+    assert d.scene.focused().is_none()
+    d.focus_name()
+    d.history(false)
+    d.writes(text, 1, changed)
+}
+
+test "an unnamed local scene cannot borrow focus from the base" {
+    let text = "a: Oak\nscenarios: { \"\": { a: Oaks } }"
+    let d = plural(text)
+    d.send(.Scene(1))
+    assert d.s.s.scene == 1 && d.s.s.at == "a" && d.scene.focused().is_none()
+    d.focus_name()
+    d.history(false)
+    d.give(.Commit { text: "!" })
+    d.writes(text, 1, "a: Oak\na.label: Oaks\nscenarios: { \"\": { a: Oaks } }")
+}
+
+test "choosing the same card after closing Name starts a fresh history" {
+    let text = "a: Oak"
+    let d = plural(text)
+    d.send(.Leave)
+    assert d.scene.slab.v.fields.len() == 0 && d.scene.focused().is_none()
+    d.choose_card("a")
+    d.focus_name()
+    d.history(false)
+    d.writes(text, 1, "${text}\na.label: Oaks")
 }

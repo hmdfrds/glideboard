@@ -277,6 +277,14 @@ A change of a value keeps every remark. Tidy still takes a whole line away, also
 
 **Decision ([#79](https://github.com/hmdfrds/glideboard/issues/79)).** The reader notes which scene says a value (`Node.local`). Comparing the values, as before, cannot tell a red card that says red from one that does not. Looking for the line `bed.style.fill` in the text would miss `bed: { style.fill: red }` and would be a second reader beside the first. Reading the result again costs time with each edit, but no rule has to know every way to write a value.
 
+## Undo in Name
+
+Type `s` after `Oak` on card `a`. Choose card `b`, also called `Oaks`, click Name and press Ctrl+Z. Both cards should still say `Oaks`. The caller receives only the edit to `a`.
+
+The [field](../pkg/boardview/draw.blood) keeps its focus, undo and redo while the same label is being edited. If a host changes scenes with Name still open, a scene that inherits the label continues the edit. A scene that declares its own label starts a new field even when the words match. Focus it before typing again. Closing the field ends the history. Give separate documents separate UI scopes.
+
+**Decision ([#175](https://github.com/hmdfrds/glideboard/issues/175)).** Use the full card ID and the scene that [receives the edit](../pkg/boardview/boardview.blood). Count the scene name in bytes so a slash in either name cannot move the boundary. A single field key let a matching label keep the previous card's history. Clearing on every scene switch would lose undo on an inherited label. A key based on the text would lose focus after one letter. [Native tests](../pkg/boardview/name_history_tests.blood) check focus and replay the writes.
+
 ## Changes since 0.1.1
 
 The v0.1.2 pair keeps the public calls and the [readable table headings](table-headings.md) from [v0.1.1](https://github.com/hmdfrds/glideboard/issues/72). Move the caller's toolchain to 0.0.25, update both pins and run `blood pkg lock`. Check the resulting lock before committing it. Keep the UI and diff grants shown in the [caller manifest](../tools/board_consumer/package.blood.in).
