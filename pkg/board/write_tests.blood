@@ -327,6 +327,8 @@ test "a change leaves a line alone that the reader passes over or reads as an ar
 
 test "Tidy leaves a card alone whose name only looks like a place" {
     assert edited("a: One\na . left: 5", [.Tidy]) == "a: One"
+    // An arrow to a card with such a name stays.
+    for arrow in ["a -> b.left: 5\nc", "a -> b . top: 5\nc"] { assert edited(arrow, [.Tidy]) == arrow && !placed(arrow) }
     let text = "\"v1.left\": 5\na.\"top\": 6"
     assert edited(text, [.Tidy]) == text && !placed(text) && edited("${text}\n\"v1.left\".left: 7", [.Tidy]) == text
 }

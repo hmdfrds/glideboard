@@ -549,7 +549,7 @@ priv fn set_at(mut v: ui.View<Msg>, ix: u64, x: f32, y: f32, w: f32, h: f32, bod
 priv fn touches(s: board.Scene, e: board.Edge, id: str) -> bool { belongs(s, e.from, id) || belongs(s, e.to, id) }
 
 /// Whether this card is the one with the id, or lies somewhere in it. The text of the ids cannot tell: `"v1.2"` does not lie in a card `"v1` (#146).
-fn belongs(s: board.Scene, ix: u64, id: str) -> bool {
+priv fn belongs(s: board.Scene, ix: u64, id: str) -> bool {
     let at: Option<u64> = .Some(ix)
     while at is .Some(k) { if s.nodes[k].id == id { return true }; at = s.nodes[k].up }
     false

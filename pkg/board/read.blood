@@ -209,10 +209,10 @@ fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>) -> 
     .Node(ix)
 }
 
-/// Which card this statement sets something of, and what: `a.b.left` sets `left` of `a.b`. None when it is a card itself or an arrow. The reader
-/// and an edit both ask here. So an edit never takes a line for a value that `read` passes over, and `null` never takes away the card
-/// `a."left"` where `a.left` is written (#146). Tests: "a setting without quotation marks …", "a change leaves a line …".
-fn setting(written: str) -> Option<(str, str)> {
+/// Which card this statement sets something of, and what: `a.b.left` sets `left` of `a.b`. None when it is a card itself or an arrow. The reader,
+/// an edit and Tidy all ask here. So none of them takes `style.left` or an arrow that ends in `.left` for the place of a card, and `null` never
+/// takes away the card `a."left"` where `a.left` is written (#146). Tests: "a setting without quotation marks …", "a change leaves a line …", "Tidy …".
+priv fn setting(written: str) -> Option<(str, str)> {
     let head = tidied(written)
     if arrow_in(written) || head.starts_with("style.") { return .None }
     if outside(head, [".style."]) is .Some((at, _)) { return .Some((head[0..at].clone(), head[at + 1..head.len].clone())) }
@@ -259,7 +259,7 @@ fn arrow_in(head: str) -> bool { outside(head, ["->", "<-", " -- "]) is .Some(_)
 /// cannot disagree about a name. Marks open only where a name begins, as in D2 (v0.12.0, d2parser/parse.go, parseString): at the start, behind a
 /// dot or behind an arrow, so `5" pipe -> 6" can` is an arrow. And only when a second one follows, as `a -> "b` has none. Tests: "names in
 /// quotation marks …" (#146).
-fn outside(text: str, signs: Vec<str>) -> Option<(u64, str)> {
+priv fn outside(text: str, signs: Vec<str>) -> Option<(u64, str)> {
     let b: [u8] = text
     // Where the name between marks ends that was found last.
     let to = 0u64
@@ -291,11 +291,11 @@ priv fn names(written: str) -> Vec<str> {
 }
 
 /// The same path without white space around its dots, so `a . left` places the card `a` as `a.left` does.
-fn tidied(written: str) -> str { std.text.join(names(written), ".") }
+priv fn tidied(written: str) -> str { std.text.join(names(written), ".") }
 
 /// Whether a name in this path is empty. The view takes the empty id for the ground, and D2 reports a dot with nothing behind it too (v0.12.0,
 /// d2parser/parse.go, parseKeyPath).
-fn nameless(written: str) -> bool { names(written).any(|name| unquoted(name) == "") }
+priv fn nameless(written: str) -> bool { names(written).any(|name| unquoted(name) == "") }
 
 /// Its path as a person reads it, without quotation marks. Two cards can have the same one, as `"v1.2"` and the card `2` in `v1`.
 pub fn Node.plain(n: Node) -> str { std.text.join([unquoted(name) for name in names(n.id)], ".") }
@@ -319,7 +319,7 @@ priv fn reads_bare(name: str) -> bool {
 }
 
 /// A path in its one spelling. This is what `Node.id` holds.
-fn path(written: str) -> str { std.text.join([spelled(n) for n in names(written)], ".") }
+priv fn path(written: str) -> str { std.text.join([spelled(n) for n in names(written)], ".") }
 
 /// Without the white space at both ends, as Unicode counts it. `trim` knows only that of ASCII, and a pasted no-break space would make a second
 /// card that looks the same (#146).

@@ -123,11 +123,11 @@ An id is the path of the card in one spelling. A name in it has quotation marks 
 - For dots, colons and arrows, quotation marks open only where a name begins: at the start, behind a dot or behind an arrow. `5" pipe -> can` is an arrow between two cards.
 - `a.left: null` and `a.style.fill: null` change nothing. `a."left": null` takes away the card `left` in `a`.
 - For `;`, `{`, `}`, `#` and `|` every quotation mark in the line counts, as before. So one `"` inside a name hides those signs behind it: `19" rack: Rack { a }` is one card with the words `Rack { a }`. [#163](https://github.com/hmdfrds/glideboard/issues/163) is about one rule for both.
-- White space around a name is no part of it. This holds for all white space that Unicode knows, such as a no-break space, and also around a dot: `bed . left: 5` places the card `bed`. Between quotation marks it stays. The line sign `--` and a remark `#` still need an ordinary space before them. The name of a scene or a column is no path, so `1. Sow` keeps its space.
+- White space around a name is no part of it. This holds for all white space that Unicode knows, such as a no-break space, and also around a dot: `bed . left: 5` places the card `bed`. Between quotation marks it stays. The line sign `--` still needs an ordinary space on both sides, and a remark `#` one before it. The name of a scene or a column is no path, so `1. Sow` keeps its space.
 - An edit is refused when a `"` inside a name leaves a `;`, `{`, `}` or ` #` outside of the marks. An example is the label `a; b` for the card `5" pipe`.
 - A card needs a name. `"": x`, `.b: x`, `a.: x` and `a -> ""` are reported, as is a name that ends with a dot, such as `Seeds etc.`
 
-**Decision ([#146](https://github.com/hmdfrds/glideboard/issues/146)).** The id of D2 is a path with quotation marks where they are needed too (v0.12.0, `d2graph/d2graph.go`, `objectID`). It writes `style` bare, where this one keeps the marks, because an edit here is a line of text. Taking the marks off would give `"v1.2"` and the card `2` in `v1` the same id. A list of names as id is clear, but it changes a public type for every caller. Taking the marks off the whole line and repairing the names afterwards cannot work: `"a -> b"` and `a -> b` are the same text then. One function finds dots, colons and arrows outside of quotation marks, and one says which value of which card a line sets. The reader and the editor both use them, so the two agree. To learn whether a name needs marks, the reader reads a line with it, so there is no second list of special signs.
+**Decision ([#146](https://github.com/hmdfrds/glideboard/issues/146)).** The id of D2 is a path with quotation marks where they are needed too (v0.12.0, `d2graph/d2graph.go`, `objectID`). It writes `style` bare, where this one keeps the marks, because an edit here is a line of text. Taking the marks off would give `"v1.2"` and the card `2` in `v1` the same id. A list of names as id is clear, but it changes a public type for every caller. Taking the marks off the whole line and repairing the names afterwards cannot work: `"a -> b"` and `a -> b` are the same text then. One function finds dots, colons and arrows outside of quotation marks, and one says which value of which card a line sets. The reader, an edit and Tidy all use them, so they agree. Tidy does not know yet that a line can be a column of a table ([#88](https://github.com/hmdfrds/glideboard/issues/88)). To learn whether a name needs marks, the reader reads a line with it, so there is no second list of special signs.
 
 ## Where scenes begin
 
@@ -310,6 +310,9 @@ A change of a value keeps every remark. Tidy still takes a whole line away, also
 | `a: { "left": 1 }` | A position | The card `left` in `a` |
 | `bed . left: 5` | A card `left` in a second card `bed ` | The position of `bed` |
 | `Seeds etc.`, `a..b` | Cards without a name | Reported. `boardsvg` gives no picture of such a board. |
+| `a.left: null` beside `a.left -> b` | Takes the card `left` in `a` away | Changes nothing. Write `a."left": null`. The same holds for `top`, `label`, `icon`, `shape` and `link`. |
+| `a.style: Blue` | The id `a.style` | The id `a."style"` |
+| `style . x: int` in a table | A column | A style, and no column. Write `"style . x"`. |
 
 `Node.words` and `Node.plain` are newer than v0.1.2. A program that keeps ids, for example in links, has to read them again.
 

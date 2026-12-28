@@ -163,12 +163,13 @@ priv fn Part.sets(p: Part, id: str, key: str) -> bool {
 priv fn tidy(text: str) -> str {
     let bad: Vec<(u64, str)> = []
     let all = parts(text, mut bad)
-    let gone = [p.line for p in all if places(tidied(p.head)) && number(p.value) is .Some(_) && alone(all, p)]
+    let gone = [p.line for p in all if number(p.value) is .Some(_) && p.places() && alone(all, p)]
     let lines = [l.clone() for l in text.split("\n")]
     std.text.join([lines[ix].clone() for ix in 0..lines.len() if !gone.contains(ix)], "\n")
 }
 
-priv fn places(head: str) -> bool { head.ends_with(".left") || head.ends_with(".top") }
+/// Whether this statement gives one side of the place of a card.
+priv fn Part.places(p: Part) -> bool { if setting(p.head) is .Some((_, key)) { key == "left" || key == "top" } else { false } }
 
 /// Whether the text has a place that a hand gave.
 pub fn placed(text: str) -> bool { tidy(text) != text }

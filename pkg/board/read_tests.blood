@@ -302,6 +302,8 @@ test "white space around a name is no part of it, whichever Unicode has" {
     assert spaced.nodes[0].left == .Some(5.0) && spaced.nodes[0].color == "blue" && spaced.nodes[1].top == .Some(3.0)
     // Also between an arrow or a dot and the mark that opens there.
     std.test.assert_eq_str("before marks", listed(read("\u{a0}\"a: b\": One\nc ->\u{a0}\"d -> e\"\nc.\u{3000}\"f.g\"").scenes[0]), "\"a: b\"=One / c=c / \"d -> e\"=d -> e / c.\"f.g\"=f.g / c>\"d -> e\"=")
+    // The line `--` needs an ordinary space on both sides, or a name such as `a--b` would be two.
+    for text in ["a\u{a0}-- b", "a --\u{a0}b", "a--b"] { std.test.assert_eq_str("line sign", listed(read(text).scenes[0]), "${text}=${text}") }
     // Between marks it stays, and so does a gap inside of a name.
     std.test.assert_eq_str("marks", listed(read("\"a\u{a0}\"\nö\u{a0}ö").scenes[0]), "\"a\u{a0}\"=a\u{a0} / ö\u{a0}ö=ö\u{a0}ö")
 }
@@ -317,6 +319,9 @@ test "a scene and a search know a name with and without its marks" {
     // What a person reads for a card finds it, before the words of another one.
     let shop = read("shop: { \"East; West\": \"\" }\nother: \"shop.East; West\"")
     for name in [shop.scenes[0].nodes[1].words(), "Shop.east; west", "East; West"] { std.test.assert_eq_str(name, found(shop, name), "0 shop.\"East; West\"") }
+    // A whole path counts before the last name of another card.
+    let ends = read("s.\"p.q; r\"\np.\"q; r\"")
+    assert found(ends, "p.q; r") == "0 p.\"q; r\"" && found(ends, "q; r") == "0 p.\"q; r\""
     // A dot in the name of a scene or a column is a letter like any other, and the space behind it stays.
     let dots = read("t: { shape: sql_table; approx. size: int }\nsteps: { 1. Sow: { can } }")
     assert dots.scenes[1].name == "1. Sow" && dots.scenes[1].label == "1. Sow" && dots.scenes[0].nodes[0].columns[0].0 == "approx. size"
