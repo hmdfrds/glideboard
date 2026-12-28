@@ -93,7 +93,7 @@ priv fn art_frames(spec: ArtSpec, selected: u64, decisions: Vec<Decision>, mut e
     .Some(frames)
 }
 
-priv fn art_result(spec: ArtSpec, selection: RowPick, mut errors: Vec<Diagnostic>) -> Option<Composition> {
+priv fn art_result(source: str, spec: ArtSpec, selection: RowPick, mut errors: Vec<Diagnostic>) -> Option<Composition> {
     if !check_art_spec(spec, mut errors) { return .None }
     let index = 0u64
     let out = Composition { initial: spec.pick.key.clone(), sample: spec.sample.clone() }
@@ -105,6 +105,17 @@ priv fn art_result(spec: ArtSpec, selection: RowPick, mut errors: Vec<Diagnostic
         return .None
     }
     for row in 0..std.num.max(spec.table.rows.len(), 1u64) {
+        if spec.range_rule is .Some(rule) {
+            let result = classify_at(spec, rule, row, mut errors) ?? return .None
+            if row == index {
+                let s = out.sample ?? return .None
+                out.origin = .Some(ClassOrigin {
+                    source: source.clone(), table_name: spec.table.name.clone(), initial: out.initial.clone(),
+                    pick: out.pick.clone(),
+                    driver: s.driver.clone(), temporary: s.temporary, statement: result
+                })
+            }
+        }
         let decisions = decisions_for(spec, row) ?? return .None
         let main = ReadingSite { span: spec.reading }
         let words = row_words(spec.table, spec.pick, spec.runs, row, spec.sample, .Some(main), mut errors) ?? return .None
@@ -140,7 +151,9 @@ pub fn sample(source: str, selection: RowPick, request: Option<Setting>) -> Comp
     if input.errors.len() > 0 { return Composition { errors: input.errors } }
     let errors: Vec<Diagnostic> = []
     if read_art_spec(input.lines, request, mut errors) is .Some(spec) {
-        if art_result(spec, selection, mut errors) is .Some(out) && errors.len() == 0 { return out }
+        if art_result(source, spec, selection, mut errors) is .Some(out) && errors.len() == 0 {
+            return out
+        }
     }
     if errors.len() == 0 { report(mut errors, Span {}, "art_input", "Check the parts, drawings and final reading.") }
     Composition { errors }

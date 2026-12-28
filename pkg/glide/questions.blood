@@ -1,0 +1,198 @@
+/// An exact finite search. A failed pose, incomplete search or stale
+/// request is a different result type from a complete empty answer.
+namespace glide
+
+pub const MAX_CANDIDATES: u64 = 64
+pub const MAX_COMPARE_ROWS: u64 = 128
+pub const MAX_COMPARE_BYTES: u64 = 2097152
+
+@derive(Copy, Eq)
+pub enum Goal { Change, All, None }
+
+/// Assign a new generation on every revision, question or view change,
+/// even when a later action restores exactly the same source and values.
+@derive(Eq)
+pub struct Question {
+    name: str, goal: Goal, generation: u64
+    pick: RowPick = RowPick {}, setting: Option<Setting> = .None
+}
+pub struct Candidate { value: i64, result: Extent, distance: u64, matches: bool }
+/// One copy for a single display or inspection. A caller can edit this
+/// copy without changing the completed search.
+pub struct AnswerTable {
+    question: Question, pick: RowPick, driver: Fact, current: i64, classification: Classification
+    rows: Vec<Candidate>, nearest: Vec<i64>, distance: Option<u64>
+}
+/// Only a completed search can provide the table for this source and request.
+pub struct Answer { priv source: str, priv table: AnswerTable }
+
+/// Pass the current bytes and active request, including its generation.
+pub fn Answer.read(a: Answer, source: str, request: Question) -> Option<AnswerTable> {
+    if source != a.source || request != a.table.question { return .None }
+    .Some(a.table.clone())
+}
+
+/// Pair the answer with the original picture before drawing its table.
+/// An equal current value can belong to a different grid or observation.
+/// Use an unmodified composition from sample. Changing its public fields
+/// after evaluation does not produce an authenticated rendering.
+pub fn Answer.for_picture(a: Answer, source: str, request: Question, c: Composition) -> Option<AnswerTable> {
+    let table = a.read(source, request) ?? return .None
+    let s = c.sample ?? return .None
+    if table.pick != c.pick || s.driver != table.driver || s.current != table.current ||
+       s.temporary != (request.setting is .Some(_)) || s.steps != table.rows.len() ||
+       !table.classification.from_source(c, source) { return .None }
+    .Some(table)
+}
+
+pub struct Unavailable {
+    reason: str, checked: u64, failed: Option<i64> = .None, unit: str = ""
+    errors: Vec<Diagnostic> = []
+}
+pub enum ComparisonResult { Complete(Answer), Incomplete(Unavailable) }
+
+pub fn goal_name(goal: Goal) -> str {
+    match goal { .Change => "change", .All => "all", .None => "none" }
+}
+pub fn goal_text(goal: Goal) -> str {
+    match goal {
+        .Change => "Find a different class"
+        .All => "Find where all qualify"
+        .None => "Find where none qualify"
+    }
+}
+
+priv fn matches_goal(goal: Goal, before: Extent, now: Extent) -> bool {
+    match goal {
+        .Change => now != before
+        .All => now == .All
+        .None => now == .None
+    }
+}
+
+/// One start pose, followed by one pass in ascending grid order. Only
+/// the private accumulator sees partial rows. Do not return early on a
+/// match. The last pose can fail or tie a previous result.
+pub struct GridSearch {
+    priv source: str, priv request: Question
+    priv work: Option<AnswerTable> = .None, priv count: u64 = 0
+    priv problem: Option<Unavailable> = .None
+}
+
+priv fn GridSearch.stop(mut g: GridSearch, reason: str, failed: Option<i64> = .None, errors: Vec<Diagnostic> = []) {
+    let checked = if g.work is .Some(a) { a.rows.len() }
+        else if g.problem is .Some(u) { u.checked } else { 0u64 }
+    let unit = if failed is .Some(_) && g.work is .Some(a) { a.driver.initial.unit.clone() } else { "" }
+    g.problem = .Some(Unavailable { reason: reason.clone(), checked, failed, unit, errors: errors.clone() })
+    g.work = .None
+}
+
+pub fn GridSearch.start(source: str, request: Question) -> GridSearch {
+    let g = GridSearch { source: "", request: Question { name: "", goal: .Change, generation: 0 } }
+    if source.len > MAX_BYTES || request.generation == 0 || !valid_name(request.name) ||
+       request.pick.name.len > MAX_NAME || request.pick.key.len > MAX_NAME ||
+       (request.setting is .Some(s) && !valid_name(s.name)) {
+        g.stop("invalid_request")
+        return g
+    }
+    g.request = request.clone()
+    g.source = source.clone()
+    let c = sample(source, request.pick, request.setting)
+    if !c.ok() {
+        g.stop("invalid_start", .None, c.errors)
+        return g
+    }
+    let .Some(q) = c.classification() else { g.stop("unknown_classification"); return g }
+    if q.name != request.name { g.stop("unknown_classification"); return g }
+    if q.result == .Missing { g.stop("missing_evidence"); return g }
+    let .Some(s) = c.sample else { g.stop("invalid_start"); return g }
+    if s.steps > MAX_CANDIDATES || s.steps * std.num.max(c.table.rows.len(), 1u64) > MAX_COMPARE_ROWS ||
+       source.len * s.steps > MAX_COMPARE_BYTES {
+        g.stop("comparison_limit")
+        return g
+    }
+    g.count = s.steps
+    g.work = .Some(AnswerTable {
+        question: request.clone(), pick: c.pick.clone(), driver: s.driver.clone(), current: s.current,
+        classification: q.clone(), rows: [], nearest: [], distance: .None
+    })
+    g
+}
+
+pub fn GridSearch.cancel(mut g: GridSearch) {
+    if g.problem is .None { g.stop("interrupted") }
+}
+
+priv fn GridSearch.fresh(mut g: GridSearch, source: str, request: Question) -> bool {
+    // Even a failed pose can contain stale spans from an earlier source.
+    // Unbound invalid requests have no diagnostics to discard.
+    if g.request.generation != 0 && (source != g.source || request != g.request) {
+        g.stop("stale_request")
+    }
+    g.problem is .None
+}
+
+priv fn record_candidate(mut a: AnswerTable, value: i64, step: i64, result: Extent) {
+    let gap = if value >= a.current { value - a.current } else { a.current - value }
+    let distance = (gap / step).to_u64()
+    let matches = matches_goal(a.question.goal, a.classification.result, result)
+    a.rows.push(Candidate { value, result, distance, matches })
+    if !matches { return }
+    if a.distance is .Some(best) {
+        if distance > best { return }
+        if distance < best { a.nearest = [] }
+    }
+    a.distance = .Some(distance)
+    a.nearest.push(value)
+}
+
+/// One call advances at most one grid position. Return true if another
+/// call is needed. Reuse the checked starting pose at its own position.
+pub fn GridSearch.advance(mut g: GridSearch, source: str, request: Question) -> bool {
+    if !g.fresh(source, request) { return false }
+    let .Some(answer) = g.work else { return false }
+    if answer.rows.len() >= g.count { return false }
+    let .Some(grid) = answer.driver.grid else { g.stop("invalid_start"); return false }
+    let value = grid.domain.low + answer.rows.len().to_i64() * grid.step.value
+    let result = answer.classification.result
+    if value != answer.current {
+        let setting = Setting { name: answer.driver.name.clone(), value }
+        let c = sample(source, request.pick, .Some(setting))
+        let .Some(q) = c.classification() else {
+            g.stop("invalid_pose", .Some(value), c.errors)
+            return false
+        }
+        if !c.ok() || q.name != request.name || q.result == .Missing {
+            g.stop("invalid_pose", .Some(value), c.errors)
+            return false
+        }
+        result = q.result
+    }
+    let next = answer.clone()
+    record_candidate(mut next, value, grid.step.value, result)
+    let more = next.rows.len() < g.count
+    g.work = .Some(next)
+    more
+}
+
+/// Commit the result against the current request. Ending early withholds
+/// every suggestion and makes the interrupted search terminal.
+pub fn GridSearch.finish(mut g: GridSearch, source: str, request: Question) -> ComparisonResult {
+    if g.fresh(source, request) {
+        if g.work is .Some(a) && a.rows.len() == g.count {
+            return .Complete(Answer { source: g.source.clone(), table: a.clone() })
+        }
+        g.stop("exhausted")
+    }
+    let .Some(u) = g.problem else { return .Incomplete(Unavailable { reason: "invalid_start", checked: 0 }) }
+    .Incomplete(u.clone())
+}
+
+/// The budget counts positions recorded after validating the starting pose.
+pub fn compare(source: str, request: Question, budget: u64 = MAX_CANDIDATES) -> ComparisonResult {
+    let g = GridSearch.start(source, request)
+    for i in 0..std.num.min(budget, MAX_CANDIDATES) {
+        if !g.advance(source, request) { break }
+    }
+    g.finish(source, request)
+}

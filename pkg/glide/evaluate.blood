@@ -13,7 +13,8 @@ pub fn breakable_space(text: str, at: u64) -> bool {
         if b < 'a' || b > 'z' { break }
         end += 1
     }
-    !known_unit(text[first..end])
+    // A space before an empty suffix is a break. A drive may also use degrees.
+    first == end || !sample_unit(text[first..end])
 }
 
 /// An unspaced prefix such as "height=" can leave too little room for the

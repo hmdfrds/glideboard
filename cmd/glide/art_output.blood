@@ -285,10 +285,12 @@ priv fn write_art_details(mut w: std.json.Writer, source: str, c: glide.Composit
 
 /// A focused result keeps the document and frame counts, so callers can
 /// distinguish a single returned item from a single-item drawing.
-priv fn art_inspection(source: str, c: glide.Composition, full: bool, frame: u64 = 0, path: str = "") -> Option<str> {
+priv fn art_inspection(source: str, c: glide.Composition, full: bool, frame: u64 = 0, path: str = "",
+                       query: Option<Query> = .None) -> Option<str> {
     if !c.ok() || source.len > glide.MAX_BYTES || c.frames.len() > glide.MAX_ART_FRAMES ||
        c.swatches.len() > glide.MAX_SWATCHES || c.words.len() == 0 || c.words.len() > glide.MAX_ITEMS ||
-       frame > c.frames.len() || (frame == 0) != (path == "") || (!full && frame != 0) { return .None }
+       frame > c.frames.len() || (frame == 0) != (path == "") ||
+       (!full && (frame != 0 || query is .Some(_))) { return .None }
     let w = response(true, TRIAL_SCHEMA)
     w.field_str("command", if full { "inspect" } else { "check" })
     w.field_u64("bytes", source.len)
@@ -296,6 +298,7 @@ priv fn art_inspection(source: str, c: glide.Composition, full: bool, frame: u64
     w.field_u64("swatch_count", c.swatches.len())
     if c.sample is .Some(s) && !write_model(mut w, source, s, full) { return .None }
     if full && !write_decisions(mut w, source, c) { return .None }
+    if full && !write_classification(mut w, source, c, query) { return .None }
     if !write_art_table(mut w, source, c, full) || (full && !write_art_details(mut w, source, c)) { return .None }
     let left = glide.MAX_ITEMS
     w.key("frames")

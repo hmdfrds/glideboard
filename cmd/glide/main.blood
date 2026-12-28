@@ -95,6 +95,25 @@ priv fn run(cmd: Request, doc: glide.Document) -> u8 needs { std.sys.Env, std.sy
     emit(report.concat("\n"), false)
 }
 
+/// A rows document can accept --pick. Report only options that need a
+/// trial header, in a stable order even when the flags are rearranged.
+priv fn trial_requirements(cmd: Request) -> Vec<glide.Diagnostic> {
+    let errors: Vec<glide.Diagnostic> = []
+    if cmd.compare != "" {
+        errors.push(glide.Diagnostic { code: "expected_trial", span: glide.Span {},
+            message: "Use --compare with a glide trial 1 composition that declares a classification." })
+    }
+    if cmd.sample is .Some(_) {
+        errors.push(glide.Diagnostic { code: "expected_trial", span: glide.Span {},
+            message: "Use --sample with a glide trial 1 composition that declares a drive." })
+    }
+    if cmd.focus != "" {
+        errors.push(glide.Diagnostic { code: "expected_trial", span: glide.Span {},
+            message: "Use --at with a glide trial 1 composition." })
+    }
+    errors
+}
+
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let args: Vec<str> = []
     for raw in std.os.args_bytes() {
@@ -117,10 +136,8 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         std.sys.IoError { kind, .. } => return fault("input", "Expected a readable source up to ${glide.MAX_BYTES} bytes. ${kind.message()}", cmd.text, 3)
     }
     if glide.trial_header(bytes.view_of()) { return run_art(cmd, bytes.view_of()) }
-    if cmd.sample is .Some(_) {
-        return fault("expected_trial", "Use --sample with a glide trial 1 composition that declares a drive.", cmd.text, 1)
-    }
-    if cmd.focus != "" { return fault("expected_trial", "Use --at with a glide trial 1 composition.", cmd.text, 1) }
+    let errors = trial_requirements(cmd)
+    if errors.len() > 0 { return failure(errors, cmd.text, 1) }
     if glide.rows_header(bytes.view_of()) { return run_rows(cmd, bytes.view_of()) }
     run(cmd, glide.read_bytes(bytes.view_of()))
 }

@@ -46,11 +46,21 @@ def trace(report, data):
     cells = {}
     for row in table["rows"]:
         assert spelling(data, row["span"]) == row["key"] and len(row["cells"]) == len(columns)
+        start = row["span"]["start"]
+        assert not data[data.rfind(b"\n", 0, start) + 1:start].strip(b" \t"), "row key position"
+        end = row["span"]["end"]
         for col, cell in zip(columns, row["cells"]):
             key = row["key"], col["name"]
             assert cell["column"] == col["name"] and key not in cells
             token = spelling(data, cell["span"])
             assert token == cell["spelling"]
+            assert token == token.strip(" \t"), "token boundary"
+            # Equal spellings can belong to different cells. Walk from the key
+            # through the gaps between tokens, leaving quoted text intact.
+            assert cell["span"]["line"] == row["span"]["line"], "cell row"
+            gap = data[end:cell["span"]["start"]]
+            assert gap and not gap.strip(b" \t"), "cell column"
+            end = cell["span"]["end"]
             if col["kind"] == "text":
                 assert cell["kind"] == "text" and cell["unit"] == "" and cell["value"] == json.loads(token)
             else:
@@ -58,6 +68,7 @@ def trace(report, data):
                 assert cell["unit"] == ("" if col["kind"] == "number" else col["kind"])
                 assert Decimal(cell["value"]) == Decimal(token)
             cells[key] = cell
+        assert data[end:].lstrip(b" \t").startswith((b"#", b"\n", b"\r\n")), "row end"
     assert report["caption"] == "".join(w["text"] for w in report["words"])
     refs = [r for item in report["notices"] for r in item["uses"]]
     for word in report["words"]:

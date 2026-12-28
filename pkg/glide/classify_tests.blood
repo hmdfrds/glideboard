@@ -1,0 +1,263 @@
+namespace glide
+
+priv fn kite_record() -> str {
+    let s = "glide trial 1\n# Café\nrows sky(low m?, high m?) {\n park 38 45.000\n yard 38 46\n fog _ 45\n}\n"
+    s.push("pick view from sky at park\ndrive ribbon = 42 m in 38..47 m step 1 m\n")
+    s.push("classify coverage = view.low .. view.high >= ribbon\n")
+    s.push("frame 100 80 fill paper {\n dot = circle (45,50) radius 4 fill ink\n}\n")
+    s.push("say \"From {view.low} to {view.high} with ribbon at {ribbon}.\"")
+    s
+}
+
+test "classify inclusive endpoints with keyed, selected and literal evidence" {
+    let source = "\u{feff}".concat(kite_record().replace("\n", "\r\n"))
+    let c = compose(source, RowPick {})
+    let .Some(r) = c.classification() else { assert false; return }
+    assert c.ok() && r.name == "coverage" && r.result == .Some && r.consistent(c)
+    assert r.low.selected && r.high.selected && r.input.driver is .Some(d) && d.name == "ribbon"
+    expect_span(source, r.span, "coverage")
+    expect_span(source, r.statement, "classify coverage = view.low .. view.high >= ribbon")
+    expect_span(source, r.operator_span, ">=")
+    expect_span(source, r.low.span, "view.low")
+    expect_span(source, r.high.span, "view.high")
+    let .Some(cell) = r.high.cell else { assert false; return }
+    assert cell.key == "park" && cell.column == "high"
+    expect_span(source, cell.span, "45.000")
+    expect_span(source, r.input.span, "ribbon")
+    assert class_reading(r) == "coverage · 38 m to 45 m · >= 42 m. Some values qualify."
+    let fixed = source.replace("view.low .. view.high", "sky.park.low .. 42 m")
+    let b = compose(fixed, RowPick { name: "view", key: "fog" })
+    let .Some(q) = b.classification() else { assert false; return }
+    assert q.result == .Some && !q.low.selected && q.high.cell is .None && q.consistent(b)
+    assert q.low.cell is .Some(other) && other.key == "park"
+    let fog = compose(source, RowPick { name: "view", key: "fog" })
+    assert fog.ok() && fog.classification() is .Some(m) && m.result == .Missing && m.consistent(fog)
+}
+
+test "detached classification checks the exact result, current drive and original cells" {
+    let c = compose(kite_record(), RowPick {})
+    let .Some(q) = c.classification() else { assert false; return }
+    let bad = q.clone()
+    bad.result = .All
+    assert !bad.consistent(c) && class_reading(bad) == ""
+    bad = q.clone()
+    bad.input.value = .Number(43000)
+    assert !bad.consistent(c)
+    bad = q.clone()
+    bad.low.value = .Number(37000)
+    assert !bad.consistent(c)
+    bad = q.clone()
+    bad.high.kind = "cm"
+    assert !bad.consistent(c)
+    bad = q.clone()
+    bad.operator_span = q.high.span
+    assert !bad.consistent(c)
+    let fog = compose(kite_record(), RowPick { name: "view", key: "fog" })
+    let .Some(missing) = fog.classification() else { assert false; return }
+    assert missing.consistent(fog) && !missing.consistent(c)
+    for row in ["fog 38 _", "fog _ _"] {
+        let other = compose(kite_record().replace("fog _ 45", row), RowPick { name: "view", key: "fog" })
+        assert other.classification() is .Some(m) && m.result == .Missing && m.consistent(other)
+    }
+    bad = missing.clone()
+    bad.op = "??"
+    assert !bad.consistent(fog) && class_reading(bad) == ""
+    bad = missing.clone()
+    bad.low.cell = .None
+    assert !bad.consistent(fog)
+}
+
+test "choose any comparison without discarding an interior equality" {
+    let src = kite_record()
+    let operators = [">=", ">", "<=", "<", "==", "!="]
+    let both = [Extent.All, Extent.Some, Extent.Some, Extent.None, Extent.Some, Extent.Some]
+    let one = [Extent.All, Extent.None, Extent.All, Extent.None, Extent.All, Extent.None]
+    for i in 0..operators.len() {
+        let s = src.replace(">=", operators[i])
+        let middle = compose(s, RowPick {})
+        assert middle.ok() && middle.classification() is .Some(a) && a.result == .Some
+        let low = sample(s, RowPick {}, .Some(Setting { name: "ribbon", value: 38000 }))
+        assert low.ok() && low.classification() is .Some(b) && b.result == both[i]
+        let equal = compose(s.replace("38 45.000", "42 42"), RowPick {})
+        assert equal.ok() && equal.classification() is .Some(q) && q.result == one[i]
+    }
+}
+
+test "reject bad ranges even away from the selected record" {
+    let s = kite_record()
+    assert compose(s, RowPick {}).ok()
+    refuse_composition(s.replace("view.low .. view.high", "38 .. 45 m"), "range_unit")
+    assert compose(s.replace("view.low .. view.high", "38 m .. 45 m"), RowPick {}).ok()
+    refuse_composition(s.replace("38 46", "47 46"), "reversed_interval")
+    refuse_composition(s.replace(".. view.high >=", ".. 37 m >="), "reversed_interval")
+    refuse_composition(s.replace(".. view.high >=", ".. 45 cm >="), "range_unit")
+    refuse_composition(s.replace("view.low ..", "ribbon .."), "range_endpoint")
+    refuse_composition(s.replace(">= ribbon", ">= 42 m"), "range_input")
+    refuse_composition(s.replace("classify coverage", "classify view"), "duplicate_name")
+    refuse_composition(s.replace("frame 100", "classify next = 0 m .. 1 m < ribbon\nframe 100"), "limit_ranges")
+}
+
+test "a marker at the high end distinguishes none, some and missing" {
+    let s = kite_record()
+    let pick = RowPick { name: "view", key: "park" }
+    let setting = Setting { name: "ribbon", value: 46000 }
+    let keys = ["park", "yard", "fog"]
+    let classes = [Extent.None, Extent.Some, Extent.Missing]
+    let readings = ["No values qualify.", "Some values qualify.", "Missing evidence. The answer is unavailable."]
+    for i in 0..keys.len() {
+        pick.key = keys[i].clone()
+        let c = sample(s, pick, .Some(setting.clone()))
+        let .Some(r) = c.classification() else { assert false; return }
+        assert r.result == classes[i] && r.consistent(c)
+        assert class_reading(r).ends_with(readings[i])
+    }
+    let q = ribbon_question()
+    q.setting = .Some(setting)
+    q.pick = pick
+    withheld(compare(s, q), "missing_evidence", 0)
+}
+
+test "a classification must belong to this drawing even when the answer looks the same" {
+    let s = kite_record()
+    let pick = RowPick { name: "view", key: "fog" }
+    let absent = compose(s, pick)
+    let provided = compose(s.replace("view.low ..", "38 m .."), pick)
+    let .Some(a) = absent.classification() else { assert false; return }
+    let .Some(b) = provided.classification() else { assert false; return }
+    assert a.result == .Missing && b.result == .Some
+    assert a.consistent(absent) && b.consistent(provided)
+    assert !b.consistent(absent)
+    let q = ribbon_question()
+    q.pick = pick
+    withheld(compare(s, q), "missing_evidence", 0)
+
+    let equality = s.replace(">= ribbon", "== ribbon")
+    for value in [38000i64, 42000] {
+        let setting = Setting { name: "ribbon", value }
+        let before = sample(s, RowPick {}, .Some(setting.clone()))
+        let after = sample(equality, RowPick {}, .Some(setting))
+        let .Some(x) = before.classification() else { assert false; return }
+        let .Some(y) = after.classification() else { assert false; return }
+        assert (x.result == y.result) == (value == 42000)
+        assert x.consistent(before) && y.consistent(after)
+        assert !x.consistent(after) && !y.consistent(before)
+    }
+
+    let c = compose(s, RowPick {})
+    let .Some(r) = c.classification() else { assert false; return }
+    assert r.consistent(c)
+    let other = compose(s.replace("coverage", "contrast"), RowPick {})
+    assert other.ok() && !r.consistent(other)
+    let shifted = compose(s.replace("classify", "  classify"), RowPick {})
+    assert shifted.ok() && !r.consistent(shifted)
+    let no_class = compose(s.replace("classify coverage = view.low .. view.high >= ribbon\n", ""), RowPick {})
+    assert no_class.ok() && !r.consistent(no_class)
+}
+
+test "classify precedes tests and retains their hidden sentences" {
+    let s = kite_record()
+    let rule = "test high = ribbon >= 42 m\n"
+    let good = s.replace("frame 100", rule.concat("frame 100"))
+    good.push("\nsay if high then \"High.\" else \"Low.\"")
+    let c = compose(good, RowPick {})
+    assert c.ok() && c.classification() is .Some(q) && q.result == .Some
+    assert c.decisions.len() == 1 && c.caption().ends_with("High.")
+    refuse_composition(good.replace("Low.", "　"), "empty_caption")
+    let misplaced = s.replace("classify", rule.concat("classify"))
+    refuse_composition(misplaced, "range_order")
+    expect_span(misplaced, compose(misplaced, RowPick {}).errors[0].span, "classify")
+    refuse_composition(good.replace("frame 100", "classify again = 0 m .. 1 m < ribbon\nframe 100"), "limit_ranges")
+}
+
+test "each comparison handles the high and low ends of a negative interval" {
+    let s = kite_record().replace("38 45.000", "-0.002 -0.001")
+    let grid = s.replace("42 m in 38..47 m step 1", "-0.002 m in -0.002..-0.001 m step 0.001")
+    let operators = [">=", ">", "<=", "<", "==", "!="]
+    let first = [Extent.All, Extent.Some, Extent.Some, Extent.None, Extent.Some, Extent.Some]
+    let last = [Extent.Some, Extent.None, Extent.All, Extent.Some, Extent.Some, Extent.Some]
+    for i in 0..operators.len() {
+        let source = grid.replace(">=", operators[i])
+        let low = compose(source, RowPick {})
+        let high = sample(source, RowPick {}, .Some(Setting { name: "ribbon", value: -1 }))
+        assert low.ok() && low.classification() is .Some(a) && a.result == first[i]
+        assert high.ok() && high.classification() is .Some(b) && b.result == last[i]
+    }
+    refuse_composition(grid.replace("-0.002 -0.001", "-0.001 -0.002"), "reversed_interval")
+}
+
+test "a part called classify is still an ordinary call" {
+    let declaration = "classify coverage = view.low .. view.high >= ribbon\n"
+    let part = "part classify() {\n point = circle (0,0) radius 4 fill ink\n}\n"
+    let source = kite_record().replace("frame 100", part.concat("frame 100"))
+    let call = source.replace("circle (45,50) radius 4 fill ink", "classify() at (45,50)")
+    let plain = compose(call.replace(declaration, ""), RowPick {})
+    let classified = compose(call, RowPick {})
+    assert plain.ok() && plain.classification() is .None && classified.ok()
+    assert classified.classification() is .Some(c) && c.result == .Some
+    for drawing in [plain, classified] {
+        assert drawing.frames[0].marks.len() == 1 && drawing.frames[0].marks[0].path == "dot.point"
+    }
+    refuse_composition(call.replace("classify coverage", "classify classify"), "duplicate_name")
+}
+
+test "each interval answer agrees with individual comparisons in every threshold position" {
+    // A singleton has three possible threshold positions. A wider interval
+    // has five, including the interior where neither endpoint equals zero.
+    for (low, high) in [(0i64, 0i64), (-1i64, 1i64)] {
+        for value in [-2i64, -1, 0, 1, 2] {
+            if low == high && (value < -1 || value > 1) { continue }
+            for op in [">=", ">", "<=", "<", "==", "!="] {
+                let yes = false
+                let no = false
+                for x in [-1i64, 0, 1] {
+                    if x < low || x > high { continue }
+                    let .Some(verdict) = compare_values(.Number(x), op, .Number(value)) else { assert false; return }
+                    assert verdict != .Missing
+                    if verdict == .Yes { yes = true } else { no = true }
+                }
+                let expected = if !yes { Extent.None } else if no { Extent.Some } else { Extent.All }
+                assert extent(low, high, op, value) == .Some(expected)
+            }
+        }
+    }
+}
+
+test "check the selected evidence against the exact document before using its spans" {
+    let park = kite_record()
+    let yard = park.replace("at park", "at yard")
+    let at = Setting { name: "ribbon", value: 46000 }
+    let c = sample(park, RowPick {}, .Some(at.clone()))
+    let d = sample(yard, RowPick {}, .Some(at.clone()))
+    let .Some(q) = c.classification() else { assert false; return }
+    let .Some(r) = d.classification() else { assert false; return }
+    assert q.result == .None && r.result == .Some
+    assert q.from_source(c, park) && !q.from_source(c, yard)
+    assert r.from_source(d, yard) && !r.from_source(d, park)
+    // This edit is still mathematically correct, but it changes the operator.
+    let .Some(changed) = c.classification() else { assert false; return }
+    changed.op = ">"
+    assert !changed.consistent(c) && !changed.from_source(c, park)
+    assert c.classification() == .Some(q.clone()) && q.from_source(c, park)
+}
+
+test "a changed preview, initial key or resolved selection invalidates the displayed reading" {
+    let src = kite_record().replace("view.low .. view.high", "38 m .. 45 m")
+    let original = compose(src, RowPick {})
+    let .Some(q) = original.classification() else { assert false; return }
+    let explicit = sample(src, RowPick {}, .Some(Setting { name: "ribbon", value: 42000 }))
+    let yard = compose(src, RowPick { name: "view", key: "yard" })
+    assert q.from_source(original, src) && q.from_source(explicit, src) && q.from_source(yard, src)
+    let bad = original.clone()
+    bad.sample = explicit.sample.clone()
+    assert !q.from_source(bad, src)
+    bad = original.clone()
+    bad.pick = yard.pick.clone()
+    assert !q.from_source(bad, src)
+    bad = original.clone()
+    bad.initial = "yard"
+    assert !q.from_source(bad, src)
+    bad = original.clone()
+    bad.sample = compose(src.replace("38..47", "39..48"), RowPick {}).sample.clone()
+    assert !q.from_source(bad, src)
+    assert q.from_source(original, src)
+}

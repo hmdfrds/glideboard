@@ -49,14 +49,15 @@ GROUPS = {
     "author": {"smoke": CLI, "check_agent": CLI, "check_svg": CLI, "check_cli_parity": CLI,
                "check_view": VIEW, "check_board_svg": ("boardsvg",)},
     "observations": {"check_rows": CLI, "check_rows_svg": CLI, "check_rows_view": BOTH,
-                     "check_choices": CLI, "check_choices_view": BOTH},
+                     "check_choices": CLI, "check_choices_view": BOTH, "check_rulers": CLI},
     "print": {"check_composition": CLI, "check_reuse": CLI,
               "check_lessons": CLI, "check_art_svg": CLI,
               "check_print_view": BOTH, "check_label_edges": BOTH, "check_frame_edges": BOTH,
               "check_weave": CLI, "check_weave_view": VIEW,
               "check_order": ("order-proof",), "check_atlas": ("glideatlas", "glide")},
     "models": {"check_sampling": CLI, "check_mechanism": CLI, "check_sampling_view": BOTH,
-               "check_conditions": CLI, "check_branches_view": BOTH},
+               "check_conditions": CLI, "check_branches_view": BOTH,
+               "check_questions": CLI},
     "store": {"check_store": ("glidestore",), "check_session": ("glidestore", "glide"),
               "check_recovery": ("glidestore",)},
 }
@@ -80,7 +81,9 @@ def native_count(report):
 
 EXACT_REPORTS = {
     "check_cli_parity": "PASS  Three CLI exports matched and the changed lock was rejected.",
+    "check_rulers": "PASS  Journey scales, keyed readings, paint origins, contrast and print legends.",
     "check_atlas": "PASS  Five atlas edits, both themes, source traces and wrong answers.",
+    "check_questions": "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.",
 }
 
 

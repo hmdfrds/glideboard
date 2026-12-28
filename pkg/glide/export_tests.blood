@@ -1,9 +1,12 @@
 namespace glide
 
 test "a narrow reading keeps its unit on the same line as its number" {
-    for s in ["0 m", "0 cm.", "0 min"] { assert !breakable_space(s, 1) }
+    for s in ["0 m", "0 cm.", "0 min", "0 deg"] { assert !breakable_space(s, 1) }
     assert breakable_space("0 more", 1) && breakable_space("a m", 1)
     assert !breakable_space("水", 1) && !breakable_space("a", 1)
+    assert breakable_space("0 degree", 1) && breakable_space("0 ", 1)
+    assert starts_measurement("x=-6.25 deg", 2)
+    assert svg_break("Start · rotation at 180 deg · all qualify.", 0, 272, 17) == "Start · rotation at ".len
     let label = "Trial · later.east = 0 m"
     assert svg_break(label, 0, 272, 16) == label.len
     assert svg_break("Time 40 min", 0, 80, 16) == 5

@@ -34,7 +34,7 @@ test "transform punctuation stays local to art and argument spans use original b
     let at = 0u64
     let .Some(arg) = art_arg(input.lines[1].tokens, mut at, mut errors) else { assert false; return }
     assert errors.len() == 0 && at == 3 && input.lines[1].tokens[at].text == ","
-    assert arg.text == "now.n" && arg.span.line == 2 && arg.span.column == 3
+    assert arg.value is .Reference(key) && key == "now.n" && arg.span.line == 2 && arg.span.column == 3
     assert source[arg.span.start..arg.span.end] == "now . n"
 }
 
@@ -80,14 +80,18 @@ test "part operands preserve source spelling, whitespace spans and literal zero"
     let .Some(wheel) = art_line_example(source) else { assert false; return }
     let .Call(call) = wheel.shape else { assert false; return }
     assert call.part.text == "hub" && call.args.len() == 3
-    assert [a.text.clone() for a in call.args] == ["+0.0", "ink", "now.count"]
+    assert call.args[0].value is .Number(0)
+    let literal = call.args[0].span
+    assert source[literal.start..literal.end] == "+0.0"
+    assert call.args[1].value is .Reference(ink) && ink == "ink"
+    assert call.args[2].value is .Reference(path) && path == "now.count"
     let field = call.args[2].span
     assert source[field.start..field.end] == "now . count"
     assert call.x.value == 0 && call.x.span.end > call.x.span.start
     let .Some(n) = call.y.divisor else { assert false; return }
-    assert call.y.value == 6000 && n.text == "n" && call.y.index == ""
+    assert call.y.value == 6000 && n.value is .Reference(divisor) && divisor == "n" && call.y.index == ""
     let .Some(count) = call.turn.divisor else { assert false; return }
-    assert call.turn.value == 360000 && call.turn.index == "i" && count.text == "row.n"
+    assert call.turn.value == 360000 && call.turn.index == "i" && count.value is .Reference(key) && key == "row.n"
     assert source[count.span.start..count.span.end] == "row . n"
     assert source[call.turn.span.start..call.turn.span.end] == "360 * i / row . n"
     assert call.at.object == "arm" && call.at.anchor == "end"
@@ -98,7 +102,7 @@ test "part operands preserve source spelling, whitespace spans and literal zero"
     let .Some(full) = art_line_example("r = hub(a,b,c,d,e,f,g,h) turn (0*i/0)") else { assert false; return }
     let .Call(maximum) = full.shape else { assert false; return }
     let .Some(zero) = maximum.turn.divisor else { assert false; return }
-    assert maximum.args.len() == MAX_PARAMS && zero.text == "0" && maximum.turn.span.end > 0
+    assert maximum.args.len() == MAX_PARAMS && zero.value is .Number(0) && maximum.turn.span.end > 0
 }
 
 test "reject malformed points, primitive calls, excessive arguments and unconsumed modifiers" {
