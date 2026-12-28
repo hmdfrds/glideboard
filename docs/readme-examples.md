@@ -4,6 +4,18 @@ The [front page](../README.md) starts with a question a reader can check by coun
 
 The tray shows what one centimetre changes, the pipeline shows two jobs sharing a clock, and the café reuses one place setting. The three-line graph gives a first edit that needs no coordinates. If a first-time reader cannot predict the change or reproduce it, compare opening with the small graph instead. The examples are fictional. The renderer draws the layouts the author supplied.
 
+## Choose a view
+
+For these illustrations the [desktop viewer](viewer.md#build-and-run) reserves one of 256 drawing slots for the background. That leaves **255 marks per frame**. Widening the window cannot raise the limit. In a 1000 × 760 interactive window, June Bakery and Supper show a reading and a warning in place of the drawing. The `--width` and `--height` options each accept whole numbers from 320 to 1600. If a frame has more than 255 marks, a headless capture fails without writing a PNG. Use the [SVG commands below](#reproduce-the-figures) to see the full artwork in a browser.
+
+| Illustration | Marks in its frame | Where to see it |
+|---|---:|---|
+| June Bakery | 545 at 50 or 51 cm, 552 at 49 cm | [Open the 50 cm tray](design/pictures/readme/bakery-light.svg) |
+| Supper | 427 | [Open the seating plan](design/pictures/readme/supper-light.svg) |
+| Pipeline | 64 at 6 (default), 11 or 12 minutes | [Open the timeline](design/pictures/readme/pipeline-light.svg) or try it on desktop |
+
+To check a count, use [full inspection](cli.md#discover-commands) and read `mark_count` for each frame. A focused inspection with `--at` filters the list of marks. `mark_count` still gives the total for that frame. Mark count is one of several [desktop checks](viewer.md). For a first interactive drawing, [try the tide at Gull Point](viewer.md#build-and-run).
+
 ## Check the boundary
 
 | Source | Change | What to look for |
