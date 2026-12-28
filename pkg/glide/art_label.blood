@@ -1,0 +1,117 @@
+/// Project the label size and backing from the same decimal literals.
+/// All grid coordinates below are in 1 / denominator of a display point.
+/// The text baseline still uses the drawing transform, like the other marks.
+namespace glide
+
+@derive(Copy)
+priv struct LabelProjection {
+    pixels: f64
+    step: i64, denominator: i64, em: i64
+    right: i64, bottom: i64
+}
+
+/// Frame dimensions and label sizes are literals. Never round a detached
+/// value onto the decimal grid to make an otherwise invalid label fit.
+priv fn label_ticks(x: f64) -> Option<u64> {
+    if !drawing_size(x) { return .None }
+    let ticks = std.f64.round(x * ONE.to_f64()).to_i64()
+    if local_units(ticks) != x { return .None }
+    .Some(ticks.to_u64())
+}
+
+/// Choose the tighter limit without dividing. Products here fit in
+/// 540 * 8 * 10^9. At the endpoints use exactly 11 or 128. Keep the
+/// normal floating projection for the interior, just like strokes.
+priv fn label_projection(f: ArtFrame, tile: ArtTile, size: f64) -> Option<LabelProjection> {
+    let width = tile.strip_width
+    let count = tile.columns
+    // art_layout constructs the slot. art_labels_match verifies it on reentry.
+    let w = label_ticks(f.width) ?? return .None
+    let h = label_ticks(f.height) ?? return .None
+    let s = label_ticks(size) ?? return .None
+    let available = width - ART_GAP * (count - 1)
+    let across = available * h <= ART_HEIGHT * count * w
+    let p = if across { available } else { ART_HEIGHT }
+    let n = p * s
+    let d = if across { count * w } else { h }
+    if n < MIN_LABEL_SIZE * d || n > MAX_LABEL_SIZE * d { return .None }
+    let pixels = if n == MIN_LABEL_SIZE * d { MIN_LABEL_SIZE.to_f64() }
+                 else if n == MAX_LABEL_SIZE * d { MAX_LABEL_SIZE.to_f64() }
+                 else { size * tile.factor }
+    // Advances are in hundredths of an em. Doubling the denominator
+    // lets us centre the backing without splitting a grid unit.
+    let step = 200 * p.to_i64()
+    .Some(LabelProjection { pixels, step, denominator: 200 * d.to_i64(), em: n.to_i64(),
+        right: step * w.to_i64(), bottom: step * h.to_i64() })
+}
+
+priv fn label_advance(text: str) -> Option<u64> {
+    if text.len > MAX_CELL_TEXT || !nonblank_text(text) { return .None }
+    let width = 0u64
+    let i = 0u64
+    while i < text.len {
+        let ch = std.text.decode_char(text, i)
+        if caption_control(ch.c) || ch.c == 0xfffe || ch.c == 0xffff { return .None }
+        let end = std.text.next_grapheme(text, i)
+        // A plain capital I has a narrow advance in the supported faces.
+        // Repeated Roman numerals should not cover the frame's border.
+        width += if text.byte(i) == 'I' && end == i + 1 { 46u64 } else { cluster_width(text, i, end) }
+        i = end
+    }
+    .Some(width)
+}
+
+/// Preserve contact even through a signed offset when each component
+/// round-trips on the backing grid. It includes all source thousandths
+/// and some finer positions produced by transforms. The components
+/// have passed drawing_position. Each product is at most 3.2 * 10^14.
+/// Keep arbitrary transformed positions off this grid without snapping.
+priv fn backing_centre(scale: LabelProjection, at: f64, offset: f64) -> Option<i64> {
+    let units = (scale.step * ONE).to_f64()
+    let a = std.f64.round(at * units)
+    let b = std.f64.round(offset * units)
+    if a / units != at || b / units != offset { return .None }
+    .Some(a.to_i64() + b.to_i64())
+}
+
+/// Two labels that share a grid edge use the same quotient, independent
+/// of paint order. Match the actual frame edge at contact. Where a
+/// transform takes one axis off the grid, project the margins just once
+/// each and use that axis of the actual baseline, without any tolerance.
+priv fn backing_span(scale: LabelProjection, origin: Option<i64>, point: f64,
+                     before: i64, after: i64, limit: i64, edge: f64) -> Option<(f64, f64)> {
+    let divisor = scale.denominator.to_f64()
+    let start = point - before.to_f64() / divisor
+    let end = point + after.to_f64() / divisor
+    if origin is .Some(centre) {
+        let low = centre - before
+        let high = centre + after
+        if low < 0 || high > limit { return .None }
+        start = low.to_f64() / divisor
+        end = if high == limit { edge } else { high.to_f64() / divisor }
+    }
+    if start < 0.0 || end > edge || start >= end { return .None }
+    // Adding the stored length to the origin must stay inside the edge.
+    let length = (before + after).to_f64() / divisor
+    if start + length != end { length = end - start }
+    if start + length > end { length = std.f64.from_bits(length.to_bits() - 1) }
+    .Some((start, length))
+}
+
+/// The largest width product is 1600 * 10^9 * (125 * 256). All
+/// intermediate edges, including the two-point margins, fit in i64.
+/// Reject out-of-frame grid values before converting edges to f64.
+priv fn label_backing(scale: LabelProjection, at: Position, offset: Position, p: Position,
+                      advance: u64, frame: ArtBox) -> Option<ArtBox> {
+    let d = scale.denominator
+    let half = scale.em * advance.to_i64() + 2 * d
+    // Reserve 1.12 em above the baseline, 0.31 em below and an extra
+    // display point on each side for native font rounding.
+    let ascent = 224 * scale.em + d
+    let descent = 62 * scale.em + d
+    let x = backing_centre(scale, at.x, offset.x)
+    let y = backing_centre(scale, at.y, offset.y)
+    let (left, width) = backing_span(scale, x, p.x, half, half, scale.right, frame.width) ?? return .None
+    let (top, height) = backing_span(scale, y, p.y, ascent, descent, scale.bottom, frame.height) ?? return .None
+    .Some(ArtBox { left, top, width, height })
+}

@@ -553,13 +553,13 @@
 <path id="mark-1-539" data-path="top" d="M489 208 L507 226" stroke="#A13F31" stroke-width="4"/>
 <path id="mark-1-540" data-path="low" d="M489 242 L507 224" stroke="#A13F31" stroke-width="4"/>
 </g>
-<rect x="106.68666666666667" y="2.331999999999997" width="274.5266666666667" height="33.197833333333335" fill="#FAF9F4"/>
+<rect x="106.68666666666667" y="2.332" width="274.52666666666664" height="33.197833333333335" fill="#FAF9F4"/>
 <text id="mark-1-541" data-path="titleA" x="243.95000000000002" y="27.766666666666666" font-size="21.816666666666666" text-anchor="middle" xml:space="preserve" fill="#152F38">Three rows of three</text>
-<rect x="592.4942500000001" y="2.331999999999997" width="231.1115" height="33.197833333333335" fill="#FAF9F4"/>
+<rect x="592.49425" y="2.332" width="231.1115" height="33.197833333333335" fill="#FAF9F4"/>
 <text id="mark-1-542" data-path="titleB" x="708.0500000000001" y="27.766666666666666" font-size="21.816666666666666" text-anchor="middle" xml:space="preserve" fill="#152F38">Turn the top row</text>
-<rect x="106.12637500000002" y="392.92966666666666" width="275.64725" height="34.61591666666667" fill="#FAF9F4"/>
+<rect x="106.126375" y="392.92966666666666" width="275.64725" height="34.61591666666669" fill="#FAF9F4"/>
 <text id="mark-1-543" data-path="noteA" x="243.95000000000002" y="419.475" font-size="22.808333333333334" text-anchor="middle" xml:space="preserve" fill="#152F38">9 boxes need 45 cm</text>
-<rect x="562.4715416666668" y="392.92966666666666" width="291.15691666666663" height="34.61591666666667" fill="#FAF9F4"/>
+<rect x="562.4715416666667" y="392.92966666666666" width="291.1569166666667" height="34.61591666666669" fill="#FAF9F4"/>
 <text id="mark-1-544" data-path="noteB" x="708.0500000000001" y="419.475" font-size="22.808333333333334" text-anchor="middle" xml:space="preserve" fill="#152F38">10 boxes need 50 cm</text>
 </g></g>
 </svg>

@@ -1,0 +1,132 @@
+namespace glideview
+
+priv fn check_native_label_edge(room: u64, frame: str, point: str, size: str, px: f64) {
+    let source = "glide trial 1\nframe $frame fill paper {\n"
+    source.push(" letter = text \"H\" at $point size $size fill ink\n}\nsay \"Letter H.\"")
+    let c = glide.compose(source, glide.RowPick {})
+    assert c.ok()
+    let f = c.frames[0]
+    let .Label { size: raw, .. } = f.marks[0].shape else { assert false; return }
+    for dark in [false, true] {
+        let v = ui.View.empty<Msg>(room.to_f32(), 720.0)
+        let .Some(plan) = print_plan(mut v, c, dark, room.to_f32()) else { assert false; return }
+        let tile = plan.frames[0]
+        let label = tile.labels[0]
+        assert label.size == px && print_room(f, tile)
+        print_tile(mut v, "tile", f, tile, c.caption())
+        v.finish_build()
+        let row = ui.key("tile").child("label").index(0)
+        let .Some(id) = v.decl.find(row.child("text")) else { assert false; return }
+        let .Some(origin) = v.decl.find(row.child("origin")) else { assert false; return }
+        assert v.decl.font[id.to_u64()] == ui.Font.aligned(px.to_f32(), ui.FACE_REGULAR, .Center)
+        assert v.decl.w[id.to_u64()] == ui.Sizing.fixed(label.bounds.width.to_f32())
+        assert v.decl.h[origin.to_u64()] == ui.Sizing.fixed(label.baseline.y.to_f32())
+        assert v.decl.w[origin.to_u64()] == ui.Sizing.fixed(label.bounds.left.to_f32())
+        assert v.decl.strokes.len() == 2
+
+        // All four exact endpoints round outward with the old product.
+        let bad = tile.clone()
+        bad.labels[0].size = raw * tile.factor
+        assert bad.labels[0].size != px && !print_room(f, bad)
+        bad = tile.clone()
+        bad.labels[0].size = if px == 11.0 { std.f64.from_bits(px.to_bits() + 1) }
+                             else { std.f64.from_bits(px.to_bits() - 1) }
+        assert !print_room(f, bad)
+        bad = tile.clone()
+        bad.colours[0] = tile.ground
+        assert !print_room(f, bad)
+    }
+}
+
+test "native preflight uses the exact layout size and places the backed label at its baseline" {
+    check_native_label_edge(440, "448 100", "(224,50)", "11.2", 11.0)
+    check_native_label_edge(400, "448 240", "(224,176)", "143.36", 128.0)
+    check_native_label_edge(384, "42.9 50", "(21.45,25)", "14.3", 128.0)
+    check_native_label_edge(272, "380 1026", "(190,513)", "20.9", 11.0)
+}
+
+test "a narrow capital I at width 432 has its own centred backing and native font" {
+    // The empty test view estimates one advance for all letters. The
+    // external capture checks the actual face for this narrower glyph.
+    let source = "glide trial 1\nframe 42.9 50 fill paper {\n letter = text \"I\" at (21.45,25) size 14.3 fill ink\n}\nsay \"Letter I.\""
+    let c = glide.compose(source, glide.RowPick {})
+    assert c.ok()
+    for dark in [false, true] {
+        let .Some(plan) = glide.art_layout(c, dark, 384) else { assert false; return }
+        let tile = plan.frames[0]
+        assert print_room(c.frames[0], tile)
+        let label = tile.labels[0]
+        assert label.size == 128.0 && (label.baseline.x - 192.0).abs() < 0.000000001
+        assert label.bounds.width == 46.0 * 128.0 / 100.0 + 4.0
+        assert print_font(label) == ui.Font.aligned(128.0, ui.FACE_REGULAR, .Center)
+    }
+}
+
+test "a print without labels must still respect its strip width" {
+    let src = "glide trial 1\nframe 240 160 fill paper {\n bead = circle (120,80) radius 12 fill ink\n}\nsay \"One bead.\""
+    let c = glide.compose(src, glide.RowPick {})
+    assert c.ok()
+    let .Some(plan) = glide.art_layout(c, false, 360) else { assert false; return }
+    let f = c.frames[0]
+    let tile = plan.frames[0]
+    assert tile.factor == 1.5 && tile.labels.len() == 0 && print_room(f, tile)
+    let bad = tile.clone()
+    bad.factor = 2.0
+    bad.bounds.width = 480.0
+    bad.bounds.height = 320.0
+    assert !print_room(f, bad)
+    let v = ui.View.empty<Msg>(360.0, 240.0)
+    print_tile(mut v, "bad", f, bad, c.caption())
+    v.finish_build()
+    assert v.decl.canvases.len() == 0 && v.decl.strokes.len() == 0
+}
+
+test "a detached size, scale, backing or ink cannot bypass native preflight" {
+    let c = print_fixture()
+    let f = c.frames[0]
+    let .Some(plan) = glide.art_layout(c, false, 360) else { assert false; return }
+    let tile = plan.frames[0]
+    assert print_room(f, tile)
+    let bad = tile.clone()
+    bad.labels[0].size = std.f64.NAN
+    assert !print_room(f, bad)
+    bad = tile.clone()
+    bad.labels[0].baseline.x += 1.0
+    assert !print_room(f, bad)
+    bad = tile.clone()
+    bad.colours[3] = tile.ground
+    assert !print_room(f, bad)
+    bad = tile.clone()
+    bad.colours[3] = 0x010101u32
+    assert !print_room(f, bad)
+    bad = tile.clone()
+    bad.ground = 0xfefefeu32
+    assert !print_room(f, bad)
+    bad = tile.clone()
+    bad.strip_width += 1
+    assert !print_room(f, bad)
+    bad = tile.clone()
+    bad.columns = 0
+    assert !print_room(f, bad)
+    bad = tile.clone()
+    bad.labels[0].bounds.top = 127.0
+    bad.labels[0].bounds.height = 1.0
+    assert !print_room(f, bad)
+    let v = ui.View.empty<Msg>(360.0, 240.0)
+    print_tile(mut v, "bad", f, bad, c.caption())
+    v.finish_build()
+    assert v.decl.canvases.len() == 0 && v.decl.strokes.len() == 0
+    assert v.decl.find(ui.key("bad").child("label").index(3).child("text")) is .None
+
+    let repeated = f.clone()
+    let extra = f.marks[3].clone()
+    extra.path = "copy"
+    repeated.marks.push(move extra)
+    bad = tile.clone()
+    bad.colours.push(tile.colours[3])
+    bad.labels.push(tile.labels[0].clone())
+    bad.labels[1].index = 4
+    assert !print_room(repeated, bad)
+    bad.labels[0].bounds.left += 100.0
+    assert !glide.art_labels_match(repeated, bad)
+}

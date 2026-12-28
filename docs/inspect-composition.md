@@ -77,7 +77,7 @@ A composition can have a [drive](inspect-models.md) as well as a named row. Use 
 
 [Light at 320](design/pictures/garden-light-320.svg) · [Dark at 320](design/pictures/garden-dark-320.svg) · [Dark at 960](design/pictures/garden-dark-960.svg)
 
-The printer tries to place the series side by side. When the available width or label size makes that impossible it tries one column. Geometric marks are clipped to their own frame. Labels stay upright, use the frame ground behind the text and follow all geometric marks. A label must fit its tile, clear the other labels and have at least 4.5 to 1 contrast against that ground. Letter sizes in the final layout must lie between 11 and 128 display units. An incompatible layout returns an error. The view remains available as text.
+The printer tries to place the series side by side. When the available width or label size makes that impossible it tries one column. Geometric marks are clipped to their own frame. Labels stay upright, use the frame ground behind the text and follow all geometric marks. A label must fit its tile, clear the other labels and have at least 4.5 to 1 contrast against that ground. Letter sizes in the final layout must lie [between 11 and 128 display units inclusive](label-edges.md). An incompatible layout returns an error. The view remains available as text.
 
 The SVG is a still. Text shaping depends on the installed fonts. The checks compare the drawing order, paths, shape coordinates, ground, label boxes, colours and exact gallery bytes. A browser check of the examples cannot establish arbitrary font coverage or print quality. Printed paper and reader comprehension need separate evidence.
 

@@ -1,0 +1,304 @@
+namespace glide
+
+priv fn check_label_edge(width: u64, frame: str, point: str, size: str, expected: Option<f64>, letter: str = "H") {
+    let source = "glide trial 1\nframe $frame fill paper {\n"
+    source.push(" letter = text \"$letter\" at $point size $size fill ink\n}\nsay \"Letter $letter.\"")
+    let c = compose(source, RowPick {})
+    assert c.ok()
+    for dark in [false, true] {
+        let plan = art_layout(c, dark, width - 48)
+        let page = art_svg(c, dark, width)
+        if expected is .Some(px) {
+            let .Some(layout) = plan else { assert false; return }
+            let label = layout.frames[0].labels[0]
+            assert label.size == px
+            if width == 448 && px == 128.0 { assert label.bounds.top == 2237.0 / 175.0 }
+            assert (label.bounds.top - (label.baseline.y - (px * 1.12 + 1.0))).abs() < 0.000000000001
+            assert art_labels_match(c.frames[0], layout.frames[0])
+            let printed = draw_number(px)
+            assert page is .Some(svg) && svg.contains("font-size=\"$printed\" text-anchor=\"middle\"")
+        } else {
+            assert plan is .None && page is .None
+        }
+    }
+}
+
+test "exact label limits and adjacent source thousandths keep distinct outcomes" {
+    check_label_edge(488, "448 100", "(224,50)", "11.199", .None)
+    check_label_edge(488, "448 100", "(224,50)", "11.2", .Some(11.0))
+    check_label_edge(488, "448 100", "(224,50)", "11.201", .Some(11.201 * (440.0 / 448.0)))
+    check_label_edge(448, "448 240", "(224,176)", "143.359", .Some(143.359 * (400.0 / 448.0)))
+    check_label_edge(448, "448 240", "(224,176)", "143.36", .Some(128.0))
+    check_label_edge(448, "448 240", "(224,176)", "143.361", .None)
+    check_label_edge(432, "42.9 50", "(21.45,25)", "14.299", .Some(14.299 * (384.0 / 42.9)), "I")
+    check_label_edge(432, "42.9 50", "(21.45,25)", "14.3", .Some(128.0), "I")
+    check_label_edge(432, "42.9 50", "(21.45,25)", "14.301", .None, "I")
+}
+
+test "the height cap can set the lower limit independently of the available width" {
+    check_label_edge(320, "380 1026", "(190,513)", "20.899", .None)
+    check_label_edge(320, "380 1026", "(190,513)", "20.9", .Some(11.0))
+    check_label_edge(320, "380 1026", "(190,513)", "20.901", .Some(20.901 * (540.0 / 1026.0)))
+}
+
+test "a fractional strip keeps three exact labels in one row and falls back one point earlier" {
+    let source = "glide trial 1\n"
+    for i in 0..3u64 {
+        source.push("frame 1210 330 fill paper {\n tag$i = text \"H\" at (605,165) size 45.375 fill ink\n}\n")
+    }
+    source.push("say \"Lookout.\"")
+    let c = compose(source, RowPick {})
+    assert c.ok() && c.frames.len() == 3
+    for dark in [false, true] {
+        let .Some(before) = art_layout(c, dark, 911) else { assert false; return }
+        let .Some(edge) = art_layout(c, dark, 912) else { assert false; return }
+        let .Some(after) = art_layout(c, dark, 913) else { assert false; return }
+        assert before.frames[1].bounds.top > 0.0
+        assert edge.frames[2].bounds.top == 0.0 && after.frames[2].bounds.top == 0.0
+        for tile in edge.frames { assert tile.labels[0].size == 11.0 }
+        assert after.frames[0].labels[0].size > 11.0
+        let .Some(svg) = art_svg(c, dark, 960) else { assert false; return }
+        assert svg.contains("font-size=\"11\" text-anchor=\"middle\"")
+    }
+}
+
+test "a forged label one binary step outside either limit gets no rounding allowance" {
+    let source = "glide trial 1\nframe 440 440 fill paper {\n a = text \"H\" at (220,220) size 11 fill ink\n}\nsay \"H.\""
+    let c = compose(source, RowPick {})
+    assert c.ok() && art_svg(c, false, 488) is .Some(_)
+    let low = 11.0f64
+    let high = 128.0f64
+    for bad in [std.f64.from_bits(low.to_bits() - 1), std.f64.from_bits(high.to_bits() + 1),
+                std.f64.NAN, std.f64.INFINITY, std.f64.NEG_INFINITY, 0.0, -1.0] {
+        let changed = c.clone()
+        changed.frames[0].marks[0].shape = Artwork.Label { text: "H", size: bad,
+            at: Position { x: 220.0, y: 220.0 }, offset: Position { x: 0.0, y: 0.0 } }
+        assert art_layout(changed, false, 440) is .None && art_svg(changed, false, 488) is .None
+    }
+}
+
+priv fn check_backing_contact(height: str, letter: str, inside: str, touch: str, outside: str,
+                              first: str = "", first_size: str = "121.6") {
+    for point in [inside.clone(), touch.clone(), outside.clone()] {
+        let source = "glide trial 1\nframe 380 $height fill paper {\n"
+        if first != "" { source.push(" fixed = text \"H\" at $first size $first_size fill ink\n") }
+        source.push(" moving = text \"$letter\" at $point size 121.6 fill ink\n}\nsay \"Labels.\"")
+        let c = compose(source, RowPick {})
+        assert c.ok()
+        let plan = art_layout(c, false, 400)
+        if point == outside {
+            assert plan is .None && art_svg(c, false, 448) is .None
+            continue
+        }
+        let .Some(layout) = plan else { assert false; return }
+        let f = c.frames[0]
+        let tile = layout.frames[0]
+        assert art_labels_match(f, tile) && art_svg(c, false, 448) is .Some(_)
+        let last = tile.labels.len() - 1
+        let label = tile.labels[last]
+        let .Label { at, .. } = f.marks[last].shape else { assert false; return }
+        assert label.size == 128.0 && label.baseline.x == at.x * tile.factor && label.baseline.y == at.y * tile.factor
+        let b = label.bounds
+        if first != "" {
+            let a = tile.labels[0].bounds
+            assert a.top + a.height <= b.top
+            assert (a.top + a.height == b.top) == (point == touch)
+        } else {
+            let edge = b.left == 0.0 || b.top == 0.0 || b.left + b.width == tile.bounds.width ||
+                       b.top + b.height == tile.bounds.height
+            assert edge == (point == touch)
+        }
+    }
+}
+
+test "a corrected 128 point label can just touch each border or the previous label" {
+    // At 400 / 380 the old product rounds inward. One thousandth beyond contact must still fail.
+    check_backing_contact("240", "H", "(190,137.143)", "(190,137.142)", "(190,137.141)")
+    check_backing_contact("240", "I", "(29.869,152)", "(29.868,152)", "(29.867,152)")
+    check_backing_contact("240", "I", "(350.131,152)", "(350.132,152)", "(350.133,152)")
+    check_backing_contact("427.501", "H", "(190,388.854)", "(190,388.855)", "(190,388.856)")
+    check_backing_contact("380", "H", "(190,337.289)", "(190,337.288)", "(190,337.287)", "(190,161.5)")
+    // Computing the two edges in separate floating calculations loses contact at 31.2.
+    check_backing_contact("240", "H", "(190,166.783)", "(190,166.782)", "(190,166.781)", "(190,22.8)", "19")
+}
+
+priv fn check_ordered_labels(order: str, x: str, fits: bool) {
+    let source = "glide trial 1\nframe 380 380 fill paper {\n"
+    for i in 0..order.len {
+        match order.byte(i) {
+            'a' => source.push(" a = text \"I\" at (154.736,152) size 121.6 fill ink\n")
+            'b' => source.push(" b = text \"II\" at ($x,218.5) size 60.8 fill ink\n")
+            _ => source.push(" c = text \"II\" at (154.736,285) size 60.8 fill ink\n")
+        }
+    }
+    source.push("}\nsay \"Labels.\"")
+    let c = compose(source, RowPick {})
+    assert c.ok() && c.frames[0].marks.len() == order.len
+    for dark in [false, true] {
+        let plan = art_layout(c, dark, 400)
+        let page = art_svg(c, dark, 448)
+        if !fits { assert plan is .None && page is .None; continue }
+        let .Some(layout) = plan else { assert false; return }
+        let tile = layout.frames[0]
+        assert art_labels_match(c.frames[0], tile)
+        assert tile.labels.len() == order.len && page is .Some(_)
+    }
+}
+
+test "two labels meet a third at x 131.44 regardless of paint order" {
+    for order in ["abc", "acb", "bac", "bca", "cab", "cba", "bc", "cb"] {
+        check_ordered_labels(order, "94.999", true)
+        check_ordered_labels(order, "95", true)
+        check_ordered_labels(order, "95.001", false)
+    }
+}
+
+priv fn check_stacked_edge(size: str, fits: bool) {
+    let source = "glide trial 1\n"
+    for i in 0..3u64 {
+        source.push("frame 1210 1930.5 fill paper {\n top$i = text \"H\" at (605,165) size 45.375 fill ink\n")
+        source.push(" low$i = text \"H\" at (605,1200) size $size fill ink\n}\n")
+    }
+    source.push("say \"Three prints.\"")
+    let c = compose(source, RowPick {})
+    assert c.ok()
+    for dark in [false, true] {
+        // At 912, the upper label fits at exactly 11. All lower
+        // sizes fit in the strip, below the height-limited maximum.
+        let .Some(wide) = art_layout(c, dark, 912) else { assert false; return }
+        assert wide.frames[2].bounds.top == 0.0 && wide.frames[0].labels[0].size == 11.0
+        assert wide.frames[0].labels[1].size < 128.0
+        // At 911 the upper label forces stacking. The lower one is
+        // now at the limit imposed by 540, independent of the width.
+        let plan = art_layout(c, dark, 911)
+        if !fits { assert plan is .None && art_svg(c, dark, 959) is .None; continue }
+        let .Some(stack) = plan else { assert false; return }
+        let last = stack.frames[2]
+        assert last.bounds.top > 0.0 && art_labels_match(c.frames[2], last)
+        assert (last.labels[1].size == 128.0) == (size == "457.6")
+        assert art_svg(c, dark, 959) is .Some(_)
+    }
+}
+
+test "a label on the height limit can decide whether stacking succeeds" {
+    check_stacked_edge("457.599", true)
+    check_stacked_edge("457.6", true)
+    check_stacked_edge("457.601", false)
+}
+
+test "one integer step below 11 still forces a new row" {
+    // 991 * 32999999 is one less than 11 * 3 * 990999970.
+    // A tolerance of 1e-9 would silently keep these prints side by side.
+    let source = "glide trial 1\n"
+    for i in 0..3u64 {
+        source.push("frame 990999.97 990999.97 fill paper {\n")
+        source.push(" letter$i = text \"H\" at (500000,500000) size 32999.999 fill ink\n}\n")
+    }
+    source.push("say \"Three letters.\"")
+    let c = compose(source, RowPick {})
+    assert c.ok()
+    let .Some(before) = art_layout(c, false, 1023) else { assert false; return }
+    let .Some(after) = art_layout(c, false, 1024) else { assert false; return }
+    assert before.frames[1].bounds.top > 0.0 && after.frames[1].bounds.top == 0.0
+    assert after.frames[0].labels[0].size > 11.0
+}
+
+test "one integer step above 128 cannot be admitted by rounding" {
+    // 991 * 384000031 is one more than 128 * 3 * 991000080.
+    // The stacked alternative is also too large.
+    for size in ["384000.030", "384000.031"] {
+        let source = "glide trial 1\n"
+        for i in 0..3u64 {
+            source.push("frame 991000.080 991000.080 fill paper {\n")
+            source.push(" letter$i = text \"I\" at (500000,500000) size $size fill ink\n}\n")
+        }
+        source.push("say \"Three narrow letters.\"")
+        let c = compose(source, RowPick {})
+        assert c.ok()
+        let plan = art_layout(c, false, 1023)
+        if size == "384000.031" { assert plan is .None; continue }
+        let .Some(strip) = plan else { assert false; return }
+        assert strip.frames[1].bounds.top == 0.0 && strip.frames[0].labels[0].size < 128.0
+    }
+}
+
+test "a label can use a signed offset without rounding its transformed neighbour" {
+    let s = "glide trial 1\nframe 380 240 fill paper {\n"
+    s.push(" moving = text \"I\" at (38.124,150) offset (-8.256,2) size 121.6 fill ink\n}\nsay \"Offset.\"")
+    let c = compose(s, RowPick {})
+    assert c.ok()
+    let .Some(plan) = art_layout(c, false, 400) else { assert false; return }
+    assert plan.frames[0].labels[0].bounds.left == 0.0
+    for x in [38.12399f64, 38.12401] {
+        let changed = c.clone()
+        changed.frames[0].marks[0].shape = Artwork.Label { text: "I", at: Position { x, y: 150.0 },
+            offset: Position { x: -8.256, y: 2.0 }, size: 121.6 }
+        let result = art_layout(changed, false, 400)
+        if x < 38.124 { assert result is .None; continue }
+        let .Some(kept) = result else { assert false; return }
+        assert kept.frames[0].labels[0].bounds.left > 0.0
+    }
+}
+
+priv fn check_stretched_top(size: str, ys: Vec<str>, px: f64, delta: str = "") {
+    for y in ys {
+        let source = "glide trial 1\npart tag() {\n note = text \"I\" at (12,$y)$delta size $size fill ink\n}\n"
+        source.push("frame 25 25 fill paper {\n a = tag() stretch (1,0.5)\n}\nsay \"I.\"")
+        let c = compose(source, RowPick {})
+        assert c.ok()
+        for dark in [false, true] {
+            let plan = art_layout(c, dark, 400)
+            if y == ys[0] { assert plan is .None; continue }
+            let .Some(layout) = plan else { assert false; return }
+            let label = layout.frames[0].labels[0]
+            assert label.size == px && (label.bounds.top == 0.0) == (y == ys[1])
+            assert art_labels_match(c.frames[0], layout.frames[0]) && art_svg(c, dark, 448) is .Some(_)
+        }
+    }
+}
+
+test "a stretched part has a fractional baseline at the top edge" {
+    check_stretched_top("3.125", ["7.124", "7.125", "7.126"], 50.0)
+    check_stretched_top("2.025", ["4.660", "4.661", "4.662"], 32.4)
+    check_stretched_top("2.025", ["516.660", "516.661", "516.662"], 32.4, " offset (0,-256)")
+}
+
+test "a detached width off the grid is invalid even when height alone controls the scale" {
+    let source = "glide trial 1\nframe 380 1026 fill paper {\n"
+    source.push(" letter = text \"H\" at (190,513) size 20.9 fill ink\n}\nsay \"Letter H.\"")
+    let c = compose(source, RowPick {})
+    let .Some(plan) = art_layout(c, false, 272) else { assert false; return }
+    let tile = plan.frames[0]
+    assert art_labels_match(c.frames[0], tile)
+    let frame = c.frames[0].clone()
+    frame.width = std.f64.from_bits(frame.width.to_bits() + 1)
+    let edited = tile.clone()
+    edited.bounds.width = frame.width * edited.factor
+    assert !art_labels_match(frame, edited)
+}
+
+test "a stretched label can meet another at y 32 in either order" {
+    for y in ["8.548", "8.549", "8.550"] {
+        let part = "glide trial 1\npart tag() {\n note = text \"I\" at (12,$y) size 1.975 fill ink\n}\n"
+        let fixed = " fixed = text \"I\" at (12,1.612) size 1.05 fill ink\n"
+        let moved = " child = tag() stretch (1,0.5)\n"
+        for reverse in [false, true] {
+            let source = part.concat("frame 25 25 fill paper {\n")
+            if reverse { source.push(moved); source.push(fixed) }
+            else { source.push(fixed); source.push(moved) }
+            source.push("}\nsay \"Two letters.\"")
+            let c = compose(source, RowPick {})
+            assert c.ok()
+            let plan = art_layout(c, false, 400)
+            if y == "8.548" { assert plan is .None; continue }
+            let .Some(layout) = plan else { assert false; return }
+            let tile = layout.frames[0]
+            let i = if reverse { 1u64 } else { 0u64 }
+            let a = tile.labels[i].bounds
+            let b = tile.labels[1 - i].bounds
+            assert a.top + a.height == 32.0
+            assert (b.top == 32.0) == (y == "8.549")
+            assert art_labels_match(c.frames[0], tile)
+        }
+    }
+}
