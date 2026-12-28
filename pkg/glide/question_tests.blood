@@ -206,7 +206,7 @@ test "an equal starting pose can come from another model that breaks at the fina
     let picture = compose(safe, RowPick {})
     let different = compose(other, RowPick {})
     assert picture.ok() && different.ok() && picture.caption() == different.caption()
-    assert picture.classification == different.classification
+    assert picture.classification() == different.classification()
     let .Some(here) = answer.for_picture(safe, q, picture) else { assert false; return }
     assert here.nearest == [38000i64, 46000] && here.classification.consistent(different)
     assert answer.for_picture(safe, q, different) is .None

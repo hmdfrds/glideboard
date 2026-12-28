@@ -37,12 +37,11 @@ pub fn Answer.read(a: Answer, source: str, request: Question) -> Option<AnswerTa
 /// Use an unmodified composition from sample. Changing its public fields
 /// after evaluation does not produce an authenticated rendering.
 pub fn Answer.for_picture(a: Answer, source: str, request: Question, c: Composition) -> Option<AnswerTable> {
-    if c.classification_source != source { return .None }
     let table = a.read(source, request) ?? return .None
     let s = c.sample ?? return .None
     if table.pick != c.pick || s.driver != table.driver || s.current != table.current ||
        s.temporary != (request.setting is .Some(_)) || s.steps != table.rows.len() ||
-       !table.classification.consistent(c) { return .None }
+       !table.classification.from_source(c, source) { return .None }
     .Some(table)
 }
 
@@ -103,7 +102,7 @@ pub fn GridSearch.start(source: str, request: Question) -> GridSearch {
         g.stop("invalid_start", .None, c.errors)
         return g
     }
-    let .Some(q) = c.classification else { g.stop("unknown_classification"); return g }
+    let .Some(q) = c.classification() else { g.stop("unknown_classification"); return g }
     if q.name != request.name { g.stop("unknown_classification"); return g }
     if q.result == .Missing { g.stop("missing_evidence"); return g }
     let .Some(s) = c.sample else { g.stop("invalid_start"); return g }
@@ -159,7 +158,7 @@ pub fn GridSearch.advance(mut g: GridSearch, source: str, request: Question) -> 
     if value != answer.current {
         let setting = Setting { name: answer.driver.name.clone(), value }
         let c = sample(source, request.pick, .Some(setting))
-        let .Some(q) = c.classification else {
+        let .Some(q) = c.classification() else {
             g.stop("invalid_pose", .Some(value), c.errors)
             return false
         }
