@@ -1,0 +1,224 @@
+/// A comparison is read-only for every message, also for those that a host sends without a control (#78).
+namespace boardview
+
+priv const WAS_BOARD: str = "a: Old\nb: Gone"
+priv const NOW_BOARD: str = "a: New\na.left: 10\na.top: 20\nc: Added"
+
+priv fn comparison_intact(s: State) {
+    assert s.compared && s.text == NOW_BOARD && s.scene == 0
+    let scene = s.now()
+    assert scene.nodes.any(|n| n.id == "a" && n.label == "New" && n.was == .Some("Old"))
+    assert scene.nodes.any(|n| n.id == "b" && n.mark == board.Mark.Gone)
+    assert scene.nodes.any(|n| n.id == "c" && n.mark == board.Mark.New)
+}
+
+/// Where a card is drawn from the left, as its text or a hand says. The drawing is asked, for a card must not even move for a moment.
+priv fn left_drawn(s: State, id: str) -> Option<f32> {
+    let v = ui.View.new<Msg>(64, 900.0, 700.0)
+    let scene = s.plan(mut v, s.scene, Held {}).scene
+    let .Some(ix) = scene.nodes.find_index(|n| n.id == id) else { assert false; return .None }
+    scene.nodes[ix].left
+}
+
+test "a comparison rejects direct tidy, paint and rename messages" {
+    let changes: Vec<Msg> = [.Tidy, .Paint { color: "blue" }, .Name { words: "Renamed" }]
+    for msg in changes {
+        let s = State.both(WAS_BOARD, NOW_BOARD)
+        assert s.light("a")
+        assert s.on(msg.clone()) is .None
+        assert s.at == "a"
+        comparison_intact(s)
+
+        // The same message changes the same text in an ordinary board.
+        let live = State.of(NOW_BOARD)
+        assert live.light("a")
+        let .Some(out) = live.on(msg.clone()) else { assert false; return }
+        assert out is .Write(edits) && edits.len() == 1 && board.edited(NOW_BOARD, edits) == live.text
+        assert live.text != NOW_BOARD
+    }
+    // Card b is only in the older text. It can be chosen, but not brought back or renamed.
+    for msg in changes {
+        let s = State.both(WAS_BOARD, NOW_BOARD)
+        assert s.light("b")
+        assert s.on(msg.clone()) is .None && s.at == "b"
+        comparison_intact(s)
+    }
+    // With identical texts there are no signs, but the view is still read-only.
+    let same = State.both(NOW_BOARD, NOW_BOARD)
+    assert same.on(.Tidy) is .None && same.text == NOW_BOARD
+}
+
+test "a compared card cannot preview or commit a drag" {
+    let s = State.both(WAS_BOARD, NOW_BOARD)
+    assert s.light("c")
+    assert s.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 10.0, top: 20.0, cam: Cam {} }) is .None
+    assert s.on(.Pull { x: 30.0, y: 50.0 }) is .None && left_drawn(s, "a") == .Some(10.0)
+    comparison_intact(s)
+    assert s.on(.Drop) is .None && s.at == "c" && s.grab is .None && s.hand is .None
+    comparison_intact(s)
+}
+
+test "a removed card stays where it is, and a cancelled drag of a compared card leaves nothing behind" {
+    let endings: Vec<Msg> = [.Drop, .Cancel, .Escape]
+    for ending in endings {
+        for id in ["a", "b"] {
+            let s = State.both(WAS_BOARD, NOW_BOARD)
+            let before = left_drawn(s, id)
+            assert s.on(.Hold { id: id.clone(), x: 0.0, y: 0.0, left: 10.0, top: 20.0, cam: Cam {} }) is .None
+            assert s.on(.Pull { x: 30.0, y: 50.0 }) is .None && left_drawn(s, id) == before
+            // Looked at before the late release, which would clear a forgotten drag too. Only a cancelled one shows all again.
+            assert s.on(ending.clone()) is .None && s.grab is .None && s.hand is .None
+            assert s.fit == !(ending is .Drop)
+            assert s.on(.Drop) is .None && s.at == "" && left_drawn(s, id) == before
+            comparison_intact(s)
+        }
+    }
+}
+
+test "a comparison discards a pending placement on release" {
+    let live = State.of(NOW_BOARD)
+    assert live.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 10.0, top: 20.0, cam: Cam {} }) is .None
+    assert live.on(.Pull { x: 30.0, y: 50.0 }) is .None && live.hand is .Some(_)
+    let s = State.both(WAS_BOARD, NOW_BOARD)
+    s.hand = live.hand.clone()
+    assert s.on(.Drop) is .None && s.hand is .None
+    comparison_intact(s)
+    let .Some(out) = live.on(.Drop) else { assert false; return }
+    assert out is .Write(edits) && edits.len() == 2 && board.edited(NOW_BOARD, edits) == live.text
+    assert live.text == "a: New\na.left: 40\na.top: 70\nc: Added"
+}
+
+test "a comparison keeps scene navigation, selection, pan and cancellation" {
+    let text = "a: New\nscenarios: { late: Late { b: Two } }"
+    let s = State.both(text.replace("Two", "Old"), text)
+    assert s.scene == 1 && s.on(.Scene(0)) is .None && s.scene == 0
+    assert s.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None
+    assert s.on(.Drop) is .None && s.at == "a"
+    assert s.on(.Hold { id: "", x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None
+    assert s.on(.Pull { x: 30.0, y: 50.0 }) is .None && s.cam.x == 30.0 && s.cam.y == 50.0
+    assert s.on(.Escape) is .None && s.cam.x == 0.0 && s.cam.y == 0.0
+    assert s.on(.Drop) is .None && s.at == "a" && s.grab is .None
+    assert s.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None
+    assert s.on(.Pull { x: 20.0, y: 80.0 }) is .None && left_drawn(s, "a") is .None
+    assert s.on(.Drop) is .None && s.at == "a"
+    assert s.on(.Scene(1)) is .None && s.scene == 1 && s.now().marked() && s.text == text
+    assert s.light("b") && s.on(.Name { words: "Changed" }) is .None
+    assert s.on(.Tidy) is .None && s.text == text
+    assert s.now().nodes.any(|n| n.id == "b" && n.label == "Two" && n.was == .Some("Old"))
+}
+
+test "a preview refuses edits even without comparison marks and ignores a stale target" {
+    let s = State.of(NOW_BOARD)
+    s.compared = true
+    assert s.light("a")
+    assert s.on(.Tidy) is .None
+    assert s.on(.Paint { color: "blue" }) is .None
+    assert s.on(.Name { words: "Pine" }) is .None
+    assert s.on(.Hold { id: "c", x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None
+    assert s.on(.Pull { x: 20.0, y: 80.0 }) is .None && left_drawn(s, "c") is .None
+    assert s.on(.Drop) is .None && s.text == NOW_BOARD && !s.now().marked()
+    for preview in [true, false] {
+        s.compared = preview
+        assert s.on(.Hold { id: "missing", x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None
+        assert s.grab is .None && s.on(.Drop) is .None && s.at == "a"
+    }
+}
+
+test "a press on a card that is gone ends the last press and holds nothing" {
+    let s = State.of(NOW_BOARD)
+    assert s.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 10.0, top: 20.0, cam: Cam {} }) is .None
+    assert s.on(.Pull { x: 30.0, y: 50.0 }) is .None && s.hand is .Some(_)
+    assert s.on(.Hold { id: "missing", x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None
+    assert s.grab is .None && s.hand is .None
+    assert s.on(.Drop) is .None && s.text == NOW_BOARD && s.at == ""
+}
+
+test "switching an editable board to preview hides and discards the active placement" {
+    let s = State.of(NOW_BOARD)
+    assert s.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 10.0, top: 20.0, cam: Cam {} }) is .None
+    assert s.on(.Pull { x: 30.0, y: 50.0 }) is .None && s.hand is .Some(_)
+    let v = ui.View.new<Msg>(64, 900.0, 700.0)
+    let before = s.plan(mut v, 0, Held {})
+    assert before.scene.nodes[0].left == .Some(40.0)
+    s.compared = true
+    let after = s.plan(mut v, 0, Held {})
+    assert after.scene.nodes[0].left == .Some(10.0) && after.scene.nodes[0].top == .Some(20.0)
+    assert s.on(.Drop) is .None && s.hand is .None && s.grab is .None
+    assert s.on(.Drop) is .None && s.text == NOW_BOARD
+    s.compared = false
+    assert s.on(.Drop) is .None && s.text == NOW_BOARD
+}
+
+test "a drag that goes on while the board is a comparison ends where the pointer is" {
+    let s = State.of(NOW_BOARD)
+    assert s.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 10.0, top: 20.0, cam: Cam {} }) is .None
+    assert s.on(.Pull { x: 30.0, y: 50.0 }) is .None
+    s.compared = true
+    assert s.on(.Pull { x: 100.0, y: 100.0 }) is .None && left_drawn(s, "a") == .Some(10.0)
+    s.compared = false
+    assert s.on(.Drop) is .Some(.Write(_)) && s.text == "a: New\na.left: 110\na.top: 120\nc: Added"
+}
+
+test "dragging over a compared card pans both cards and a cancelled pan ignores a late release" {
+    // With marks between two texts, and as a host that only switches the editing off.
+    for marks in [true, false] {
+        for finish in ["release", "escape", "cancel"] {
+            let s = if marks { State.both(TEXT.replace("Two", "Old"), TEXT) } else { State.of(TEXT) }
+            s.compared = true
+            assert s.light("b")
+            let d = trial(Room { s: move s })
+            d.wait(700)
+            let before = d.s.s.cam
+            let a = d.at(icon_of(0))
+            let b = d.at(icon_of(1))
+            assert d.s.s.fit && a.w > 0.0 && b.w > 0.0
+            let (x, y) = (a.x + a.w * 0.5, a.y + a.h * 0.5)
+            // The pointer hits a real card. In a comparison the canvas owns this drag.
+            d.give(.Down { x, y })
+            assert d.s.s.grab is .Some(g) && g.id == "" && !g.moved
+            let eye = d.s.s.cam
+            d.give(.Move { x: x + 42.0, y: y + 28.0 })
+            assert d.s.s.grab is .Some(g) && g.moved && g.id == ""
+            assert d.s.s.hand is .None && !d.s.s.fit && d.s.outs.len() == 0
+            let moved = d.s.s.cam
+            assert (moved.x - eye.x - 42.0).abs() < 0.01 && (moved.y - eye.y - 28.0).abs() < 0.01
+            assert moved.zoom == eye.zoom
+            for (ix, start) in [(0u64, a), (1u64, b)] {
+                let now = d.at(icon_of(ix))
+                assert (now.x - start.x - 42.0).abs() < 1.0 && (now.y - start.y - 28.0).abs() < 1.0
+            }
+
+            // Deliver the release against the last drawn frame even after cancellation.
+            if finish == "escape" { d.scene.input(mut d.s, .Key { key: .Escape, mods: ui.Mods {} }) }
+            if finish == "cancel" { d.scene.input(mut d.s, .Cancel) }
+            d.scene.input(mut d.s, .Up { x: x + 42.0, y: y + 28.0 })
+            let expected = if finish == "release" { moved } else { before }
+            assert d.s.s.fit == (finish != "release")
+            assert d.s.s.cam.x == expected.x && d.s.s.cam.y == expected.y && d.s.s.cam.zoom == expected.zoom
+            assert d.s.s.grab is .None && d.s.s.hand is .None && d.s.s.at == "b"
+            assert d.s.s.compared && d.s.s.board.marked() == marks && d.s.s.text == TEXT && d.s.outs.len() == 0
+        }
+    }
+}
+
+test "a chosen card of a comparison has no tools, and on a board that can be changed it has them" {
+    for compared in [true, false] {
+        let s = if compared { State.both(WAS_BOARD, NOW_BOARD) } else { State.of(NOW_BOARD) }
+        assert s.light("a")
+        let d = trial(Room { s: move s })
+        d.wait(30)
+        let bar = board_id().child("bar")
+        assert d.scene.rect_of(bar.child("back")) is .Some(_)
+        for tool in ["name", "blue", "ask", "tidy"] { assert (d.scene.rect_of(bar.child(tool)) is .None) == compared }
+    }
+}
+
+test "another text takes the signs away, and the board stays read-only" {
+    let s = State.both(WAS_BOARD, NOW_BOARD)
+    // The newer one of the two is there already.
+    s.take(NOW_BOARD)
+    comparison_intact(s)
+    s.take("d: Other\nd.left: 5")
+    assert s.compared && !s.board.marked() && s.light("d")
+    assert s.on(.Tidy) is .None && s.on(.Name { words: "Pine" }) is .None && s.text == "d: Other\nd.left: 5"
+}

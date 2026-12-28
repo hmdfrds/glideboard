@@ -93,6 +93,82 @@ flowchart LR
 
 `s.on(move msg)` can return no outward action, `Open`, `Close`, `Ask`, `Enter` or `Write`. An edit may already be visible in `s.text` before it is saved. Treat `Write` as intent. A host with the required permissions can use `board.edited` on verified current text, then commit conditionally. On a conflict show the latest content and require a fresh decision. Never replace a file with an old copy of `s.text`. [#6](https://github.com/hmdfrds/glideboard/issues/6) tracks a separate window and real concurrent edits.
 
+## Letters in names
+
+Names and words can use any letters. `Größe -> Töpfe` joins two cards. The reader of v0.1.2 stops the program on such a name beside an arrow ([#144](https://github.com/hmdfrds/glideboard/issues/144)). v0.1.0 and v0.1.1 have the same code there. They were not run.
+
+To find an arrow, the reader looks at each byte and cuts the text only at `<` or `-`, where one can begin. In UTF-8 these two bytes are never part of another letter. A search for each arrow sign on its own would walk the text four times and need a rule for which sign comes first. Reconsider this if an arrow sign outside ASCII is added.
+
+## Text behind a block
+
+A block is one value: a note in `|md`, or code such as `|js`. A longer block ends at the first line that begins with a bar. The rest of that line is read like any other text of a board. Both trays below end before Leaf, so Leaf stands outside.
+
+With the bracket on its own line:
+
+```text
+tray: {
+  note: |md
+    Seeds
+  |
+}
+leaf: Leaf
+```
+
+With the bracket behind the bar:
+
+```text
+tray: {
+  note: |md
+    Seeds
+  | }
+leaf: Leaf
+```
+
+```mermaid
+flowchart LR
+ E["The bar that ends a block"] --> N{"What follows?"}
+ N -->|"Nothing or a remark"| L["Next line"]
+ N -->|"A closing bracket"| C["The box around the block ends"]
+ N -->|"An opening bracket"| O["Settings of the block's box"]
+ N -->|"A semicolon"| S["The next statement"]
+ N -->|"Other words"| B["Reported and left out"]
+```
+
+| Text | Reading |
+|---|---|
+| `\| }` | Ends the block and the box around it. |
+| `\| { style.fill: green }` | Colours the note. |
+| `\|; pot: Pot` | Adds a second card. |
+| `\| pot: Pot }` | Reports the line and leaves Pot out. The bracket still closes the box, unless it stands in quotes or in a remark. |
+| `note: \|md Seeds \| }` | A block in one line. When something follows it, that line may hold no other bar, not even in quotes or a remark. |
+| `code: \|rust v.map(\|x\| x) \|` | At the end of its line a block may hold any bars. |
+| `\|\|md` … `\|\|` | Two bars end at two bars, so lines inside may begin with one bar, as a Markdown table does. |
+
+Put `;` before a further statement on the same line, and a second block on a line of its own. In `note: |md Seeds | pot: Pot` the bar ends nothing, so the block goes on to the next line that begins with a bar. The first line of a longer block is read the same way. In `list: |sh cat x | # all` the block ends at the second bar without a report. Write the code on the lines below its language. A bar inside a value, as in `title: Smile :|`, is a letter.
+
+An edit never replaces or removes a line that ends a block. The one exception is an empty block in one line, as in `a.label: | |`. An edit can add a setting on that line, in front of the closing bracket of the scene it changes. Next to a block of one line, that setting gets a line of its own. A change of all scenes goes on a new line right before `scenarios` when a box or a block from above ends on the line where `scenarios` begins, or when that line already sets the value. The words of a block stay as they are. A block without its closing bar is reported. Close it first, because a line added at the end of the text would become part of it.
+
+### Why one reading of the line
+
+[#92](https://github.com/hmdfrds/glideboard/issues/92) began with a lost bracket. The reader dropped everything behind the closing bar, so Leaf moved into the tray. Three ways were compared on that example.
+
+| Choice | Result |
+|---|---|
+| Look only for a closing bracket behind the bar | Repairs the example. The next statement, a remark and an opening bracket would each need another exception. |
+| Accept brackets, report everything behind a semicolon | Safe for edits. Rejects text that D2 accepts. |
+| **Cut the rest of the line with the same function as every other line** | One rule for remarks, brackets, names and the next block. Edits must know which lines end a block. |
+
+The third follows [D2 0.12.0](https://github.com/terrastruct/d2/blob/v0.12.0/d2parser/parse.go). There a block is an ordinary value, and a new line, `;`, `}` or `#` may follow any value. Other text is reported.
+
+These differences from D2 stay:
+
+- D2 ends a block at the first closing bar, also in the middle of a line. This reader keeps `|js x || y |` and `|rust v.map(|x| { x + 1 }) |` whole, as it did before.
+- Behind unreadable words, `{` still opens the block's box here, so that each bracket has its pair.
+- D2 also allows other signs beside the bar, as in a bar with a backtick. This reader knows bars only.
+- A block needs its language. D2 takes a bare bar for `md`. This reader leaves the words of such a block out without a report, as before. Words behind the language of a longer block are lost too.
+
+Reconsider the choice if boards have to be exchanged with D2 in both directions.
+
 ## Cancellation and release
 
 An interrupted drag must leave the selection, document and original camera intact. Send `Msg.Cancel` for a lost pointer. Send `Msg.Escape` for the key, even if no new frame has appeared since the press. The state decides whether to cancel the grab, clear a selection or close the view. A successful release after moving a card sends one `Write` request with both coordinates.
@@ -107,6 +183,23 @@ flowchart LR
 ```
 
 A cancelled press cannot count toward opening a linked card on the next click. A host forwarding messages unchanged needs no new routing. An exhaustive `Msg` match needs cases for the two added variants. `State.last_click` has an empty default. A host replacing a state should clear any pending gestures. The [routed input tests](../pkg/boardview/cancel_tests.blood) exercise cancellation before and after motion and interruption before redraw. Hardware capture loss without a focus change remains a [desktop check](https://github.com/hmdfrds/glideboard/issues/7).
+
+## Read-only comparisons
+
+`State.both` shows two texts in one picture. No message can change its text or its signs, also none that a host sends without a control. v0.1.2 does not have this rule yet. With that release, a host must not send `Tidy`, `Paint`, `Name` or a `Hold` with a card's name to a comparison.
+
+| Message on a comparison | Result |
+|---|---|
+| `Tidy`, `Paint`, `Name` | No `Write`. Text, marks and selection stay. |
+| A `Hold` with a card's name, then `Pull` and `Drop` | The card stays and nothing is written. A press without a movement chooses it, or lets it go if it was chosen. |
+| `Hold`, `Pull` and `Drop` on the ground | The view moves. Before the release, `Cancel` and `Escape` put it back. A press without a movement ends the choice. |
+| All others, such as `Scene`, `Look`, `Fit` and `Leave` | As on any board. `Ask` and `Enter` answer too, but the view offers no control for them here. |
+
+In the large view of a comparison, a press on the board is always sent as the ground, also over a card. On every board, a `Hold` with a name that the scene does not have ends the last press and holds nothing.
+
+`State.take` is a call, not a message. The newer text itself changes nothing. Any other text replaces both, and the signs are gone. The board stays read-only in both cases. Make a new state with `State.both` when one of the two texts changes, or with `State.of` to leave the comparison.
+
+**Decision ([#78](https://github.com/hmdfrds/glideboard/issues/78)).** `State.editable` is the one rule for changes. The tools, the drawing of a card on its way and `State.write` ask it. Hiding the tools alone was not enough, because the message handler is public. Returning early for every message would also stop panning and choosing. A check only in `State.write` comes too late, because a dragged card would already move on the screen. A separate type for comparisons would make a wrong call impossible to write, but it changes the calls that hosts use. That would be a question for [#94](https://github.com/hmdfrds/glideboard/issues/94).
 
 ## Changes since 0.1.1
 
