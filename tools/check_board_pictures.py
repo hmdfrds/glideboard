@@ -14,7 +14,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from board_fixture import build, prepare
-from check_board_svg import BOARDS, SVG, audit, export, layer
+from check_board_svg import BOARDS, MONO, SVG, audit, export, layer
 from check_print_browser import run_probe
 
 
@@ -51,6 +51,11 @@ def compare(page, record):
         advance = float(text.get("textLength"))
         x = float(text.get("x")) - {"start": 0, "middle": 0.5, "end": 1}[text.get("text-anchor")] * advance
         require(run["text"] == text.text, "wrong visible word")
+        face = run["face"]
+        require(run["scale"] == 1 and face in range(5), "unsupported native font")
+        require(text.get("font-family") == (MONO if face == 4 else None), "font family")
+        require(text.get("font-weight") == ("400", "500", "600", "700", "400")[face], "font weight")
+        require(close((float(text.get("font-size")),), (run["size"],)), "font size")
         require(close((x + dx, float(text.get("y")) + dy, advance),
                       (run["x"], run["baseline"], run["w"])), f"word placement {text.text} {run} {text.attrib}")
     tips = [part for part in layer(page, "arrows").iter(SVG + "path") if part.get("fill") != "none"]
@@ -79,6 +84,17 @@ def controls(page, record):
     labels[-1].remove(labels[-1].find(SVG + "text"))
     require(bad[1].text == page[1].text, "changed reading")
     catches(bad, "text count")
+    bad = copy.deepcopy(page)
+    word = next(bad.iter(SVG + "text"))
+    word.set("font-size", str(float(word.get("font-size")) + 1))
+    catches(bad, "font size")
+    bad = copy.deepcopy(page)
+    word = next(bad.iter(SVG + "text"))
+    if "font-family" in word.attrib:
+        del word.attrib["font-family"]
+    else:
+        word.set("font-family", MONO)
+    catches(bad, "font family")
     bad = copy.deepcopy(page)
     arrow = layer(bad, "arrows")[0]
     arrow.remove(arrow[-1])
@@ -132,7 +148,12 @@ async function measure() {
     };
     let visible = 0, failures = [];
     for (const [k,r] of scene.runs.entries()) {
-      if (!/[A-Za-z]{3}/.test(r.text)) continue;
+      const box = labels[k].getBBox();
+      if (!(box.width > 0 && box.height > 0 && box.x >= 0 && box.y >= 0 &&
+            box.x + box.width <= picture.naturalWidth && box.y + box.height <= picture.naturalHeight)) {
+        failures.push([r.text, "outside SVG"]);
+      }
+      if (!/[A-Za-z]{2}/.test(r.text)) continue;
       const y = r.baseline - Math.min(10,r.h/2);
       const nativeInk = ink(a,r.x,y,r.w,11);
       const svgInk = ink(b,r.x-dx,y-dy,r.w,11);

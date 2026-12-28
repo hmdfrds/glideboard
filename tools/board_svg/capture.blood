@@ -48,6 +48,9 @@ priv fn report(view: ui.Scene<boardview.Msg>, window: ui.Window, file: str, scal
         let x = if r.align == 1 { r.x + (r.w - wide) * 0.5 } else if r.align == 2 { r.x + r.w - wide } else { r.x }
         w.begin_object()
         w.field_str("text", text)
+        w.field_u64("face", r.face.to_u64())
+        w.field_f64("size", r.size_pt.to_f64())
+        w.field_f64("scale", r.scale.to_f64())
         bounds(mut w, node.x + x, node.y + r.y, wide, r.h)
         w.field_f64("baseline", (node.y + r.y + (r.h + font.ascent - font.descent) * 0.5).to_f64())
         w.end_object()

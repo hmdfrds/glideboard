@@ -186,7 +186,7 @@ priv fn page_svg(s: board.Scene, f: Frame, title: str, dark: bool) -> Export {
     }
     let p = page_of(f) ?? return refused("The scene has no boxes.")
     let unknown = "The painted scene has an unsupported size or a partly transparent colour."
-    let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${p.w}\" height=\"${p.h}\" viewBox=\"0 0 ${p.w} ${p.h}\" role=\"img\" aria-labelledby=\"title\" aria-describedby=\"desc\" font-family=\"Segoe UI, Arial, sans-serif\">\n"
+    let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${p.w}\" height=\"${p.h}\" viewBox=\"0 0 ${p.w} ${p.h}\" role=\"img\" aria-labelledby=\"title\" aria-describedby=\"desc\" font-family=\"Segoe UI Variable Text, Segoe UI, Arial, sans-serif\">\n"
     out.push("<title id=\"title\">${escape_xml(title)}</title>\n<desc id=\"desc\">${escape_xml(about)}</desc>\n")
     out.push("<rect width=\"${p.w}\" height=\"${p.h}\" fill=\"${hex(style_of(dark).ink.page)}\"/>\n")
     // The order of the painter: boxes, over them the arrows, the cards, the words of the arrows.

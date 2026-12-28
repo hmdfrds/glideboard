@@ -1,6 +1,6 @@
 /// Run the board's own painter off screen. The capture depends on its layer
 /// layout and the pinned engine. Refuse unsupported paints instead of guessing.
-/// Reads Decl of Blood 0.0.21 as tools/board_code/capture.blood does.
+/// Reads Decl of Blood 0.0.25 as tools/board_code/capture.blood does.
 /// Tests in frame_tests.blood.
 namespace boardsvg
 
@@ -110,6 +110,10 @@ priv fn frame_of(d: ui.engine.Decl) -> Option<Frame> {
     }
     let bytes = d.bytes.view_of()
     for t in d.paint_texts {
+        // The exporter can reproduce the board's ordinary text boxes. The native
+        // painter can also transform and reshape a run after it has been measured.
+        if t.scale != 1.0 || t.shift_x != 0.0 || t.shift_y != 0.0 || t.fade_y != 0.0 ||
+           t.flags != 0u8 || t.run_style != 0u32 || t.align > 2u8 || t.face > ui.FACE_MONO { return .None }
         let at = t.byte_off.to_u64()
         let run = Run {
             text: std.text.from_utf8_lossy(bytes[at..at + t.byte_len.to_u64()])

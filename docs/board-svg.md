@@ -28,7 +28,7 @@ A line that the reader cannot understand stops the export and is named by number
 - The end of a long note. The window cuts it too. The description has the whole text.
 - Movement. The calm version shows a fixed highlight in the middle of a flowing arrow. This styling does not generate an omission warning.
 
-The exporter treats labels as literal text. It never fetches images or emits active links, scripts, animation or style sheets. A label can itself spell a URL. Fonts are not embedded. A reader without Segoe UI or Cascadia Mono sees another font, held to the same line widths by `textLength`.
+The exporter treats labels as literal text. It never fetches images or emits active links, scripts, animation or style sheets. A label can itself spell a URL. Fonts are not embedded. For labels, the SVG requests Segoe UI Variable Text, Segoe UI, Arial and then the browser’s sans-serif font. Code requests Cascadia Mono, Consolas and then monospace. The `textLength` attribute keeps the measured line width when a font is unavailable. Glyph shapes and heights can differ.
 
 The input limits are 65,536 bytes and 1,024 separators. After reading, the selected scene may contain at most 128 boxes and 256 arrows. Its page may contain at most 4 MiB. Separators are line ends and the signs `;`, `{`, `}`, `.` and `-`.
 
@@ -53,7 +53,7 @@ The command runs the board's own painter off screen and writes down the rectangl
 
 Keep the five XML text escapes local. The other exporter is private to the separate drawing reader. Calling it here would add that reader as a dependency solely for escaping. Check punctuation and markup-like labels through this command. Revisit sharing if a third exporter needs it.
 
-The cost is that the command reads the engine's list of paints, which Blood 0.0.21 does not promise to keep. A change of toolchain has to pass the checks below. To remove the feature, delete `cmd/boardsvg`, its check and this page.
+The cost is that the command reads the engine's list of paints, which Blood 0.0.25 does not promise to keep. The exporter refuses transformed or restyled runs that it cannot reproduce. A change of toolchain has to pass the checks below. To remove the feature, delete `cmd/boardsvg`, its check and this page.
 
 ## Check it
 

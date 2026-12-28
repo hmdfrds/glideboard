@@ -28,7 +28,8 @@ ALLOWED = {
     "path": {"d", "fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "pathLength"},
     "text": {"x", "y", "font-size", "font-weight", "font-family", "text-anchor", "textLength", "fill", SPACE},
 }
-FAMILIES = {"Segoe UI, Arial, sans-serif", "Cascadia Mono, Consolas, monospace"}
+SANS = "Segoe UI Variable Text, Segoe UI, Arial, sans-serif"
+MONO = "Cascadia Mono, Consolas, monospace"
 PINNED = ("seed: Seed {{ left: 0; top: 40 }}\ntray: Tray {{ left: 260; top: 40 }}\n"
           "leaf: Leaf {{ left: 540; top: 40 }}\n{}: plant\ntray -> leaf: grow\n")
 
@@ -67,7 +68,11 @@ def audit(text):
         name = e.tag.removeprefix(SVG)
         assert name in ALLOWED and e.tag.startswith(SVG), ("element", e.tag)
         assert not set(e.attrib) - ALLOWED[name], ("attribute", name, e.attrib)
-        assert e.get("font-family", "Segoe UI, Arial, sans-serif") in FAMILIES, "font"
+        if e is page:
+            assert e.get("font-family") == SANS, "board font"
+        elif e.tag == SVG + "text":
+            assert e.get("font-family") in (None, MONO), "text font"
+            assert re.fullmatch(r"#[0-9a-f]{6}", e.get("fill", "")), "missing text ink"
         for key in ("fill", "stroke"):
             assert re.fullmatch(r"none|#[0-9a-f]{6}", e.get(key, "none")), ("colour", e.get(key))
     wide, high = float(page.get("width")), float(page.get("height"))
@@ -143,6 +148,8 @@ def controls(text):
     else:
         raise AssertionError("a missing second arrowhead passed")
     broken = {
+        "missing board font": text.replace(f' font-family="{SANS}"', "", 1),
+        "hidden word": re.sub(r'(<text [^>]*?)fill="#[0-9a-f]{6}"', r'\1fill="none"', text, count=1),
         "hidden by a label": text.replace("</text></g>", "</text>" + paper + "</g>", 1),
         "collapsed head": bad_head,
         "occluded drawing": text.replace("</svg>", paper + "</svg>", 1),

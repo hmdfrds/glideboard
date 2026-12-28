@@ -105,3 +105,20 @@ test "a group cannot hide columns and an ellipsis cannot replace another note" {
     bad[0].text = "Stop…"
     assert checked_words(s, Frame { faces: bad }, areas) is .None
 }
+
+test "a transformed or restyled word must never be exported at its unmodified size" {
+    let view = ui.Scene.new<boardview.Msg>(ROOM, ROOM)
+    view.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let sheet = sheet_of(first("a: Seed"), false)
+    let _ = view.step_with(sheet, mut shell, ui.OutlineText {}, draw_sheet)
+    assert view.slab.v.decl.paint_texts.len() == 1
+    assert frame_of(view.slab.v.decl) is .Some(_)
+    view.slab.v.decl.paint_texts[0].scale = 0.5
+    assert frame_of(view.slab.v.decl) is .None
+    view.slab.v.decl.paint_texts[0].scale = 1.0
+    view.slab.v.decl.paint_texts[0].run_style = 512u32 << 8u32
+    assert frame_of(view.slab.v.decl) is .None
+    view.slab.v.decl.paint_texts[0].run_style = 0u32
+    assert frame_of(view.slab.v.decl) is .Some(_)
+}
