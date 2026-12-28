@@ -1,0 +1,43 @@
+glide trial 1
+
+part byteBox(tint paint) {
+  edge = line (-29,0) (29,0) stroke tint width 52
+  face = line (-27,0) (27,0) stroke paper width 48
+}
+
+frame 400 236 fill paper {
+  rule = line (14,47) (386,47) stroke ink width 1
+  shaft = line (127,88) (384,88) stroke ink width 1.5
+  upper = line (377,83) (385,88.5) stroke ink width 1.5
+  lower = line (377,93) (385,87.5) stroke ink width 1.5
+
+  littleBox0 = byteBox(coral) at (156,128)
+  littleBox1 = byteBox(ink) at (223,128)
+  littleBox2 = byteBox(ink) at (290,128)
+  littleBox3 = byteBox(teal) at (357,128)
+  bigBox0 = byteBox(teal) at (156,194)
+  bigBox1 = byteBox(ink) at (223,194)
+  bigBox2 = byteBox(ink) at (290,194)
+  bigBox3 = byteBox(coral) at (357,194)
+
+  heading = text "Byte order" at (95,32) size 23 fill ink
+  number = text "0x12345678" at (301,32) size 23 fill ink
+  address = text "Address" at (64,74) size 16 fill ink
+  address0 = text "640" at (156,74) size 17 fill ink
+  address1 = text "641" at (223,74) size 17 fill ink
+  address2 = text "642" at (290,74) size 17 fill ink
+  address3 = text "643" at (357,74) size 17 fill ink
+
+  littleLabel = text "Little endian" at (64,133) size 14 fill ink
+  little0 = text "78" at (156,136) size 24 fill coral
+  little1 = text "56" at (223,136) size 24 fill ink
+  little2 = text "34" at (290,136) size 24 fill ink
+  little3 = text "12" at (357,136) size 24 fill teal
+
+  bigLabel = text "Big endian" at (64,199) size 14 fill ink
+  big0 = text "12" at (156,202) size 24 fill teal
+  big1 = text "34" at (223,202) size 24 fill ink
+  big2 = text "56" at (290,202) size 24 fill ink
+  big3 = text "78" at (357,202) size 24 fill coral
+}
+say "At decimal address 640, 0x12345678 starts with 78 in little endian and 12 in big endian."

@@ -1,0 +1,71 @@
+glide trial 1
+# One teaching schedule. The curved arrow follows the loaded value.
+frame 400 236 fill paper {
+  leftWire = line (10,21) (96,21) stroke teal width 2
+  leftPin = circle (10,21) radius 4 fill teal
+  leftPause = line (88,14) (88,28) stroke coral width 3
+  rightWire = line (304,21) (390,21) stroke teal width 2
+  rightPin = circle (390,21) radius 4 fill teal
+  rightPause = line (312,14) (312,28) stroke coral width 3
+
+  rule = line (6,68) (394,68) stroke ink width 1
+  focus = line (221,68) (261,68) stroke coral width 4
+  loadBarF = line (98,106) (126,106) stroke teal width 4
+  loadBarD = line (141,106) (169,106) stroke teal width 4
+  loadBarX = line (184,106) (212,106) stroke teal width 4
+  loadBarM = line (227,106) (255,106) stroke teal width 4
+  loadBarW = line (270,106) (298,106) stroke teal width 4
+  forwardOut = quad (241,106) (241,115) (262,115) stroke teal width 2
+  forwardIn = quad (262,115) (284,115) (284,123) stroke teal width 2
+  arrowLeft = line (279,118) (284,123) stroke teal width 2
+  arrowRight = line (284,123) (289,118) stroke teal width 2
+  addBarF = line (141,155) (169,155) stroke teal width 4
+  addBarD = line (184,155) (212,155) stroke teal width 4
+  holdTop = line (213,125) (269,125) stroke coral width 2
+  holdStart = line (214,125) (214,155) stroke coral width 2
+  holdEnd = line (268,125) (268,155) stroke coral width 2
+  holdBottom = line (213,155) (269,155) stroke coral width 2
+  addBarX = line (270,155) (298,155) stroke teal width 4
+  addBarM = line (313,155) (341,155) stroke teal width 4
+  addBarW = line (356,155) (384,155) stroke teal width 4
+  keyRule = line (6,171) (394,171) stroke ink width 1
+
+  heading = text "Load-use stall" at (200,28) size 20 fill ink
+  cycles = text "Cycle" at (47,58) size 14 fill ink
+  cycle1 = text "1" at (112,58) size 15 fill ink
+  cycle2 = text "2" at (155,58) size 15 fill ink
+  cycle3 = text "3" at (198,58) size 15 fill ink
+  cycle4 = text "4" at (241,58) size 15 fill coral
+  cycle5 = text "5" at (284,58) size 15 fill ink
+  cycle6 = text "6" at (327,58) size 15 fill ink
+  cycle7 = text "7" at (370,58) size 15 fill ink
+
+  loadAddress = text "120" at (23,96) size 15 fill ink
+  loadOp = text "LOAD" at (69,96) size 13 fill ink
+  loadF = text "F" at (112,96) size 17 fill teal
+  loadD = text "D" at (155,96) size 17 fill teal
+  loadX = text "X" at (198,96) size 17 fill teal
+  loadM = text "M" at (241,96) size 17 fill teal
+  loadW = text "W" at (284,96) size 17 fill teal
+
+  addAddress = text "124" at (23,145) size 15 fill ink
+  addOp = text "ADD" at (69,145) size 13 fill ink
+  addF = text "F" at (155,145) size 17 fill teal
+  addD = text "D" at (198,145) size 17 fill teal
+  addHold = text "HOLD" at (241,145) size 13 fill coral
+  addX = text "X" at (284,145) size 17 fill teal
+  addM = text "M" at (327,145) size 17 fill teal
+  addW = text "W" at (370,145) size 17 fill teal
+
+  keyF = text "F" at (34,194) size 15 fill teal
+  keyD = text "D" at (107,194) size 15 fill teal
+  keyX = text "X" at (186,194) size 15 fill teal
+  keyM = text "M" at (276,194) size 15 fill teal
+  keyW = text "W" at (360,194) size 15 fill teal
+  fetchKey = text "Fetch" at (34,220) size 13 fill ink
+  decodeKey = text "Decode" at (107,220) size 13 fill ink
+  executeKey = text "Execute" at (186,220) size 13 fill ink
+  memoryKey = text "Memory" at (276,220) size 13 fill ink
+  writeKey = text "Write" at (360,220) size 13 fill ink
+}
+say "LOAD at byte 120 supplies ADD at byte 124. ADD holds in cycle 4 and executes in cycle 5."

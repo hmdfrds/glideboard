@@ -1,0 +1,71 @@
+glide trial 1
+# A fictional stack with decimal byte addresses and 8-byte words.
+frame 400 236 fill paper {
+  pushShaft = line (164,37) (236,37) stroke coral width 2
+  pushUpper = line (227,31) (236.5,37.5) stroke coral width 2
+  pushLower = line (227,43) (236.5,36.5) stroke coral width 2
+
+  # The dashed slot is empty before the push.
+  emptyTop1 = line (55.25,62) (67,62) stroke ink width 1.5
+  emptyTop2 = line (73,62) (84,62) stroke ink width 1.5
+  emptyTop3 = line (90,62) (101,62) stroke ink width 1.5
+  emptyTop4 = line (107,62) (118,62) stroke ink width 1.5
+  emptyTop5 = line (124,62) (135,62) stroke ink width 1.5
+  emptyTop6 = line (141,62) (152.75,62) stroke ink width 1.5
+  emptyL1 = line (56,62) (56,72) stroke ink width 1.5
+  emptyL2 = line (56,77) (56,87) stroke ink width 1.5
+  emptyL3 = line (56,92) (56,102) stroke ink width 1.5
+  emptyL4 = line (56,107) (56,117) stroke ink width 1.5
+  emptyR1 = line (152,62) (152,72) stroke ink width 1.5
+  emptyR2 = line (152,77) (152,87) stroke ink width 1.5
+  emptyR3 = line (152,92) (152,102) stroke ink width 1.5
+  emptyR4 = line (152,107) (152,117) stroke ink width 1.5
+
+  beforeTop = line (55,123) (153,123) stroke teal width 2
+  beforeLeft = line (56,123) (56,184) stroke teal width 2
+  beforeRight = line (152,123) (152,184) stroke teal width 2
+  beforeBase = line (55,184) (153,184) stroke teal width 2
+  afterLeft = line (248,123) (248,184) stroke teal width 2
+  afterRight = line (344,123) (344,184) stroke teal width 2
+  afterBase = line (247,184) (345,184) stroke teal width 2
+  newTop = line (246.5,62) (345.5,62) stroke coral width 3
+  newLeft = line (248,62) (248,123) stroke coral width 3
+  newRight = line (344,62) (344,123) stroke coral width 3
+  newBase = line (246.5,123) (345.5,123) stroke coral width 3
+
+  upperWest = line (161,93) (172,93) stroke ink width 1
+  upperEast = line (228,93) (239,93) stroke ink width 1
+  lowerWest = line (161,154) (172,154) stroke ink width 1
+  lowerEast = line (228,154) (239,154) stroke ink width 1
+
+  # Each pointer runs from its numeric label to the top occupied word.
+  oldLead = line (46,211) (32,211) stroke teal width 2.5
+  oldElbow = quad (32,211) (22,211) (22,201) stroke teal width 2.5
+  oldRise = line (22,201) (22,164) stroke teal width 2.5
+  oldTurn = quad (22,164) (22,154) (32,154) stroke teal width 2.5
+  oldTip = line (32,154) (47,154) stroke teal width 2.5
+  oldUpper = line (39,148) (47.5,154.5) stroke teal width 2.5
+  oldLower = line (39,160) (47.5,153.5) stroke teal width 2.5
+  newLead = line (354,211) (368,211) stroke coral width 2.5
+  newElbow = quad (368,211) (378,211) (378,201) stroke coral width 2.5
+  newRise = line (378,201) (378,103) stroke coral width 2.5
+  newTurn = quad (378,103) (378,93) (368,93) stroke coral width 2.5
+  newTip = line (368,93) (353,93) stroke coral width 2.5
+  newUpper = line (361,87) (352.5,93.5) stroke coral width 2.5
+  newLower = line (361,99) (352.5,92.5) stroke coral width 2.5
+
+  beforeTitle = text "Before" at (104,34) size 20 fill ink
+  operation = text "Push" at (200,25) size 15 fill coral
+  afterTitle = text "After" at (296,34) size 20 fill ink
+  addresses = text "Address" at (200,66) size 13 fill ink
+  beforeFree = text "empty" at (104,98) size 16 fill ink
+  upperAddress = text "792" at (200,99) size 18 fill ink
+  pushedValue = text "42" at (296,103) size 28 fill coral
+  beforeValue = text "17" at (104,164) size 28 fill teal
+  lowerAddress = text "800" at (200,160) size 18 fill ink
+  afterValue = text "17" at (296,164) size 28 fill teal
+  beforeSP = text "SP = 800" at (104,217) size 16 fill teal
+  stepSize = text "−8 bytes" at (200,217) size 14 fill ink
+  afterSP = text "SP = 792" at (296,217) size 16 fill coral
+}
+say "Push 42. The stack pointer (SP) moves from 800 to 792, one 8-byte word lower. Address 800 still holds 17."

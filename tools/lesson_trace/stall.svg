@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="236" viewBox="0 0 400 236" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Load-use stall</title>
+  <desc id="desc">LOAD at byte 120 supplies ADD at byte 124. ADD holds in cycle 4 and executes in cycle 5. The five stages are fetch, decode, execute, memory and write. LOAD advances through them in cycles 1 to 5. ADD fetches in 2, decodes in 3, waits for the load in 4, then completes the last three stages in cycles 5 to 7.</desc>
+  <rect width="400" height="236" fill="#FAF9F4"/>
+  <g fill="none" stroke-linecap="butt">
+    <path id="leftWire" d="M10 21 L96 21" stroke="#006967" stroke-width="2"/>
+    <circle id="leftPin" cx="10" cy="21" r="4" fill="#006967"/>
+    <path id="leftPause" d="M88 14 L88 28" stroke="#A13F31" stroke-width="3"/>
+    <path id="rightWire" d="M304 21 L390 21" stroke="#006967" stroke-width="2"/>
+    <circle id="rightPin" cx="390" cy="21" r="4" fill="#006967"/>
+    <path id="rightPause" d="M312 14 L312 28" stroke="#A13F31" stroke-width="3"/>
+
+    <path id="rule" d="M6 68 L394 68" stroke="#152F38" stroke-width="1"/>
+    <path id="focus" d="M221 68 L261 68" stroke="#A13F31" stroke-width="4"/>
+    <path id="loadBarF" d="M98 106 L126 106" stroke="#006967" stroke-width="4"/>
+    <path id="loadBarD" d="M141 106 L169 106" stroke="#006967" stroke-width="4"/>
+    <path id="loadBarX" d="M184 106 L212 106" stroke="#006967" stroke-width="4"/>
+    <path id="loadBarM" d="M227 106 L255 106" stroke="#006967" stroke-width="4"/>
+    <path id="loadBarW" d="M270 106 L298 106" stroke="#006967" stroke-width="4"/>
+    <path id="forwardOut" d="M241 106 Q241 115 262 115" stroke="#006967" stroke-width="2"/>
+    <path id="forwardIn" d="M262 115 Q284 115 284 123" stroke="#006967" stroke-width="2"/>
+    <path id="arrowLeft" d="M279 118 L284 123" stroke="#006967" stroke-width="2"/>
+    <path id="arrowRight" d="M284 123 L289 118" stroke="#006967" stroke-width="2"/>
+    <path id="addBarF" d="M141 155 L169 155" stroke="#006967" stroke-width="4"/>
+    <path id="addBarD" d="M184 155 L212 155" stroke="#006967" stroke-width="4"/>
+    <path id="holdTop" d="M213 125 L269 125" stroke="#A13F31" stroke-width="2"/>
+    <path id="holdStart" d="M214 125 L214 155" stroke="#A13F31" stroke-width="2"/>
+    <path id="holdEnd" d="M268 125 L268 155" stroke="#A13F31" stroke-width="2"/>
+    <path id="holdBottom" d="M213 155 L269 155" stroke="#A13F31" stroke-width="2"/>
+    <path id="addBarX" d="M270 155 L298 155" stroke="#006967" stroke-width="4"/>
+    <path id="addBarM" d="M313 155 L341 155" stroke="#006967" stroke-width="4"/>
+    <path id="addBarW" d="M356 155 L384 155" stroke="#006967" stroke-width="4"/>
+    <path id="keyRule" d="M6 171 L394 171" stroke="#152F38" stroke-width="1"/>
+  </g>
+
+  <text id="heading" x="200" y="28" font-size="20" text-anchor="middle" fill="#152F38">Load-use stall</text>
+  <text id="cycles" x="47" y="58" font-size="14" text-anchor="middle" fill="#152F38">Cycle</text>
+  <text id="cycle1" x="112" y="58" font-size="15" text-anchor="middle" fill="#152F38">1</text>
+  <text id="cycle2" x="155" y="58" font-size="15" text-anchor="middle" fill="#152F38">2</text>
+  <text id="cycle3" x="198" y="58" font-size="15" text-anchor="middle" fill="#152F38">3</text>
+  <text id="cycle4" x="241" y="58" font-size="15" text-anchor="middle" fill="#A13F31">4</text>
+  <text id="cycle5" x="284" y="58" font-size="15" text-anchor="middle" fill="#152F38">5</text>
+  <text id="cycle6" x="327" y="58" font-size="15" text-anchor="middle" fill="#152F38">6</text>
+  <text id="cycle7" x="370" y="58" font-size="15" text-anchor="middle" fill="#152F38">7</text>
+
+  <text id="loadAddress" x="23" y="96" font-size="15" text-anchor="middle" fill="#152F38">120</text>
+  <text id="loadOp" x="69" y="96" font-size="13" text-anchor="middle" fill="#152F38">LOAD</text>
+  <text id="loadF" x="112" y="96" font-size="17" text-anchor="middle" fill="#006967">F</text>
+  <text id="loadD" x="155" y="96" font-size="17" text-anchor="middle" fill="#006967">D</text>
+  <text id="loadX" x="198" y="96" font-size="17" text-anchor="middle" fill="#006967">X</text>
+  <text id="loadM" x="241" y="96" font-size="17" text-anchor="middle" fill="#006967">M</text>
+  <text id="loadW" x="284" y="96" font-size="17" text-anchor="middle" fill="#006967">W</text>
+
+  <text id="addAddress" x="23" y="145" font-size="15" text-anchor="middle" fill="#152F38">124</text>
+  <text id="addOp" x="69" y="145" font-size="13" text-anchor="middle" fill="#152F38">ADD</text>
+  <text id="addF" x="155" y="145" font-size="17" text-anchor="middle" fill="#006967">F</text>
+  <text id="addD" x="198" y="145" font-size="17" text-anchor="middle" fill="#006967">D</text>
+  <text id="addHold" x="241" y="145" font-size="13" text-anchor="middle" fill="#A13F31">HOLD</text>
+  <text id="addX" x="284" y="145" font-size="17" text-anchor="middle" fill="#006967">X</text>
+  <text id="addM" x="327" y="145" font-size="17" text-anchor="middle" fill="#006967">M</text>
+  <text id="addW" x="370" y="145" font-size="17" text-anchor="middle" fill="#006967">W</text>
+
+  <text id="keyF" x="34" y="194" font-size="15" text-anchor="middle" fill="#006967">F</text>
+  <text id="keyD" x="107" y="194" font-size="15" text-anchor="middle" fill="#006967">D</text>
+  <text id="keyX" x="186" y="194" font-size="15" text-anchor="middle" fill="#006967">X</text>
+  <text id="keyM" x="276" y="194" font-size="15" text-anchor="middle" fill="#006967">M</text>
+  <text id="keyW" x="360" y="194" font-size="15" text-anchor="middle" fill="#006967">W</text>
+  <text id="fetchKey" x="34" y="220" font-size="13" text-anchor="middle" fill="#152F38">Fetch</text>
+  <text id="decodeKey" x="107" y="220" font-size="13" text-anchor="middle" fill="#152F38">Decode</text>
+  <text id="executeKey" x="186" y="220" font-size="13" text-anchor="middle" fill="#152F38">Execute</text>
+  <text id="memoryKey" x="276" y="220" font-size="13" text-anchor="middle" fill="#152F38">Memory</text>
+  <text id="writeKey" x="360" y="220" font-size="13" text-anchor="middle" fill="#152F38">Write</text>
+</svg>

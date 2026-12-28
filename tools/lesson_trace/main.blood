@@ -1,0 +1,110 @@
+/// All addresses are byte offsets in a fictional machine.
+namespace lessontrace
+
+priv fn push_word(mut trace: str, name: str, value: u64) {
+    let sp = 800u64
+    let next = sp - 8
+    let words = [0u64 for _i in 0..(sp / 8 + 1)]
+    words[sp / 8] = 17
+    // A word below SP is outside the active stack, irrespective of its bits.
+    let initial = if next < sp { "empty" } else { "${words[next / 8]}" }
+    trace.push("$name push before SP=$sp [$next]=$initial [$sp]=${words[sp / 8]}")
+    let old = sp
+    sp = next
+    words[sp / 8] = value
+    trace.push(" after SP=$sp [$sp]=${words[sp / 8]} [$old]=${words[old / 8]}\n")
+}
+
+priv fn hex_byte(value: u32) -> str {
+    let digits = "0123456789ABCDEF"
+    let text = ""
+    for shift in [4u32, 0u32] {
+        let i = ((value >> shift) & 15u32).to_u64()
+        text.push(digits[i..i + 1])
+    }
+    text
+}
+
+/// Read the word from most to least significant byte. Print memory in address order.
+priv fn store(mut trace: str, name: str, word: u32, little: bool) {
+    let base = 640u64
+    let memory = [0u32 for _i in 0..(base + 4)]
+    let literal = "0x"
+    for i in 0..4u64 {
+        let shift = (3u64 - i).to_u32() * 8u32
+        let part = (word >> shift) & 255u32
+        literal.push(hex_byte(part))
+        let offset = if little { 3u64 - i } else { i }
+        memory[base + offset] = part
+    }
+    let order = if little { "little" } else { "big" }
+    let bytes = [hex_byte(memory[address]) for address in base..(base + 4)]
+    trace.push("$name store $literal $order [$base..${base + 3}]=")
+    trace.push(std.text.join(bytes, " "))
+    trace.push("\n")
+}
+
+/// A load forwards its result after M. A dependent X must start later.
+priv fn stages(mut trace: str, first: u64, wait_for: u64) -> u64 {
+    let cycle = first
+    let memory = 0u64
+    for stage in ["F", "D", "X", "M", "W"] {
+        if stage == "X" {
+            while cycle <= wait_for {
+                trace.push(" hold$cycle")
+                cycle += 1
+            }
+        }
+        if stage == "M" { memory = cycle }
+        trace.push(" $stage$cycle")
+        cycle += 1
+    }
+    trace.push("\n")
+    memory
+}
+
+priv fn pipeline(mut trace: str, name: str, pc: u64) {
+    trace.push("$name load@$pc")
+    let ready = stages(mut trace, 1, 0)
+    trace.push("$name add@${pc + 4}")
+    let _ = stages(mut trace, 2, ready)
+}
+
+priv const FRAME_BYTES: u64 = 16
+
+priv fn seal(mut trace: str, frame: u64, value: u64) -> u64 {
+    trace.push(" -> seal@$frame returns seal=$value")
+    value
+}
+
+priv fn pack(mut trace: str, frame: u64, value: u64) -> u64 {
+    trace.push(" -> pack@$frame")
+    let result = seal(mut trace, frame - FRAME_BYTES, value) + 1
+    trace.push(" pack=$result")
+    result
+}
+
+priv fn main_frame(mut trace: str, name: str, value: u64) {
+    let frame = 912u64
+    trace.push("$name calls main@$frame")
+    let result = pack(mut trace, frame - FRAME_BYTES, value) * 2
+    trace.push(" main=$result\n")
+}
+
+priv fn lesson(mut trace: str, name: str, pushed: u64, word: u32, pc: u64, sealed: u64) {
+    push_word(mut trace, name, pushed)
+    store(mut trace, name, word, true)
+    store(mut trace, name, word, false)
+    pipeline(mut trace, name, pc)
+    main_frame(mut trace, name, sealed)
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let trace = ""
+    lesson(mut trace, "original", 42, 0x12345678u32, 120, 3)
+    lesson(mut trace, "changed", 43, 0x12345679u32, 220, 4)
+    try {
+        std.sys.Stdio.write_out(trace)?
+        0
+    } catch { _ => 1 }
+}
