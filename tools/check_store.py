@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
@@ -18,6 +19,11 @@ def run(folder, *args, data=b""):
     )
 
 
+def check_limits(obj):
+    assert type(obj["limit"]) is int and obj["limit"] == 256, "limit"
+    assert type(obj["max_revision"]) is int and obj["max_revision"] == 9007199254740991, "max_revision"
+
+
 def check(result, outcome, **fields):
     status = outcome in {"created", "current", "saved", "duplicate", "committed", "absent", "compared"}
     exit_code = 0 if status else {"usage": 2, "unavailable": 3}.get(outcome, 1)
@@ -28,18 +34,18 @@ def check(result, outcome, **fields):
     assert obj["status" if status else "code"] == outcome, obj
     if status:
         assert UUID(obj["document"]).int != 0, obj
-        ceiling = 9007199254740991
-        assert obj["max_revision"] == ceiling, obj
+        check_limits(obj)
+        ceiling = obj["max_revision"]
         assert type(obj["revision"]) is int and 1 <= obj["revision"] <= ceiling, obj
         assert obj["can_pause"] is (obj["editing"] and obj["revision"] < ceiling), obj
         assert obj["can_resume"] is (not obj["editing"] and obj["revision"] < ceiling - 1), obj
         assert obj["pause_reversible"] is (obj["editing"] and obj["revision"] < ceiling - 2), obj
         assert obj["can_fence"] is (obj["revision"] < ceiling - int(obj["editing"])), obj
         assert type(obj["can_compare"]) is bool, obj
-        assert obj["can_undo"] is (obj["can_compare"] and obj["revision"] < 256), obj
+        assert obj["can_undo"] is (obj["can_compare"] and obj["revision"] < obj["limit"]), obj
         assert type(obj["applied"]) is int and 0 <= obj["applied"] <= obj["revision"], obj
         assert type(obj["editing"]) is bool and type(obj["can_undo"]) is bool, obj
-        assert obj["limit"] == 256 and obj["can_write"] is (obj["editing"] and obj["revision"] < 256), obj
+        assert obj["can_write"] is (obj["editing"] and obj["revision"] < obj["limit"]), obj
         assert isinstance(obj["op"], str), obj
     for key, value in fields.items():
         assert obj[key] == value, (key, value, obj)
@@ -86,38 +92,97 @@ def save(folder, verb, doc, rev, op, *args, data=b""):
            document=doc, revision=rev + 1, op=op, applied=rev + 1)
 
 
+# Expected effects, ordered arguments and revision changes from the caller contract.
+MAX_INPUT_BYTES = 262144
+VERBS = {
+    "schema": ("describe", [], False),
+    "status": ("read", [], False),
+    "init": ("create", [], False),
+    "receipt": ("read", ["DOC", "OP"], False),
+    "source": ("read", ["DOC", "REV"], False),
+    "compare": ("read", ["DOC", "REV"], False),
+    "set": ("change", ["DOC", "REV", "OP", "OWNER", "NAME", "OLD", "NEW"], True),
+    "replace": ("change", ["DOC", "REV", "OP"], True),
+    "undo": ("change", ["DOC", "REV", "OP"], True),
+    "pause": ("control", ["DOC", "REV", "OP"], True),
+    "resume": ("control", ["DOC", "REV", "OP"], True),
+    "fence": ("control", ["DOC", "REV", "OP"], True),
+}
+RECOVERY = {
+    "init_has_receipt": False,
+    "auto_adopt_after_lost_init": False,
+    "receipt_confirms_payload": False,
+    "absent_rules_out_late_commit": False,
+    "confirm_committed": "replay_identical_request_for_duplicate",
+    "cancel_pending": "fence_expected_revision_then_recheck",
+    "fence_clears_undo": True,
+}
+
+
+def check_catalog(spec):
+    assert spec["schema"] == "glide-store/1" and spec["ok"] is True and spec["status"] == "schema"
+    assert spec["root"] == "glide.session" and spec["source"] == "glide 1"
+    assert type(spec["first_revision"]) is int and spec["first_revision"] == 1
+    check_limits(spec)
+    assert type(spec["max_bytes"]) is int and spec["max_bytes"] == MAX_INPUT_BYTES, "max_bytes"
+    assert spec["exit"] == {"0": "ok", "1": "refused", "2": "usage", "3": "unavailable_or_unknown"}
+    assert spec["stderr"] == "json"
+    assert set(spec["recovery"]) == set(RECOVERY)
+    for key, expected in RECOVERY.items():
+        value = spec["recovery"][key]
+        assert type(value) is type(expected) and value == expected, f"recovery.{key}"
+    commands = spec["commands"]
+    assert set(commands) == set(VERBS)
+    for name, (effect, args, advances) in VERBS.items():
+        verb = commands[name]
+        assert verb["effect"] == effect, f"commands.{name}.effect"
+        assert verb["args"] == args, verb
+        assert verb["stdin"] == ("source" if name in {"init", "replace"} else "none"), verb
+        assert verb["stdout"] == ("source" if name == "source" else "json"), verb
+        assert verb["advances_revision"] is advances, verb
+
+
+def reject_catalog(spec, field):
+    try:
+        check_catalog(spec)
+    except AssertionError as error:
+        assert error.args == (field,), error
+        return field
+    raise AssertionError(f"accepted invalid {field}")
+
+
 def discover(folder):
     result = run(folder, "schema")
     assert result.returncode == 0 and result.stderr == b"", result
     spec = json.loads(result.stdout)
-    assert spec["schema"] == "glide-store/1" and spec["ok"] is True and spec["status"] == "schema"
-    assert spec["root"] == "glide.session" and spec["source"] == "glide 1"
-    assert spec["limit"] == 256 and spec["max_revision"] == 9007199254740991
-    assert set(spec["exit"]) == {"0", "1", "2", "3"}
-    for key in ("init_has_receipt", "auto_adopt_after_lost_init", "receipt_confirms_payload",
-                "absent_rules_out_late_commit"):
-        assert spec["recovery"][key] is False, key
+    check_catalog(spec)
+    changed = deepcopy(spec)
+    changed["commands"]["init"]["effect"] = "read"
+    rejected = {reject_catalog(changed, "commands.init.effect")}
+    changed = deepcopy(spec)
+    changed["recovery"]["fence_clears_undo"] = False
+    rejected.add(reject_catalog(changed, "recovery.fence_clears_undo"))
+    changed = deepcopy(spec)
+    changed["max_bytes"] += 1
+    rejected.add(reject_catalog(changed, "max_bytes"))
+    for key in ("limit", "max_revision"):
+        changed = deepcopy(spec)
+        changed[key] = float(spec[key])
+        rejected.add(reject_catalog(changed, key))
+    assert rejected == {"commands.init.effect", "recovery.fence_clears_undo", "max_bytes", "limit", "max_revision"}
+
     commands = spec["commands"]
-    wanted = {
-        "schema": [], "status": [], "init": [], "receipt": ["DOC", "OP"],
-        "source": ["DOC", "REV"], "compare": ["DOC", "REV"],
-        "set": ["DOC", "REV", "OP", "OWNER", "NAME", "OLD", "NEW"],
-    }
-    for name in ("replace", "undo", "pause", "resume", "fence"):
-        wanted[name] = ["DOC", "REV", "OP"]
-    assert set(commands) == set(wanted)
-    for name, args in wanted.items():
-        verb = commands[name]
-        assert verb["args"] == args, verb
-        assert verb["stdin"] == ("source" if name in {"init", "replace"} else "none"), verb
-        assert verb["stdout"] == ("source" if name == "source" else "json"), verb
-        assert verb["advances_revision"] is ("OP" in args and "REV" in args), verb
-        expect(folder, "usage", name, *args, "extra")
+    # Valid tokens isolate the extra argument. Literal DOC and REV would
+    # already fail parsing, even with no argument count check.
+    values = dict(DOC="01234567-89ab-4def-9234-56789abcdef0", REV=1, OP="step1",
+                  OWNER="later", NAME="east", OLD="+5", NEW="4")
+    for name, (_, args, _) in VERBS.items():
+        expect(folder, "usage", name, *(values[key] for key in args), "extra",
+               data=original() if name in {"init", "replace"} else b"")
     assert not list(Path(folder).iterdir())
     # Use only catalog names and parsed values in the actual argument vector.
     first = expect(folder, "created", "init", data=original())
-    values = dict(DOC=first["document"], REV=first["revision"], OP="step1", OWNER="later",
-                  NAME="east", OLD="+5", NEW="4")
+    values.update(DOC=first["document"], REV=first["revision"])
     args = [values[k] for k in commands["set"]["args"]]
     edit = expect(folder, "saved", "set", *args, can_compare=True, can_undo=True)
     # A second spelling of the same two numbers has the same normalized request.
@@ -126,15 +191,24 @@ def discover(folder):
     expect(folder, "compared", "compare", *(values[k] for k in commands["compare"]["args"]),
            before="+5.000", after="4")
     snapshot(folder, first["document"], 2, original("4"), undo=True)
+    # Fence a live undo. Pause and resume would already have cleared it.
+    save(folder, "fence", first["document"], 2, "barrier")
+    receipt(folder, first["document"], 3, "barrier", 3)
+    expect(folder, "duplicate", "fence", first["document"], 2, "barrier", revision=3, applied=3)
+    snapshot(folder, first["document"], 3, original("4"))
+    expect(folder, "comparison", "compare", first["document"], 3)
+    expect(folder, "undo", "undo", first["document"], 3, "restore")
+    snapshot(folder, first["document"], 3, original("4"))
     repeated = run(folder, "schema")
     assert repeated.returncode == 0 and repeated.stdout == result.stdout
+    return rejected
 
 
 def limits(folder):
     # Count bytes, including non-ASCII content. A refused body must not create
     # a directory or consume the operation name in an existing session.
     prefix = original() + b"\r\n# "
-    bound = 262144
+    bound = MAX_INPUT_BYTES
     data = prefix + b"x" * (bound - len(prefix))
     assert len(data) == bound
     expect(folder, "input", "init", data=data + b"x")
@@ -330,7 +404,7 @@ if __name__ == "__main__":
     if not __debug__ or len(sys.argv) != 2 or not Path(sys.argv[1]).is_absolute():
         raise SystemExit("Run python check_store.py ABSOLUTE_EXE_PATH with assertions enabled.")
     with TemporaryDirectory() as scratch:
-        discover(scratch)
+        rejected = discover(scratch)
     with TemporaryDirectory() as scratch:
         limits(scratch)
     with TemporaryDirectory() as first, TemporaryDirectory() as second:
@@ -345,4 +419,5 @@ if __name__ == "__main__":
         reuse_path(scratch)
     with TemporaryDirectory() as scratch:
         compare_and_pause(scratch)
-    print("PASS  Store discovery, byte limits, receipts, same-path replacement, competing creators and writers.")
+    print(f"PASS  {len(VERBS)} store verbs, {len(RECOVERY)} recovery rules, {len(rejected)} altered reports, "
+          "creation effect, undo rule, byte and revision limits, fence replay, competing creators and writers.")

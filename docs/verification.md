@@ -48,6 +48,18 @@ Run the examples from the checkout root. `--list` and `--coverage` never invoke 
 
 Each run checks the Blood version, fetches locked dependencies, type-checks the workspace and builds only the programs it needs. Groups in one run share temporary binaries. Use `--offline` if all locked dependencies are cached. Include `print` to use `--browser-shell PATH` for [composition prints](inspect-composition.md#recheck-text-in-a-browser), [observation outlines](read-observations.md) and [board pictures](board-svg.md#check-it). With this option the print record requires all three browser checks.
 
+## Check that the verifier notices a wrong answer
+
+Run `python tools/verify.py --group store --group models --group print` through the same queue. Each check starts with a real result and changes one part of a copy in memory. The original must pass. The copy must fail for the expected reason. Check the three result lines for five altered store reports, five model errors and four stale wheels.
+
+| Group | What changes in the copy | What stays the same |
+|---|---|---|
+| [Store](../tools/check_store.py) | The effect of `init`, the undo rule for `fence`, the byte limit or one numeric type | The command names and argument order |
+| [Models](../tools/check_sampling.py) | A pin reference disappears, references trade places, `rod` loses a use or its declaration points at a use | The crank geometry |
+| [Print](../tools/check_print_view.py) | Dune’s eight vanes replace Reed’s five | Reed’s controls and caption |
+
+Checking only the references that remain would miss a deletion. Comparing entire screenshots can accept a new caption over an old wheel. For the wheel, look for a fold where the other drawing has an open gap. Repeat at 320 and 960 in both themes. These pixels can detect a stale rotor in the saved image. A live change of selection needs a separate interaction check.
+
 ## Save a local record
 
 Both `--records` and `--coverage` require a clean, full Git checkout at the commit under review. Use a normal worktree with no `skip-worktree` or `assume-unchanged` entries. Git must report no staged changes, unstaged changes, untracked files or dirty submodules. Choose a private, empty directory outside the checkout or under the ignored `.wt/` directory. Keep logs elsewhere.
