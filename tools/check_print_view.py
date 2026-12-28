@@ -132,7 +132,22 @@ def gardens(rows, report, width):
         assert all(13 <= b.top - (a.top + a.height) <= 19 for a, b in zip(probes, probes[1:])), starts
     else:
         assert max(starts) - min(starts) <= 1, starts
-    return [p.inside() for p in probes]
+    return [(round(p.left + p.width) - round(p.left) - 4, p.inside()) for p in probes]
+
+
+def differences(before, after):
+    """Report the pixel count, crop bounds and largest channel change in each altered print."""
+    assert len(before) == len(after) == 3
+    result = {}
+    for i, ((width, a), (other, b)) in enumerate(zip(before, after), 1):
+        assert width == other and len(a) == len(b), (i, width, other, len(a), len(b))
+        if a == b:
+            continue
+        pixels = [j for j in range(0, len(a), 3) if a[j:j+3] != b[j:j+3]]
+        ys, xs = zip(*(divmod(j // 3, width) for j in pixels))
+        peak = max(abs(x - y) for x, y in zip(a, b))
+        result[i] = (len(pixels), (min(xs), min(ys), max(xs), max(ys)), peak)
+    return result
 
 
 def check(run):
@@ -145,12 +160,18 @@ def check(run):
             raw = run.capture(garden, width=width, height=1600 if width == 320 else 920, theme=theme)
             pages = gardens(list(rgb_rows(raw)), g, width)
             if theme == "dark":
-                assert raw != originals[width][0] and pages == originals[width][1]
+                assert raw != originals[width][0]
+                assert pages == originals[width][1], (width, "theme", differences(originals[width][1], pages))
             else:
                 originals[width] = (raw, pages)
+    assert garden.count(b"bloom(10,rose") == 1
     changed = garden.replace(b"bloom(10,rose", b"bloom(10,plum")
     edited = gardens(list(rgb_rows(run.capture(changed, height=920))), run.inspect(changed), 960)
-    assert [i for i, (a, b) in enumerate(zip(originals[960][1], edited)) if a != b] == [1]
+    original = originals[960][1]
+    delta = differences(original, edited)
+    if list(delta) != [2]:
+        repeat = gardens(list(rgb_rows(run.capture(garden, height=920))), g, 960)
+        raise AssertionError(("expected only print II to change", delta, "unchanged repeat", differences(original, repeat)))
 
     kiln = run.capture(wheel)
     assert kiln == run.capture(wheel, "--pick", "exhibit", "kiln")

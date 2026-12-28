@@ -14,7 +14,9 @@ The [workflow](../.github/workflows/windows.yml) checks the [PR test merge](http
 
 The [token](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions) can read contents. Checkout discards credentials. Keep [action pins](https://docs.github.com/en/actions/reference/security/secure-use) at full commits. Keep secrets, private logs and writable shared caches out of the job. Use the [fork review procedure](../CONTRIBUTING.md#check-a-pull-request) before allowing outside code to run.
 
-Record the run link, attempt, base, head and tested merge in the PR. Check the log for actual counts and all steps. Resolve conflicts and rerun on the current pair after changes. A cancelled, skipped or pending run leaves verification incomplete. Repeat historical comparisons with the relevant old source when a change needs them. Physical input, assistive technology and participant trials still need their own evidence.
+Record the run link, attempt, base, head and tested merge in the PR. Check the log for actual counts and all steps. Compare both logged parents to the live branch tips. If the base moves, update the task branch and check the fresh PR run. A [rerun](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) retains the original event and commits. A cancelled, skipped or pending run leaves verification incomplete.
+
+Repeat historical comparisons with the relevant old source when a change needs them. Physical input, assistive technology and participant trials still need their own evidence.
 
 ## Find a group
 
