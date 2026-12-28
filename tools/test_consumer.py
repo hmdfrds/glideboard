@@ -8,7 +8,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from check_consumer import REPO, ROOT, VERSION, WINDOWS_2022, check_capture, check_lock, match_sources
+from check_consumer import (
+    REPO, ROOT, VERSION, WINDOWS_2022, check_capture, check_lock, check_report, match_sources,
+)
 
 COMMIT = "1" * 40
 HASHES = ("blake3:" + "a" * 64, "blake3:" + "b" * 64)
@@ -94,13 +96,26 @@ class BoardPins(unittest.TestCase):
                     self.inspect(broken)
 
 
+class BoardReport(unittest.TestCase):
+    def test_one_complete_consumer_result(self):
+        report = "ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0\n"
+        check_report(report)
+        for bad in (report.replace("picked=1", "picked=2"), report + report,
+                    report.replace("=1", "=2"), report.replace("refused=0", "refused=1")):
+            with self.subTest(report=bad), self.assertRaises(SystemExit):
+                check_report(bad)
+
+
 class BoardCaptures(unittest.TestCase):
     def test_desktop_and_hosted_references_are_separate(self):
         pictures = ROOT / "docs" / "design" / "pictures"
         for theme in ("light", "dark"):
-            png = (pictures / f"board-{theme}.png").read_bytes()
+            png = (pictures / f"board-variable-{theme}.png").read_bytes()
+            previous = (pictures / f"board-{theme}.png").read_bytes()
             with self.subTest(theme=theme), contextlib.redirect_stdout(io.StringIO()):
                 check_capture(theme, png, False)
+                with self.assertRaises(SystemExit):
+                    check_capture(theme, previous, False)
                 with self.assertRaises(SystemExit):
                     check_capture(theme, png, True)
                 with self.assertRaises(SystemExit):

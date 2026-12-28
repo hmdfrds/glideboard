@@ -10,6 +10,8 @@ import shutil
 import subprocess
 import tempfile
 
+from verify import native_count
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tools" / "board_consumer"
 REPO = "https://github.com/hmdfrds/glideboard.git"
@@ -66,13 +68,22 @@ def match_sources(checkout, cache, hashes):
         print(f"{name} matches {len(wanted)} checked-out source files.", flush=True)
 
 
+def check_report(report):
+    try:
+        count = native_count(report)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+    if count != 1:
+        raise SystemExit("Expected exactly one external consumer test.")
+
+
 def check_capture(theme, png, windows_2022):
     digest = hashlib.sha256(png).hexdigest()
     print(theme, digest, flush=True)
     if windows_2022:
         matches = digest == WINDOWS_2022[theme]
     else:
-        reference = ROOT / "docs" / "design" / "pictures" / f"board-{theme}.png"
+        reference = ROOT / "docs" / "design" / "pictures" / f"board-variable-{theme}.png"
         matches = png == reference.read_bytes()
     if not matches:
         raise SystemExit(f"{theme} differs from the reference capture. Compare the host and fonts.")
@@ -129,9 +140,7 @@ def exercise(folder, commit, version, tag, hashes, windows_2022, match_checkout)
     if match_checkout:
         match_sources(ROOT, Path(env["BLOOD_PKG_CACHE"]), resolved)
     run("blood", "check")
-    report = run("blood", "test")
-    if "executed=1 passed=1 failed=0 skipped=0 refused=0" not in report:
-        raise SystemExit("The external consumer test must run and pass.")
+    check_report(run("blood", "test"))
     binary = client / ("capture.exe" if os.name == "nt" else "capture")
     run("blood", "build", "boardproof.main", "-o", str(binary))
     if any((client / f"{theme}.png").exists() for theme in ("light", "dark")):

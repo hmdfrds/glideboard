@@ -116,6 +116,16 @@ Blood moved its spring tokens into the pure `motion` package. The view now decla
 
 [Code in linked boards](board-code.md) uses measured text advances across coloured words. When the lettering would be too small, the card omits the code lines.
 
+### Desktop lettering
+
+Blood 0.0.25 [prefers Segoe UI Variable Text](https://github.com/anomalyco/blood/blob/427981f4d5a53da52eaa1f70b75170bd23c2de46/pkg/ui/win/text_win.c#L932-L940) where available. That can change both glyphs and measured widths. Use the same view style and font environment for measurement and drawing.
+
+The 880 × 472 desktop check at 1× uses the following nursery pictures with the variable font. Seed still points to Nursery tray through **plant**, then Nursery tray points to First leaf through **grow**. The selector shows **Now** in both themes.
+
+| [Light](design/pictures/board-variable-light.png) | [Dark](design/pictures/board-variable-dark.png) |
+|---|---|
+| ![The three cards in order on a white board.](design/pictures/board-variable-light.png) | ![The same labels and two arrows on dark surfaces.](design/pictures/board-variable-dark.png) |
+
 ## What moved
 
 The source is [Workspace at dd6e84b](https://github.com/hmdfrds/workspace/commit/dd6e84bf7733117fc01f2c9ec1a654031a5613b6). The nine reader source and test files are unchanged. The manifest adds a version and updates the description. The view replaces the previous theme service, four view helpers and test harness with local code and Blood's UI. No host pages, projects, data or application services moved.
@@ -139,7 +149,7 @@ Use Blood 0.0.25, a configured Git client with read access, Clang and a native l
 python tools/check_consumer.py COMMIT --version 0.1.2 --match-checkout
 ```
 
-The check starts outside the workspace with an empty package cache. [Its manifest](../tools/board_consumer/package.blood.in) pins both packages directly. Importing `board` checks that the host can apply the edits returned by `boardview`. Both must resolve at the same commit, together with Blood's `ui` and `diff` dependencies. The script checks the two board pins and their `allow_ffi` flags. Blood checks the dependency graph and callback grants when it builds the caller. The exercise runs an external edit and scene test, compares both nursery PNGs and checks the lock again offline. The [market comparison](table-headings.md#repeat-the-comparison) tests table headings separately. Different fonts or rendering backends can affect the byte comparison. Investigate a mismatch before replacing a reference.
+The check starts outside the workspace with an empty package cache. [Its manifest](../tools/board_consumer/package.blood.in) pins both packages directly. Importing `board` checks that the host can apply the edits returned by `boardview`. Both must resolve at the same commit, together with Blood's `ui` and `diff` dependencies. The script checks the two board pins and their `allow_ffi` flags. Blood checks the dependency graph and callback grants when it builds the caller. The exercise runs an external edit and scene test, compares both [desktop nursery PNGs](#desktop-lettering) byte for byte by default and checks the lock again offline. The [market comparison](table-headings.md#repeat-the-comparison) tests table headings separately. Different fonts or rendering backends can affect the byte comparison. Investigate a mismatch before replacing a reference.
 
 Use `--match-checkout` to compare all fetched Blood files in each package with the source under review. This works before publication. For the release check, use the full merge commit and the two `blake3:` hashes in [#138](https://github.com/hmdfrds/glideboard/issues/138). Require a fresh installation by revision first, then by tag.
 
