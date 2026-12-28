@@ -5,6 +5,7 @@ nothing fails here. Pixels are not compared. That needs a browser and is a step 
 """
 
 from pathlib import Path
+from math import isfinite
 import re
 import subprocess
 import sys
@@ -73,7 +74,28 @@ def audit(text):
     assert page.get("viewBox") == f"0 0 {page.get('width')} {page.get('height')}" and wide > 0 and high > 0
     assert page.get("role") == "img" and page.get("aria-labelledby") == "title" and page.get("aria-describedby") == "desc"
     assert page[0].tag == SVG + "title" and page[0].text and page[1].tag == SVG + "desc" and page[1].text
-    assert [g.get("id") for g in page.findall(SVG + "g")] == ["groups", "arrows", "cards", "labels"]
+    assert page[0].get("id") == page.get("aria-labelledby") and page[1].get("id") == page.get("aria-describedby")
+    assert [item.tag for item in page] == [SVG + tag for tag in ("title", "desc", "rect", "g", "g", "g", "g")], "paint order"
+    paper = page[2]
+    assert paper.get("width") == page.get("width") and paper.get("height") == page.get("height")
+    assert paper.get("fill") != "none" and [g.get("id") for g in page[3:]] == ["groups", "arrows", "cards", "labels"]
+    for node in page.iter():
+        if node.tag not in (SVG + "svg", SVG + "g"):
+            assert not list(node)
+    for group in layer(page, "arrows"):
+        assert group.tag == SVG + "g" and len(group) > 0
+        for part in group:
+            assert part.tag == SVG + "path"
+            if part.get("fill") == "none":
+                assert part.get("stroke") and float(part.get("stroke-width")) > 0
+                continue
+            points = re.fullmatch(r"M([^ ]+) ([^L]+)L([^ ]+) ([^L]+)L([^ ]+) ([^Z]+)Z", part.get("d", ""))
+            assert points, "head shape"
+            coords = [float(v) for v in points.groups()]
+            assert all(isfinite(v) for v in coords)
+            x, y, a, b, c, d = coords
+            # Two rounded coordinates per corner. The full triangle has area 48.
+            assert abs(abs((a-x)*(d-y) - (c-x)*(b-y)) - 96) < 0.5, "collapsed or stretched head"
     for r in page.iter(SVG + "rect"):
         x, y, w, h = (float(r.get(k, "0")) for k in ("x", "y", "width", "height"))
         assert w > 0 and h > 0 and x >= 0 and y >= 0 and x + w <= wide + 0.01 and y + h <= high + 0.01, "a box over the edge"
@@ -100,7 +122,13 @@ def words(page):
 def controls(text):
     """Break one good page in every way that `audit` has to notice."""
     box = re.search(r'<rect x="[^"]*" y="[^"]*" width="', text).group()
+    paper = re.search(r'<rect width="[^"]+" height="[^"]+" fill="#[a-f0-9]+"/>', text).group()
+    bad_head = re.sub(r'M([^ "]+) ([^L"]+)L[^"]+Z"', r'M\1 \2L\1 \2L\1 \2Z"', text, count=1)
     broken = {
+        "collapsed head": bad_head,
+        "occluded drawing": text.replace("</svg>", paper + "</svg>", 1),
+        "unlinked title": text.replace('id="title"', 'id="other"', 1),
+        "unlinked description": text.replace('id="desc"', 'id="other"', 1),
         "script": text.replace("</desc>", "</desc><script>1</script>", 1),
         "handler": text.replace(box, box.replace("<rect", '<rect onload="1"'), 1),
         "address": text.replace(box, box.replace("<rect", '<rect href="https://example.com"'), 1),
@@ -206,6 +234,17 @@ def hostile(program):
     text, _ = export(program, "-", data=b'a: "<script>alert(1)</script> & more"\nb: "]]> &lt;"\na -> b\n')
     assert "<script>alert(1)</script> & more" in words(audit(text)) and "]]> &lt;" in words(ET.fromstring(text))
     assert "<script" not in text
+    for way, reading in (("a -> c", "Arrow from [1] Till to [3] Till (a)."),
+                         ("c -> a", "Arrow from [3] Till (a) to [1] Till.")):
+        page, _ = export(program, "-", data=("a: Till\nb: Till\nc: Till (a)\n" + way).encode())
+        assert reading in sentences(audit(page))
+    page, notes = export(program, "-", data="n: |md\n  Wait\n|\na: Wait…".encode())
+    assert not notes and "Note n: Wait." in sentences(audit(page))
+    page, _ = export(program, "-", data=b'c: |java\n  // comment\n  run();\n|')
+    assert re.search(r"// comment\n[ \t]*run\(\);", audit(page)[1].text)
+    bad = run(program, "-", data="a: { shape: bad\u202evalue }".encode())
+    assert bad.returncode == 1 and not bad.stdout and b"control character" in bad.stderr
+    assert "\u202e".encode() not in bad.stderr
 
 
 def refusals(program):
@@ -215,6 +254,10 @@ def refusals(program):
     refused(program, 1, "control character", "-", data="a: One\u202e two\n".encode())
     refused(program, 1, "separators", "-", data=b"a;" * 1025)
     refused(program, 3, "Expected a board", "-", data=b"#" * 65537)
+    for axis in ("left", "top"):
+        pin = f"a: One {{ {axis}: -9000 }}\nb: Two {{ left: 0; top: 0 }}"
+        refused(program, 1, "too large", "-", data=pin.encode())
+        audit(export(program, "-", data=pin.replace("-9000", "-100").encode())[0])
     refused(program, 2, "boardsvg FILE.board", "x.glide")
     refused(program, 2, "boardsvg FILE.board", "-", "--theme", "auto")
     with tempfile.TemporaryDirectory(prefix="board-svg-") as folder:

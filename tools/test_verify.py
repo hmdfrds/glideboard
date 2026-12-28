@@ -25,7 +25,8 @@ CLI, VIEW = "glidecli.main", "glideview.main"
 STORE = "glidestore.main"
 REQUIRED = {
     "native": [("test_verify",), ("test_record",), ("test_consumer",), ("test_board_headers",), ("test",)],
-    "author": [("smoke", CLI), ("check_agent", CLI), ("check_svg", CLI), ("check_view", VIEW)],
+    "author": [("smoke", CLI), ("check_agent", CLI), ("check_svg", CLI), ("check_view", VIEW),
+               ("check_board_svg", "boardsvg.main")],
     "observations": [("check_rows", CLI), ("check_rows_svg", CLI), ("check_rows_view", VIEW, CLI),
                      ("check_choices", CLI), ("check_choices_view", VIEW, CLI)],
     "print": [("check_composition", CLI), ("check_reuse", CLI), ("check_art_svg", CLI),

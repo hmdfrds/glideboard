@@ -33,7 +33,7 @@ priv fn options(args: Vec<str>) -> Option<Request> {
         let value = args[i + 1]
         match flag {
             "--scene" => {
-                if value == "" || value.starts_with("--") { return .None }
+                if value == "" || value.starts_with("--") || !writable(value) || value.contains("\n") || value.contains("\t") { return .None }
                 cmd.scene = value.clone()
             }
             "--theme" => {

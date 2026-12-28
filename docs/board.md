@@ -2,6 +2,8 @@
 
 Use [`pkg/board`](../pkg/board/) for `.board` text, layout, routing, comparisons and edits. [`pkg/boardview`](../pkg/boardview/) measures and draws a board and converts input into messages. Neither package reads a file. The Blood board reader implements a subset of [D2 notation](https://d2lang.com). The [Glide 1 programs](cli.md) use a separate reader.
 
+To put one scene on a page, [export a static SVG](board-svg.md) from this checkout. The command uses the same board painter as the window.
+
 ## Use the released packages
 
 Pin `board` and `boardview` together. Version `0.1.1` adds [readable table headings](table-headings.md). It keeps the `0.1.0` API and uses the colours and sizes in `Held.style`. Check [#72](https://github.com/hmdfrds/glideboard/issues/72) for the published tag, full commit and both package hashes before adopting it. The pair covers `.board` files. The `.glide` programs remain experimental.

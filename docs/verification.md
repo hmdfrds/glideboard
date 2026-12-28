@@ -15,7 +15,7 @@ Run the examples from the checkout root. `--list` and `--coverage` never invoke 
 | Group | What a failure can affect |
 |---|---|
 | `native` | Verifier and record tests, saved fixtures for the consumer and board headers, and native Blood tests |
-| `author` | Agent and human commands, discovery, SVG, viewer |
+| `author` | Agent and human commands, discovery, SVG, viewer, [board SVG](board-svg.md#check-it) |
 | `observations` | Typed tables, selected cells, missing data and choices |
 | `print` | Composition, [label boundaries](label-edges.md), repeated artwork, fixed paint and drawing order |
 | `models` | Sampling, moving parts, conditions and linked explanations |

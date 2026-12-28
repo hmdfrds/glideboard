@@ -4,9 +4,6 @@ namespace boardsvg
 
 /// An arrow is 1.6 points wide and the light on it 4 (`arrows` in draw.blood).
 priv const LIGHT: f32 = 2.4
-/// A head is 10 points long and its curve ends 8 points before the point.
-priv const HEAD: f32 = 9.0
-
 /// `edge` is its place in the scene, which is the order in the source.
 priv struct Arrow { edge: u64, path: Vec<Stroke> = [], lights: Vec<Stroke> = [], tips: Vec<Tip> = [] }
 
@@ -27,10 +24,36 @@ priv fn on_edge(a: ui.Rect, p: Dot) -> bool {
     around && !within
 }
 
+/// At full scale the painter shortens the shaft by eight points, then
+/// draws a 10 by 9.6 point triangle on the assigned side of the box.
+/// A short two-way shaft may run backwards, so use the box normal.
+priv fn head_fits(t: Tip, at: ui.Rect, shaft: Dot) -> bool {
+    if !on_edge(at, t.a) { return false }
+    for side in [board.Side.Left, board.Side.Right, board.Side.Top, board.Side.Bottom] {
+        let boundary = match side {
+            .Left => t.a.x - at.x
+            .Right => t.a.x - at.x - at.w
+            .Top => t.a.y - at.y
+            .Bottom => t.a.y - at.y - at.h
+        }
+        if boundary.abs() > 0.1 { continue }
+        let n = side.step(1.0)
+        let end = Dot { x: t.a.x + n.x * 8.0, y: t.a.y + n.y * 8.0 }
+        if !(far(end, shaft) <= 0.1) { continue }
+        let (x, y) = (t.a.x + n.x * 10.0, t.a.y + n.y * 10.0)
+        let u = Dot { x: x - n.y * 4.8, y: y + n.x * 4.8 }
+        let v = Dot { x: x + n.y * 4.8, y: y - n.x * 4.8 }
+        if (far(t.b, u) <= 0.1 && far(t.c, v) <= 0.1) ||
+           (far(t.c, u) <= 0.1 && far(t.b, v) <= 0.1) { return true }
+    }
+    false
+}
+
 /// The painter goes through the arrows in the order of the scene. Pieces of one arrow join
 /// end to end, so a gap starts the next one. Every piece and head has to be used, and the
 /// ends have to touch the right boxes, or an arrow could point the wrong way unnoticed.
 priv fn arrows_of(s: board.Scene, f: Frame, areas: Vec<ui.Rect>) -> Option<Vec<Arrow>> {
+    if areas.len() != s.nodes.len() { return .None }
     let all: Vec<Arrow> = []
     let (at, head) = (0u64, 0u64)
     for edge in drawn(s) {
@@ -52,13 +75,13 @@ priv fn arrows_of(s: board.Scene, f: Frame, areas: Vec<ui.Rect>) -> Option<Vec<A
         let start = arrow.path[0].a
         let end = arrow.path[arrow.path.len() - 1].c
         if !e.plain {
-            if head == f.tips.len() || far(f.tips[head].a, end) > HEAD { return .None }
+            if head == f.tips.len() || !head_fits(f.tips[head], areas[e.to], end) { return .None }
             end = f.tips[head].a
             arrow.tips.push(f.tips[head])
             head += 1
         }
         if e.back {
-            if head == f.tips.len() || far(f.tips[head].a, start) > HEAD { return .None }
+            if head == f.tips.len() || !head_fits(f.tips[head], areas[e.from], start) { return .None }
             start = f.tips[head].a
             arrow.tips.push(f.tips[head])
             head += 1
@@ -74,6 +97,6 @@ priv fn arrows_of(s: board.Scene, f: Frame, areas: Vec<ui.Rect>) -> Option<Vec<A
 priv fn worded(s: board.Scene, f: Frame) -> Option<Vec<u64>> {
     let all = [k for k in drawn(s) if s.edges[k].label != ""]
     if all.len() != f.said.len() || all.len() != f.pills.len() { return .None }
-    for k in 0..all.len() { if f.said[k].text != s.edges[all[k]].label { return .None } }
+    for k in 0..all.len() { if f.said[k].text != s.edges[all[k]].label || !within_card(f.said[k], f.pills[k].at) { return .None } }
     .Some(all)
 }

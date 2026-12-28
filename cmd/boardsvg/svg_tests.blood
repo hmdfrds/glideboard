@@ -56,7 +56,7 @@ test "a light keeps its place on the curve, and a clear colour is refused" {
     let q = Stroke { a: Dot {}, b: Dot { x: 5.0 }, c: Dot { x: 10.0 }, wide: 1.6, from: 0.0, to: 1.0, period: 0.0, duty: 0.5, rgb: 0x102030 }
     let out = arrow_svg(p, Arrow { edge: 0, path: [q], lights: [Stroke { wide: 4.0, from: 0.42, to: 0.58, ..q }] })
     assert out.contains("M0 0Q5 0 10 0") && out.contains("stroke=\"#102030\"")
-    assert out.contains("pathLength=\"1\"") && out.contains("stroke-dasharray=\"0.16 1\" stroke-dashoffset=\"-0.42\"")
+    assert out.contains("pathLength=\"1\" stroke-linecap=\"round\"") && out.contains("stroke-dasharray=\"0.16 1\" stroke-dashoffset=\"-0.42\"")
     let half = ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 4.0, 4.0), fill: ui.Color.from_rgb(0xffffff, 0.5) }
     assert rect_svg(p, half) is .None
 }
@@ -69,4 +69,12 @@ test "the page is as large as what is on it, with free space around" {
     assert (areas[0].x - p.x - MARGIN).abs() < 0.01 && (areas[0].y - p.y - MARGIN).abs() < 0.01
     let right = areas[1].x + areas[1].w - p.x + MARGIN
     assert p.w.to_f32() >= right && p.w.to_f32() < right + 1.0
+}
+
+test "a border thicker than the box cannot make negative SVG dimensions" {
+    let p = Page { x: 0.0, y: 0.0, w: 40, h: 40 }
+    let tiny = ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 0.5, 0.3), fill: ui.Color.from_rgb(0xffffff, 1.0), border_w: 1.0 }
+    assert rect_svg(p, tiny) is .None
+    let normal = ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 20.0, 12.0), ..tiny }
+    assert rect_svg(p, normal) is .Some(_)
 }

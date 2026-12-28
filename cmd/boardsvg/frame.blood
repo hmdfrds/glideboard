@@ -1,11 +1,10 @@
-/// Run the board's own painter off screen and keep what it painted. Nothing here
-/// measures, places or colours a box, so the export cannot drift from the window.
+/// Run the board's own painter off screen. The capture depends on its layer
+/// layout and the pinned engine. Refuse unsupported paints instead of guessing.
 /// Reads Decl of Blood 0.0.21 as tools/board_code/capture.blood does.
 /// Tests in frame_tests.blood.
 namespace boardsvg
 
-/// The room is far larger than a board, so the painter keeps it at full size.
-/// At full size no group with a card in it closes (`open_ones` in draw.blood).
+/// Give the board room, then verify its scale and every expanded child.
 priv const ROOM: f32 = 8192.0
 /// The painter's free space on each side of a board, `AIR` in draw.blood.
 priv const EDGE: f32 = 16.0
@@ -190,39 +189,116 @@ priv fn areas_of(s: board.Scene, f: Frame) -> Option<Vec<ui.Rect>> {
     .Some(all)
 }
 
-/// Too large for the room, the painter shrinks a board until it touches the free space.
-/// An arrow around the outside can do the same, and is then thinner than its 1.6 points.
+/// The 1.6 point shaft is thinner on a shrunk board. Pins can also put a
+/// card beyond the left or upper edge without increasing the layout's size.
+priv fn fits_area(a: ui.Rect) -> bool {
+    a.w > 0.0 && a.h > 0.0 && a.x >= EDGE && a.y >= EDGE &&
+        a.x + a.w < ROOM - EDGE && a.y + a.h < ROOM - EDGE
+}
+
 priv fn full_size(f: Frame) -> bool {
-    for q in f.strokes { if q.wide < 1.59 { return false } }
-    for p in f.groups { if p.at.x + p.at.w > ROOM - EDGE - 1.0 || p.at.y + p.at.h > ROOM - EDGE - 1.0 { return false } }
-    for p in f.cards { if p.at.x + p.at.w > ROOM - EDGE - 1.0 || p.at.y + p.at.h > ROOM - EDGE - 1.0 { return false } }
+    for q in f.strokes {
+        if !(q.wide >= 1.59 && q.wide <= 4.01) { return false }
+        for p in [q.a, q.b, q.c] {
+            if !(p.x >= 0.0 && p.y >= 0.0 && p.x <= ROOM && p.y <= ROOM) { return false }
+        }
+    }
+    f.groups.all(|p| fits_area(p.at)) && f.cards.all(|p| fits_area(p.at)) &&
+        f.pills.all(|p| fits_area(p.at))
+}
+
+/// The shell would shorten a line more than one point wider than its box.
+priv fn in_room(runs: Vec<Run>) -> bool {
+    runs.all(|r| r.advance > 0.0 && r.advance <= r.w + 1.0 && r.rise.is_finite())
+}
+
+/// Own each successive piece once, in the painter's order. Checking position alone
+/// cannot separate two pinned cards in the same place. Empty runs are skipped.
+priv fn take_run(runs: Vec<Run>, mut at: u64, text: str, a: ui.Rect, y: f32) -> bool {
+    if text == "" { return true }
+    if at >= runs.len() { return false }
+    let r = runs[at]
+    if r.text != text || (r.y - y).abs() > 0.1 || !within_card(r, a) { return false }
+    at += 1
     true
 }
 
-priv fn shows(runs: Vec<Run>, text: str) -> bool { text == "" || runs.any(|r| r.text == text) }
+priv fn within_card(r: Run, a: ui.Rect) -> bool {
+    let x = if r.align == 1 { r.x + (r.w - r.advance) / 2.0 } else if r.align == 2 { r.x + r.w - r.advance } else { r.x }
+    x >= a.x - 1.0 && x + r.advance <= a.x + a.w + 1.0 &&
+        r.y >= a.y - 1.0 && r.y < a.y + a.h
+}
 
-/// The shell shortens a line that is over a point wider than its box (`emit_line` in text_win.c).
-priv fn in_room(runs: Vec<Run>) -> bool { runs.all(|r| r.advance <= r.w + 1.0) }
+/// Rejoin visible words across wraps. The artist may have typed a literal ellipsis.
+priv fn note_words(text: str) -> str {
+    let words = [w.clone() for w in text.split(" ") if w != ""]
+    std.text.join(words, " ")
+}
 
-/// Every name, column and line of code is in the picture, and none is wider than its room.
-/// The shell would shorten such a line, and the SVG would run over the edge.
-priv fn text_complete(s: board.Scene, f: Frame) -> bool {
-    if !in_room(f.names) || !in_room(f.faces) || !in_room(f.said) { return false }
-    let code = ""
-    for r in f.faces { code.push(r.text) }
+/// At full scale the painter reserves 21 points per note line. Reading just that
+/// card's lines prevents an ellipsis in another card from becoming its notice.
+priv fn note_cut(n: board.Node, a: ui.Rect, runs: Vec<Run>, mut at: u64) -> Option<bool> {
+    let whole = note_words(board.note(n))
+    if whole == "" { return .Some(false) }
+    let lines: Vec<str> = []
+    let elided = false
+    let row = 0u64
+    while 20.0 + row.to_f32() * 21.0 < a.h - 0.1 {
+        if row == 9 || at >= runs.len() { return .None }
+        let run = runs[at]
+        let y = a.y + 12.0 + row.to_f32() * 21.0
+        if !within_card(run, a) || (run.y - y).abs() > 0.1 { return .None }
+        lines.push(run.text.clone())
+        if run.text.ends_with("…") { elided = true }
+        at += 1
+        row += 1
+    }
+    if whole == note_words(std.text.join(lines, " ")) { return .Some(false) }
+    if !elided { return .None }
+    .Some(true)
+}
+
+/// A viewer draws group titles and card text on separate layers. Require an
+/// exact match for every run, including every code token on its own source row.
+priv fn checked_words(s: board.Scene, f: Frame, areas: Vec<ui.Rect>) -> Option<Vec<u64>> {
+    if !in_room(f.names) || !in_room(f.faces) || !in_room(f.said) || areas.len() != s.nodes.len() { return .None }
+    let cuts: Vec<u64> = []
+    let (group, at) = (0u64, 0u64)
+    let tones = style_of(false).ink
     for ix in 0..s.nodes.len() {
         let n = s.nodes[ix]
-        if holds(s, ix) { if !shows(f.names, n.label) { return false }; continue }
+        let a = areas[ix]
+        if holds(s, ix) {
+            if !take_run(f.names, mut group, n.label, a, a.y + 10.0) { return .None }
+            continue
+        }
         match n.shape {
-            .Code => for l in n.lines { if l.trim() != "" && !code.contains(l) { return false } }
-            .Table => {
-                if !shows(f.faces, n.label) { return false }
-                for c in n.columns { if !shows(f.faces, c.0) || !shows(f.faces, c.1) { return false } }
+            .Code => {
+                for k in 0..n.lines.len() {
+                    let y = a.y + 10.0 + k.to_f32() * 18.0
+                    for piece in boardview.code_words(n.lines[k], tones) {
+                        if !take_run(f.faces, mut at, piece.0, a, y) { return .None }
+                    }
+                }
             }
-            // A long note is shortened on purpose. words.blood says so.
-            .Note => {}
-            _ => if !shows(f.faces, n.label) { return false }
+            .Table => {
+                if !take_run(f.faces, mut at, n.label, a, a.y + 6.0) { return .None }
+                for k in 0..n.columns.len() {
+                    let y = a.y + 40.0 + k.to_f32() * 24.0
+                    if !take_run(f.faces, mut at, n.columns[k].0, a, y) ||
+                       !take_run(f.faces, mut at, n.columns[k].1, a, y) { return .None }
+                }
+            }
+            .Note => {
+                let cut = note_cut(n, a, f.faces, mut at) ?? return .None
+                if cut { cuts.push(ix) }
+            }
+            _ => {
+                let y = if n.shape is .Image { a.y + a.h - 27.0 } else { a.y + a.h / 2.0 - 10.5 }
+                if !take_run(f.faces, mut at, n.label, a, y) { return .None }
+            }
         }
     }
-    true
+    if at != f.faces.len() || group != f.names.len() { return .None }
+    .Some(cuts)
 }

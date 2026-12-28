@@ -38,3 +38,22 @@ test "an arrow from a box to itself or to what lies in it has no route" {
     let .Some(all) = arrows_of(s, f, areas) else { assert false; return }
     assert all.len() == 1 && all[0].edge == 2
 }
+
+test "a tip touching its box still needs its full triangular base and the correct side" {
+    let s = first("a: One\nb: Two\na <-> b: trade")
+    let .Some(f) = still(s, false) else { assert false; return }
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    assert f.tips.len() == 2 && arrows_of(s, f, areas) is .Some(_)
+    for i in 0..2u64 {
+        let tips = f.tips.clone()
+        let t = tips[i]
+        tips[i] = Tip { b: t.c, c: t.b, ..t }
+        assert arrows_of(s, Frame { strokes: f.strokes.clone(), tips: tips.clone() }, areas) is .Some(_)
+        tips[i] = Tip { b: t.a, c: t.a, ..t }
+        assert arrows_of(s, Frame { strokes: f.strokes.clone(), tips: tips.clone() }, areas) is .None
+        let x = 2.0 * t.a.x
+        let y = 2.0 * t.a.y
+        tips[i] = Tip { b: Dot { x: x - t.b.x, y: y - t.b.y }, c: Dot { x: x - t.c.x, y: y - t.c.y }, ..t }
+        assert arrows_of(s, Frame { strokes: f.strokes.clone(), tips }, areas) is .None
+    }
+}

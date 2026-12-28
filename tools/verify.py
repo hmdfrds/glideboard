@@ -37,7 +37,7 @@ def verify(command, env):
 # Python check. Its arguments refer only to binaries built for this run.
 TARGETS = {
     "glide": "glidecli", "glideview": "glideview", "order-proof": "glideorder",
-    "glidestore": "glidestore",
+    "glidestore": "glidestore", "boardsvg": "boardsvg",
 }
 CLI = ("glide",)
 VIEW = ("glideview",)
@@ -46,7 +46,8 @@ BROWSER_CHECKS = ("check_print_browser", "check_rows_browser")
 GROUPS = {
     "native": {"test_verify": (), "test_record": (), "test_consumer": (),
                "test_board_headers": (), "test": ()},
-    "author": {"smoke": CLI, "check_agent": CLI, "check_svg": CLI, "check_view": VIEW},
+    "author": {"smoke": CLI, "check_agent": CLI, "check_svg": CLI, "check_view": VIEW,
+               "check_board_svg": ("boardsvg",)},
     "observations": {"check_rows": CLI, "check_rows_svg": CLI, "check_rows_view": BOTH,
                      "check_choices": CLI, "check_choices_view": BOTH},
     "print": {"check_composition": CLI, "check_reuse": CLI, "check_art_svg": CLI,

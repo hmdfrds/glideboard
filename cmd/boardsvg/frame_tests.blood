@@ -29,7 +29,7 @@ test "every box of a scene has its place, also a table with its second outline" 
     for dark in [false, true] {
         let .Some(f) = still(s, dark) else { assert false; return }
         let .Some(areas) = areas_of(s, f) else { assert false; return }
-        assert areas.len() == s.nodes.len() && full_size(f) && text_complete(s, f)
+        assert areas.len() == s.nodes.len() && full_size(f) && checked_words(s, f, areas) is .Some(_)
         // The two cards in the group lie inside of it.
         for ix in 1..3u64 {
             assert areas[ix].x > areas[0].x && areas[ix].y > areas[0].y
@@ -48,10 +48,11 @@ test "a box, a second outline or a text that is missing or left over is noticed"
     fewer.truncate(fewer.len() - 1)
     assert areas_of(s, Frame { cards: fewer, groups: f.groups.clone() }) is .None
     assert areas_of(s, Frame { cards: f.cards.clone() }) is .None
-    assert !text_complete(s, Frame { names: f.names.clone(), said: f.said.clone() })
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    assert checked_words(s, Frame { names: f.names.clone(), said: f.said.clone() }, areas) is .None
     let wide = f.names.clone()
     wide[0].advance = wide[0].w + 2.0
-    assert !text_complete(s, Frame { names: wide, faces: f.faces.clone(), said: f.said.clone() })
+    assert checked_words(s, Frame { names: wide, faces: f.faces.clone(), said: f.said.clone() }, areas) is .None
 }
 
 test "a board that the room makes smaller is noticed" {
@@ -67,4 +68,26 @@ test "a place given by hand is the place in the picture" {
     let .Some(f) = still(s, false) else { assert false; return }
     let .Some(areas) = areas_of(s, f) else { assert false; return }
     assert (areas[1].x - areas[0].x - 260.0).abs() < 0.01 && (areas[1].y - areas[0].y - 50.0).abs() < 0.01
+}
+
+test "card names cannot swap owners even when both labels survive" {
+    let s = first("a: One { left: 10; top: 15 }\nb: Two { left: 210; top: 15 }")
+    let .Some(f) = still(s, false) else { assert false; return }
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    assert checked_words(s, f, areas) is .Some(_) && f.faces.len() == 2
+    let swapped = f.faces.clone()
+    swapped[0].text = "Two"
+    swapped[1].text = "One"
+    assert checked_words(s, Frame { faces: swapped }, areas) is .None
+    let moved = f.faces.clone()
+    moved[0].x = f.faces[1].x
+    assert checked_words(s, Frame { faces: moved }, areas) is .None
+}
+
+test "negative pins can clip a card even when a different one fits" {
+    for x in ["-9000", "-100"] {
+        let s = first("a: West { left: $x; top: 0 }\nb: East { left: 0; top: 0 }")
+        let .Some(f) = still(s, false) else { assert false; return }
+        assert full_size(f) == (x == "-100")
+    }
 }

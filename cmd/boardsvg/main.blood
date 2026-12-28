@@ -18,7 +18,9 @@ priv fn emit(text: str) -> u8 needs { std.sys.Stdio } {
 priv fn run(cmd: Request, source: str) -> u8 needs { ui.WindowHost, std.sys.Stdio } {
     if !source_fits(source) { return refuse("The board is over $MAX_BYTES bytes or $MAX_MARKS separators.", 1) }
     // A line of code would keep the first half of a Windows line end.
-    let b = board.read(source.replace("\r\n", "\n"))
+    let normalized = source.replace("\r\n", "\n")
+    if !writable(normalized) { return refuse("The board has a control character.", 1) }
+    let b = board.read(normalized)
     if b.bad.len() > 0 {
         for line in b.bad { std.sys.Stdio.eprintln("Line ${line.0 + 1}: ${line.1}") }
         return refuse("Nothing was exported. Correct the lines above.", 1)

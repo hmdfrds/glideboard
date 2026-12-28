@@ -7,6 +7,7 @@ test "a request names one board, and everything unknown or doubled is refused" {
     assert plain.path == "-" && !plain.dark && plain.scene == ""
     let bad: Vec<Vec<str>> = [
         [], ["a.glide"], ["--theme.board"], ["a.board", "b.board"], ["a.board", "--theme"], ["a.board", "--theme", "auto"]
+        ["a.board", "--scene", "bad\u{202e}"], ["-", "--scene", "later\nsecond"],
         ["a.board", "--scene", ""], ["a.board", "--scene", "--theme"], ["a.board", "--out", "x.svg"]
         ["a.board", "--theme", "dark", "--theme", "light"]
     ]

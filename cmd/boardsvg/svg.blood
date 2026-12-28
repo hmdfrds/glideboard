@@ -78,6 +78,7 @@ priv fn shade(c: ui.Color) -> Option<str> {
 priv fn rect_svg(p: Page, m: ui.PaintRect) -> Option<str> {
     let fill = shade(m.fill) ?? return .None
     let b = m.border_w
+    if !(b >= 0.0 && m.at.w - b >= 0.01 && m.at.h - b >= 0.01) { return .None }
     let round = std.num.max(std.num.min(m.radius, std.num.min(m.at.w, m.at.h) / 2.0) - b / 2.0, 0.0)
     let out = "<rect x=\"${num(m.at.x - p.x + b / 2.0)}\" y=\"${num(m.at.y - p.y + b / 2.0)}\" width=\"${num(m.at.w - b)}\" height=\"${num(m.at.h - b)}\" rx=\"${num(round)}\" fill=\"$fill\""
     if b > 0.0 {
@@ -116,7 +117,7 @@ priv fn arrow_svg(p: Page, a: Arrow) -> str {
     out.push("/>")
     for l in a.lights {
         // With a length of 1 the dash is the visible part, moved to where it begins.
-        out.push("<path d=\"${curve_svg(p, [l])}\" pathLength=\"1\" fill=\"none\" stroke=\"${hex(l.rgb)}\" stroke-width=\"${num(l.wide)}\"")
+        out.push("<path d=\"${curve_svg(p, [l])}\" pathLength=\"1\" stroke-linecap=\"round\" fill=\"none\" stroke=\"${hex(l.rgb)}\" stroke-width=\"${num(l.wide)}\"")
         if l.from > 0.0 || l.to < 1.0 { out.push(" stroke-dasharray=\"${num(l.to - l.from)} 1\" stroke-dashoffset=\"${num(-l.from)}\"") }
         out.push("/>")
     }
@@ -177,14 +178,14 @@ priv fn page_svg(s: board.Scene, f: Frame, title: str, dark: bool) -> Export {
     let areas = areas_of(s, f) ?? return refused("A box is missing from the painted scene.")
     let arrows = arrows_of(s, f, areas) ?? return refused("An arrow does not match the painted scene.")
     let said = worded(s, f) ?? return refused("The words of an arrow are missing from the painted scene.")
-    if !text_complete(s, f) { return refused("A text does not fit into its box. Give the box more width or shorten the text.") }
-    let notes = left_out(s, f)
+    let cuts = checked_words(s, f, areas) ?? return refused("A label or line does not match its box. Check the text and the available width.")
+    let notes = left_out(s, cuts)
     let about = description(s, notes)
     if !writable(title) || !writable(about) || !all_writable(f.names) || !all_writable(f.faces) || !all_writable(f.said) {
         return refused("The scene has a control character.")
     }
     let p = page_of(f) ?? return refused("The scene has no boxes.")
-    let unknown = "The painted scene has a colour that is partly clear."
+    let unknown = "The painted scene has an unsupported size or a partly transparent colour."
     let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${p.w}\" height=\"${p.h}\" viewBox=\"0 0 ${p.w} ${p.h}\" role=\"img\" aria-labelledby=\"title\" aria-describedby=\"desc\" font-family=\"Segoe UI, Arial, sans-serif\">\n"
     out.push("<title id=\"title\">${escape_xml(title)}</title>\n<desc id=\"desc\">${escape_xml(about)}</desc>\n")
     out.push("<rect width=\"${p.w}\" height=\"${p.h}\" fill=\"${hex(style_of(dark).ink.page)}\"/>\n")
