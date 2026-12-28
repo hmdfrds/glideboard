@@ -79,6 +79,24 @@ test "a change of all scenes never falls into a block or a box that ends in the 
     assert put(put(text, "b", "left", "7"), "b", "left", "8") == "b.left: 8\n${text}"
 }
 
+test "words with a bar in them do not reach into a block of one line" {
+    let text = "leaf: Leaf\nsteps: {\n  late: { note: |md Seeds | }\n}"
+    for words in ["x | }", "p |; q", "a | #1", "|"] {
+        let one = put(text, "leaf", "label", words, "late")
+        assert one == text.replace("| }", "|\n    leaf.label: \"${words}\"\n  }")
+        let b = read(one)
+        assert b.bad.len() == 0 && b.scenes.len() == 2 && b.scenes[1].nodes[0].label == words && b.scenes[1].nodes[1].lines == ["Seeds"]
+        assert put(one, "leaf", "label", "New", "late") == one.replace("\"${words}\"", "New")
+    }
+}
+
+test "a change comes behind what the line of the scenes says already" {
+    let text = "a: One; a.left: 2; scenarios: { late: { c: Two } }"
+    let one = put(text, "a", "left", "7")
+    assert one == "a: One; a.left: 2;\na.left: 7\nscenarios: { late: { c: Two } }" && read(one).scenes[1].nodes[0].left == .Some(7.0)
+    assert put(one, "a", "left", "8") == one.replace("7", "8")
+}
+
 test "a change of a scene stands behind a box that lies in it" {
     let text = "leaf: Leaf\nsteps: { late: {\n note: |md\n Seeds\n |; keep: { peg: Peg } } }"
     assert put(text, "leaf", "label", "New", "late") == text.replace("Peg } } }", "Peg }; leaf.label: New } }")

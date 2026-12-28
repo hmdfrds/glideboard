@@ -89,6 +89,13 @@ test "words behind the end of a block are named, and the brackets still count" {
     }
 }
 
+test "a bracket of code that stays open in the first line belongs to a longer block" {
+    let b = read("a: |rust v.map(|x| {\n x + 1\n})\n|\nleaf: Leaf")
+    assert homes(b) == "a< leaf<" && b.bad.len() == 0 && b.scenes[0].nodes[0].lines.len() == 2
+    let b = read("tray: { note: |md Seeds | { style.fill: red } }\nleaf: Leaf")
+    assert homes(b) == "tray< tray.note<tray leaf<" && b.bad.len() == 0 && b.scenes[0].nodes[1].color == "red"
+}
+
 test "behind words that cannot be read, a statement and a remark are what they are" {
     let b = read("tray: {\n note: |md\n Seeds\n| loose; jar: Jar }\nleaf: Leaf")
     assert homes(b) == "tray< tray.note<tray tray.jar<tray leaf<" && [x.0 for x in b.bad] == [3]
