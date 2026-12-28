@@ -1,0 +1,50 @@
+glide trial 1
+
+part deskLane() {
+  life = line (0,40) (0,216) stroke ink width 2
+  anchor name = (0,25)
+  anchor call = (0,80)
+  anchor reply = (0,140)
+  anchor replyUpper = (10,135)
+  anchor replyLower = (10,145)
+}
+
+part storeLane() {
+  life = line (0,40) (0,216) stroke ink width 2
+  anchor name = (0,25)
+  anchor call = (0,80)
+  anchor callUpper = (-10,75)
+  anchor callLower = (-10,85)
+  anchor reply = (0,140)
+  anchor signal = (0,200)
+}
+
+part bayLane() {
+  life = line (0,40) (0,216) stroke ink width 2
+  anchor name = (0,25)
+  anchor signal = (0,200)
+  anchor signalUpper = (-10,195)
+  anchor signalLower = (-10,205)
+}
+
+frame 272 224 fill paper {
+  desk = deskLane() at (40,0)
+  store = storeLane() at (136,0)
+  bay = bayLane() at (232,0)
+  call = line desk.call store.call stroke ink width 2
+  callUpper = line store.callUpper store.call stroke ink width 2
+  callLower = line store.callLower store.call stroke ink width 2
+  reply = line store.reply desk.reply stroke ink width 2
+  replyUpper = line desk.replyUpper desk.reply stroke ink width 2
+  replyLower = line desk.replyLower desk.reply stroke ink width 2
+  signal = line store.signal bay.signal stroke ink width 2
+  signalUpper = line bay.signalUpper bay.signal stroke ink width 2
+  signalLower = line bay.signalLower bay.signal stroke ink width 2
+  deskName = text "Desk" at desk.name size 16 fill ink
+  storeName = text "Store" at store.name size 16 fill ink
+  bayName = text "Bay" at bay.name size 16 fill ink
+  callLabel = text "call Hold" at desk.call offset (48,-14) size 12 fill ink
+  replyLabel = text "reply Held" at store.reply offset (-48,-14) size 12 fill ink
+  signalLabel = text "signal Held" at store.signal offset (48,-14) size 12 fill ink
+}
+say "Desk calls Hold on Store. Store replies Held to Desk. Store signals Held to Bay."

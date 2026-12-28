@@ -6,6 +6,8 @@ Use Blood 0.0.25 at the repository root. On the shared PC, wrap compiler command
 
 See [the Linux build](#build-on-linux) for a clean install and the cross-platform check.
 
+Try [five small edits](atlas.md) for a sequence, two related classes, a message exchange, recorded counts or delivery progress. Each has a prepared `.glide` file you can inspect directly.
+
 ## Choose the document format
 
 The first physical line selects the reader. The examples on this page use `glide 1`. Use the [observation guide](read-observations.md) for `glide rows 1`. That experiment supports `check`, `inspect` and `render`, with a temporary `--pick PICK KEY` on the last two. Look under `rows.commands` in the catalog. Successful JSON responses for this header use `glide-rows/1`. Keep these files read-only.

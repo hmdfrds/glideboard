@@ -1,0 +1,102 @@
+/// A position selects an occurrence. Its id survives changes in the order.
+namespace glideatlas
+
+priv struct Step { id: u64, title: str }
+priv struct StepList { items: Vec<Step>, selected: u64 = 0, next_id: u64 = 5 }
+
+priv fn initial_steps() -> StepList {
+    StepList { items: [
+        Step { id: 1, title: "Draft" }, Step { id: 2, title: "Review" },
+        Step { id: 3, title: "Pack" }, Step { id: 4, title: "Review" }
+    ] }
+}
+
+priv fn step_edit(mut list: StepList, action: str, value: str) -> str {
+    if action == "--select" {
+        let position = whole(value, list.items.len()) ?? return "range"
+        if position == 0 { return "range" }
+        list.selected = list.items[position - 1].id
+        return ""
+    }
+    if action != "--delete" {
+        if action != "--append" && action != "--before" && action != "--rename" { return "usage" }
+        if value.len == 0 || value.len > 32 || value.contains("\r") || value.contains("\n") { return "title" }
+    }
+    let chosen = list.selected
+    let i = if action == "--append" { list.items.len() } else {
+        list.items.find_index(|item| item.id == chosen) ?? return "selection"
+    }
+    if action == "--delete" {
+        if list.items.len() == 1 { return "range" }
+        let kept = [item.clone() for item in list.items if item.id != chosen]
+        list.items = kept
+        list.selected = 0
+    } else if action == "--rename" {
+        list.items[i].title = value.clone()
+    } else {
+        if list.items.len() >= 8 { return "range" }
+        let items = [list.items[j].clone() for j in 0..i]
+        items.push(Step { id: list.next_id, title: value.clone() })
+        for j in i..list.items.len() { items.push(list.items[j].clone()) }
+        list.items = items
+        list.next_id += 1
+    }
+    ""
+}
+
+/// Keep an embedded comma from starting a new item in the reading.
+/// Double any quotes inside a quoted title. The mark keeps the literal name.
+priv fn step_words(name: str) -> str {
+    if !name.contains(",") && !name.contains("\"") { return name.clone() }
+    let inside = name.replace("\"", "\"\"")
+    "\"$inside\""
+}
+
+priv fn step_page(items: Vec<Step>) -> str {
+    let out = "glide trial 1\n\npart marker() {\n"
+    out.push("  dot = circle (0,0) radius 6 fill teal\n")
+    out.push("  anchor centre = (0,0)\n")
+    out.push("  anchor exit = (0,9)\n")
+    out.push("  anchor tip = (0,-10)\n")
+    out.push("  anchor left = (-5,-16)\n")
+    out.push("  anchor right = (5,-16)\n}\n\n")
+    out.push("frame 272 ${40 * items.len()} fill paper {\n")
+    for i in 0..items.len() {
+        out.push("  step${items[i].id} = marker() at (48,${20 + 40 * i})\n")
+    }
+    for i in 1..items.len() {
+        let id = items[i - 1].id
+        let target = "step${items[i].id}"
+        out.push("  from$id = line step${id}.exit ${target}.tip stroke ink width 2\n")
+        out.push("  left$id = line ${target}.left ${target}.tip stroke ink width 2\n")
+        out.push("  right$id = line ${target}.right ${target}.tip stroke ink width 2\n")
+    }
+    let caption = if items.len() == 1 { "1 step. " } else { "${items.len()} steps. " }
+    for i in 0..items.len() {
+        let id = items[i].id
+        let title = quote(items[i].title, false)
+        out.push("  number$id = text \"${i + 1}\" at step${id}.centre offset (-28,6) size 16 fill ink\n")
+        out.push("  title$id = text $title at step${id}.centre offset (110,6) size 16 fill ink\n")
+        if i > 0 { caption.push(", ") }
+        caption.push("${i + 1}. ${step_words(items[i].title)}")
+    }
+    caption.push(".")
+    out.push("}\nsay ${quote(caption, true)}\n")
+    out
+}
+
+priv fn steps(args: Vec<str>) -> Draft {
+    if args.len() == 0 || args[0] != "steps" { return refuse("usage") }
+    let list = initial_steps()
+    let i = 1u64
+    while i < args.len() {
+        let action = args[i]
+        i += 1
+        if action != "--delete" && i == args.len() { return refuse("usage") }
+        let value = if action == "--delete" { "" } else { args[i].clone() }
+        let why = step_edit(mut list, action, value)
+        if why != "" { return refuse(why) }
+        if action != "--delete" { i += 1 }
+    }
+    source(step_page(list.items))
+}
