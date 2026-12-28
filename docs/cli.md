@@ -2,7 +2,9 @@
 
 An agent can check a drawing, inspect a scene, preview a value, propose an exact source edit and export a labelled SVG. Add `--text` to `check`, `inspect` or `set` for a short reading. Open [the native viewer](viewer.md) to explore the same document. No account or model is needed.
 
-Use Blood 0.0.25 at the repository root. On the shared PC, wrap compiler commands in the [one-core queue](../HANDOFF.md#working-on-this-pc). Build with `blood build glidecli.main -o ./glide`. On Windows use `-o ./glide.exe`. The examples use `glide` for the built program. Use `./glide` or `.\glide.exe` if the directory is outside your PATH.
+Use Blood 0.0.25 at the repository root. On the shared PC, wrap compiler commands in the [one-core queue](../HANDOFF.md#working-on-this-pc). Run `blood pkg fetch` first, then build with `blood build glidecli.main -o ./glide`. On Windows use `-o ./glide.exe`. The examples use `glide` for the built program. Use `./glide` or `.\glide.exe` if the directory is outside your PATH.
+
+See [the Linux build](#build-on-linux) for a clean install and the cross-platform check.
 
 ## Choose the document format
 
@@ -124,3 +126,30 @@ The page can be at most 16,384 units tall and 4 MiB. A frame must fit at least o
 ## Before saving
 
 `--expect` compares a number. It cannot detect every change to the surrounding file, a replaced owner with the same value or a change that happens after the command returns. Review the source revision, then use a host with a conditional write or present a proposal. The [Blood edit tests](../pkg/glide/edit_tests.blood) use a synchronous buffer and explicit retries. Persistent saves in a cooperating host are tracked in [#15](https://github.com/hmdfrds/glideboard/issues/15).
+
+## Build on Linux
+
+Start a fresh Bash session at the checkout root. The [hosted check](../.github/workflows/windows.yml) uses Ubuntu 24.04 x86-64 with Clang 18, LLD 18, binutils, curl, Python 3 and Git. The [Blood release](https://github.com/anomalyco/blood/releases/tag/v0.0.25) and the initial package fetch need network access.
+
+```bash
+set -euo pipefail
+tools=$(mktemp -d)
+curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
+  https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-linux-x86_64.tar.gz \
+  -o "$tools/archive.tar.gz"
+sha=0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
+printf '%s  %s\n' "$sha" "$tools/archive.tar.gz" | sha256sum --check --strict -
+tar --no-same-owner -xzf "$tools/archive.tar.gz" -C "$tools"
+export BLOOD_TOOLCHAIN_AUTO=0 BLOOD_JOBS=1 BLOOD_THREADS=1
+export BLOOD_CC=/usr/bin/clang-18 PATH="/usr/lib/llvm-18/bin:$PATH"
+"$tools/blood" --version
+"$tools/blood" pkg fetch
+git diff --exit-code HEAD -- package.lock
+export BLOOD_OFFLINE=1
+"$tools/blood" pkg fetch --frozen
+"$tools/blood" build glidecli.main -o "$tools/glide"
+readelf -p .comment "$tools/glide" | grep -E 'Linker: .*LLD [0-9]'
+python3 -B tools/check_cli_parity.py "$tools/glide"
+```
+
+The last command runs `check`, `inspect` and `render` on all three headers. It [checks the SVG bytes and a wrong level](verification.md#compare-the-linux-and-windows-cli). The compiler and CLI are in the temporary directory `$tools`. To save the lock on its own in the same shell, run `"$tools/glide" render examples/observations/lock.glide --pick now wait --theme light --width 960 > lock.svg`.

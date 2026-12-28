@@ -6,7 +6,7 @@ Use [Python 3.9+, Blood 0.0.25 and a compatible native toolchain](../CONTRIBUTIN
 
 ## Windows on pull requests
 
-The [workflow](../.github/workflows/windows.yml) tests the [PR merge](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request) on two [standard GitHub-hosted Windows runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Both check the ordered parents and print all three commit IDs. A newer push [cancels obsolete work](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) for that PR.
+The [workflow](../.github/workflows/windows.yml) tests the [PR merge](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request) on two [standard GitHub-hosted Windows runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Both check the ordered parents and print the three commit IDs and tree. A [Linux job](#compare-the-linux-and-windows-cli) checks the same merge. A newer push [cancels obsolete work](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) for that PR.
 
 Use `windows-2022` for these pixel checks. On [Windows Server 2025](https://github.com/hmdfrds/glideboard/actions/runs/52303754262), rendering the unchanged Light example twice changed two pixels in each print. A single processor reproduced the difference. Recheck both themes, the unchanged example and the one-flower edit before changing images.
 
@@ -29,6 +29,22 @@ Record the run link, attempt, base, head and tested merge in the PR. Check the l
 
 Repeat historical comparisons with the relevant old source when a change needs them. Physical input, assistive technology and participant trials still need their own evidence.
 
+## Compare the Linux and Windows CLI
+
+The [pull request workflow](../.github/workflows/windows.yml) runs **Linux CLI exports** alongside both Windows jobs. It builds only `glide` on the [standard Ubuntu 24.04 runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). The job verifies the archive before extracting it, checks the compiler version, fetches dependencies and builds offline from the committed lock. Read the [linker identity](https://lld.llvm.org/#using-lld) from the resulting binary. An installed linker can go unused.
+
+Run the [same checker](../tools/check_cli_parity.py) on both hosts. The Windows `author` group reuses its existing CLI. Compare the logged merge, ordered parents, tree, input hashes, arguments and output hashes. Each job compares the raw bytes with the same three SVGs from that tree. This keeps the two jobs independent and avoids transferring or executing artifacts from another runner. If they match, both exports are identical. A matching hash alone cannot tell us whether the picture answers the question.
+
+| Source | Expected reading | Comparison |
+| --- | --- | --- |
+| [Jobs](../examples/readme/jobs.glide) | Two paths from build to ready share their endpoints | [Light at 820](design/pictures/readme/jobs-light.svg) |
+| [Wheels](../examples/composition/wheels.glide) | `exhibit dune` selects eight vanes and a recorded reach of 52 cm | [Dark at 960](design/pictures/wheels-dark-960.svg) |
+| [Lock](../examples/observations/lock.glide) | `now wait` gives 4 m after 4 min | [Light at 960](design/pictures/lock-wait.svg) |
+
+The checker changes only the inspected `wait.level` span to `3.5` in memory. The boat moves from y = 180 to 197. The selected dot moves from y = 46 to 64 and the ring follows. The `go` dot stays at 46. The checker must reject the changed SVG against the original reference. In separate copies, remove both selection circles and restore the old visible caption. Both copies must fail even when the description and selection coordinates are correct. Compare the changed hashes across both logs too.
+
+For a mismatch, first repeat the [CLI steps](cli.md#build-on-linux) on the same revision. Compare the source bytes, then the indicated offset, numbers, labels and geometry. Preserve the originals while investigating. Reconsider direct transfer only if a useful case cannot have a reviewed reference. This checks three exports and a control. It does not cover the Linux viewer, raster output or every document.
+
 ## Find a group
 
 ```sh
@@ -40,7 +56,7 @@ Run the examples from the checkout root. `--list` and `--coverage` never invoke 
 | Group | What a failure can affect |
 |---|---|
 | `native` | Verifier and record tests, saved fixtures for the consumer and board headers, and native Blood tests |
-| `author` | Agent and human commands, discovery, SVG, viewer, [board SVG](board-svg.md#check-it) |
+| `author` | Agent and human commands, discovery, SVG, [CLI comparisons](#compare-the-linux-and-windows-cli), viewer, [board SVG](board-svg.md#check-it) |
 | `observations` | Typed tables, selected cells, missing data and choices |
 | `print` | Composition, [frame and label boundaries](label-edges.md), [four computing diagrams and their program output](design/lesson-drawings.md), repeated artwork, fixed paint and drawing order |
 | `models` | Sampling, moving parts, conditions and linked explanations |

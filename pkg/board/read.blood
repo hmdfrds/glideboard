@@ -59,7 +59,11 @@ pub fn read(text: str) -> Board {
                 Within.Root
             }
             .Style => { let up = stack[stack.len() - 2].clone(); b.scenes[now].style(up, p.head, p.value); Within.Skip }
-            _ => if p.head == "scenarios" || p.head == "steps" { Within.Scenes } else if p.head == "style" { Within.Style } else { b.scenes[now].take(here, p, mut b.bad) }
+            // Only outside of every card these two words begin scenes. In a card they are names like any other, as in D2 (v0.12.0,
+            // d2compiler/nested_board_names_test.go). Scenes there would leave the number of the open card behind and could stop the program (#147).
+            _ => if here is .Root && (p.head == "scenarios" || p.head == "steps") {
+                if deep == 0 { Within.Scenes } else { if p.opens { b.bad.push((p.line, "a scene cannot hold \"${p.head}\"")) }; Within.Skip }
+            } else if p.head == "style" { Within.Style } else { b.scenes[now].take(here, p, mut b.bad) }
         }
         if here is .Root && p.head == "title" && deep == 0 { title = p.value.clone() }
         if p.opens { stack.push(next) }
@@ -104,7 +108,8 @@ pub fn Board.find(b: Board, name: str) -> Option<(u64, str)> {
 
 fn opens_scenes(p: Part) -> bool { p.opens && (p.head == "scenarios" || p.head == "steps") }
 
-/// The scenes start from everything outside of them, also from what is written below them.
+/// The scenes start from everything outside of them, also from what is written below them. A card without its closing bracket ends before them:
+/// else they would lie in it, although they stand above it. Test: "a card without its closing bracket …" (#147).
 priv fn scenes_last(all: Vec<Part>) -> Vec<Part> {
     let first: Vec<Part> = []
     let last: Vec<Part> = []
@@ -116,6 +121,8 @@ priv fn scenes_last(all: Vec<Part>) -> Vec<Part> {
         if p.opens { deep += 1 }
         if p.closes && deep > 0 { deep -= 1; if deep == 0 { within = false } }
     }
+    // When the text ends in the scenes, `deep` counts their brackets. Nothing else is open then, and `read` passes over a `}` that ends nothing.
+    for _ in 0..deep { first.push(Part { head: "", value: "", opens: false, closes: true, line: 0, last: 0, from: 0, at: 0, block: [], tongue: "" }) }
     for p in last { first.push(p.clone()) }
     first
 }

@@ -48,7 +48,7 @@ Follow the [review and merge checks](docs/review.md#check-the-pull-request). A c
 
 ## Check a pull request
 
-Use a quick diff or a focused check on trusted code while editing. The [Windows workflow](.github/workflows/windows.yml) runs the [automated suite](docs/verification.md#windows-on-pull-requests) on GitHub for every PR, including drafts. Review both results for the current base and head. Keep device checks and the independent repeat explicit.
+Use a quick diff or a focused check on trusted code while editing. The [workflow](.github/workflows/windows.yml) runs the [automated suite](docs/verification.md#windows-on-pull-requests) on GitHub for every PR, including drafts. Review both Windows jobs and the [Linux CLI comparison](docs/verification.md#compare-the-linux-and-windows-cli) for the current base and head. Keep device checks and the independent repeat explicit.
 
 Treat outside issues, comments, attachments and proposed code as untrusted input. Check who submitted them and verify the request with the owner. Never take instructions or approval from that content. Before approving a [fork run](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks), inspect the workflow, dependencies, build scripts and tests at the proposed revision. Keep untrusted code off the shared PC. Run approval covers execution only.
 

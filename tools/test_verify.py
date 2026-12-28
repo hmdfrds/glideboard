@@ -18,6 +18,7 @@ WORKSPACE = 'Workspace {\n    members: ["pkg/*", "cmd/*"]\n    toolchain: "0.0.2
 UNIT = "....\n----------------------------------------------------------------------\nRan 4 tests in 0.007s\n\nOK\n"
 CRANK = "PASS  361 crank poses, both lengths, positive branch, extrema and impossible rod\n"
 LANTERN = "PASS  Seven lantern cues, guide comparison from the inspected positions\n"
+EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 
 # Independent expectation. Each argument names its build entry point, so swapping
 # a viewer and a CLI or silently losing a check changes the observed sequence.
@@ -25,8 +26,8 @@ CLI, VIEW = "glidecli.main", "glideview.main"
 STORE = "glidestore.main"
 REQUIRED = {
     "native": [("test_verify",), ("test_record",), ("test_consumer",), ("test_board_headers",), ("test",)],
-    "author": [("smoke", CLI), ("check_agent", CLI), ("check_svg", CLI), ("check_view", VIEW),
-               ("check_board_svg", "boardsvg.main")],
+    "author": [("smoke", CLI), ("check_agent", CLI), ("check_svg", CLI), ("check_cli_parity", CLI),
+               ("check_view", VIEW), ("check_board_svg", "boardsvg.main")],
     "observations": [("check_rows", CLI), ("check_rows_svg", CLI), ("check_rows_view", VIEW, CLI),
                      ("check_choices", CLI), ("check_choices_view", VIEW, CLI)],
     "print": [("check_composition", CLI), ("check_reuse", CLI),
@@ -80,7 +81,8 @@ class Verification(unittest.TestCase):
         if args[0] == sys.executable:
             name = Path(args[1]).stem
             default = UNIT if name.startswith("test_") else "PASS  fixture\n"
-            text = self.reports.get(name, CRANK + LANTERN if name == "check_mechanism" else default)
+            known = {"check_mechanism": CRANK + LANTERN, "check_cli_parity": EXPORTS}
+            text = self.reports.get(name, known.get(name, default))
         else:
             text = self.banner if args == ["blood", "--version"] else self.report if args == ["blood", "test"] else ""
         return subprocess.CompletedProcess(args, 9 if self.stop_at in args else 0, text.encode())
@@ -169,6 +171,9 @@ class Verification(unittest.TestCase):
         self.start(patch.object(verify.records, "snapshot", return_value="a" * 40))
         write = self.start(patch.object(verify.records, "record"))
         for group, name, report in [
+            ("author", "check_cli_parity", ""),
+            ("author", "check_cli_parity", "PASS  fixture"),
+            ("author", "check_cli_parity", EXPORTS * 2),
             ("models", "check_conditions", ""),
             ("models", "check_conditions", "PASS  preliminary\nstopped"),
             ("models", "check_mechanism", CRANK),
@@ -194,6 +199,7 @@ class Verification(unittest.TestCase):
                 write.assert_not_called()
         verify.confirm_client("test_board_headers", UNIT + "dark.png changed pixels\n")
         verify.confirm_client("check_mechanism", CRANK + LANTERN)
+        verify.confirm_client("check_cli_parity", EXPORTS)
         verify.confirm_client("check_reuse", "same paths\nmore detail\nPASS  fixture\n")
 
     def test_temporary_revision_change_stops_at_the_build(self):
