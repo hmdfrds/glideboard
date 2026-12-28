@@ -6,6 +6,8 @@ from xml.etree import ElementTree as ET
 from check_art_svg import NS, PALETTE, coords, frame_checks, page
 from check_composition import trace
 
+from .paint import opaque_frame
+
 
 FLOWER = b"""glide trial 1
 swatch rose = rgb(190,83,60)
@@ -42,15 +44,13 @@ def grey(code):
     return (299 * r + 587 * g + 114 * b + 500) // 1000
 
 
-def thread_key(frame):
+def thread_key(root):
+    frame = opaque_frame(root)
     # The same words also occur in the description and under Fixed inks.
     clip = frame[2]
     labels = [(t.text, *coords(t, "x", "y")) for t in clip.findall(NS + "text")]
     assert labels == [("Warp", 136, 25), ("Weft", 232, 100)], "thread labels"
     strokes, top, warp, side, weft = clip
-    effects = {"opacity", "fill-opacity", "stroke-opacity", "display", "visibility",
-               "style", "mask", "filter", "stroke-dasharray"}
-    assert all(not node.attrib.keys() & effects for node in frame.iter()), "hidden thread key"
     label_fields = {"id", "data-path", "x", "y", "font-size", "text-anchor", "fill",
                     "{http://www.w3.org/XML/1998/namespace}space"}
     assert all(set(t.attrib) == label_fields and len(t) == 0 for t in (warp, weft)), "thread placement"
@@ -132,19 +132,20 @@ def check(run):
                 assert circles[4].get("fill") == PALETTE[theme]["paper"]
                 continue
             assert "Frame 1. Warp. Weft." in description
-            thread_key(root.find(NS + "g"))
-            thread_key(model[-1])
-            hidden = deepcopy(model[-1])
-            hidden[2][2].set("display", "none")
-            run.broken(thread_key, "hidden thread key", hidden)
-            displaced = deepcopy(model[-1])
-            displaced[2][2].set("dx", "300")
+            thread_key(root)
+            thread_key(model)
+            hidden = deepcopy(model)
+            hidden[-1][2][2].set("display", "none")
+            run.broken(thread_key, "opaque paint", hidden)
+            displaced = deepcopy(model)
+            displaced[-1][2][2].set("dx", "300")
             run.broken(thread_key, "thread placement", displaced)
-            wrong = deepcopy(model[-1])
-            wrong[2][2].text, wrong[2][4].text = "Weft", "Warp"
+            wrong = deepcopy(model)
+            clip = wrong[-1][2]
+            clip[2].text, clip[4].text = "Weft", "Warp"
             run.broken(thread_key, "thread labels", wrong)
-            del wrong[2][1:]
+            del clip[1:]
             run.broken(thread_key, "thread labels", wrong)
-            joined = deepcopy(model[-1])
-            joined[2][0][1].set("d", "M74 94 L126 94")
+            joined = deepcopy(model)
+            joined[-1][2][0][1].set("d", "M74 94 L126 94")
             run.broken(thread_key, "paper gaps", joined)

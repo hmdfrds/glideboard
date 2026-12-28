@@ -6,6 +6,8 @@ from xml.etree import ElementTree as ET
 import check_art_svg
 import check_composition
 
+from .paint import opaque_frame
+
 
 SOURCE = """glide trial 1
 # Café routes
@@ -73,6 +75,15 @@ def owners(data, report, outer, rose):
     assert park["ink"]["origin"] == park["ink"]["span"], "park owner"
 
 
+def stroke_frame(root):
+    frame = opaque_frame(root)
+    assert check_art_svg.coords(frame[1], "width", "height") == [480, 240]
+    clip = frame[2]
+    strokes, = clip
+    assert strokes.get("transform") == "scale(4)" and "transform" not in clip.attrib
+    assert len(strokes) == 2 and all("transform" not in line.attrib for line in strokes)
+
+
 def check(run):
     def draw(data, outer, rose="#B42040"):
         report = run.inspect(data)
@@ -84,8 +95,14 @@ def check(run):
         pages = []
         for theme in ("light", "dark"):
             svg = run.render(data, 528, theme)
-            group, = check_art_svg.page(svg, report, 528, theme)
-            assert check_art_svg.coords(ET.fromstring(group)[1], "width", "height") == [480, 240]
+            check_art_svg.page(svg, report, 528, theme)
+            root = ET.fromstring(svg)
+            stroke_frame(root)
+            if outer == "moss":
+                # Mutate the tree only. Keep the printed bytes and reported ink intact.
+                line = root.find(f".//{check_art_svg.NS}path[@data-path='map.routes.river']")
+                line.set("stroke-opacity", "0")
+                run.broken(stroke_frame, "opaque paint", root)
             pages.append(svg)
         return report, pages
 

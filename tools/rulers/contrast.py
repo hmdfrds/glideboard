@@ -6,6 +6,8 @@ from check_art_svg import NS, page
 from check_composition import trace
 from check_svg import contrast
 
+from .paint import opaque_frame
+
 
 SIGN = b"""glide trial 1
 swatch card = rgb(250,249,244)
@@ -31,16 +33,13 @@ def ratio(ink, ground, expected, minimum):
 
 
 def adjacent(root, arrow, expected):
-    frame, = root.findall(NS + "g")
+    frame = opaque_frame(root)
     defs, card, clip = frame
     strokes, panel, label = clip
     assert defs[0][0].attrib == {"width": "272", "height": "144"}
     assert [p.get("data-path") for p in strokes] == ["band", "shaft", "upper", "lower"], "paint order"
     assert strokes.get("transform") == "scale(1)" and strokes.get("stroke-linecap") == "butt"
     assert all("transform" not in p.attrib for p in [clip, *strokes, panel, label])
-    for node in [root, *frame.iter()]:
-        assert not node.attrib.keys() & {"opacity", "stroke-opacity", "fill-opacity", "stroke-dasharray",
-                                         "style", "mask", "filter", "visibility", "display"}, "opaque paint"
     # The band spans x=16..256, y=16..88. Including half the stroke width,
     # the arrow fits inside x=45..227, y=29..75. Its label backing starts below.
     assert [(p.get("d"), p.get("stroke-width")) for p in strokes] == [

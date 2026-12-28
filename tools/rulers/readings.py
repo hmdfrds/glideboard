@@ -223,4 +223,5 @@ def check(run, journey):
         data = high.replace(b"dusk 18 ", f"dusk {value} ".encode())
         reading(run, data, "dusk", value, (value * 4, 48), omitted=value == 25)
     _, short, full = dusk[1][0]
+    assert (short, full) == (162, 1028)
     print(f"Market at 320 wide: full page {full}, proposed summary {short}.")
