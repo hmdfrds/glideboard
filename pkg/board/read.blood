@@ -121,8 +121,8 @@ priv fn scenes_last(all: Vec<Part>) -> Vec<Part> {
         if p.opens { deep += 1 }
         if p.closes && deep > 0 { deep -= 1; if deep == 0 { within = false } }
     }
-    // `within`: the text ended in the scenes. Then `deep` counts their brackets, and nothing outside of them is open.
-    if !within { for _ in 0..deep { first.push(Part { head: "", value: "", opens: false, closes: true, line: 0, last: 0, from: 0, at: 0, block: [], tongue: "" }) } }
+    // When the text ends in the scenes, `deep` counts their brackets. Nothing else is open then, and `read` passes over a `}` that ends nothing.
+    for _ in 0..deep { first.push(Part { head: "", value: "", opens: false, closes: true, line: 0, last: 0, from: 0, at: 0, block: [], tongue: "" }) }
     for p in last { first.push(p.clone()) }
     first
 }
