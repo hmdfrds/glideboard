@@ -30,6 +30,8 @@ pub struct State {
     turned: bool = false
     /// It shows two texts in one picture (`State.both`): it can be looked at from everywhere, and nothing on it can be changed (`State.editable`).
     compared: bool = false
+    /// Whether Tidy would change the text (`board.placed`), found once for each new text. The button and Tidy cannot disagree (#88).
+    placed: bool = false
     /// What is said above it when it is large, in place of the tools that it does not have.
     about: str = ""
     /// The card clicked on release. A press alone cannot begin a double click.
@@ -74,12 +76,12 @@ pub enum Msg {
 
 pub enum Out { Open, Close, Write(Vec<board.Edit>), Ask { id: str, words: str }, Enter { link: str } }
 
-pub fn State.of(text: str) -> State { State { text: text.clone(), board: board.read(text) } }
+pub fn State.of(text: str) -> State { State { text: text.clone(), board: board.read(text), placed: board.placed(text) } }
 
 /// The board `now` together with what `was` had and what is gone (board/compare.blood), in the first scene in which something is another one.
 pub fn State.both(was: str, now: str) -> State {
     let b = board.both(board.read(was), board.read(now))
-    State { text: now.clone(), scene: b.scenes.find_index(|z| z.marked()) ?? 0, board: b, compared: true }
+    State { text: now.clone(), scene: b.scenes.find_index(|z| z.marked()) ?? 0, board: b, compared: true, placed: board.placed(now) }
 }
 
 /// Looks at the same scene from the same place as `before`.
@@ -116,6 +118,7 @@ priv fn State.read_again(mut s: State, text: str, same_order: bool) {
     let before = s.now()
     s.text = text.clone()
     s.board = board.read(text)
+    s.placed = board.placed(text)
     // In a replacement file the scene may have moved or disappeared.
     if !same_order { s.scene = s.board.scenes.find_index(|z| z.name == before.name) ?? 0 }
     s.newer(before)
@@ -230,9 +233,9 @@ priv fn State.write(mut s: State, move edits: Vec<board.Edit>) -> Option<Out> {
     // Nothing is handed out when it cannot be said without changing something else, or when the text says so already.
     let text = board.applied(s.text, edits) ?? return .None
     if text == s.text { return .None }
-    // For Set, board.applied checks every scene in order. Looking up the name again
-    // could take us to a different scene with the same name between two letters.
-    s.read_again(text, edits.all(|e| e is .Set { .. }))
+    // For each edit, board.applied checks every scene in order. Looking up the name again
+    // could take us to a different scene with the same name between two letters or after Tidy.
+    s.read_again(text, true)
     .Some(.Write(move edits))
 }
 

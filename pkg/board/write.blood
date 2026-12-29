@@ -1,5 +1,5 @@
 /// Changes one thing of a board as one line of its text: `cards.number.left: 40`. Everything else stays as it was written, so an edit can
-/// be made on whatever the file holds by then. Tests: write_tests.blood.
+/// be made on whatever the file holds by then. Tests: write_tests.blood and tidy_tests.blood.
 namespace board
 
 pub enum Edit {
@@ -15,7 +15,7 @@ pub fn edited(text: str, edits: Vec<Edit>) -> str { applied(text, edits) ?? text
 /// The same, and None when one of the edits cannot be made without changing something else (#79). A text that says it all already comes back as it is.
 pub fn applied(text: str, edits: Vec<Edit>) -> Option<str> {
     let now = text.clone()
-    for e in edits { now = match e { .Set { scene, id, key, value } => set(now, scene, id, key, value) ?? return .None, .Tidy => tidy(now) } }
+    for e in edits { now = match e { .Set { scene, id, key, value } => set(now, scene, id, key, value) ?? return .None, .Tidy => tidy(now) ?? return .None } }
     .Some(now)
 }
 
@@ -154,16 +154,83 @@ priv fn remarked(statement: str) -> bool {
     false
 }
 
-priv fn tidy(text: str) -> str {
+/// The text without the places that a hand gave. A line goes when it is nothing but one place of a card, as the reader sees it; `left` in the
+/// card's own brackets, beside another statement or before a remark stays. Each line is judged alone, so a card can keep one side of its place.
+/// When a card would be lost or the order would change, each line that made a card keeps the name.
+/// A line that made a card which cannot be named without it stays, as `title.left: 5`.
+/// As with `set`, the text is read again and has to say the wanted board. None: it does not, so nothing may be changed (#88).
+priv fn tidy(text: str) -> Option<str> {
+    // Most boards have no place at all, and this is asked for each new text.
+    if !text.contains("left") && !text.contains("top") { return .Some(text.clone()) }
     let bad: Vec<(u64, str)> = []
     let all = parts(text, mut bad)
-    let gone = [p.line for p in all if (p.head.ends_with(".left") || p.head.ends_with(".top")) && number(p.value) is .Some(_) && alone(all, p)]
     let lines = [l.clone() for l in text.split("\n")]
-    std.text.join([lines[ix].clone() for ix in 0..lines.len() if !gone.contains(ix)], "\n")
+    let hands: Vec<u64> = []
+    let was = read_without(text, [], mut hands)
+    let made: Vec<u64> = []
+    for s in was.scenes { for n in s.nodes { made.push(n.line) } }
+    let gone: Vec<u64> = []
+    for k in hands {
+        let line = lines[all[k].line].clone()
+        if !all[k].head.contains(".") || !as_written(line, all[k]) || !alone(all, all[k]) { continue }
+        // Behind it may be a remark.
+        if other_in_d2(all[k].head) || !ends_after(line, all[k].at) { continue }
+        if made.contains(all[k].line) && !stands(placed_card(all[k])) { continue }
+        gone.push(k)
+    }
+    if gone.len() == 0 { return .Some(text.clone()) }
+    // The reader takes a mark at the start of the file for a letter of the first name, and other readers do not. Until it knows the mark (#164), a board
+    // that it reads proves nothing here: what it takes for a place can be a column.
+    if text.starts_with("\u{feff}") { return .None }
+    let none: Vec<u64> = []
+    let want = read_without(text, gone, mut none)
+    // First without all of these lines. Then with a name where one of them made a card.
+    for named in [false, true] {
+        let left: Vec<str> = []
+        for ix in 0..lines.len() {
+            let .Some(at) = gone.find_index(|k| all[k].line == ix) else { left.push(lines[ix].clone()); continue }
+            if named && made.contains(ix) { left.push(only_named(lines[ix], all[gone[at]])); continue }
+            // The end of the line before goes with the last line.
+            let last = left.len()
+            if ix + 1 == lines.len() && last > 0 && left[last - 1].ends_with("\r") { left[last - 1] = left[last - 1][0..left[last - 1].len - 1].clone() }
+        }
+        let next = std.text.join(left, "\n")
+        // Nor may Tidy bring such a mark to the start: a name would lose its first letter.
+        if next.starts_with("\u{feff}") { continue }
+        if same(read(next), want) { return .Some(next) }
+    }
+    .None
 }
 
-/// Whether the text has a place that a hand gave.
-pub fn placed(text: str) -> bool { tidy(text) != text }
+/// `  tray.pot.left: 5` as `  tray.pot`.
+priv fn only_named(line: str, p: Part) -> str { "${line[0..p.from]}${indent(line[p.from..p.at])}${placed_card(p)}${line[p.at..line.len]}" }
+
+/// Whether a sign in this name is no letter for D2 when it stands outside of quotation marks (v0.12.0, d2parser/parse.go): there a remark (1394-1398),
+/// an arrow (1427-1434), a pattern (1439-1451) or an escape (1482-1513) begins. Here all four are letters, so only here the line is a place.
+priv fn other_in_d2(name: str) -> bool {
+    for sign in ["#", "--", "*", "\\"] { if name.contains(sign) { return true } }
+    false
+}
+
+/// Whether only `;` and white stand in this line from here on.
+priv fn ends_after(line: str, from: u64) -> bool {
+    let b: [u8] = line
+    for at in from..line.len { if b[at] != ';' && !std.text.is_ascii_space(b[at]) { return false } }
+    true
+}
+
+/// Whether the name stands in the text as the reader gives it. The reader takes quotation marks off, and `"v1.left": 5` then looks like a place (#146).
+priv fn as_written(line: str, p: Part) -> bool { line[p.from..p.at].trim().starts_with(p.head) }
+
+/// The card that this statement places. The reader has said that it does, so the head ends with one of the two words.
+priv fn placed_card(p: Part) -> str { p.head[0..p.head.len - (if p.head.ends_with(".left") { 5 } else { 4 })].clone() }
+
+/// Whether this path alone makes that card, outside and inside of another one. `title` and `a.label` have a meaning by themselves. No list of such
+/// words here: it is tried.
+priv fn stands(card: str) -> bool { read(card).scenes[0].nodes.any(|n| n.id == card) && read("x: {\n${card}\n}").scenes[0].nodes.any(|n| n.id == "x.${card}") }
+
+/// Whether Tidy would change this text. It reads the text up to four times: ask once for each new text, and not for each frame.
+pub fn placed(text: str) -> bool { tidy(text) is .Some(next) && next != text }
 
 /// Nothing else stands in the line of this statement, also not the end of a block.
 priv fn alone(all: Vec<Part>, p: Part) -> bool { !p.opens && p.tongue == "" && p.last == p.line && [o.line for o in all if o.line == p.line || o.last == p.line].len() == 1 }

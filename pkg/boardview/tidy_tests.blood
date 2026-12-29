@@ -1,0 +1,42 @@
+/// The view offers Tidy up only where it changes the text (#88).
+namespace boardview
+
+priv fn offers(d: Trial) -> bool { std.text.from_utf8_lossy(d.scene.slab.v.decl.bytes).contains("Tidy up") }
+
+test "Tidy up is offered for a place that it can take away, also after a change of the text" {
+    for (text, offered) in [("a: One\na.left: 40", true), ("a: One", false), ("a -> gate.left: 5", false), ("a { left: 5 }", false), ("title.left: 5\nb", false), ("\"v1.left\": 5\nb: Two", false), ("t: { shape: sql_table }\nb\nb.top: 1; # why", false)] {
+        let d = trial(Room { s: State.of(text) })
+        d.wait(30)
+        assert offers(d) == offered
+        d.send(.Tidy)
+        // What is offered does something, and what does something is offered.
+        assert (d.s.outs.len() == 1) == offered && !offers(d)
+        d.s.s.take("b: Two\nb.top: 7")
+        d.scene.invalidate()
+        d.wait(30)
+        assert offers(d)
+    }
+}
+
+/// Looking up the name would go to the first `late`. There the card takes its words from the base, so the next name would change all scenes.
+test "Tidy up stays in the scene that is looked at, also when another one has its name" {
+    for first in ["early", "late"] {
+        let text = "a: Oak\na.left: 5\nsteps: { ${first}: {}; late: { a: Oak } }"
+        let tidied = text.replace("a.left: 5\n", "")
+        let s = State.of(text)
+        assert s.on(.Scene(2)) is .None
+        s.at = "a"
+        assert s.on(.Tidy) is .Some(.Write(_)) && s.scene == 2 && !s.placed
+        std.test.assert_eq_str("tidied", s.text, tidied)
+        assert (s.on(.Name { words: "Pine" }) is .Some(.Write(_))) == (first == "early")
+        std.test.assert_eq_str("named", s.text, if first == "early" { tidied.replace("late: { a: Oak }", "late: { a: Oak; a.label: Pine }") } else { tidied })
+    }
+}
+
+test "Tidy up ends a pull, and letting go afterwards writes nothing" {
+    let s = State.of("a: One\na.left: 40")
+    assert s.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 40.0, top: 0.0, cam: Cam {} }) is .None
+    assert s.on(.Pull { x: 30.0, y: 9.0 }) is .None && s.hand is .Some(_)
+    assert s.on(.Tidy) is .Some(.Write(_)) && s.text == "a: One" && s.hand is .None && s.grab is .None
+    assert s.on(.Drop) is .None && s.text == "a: One"
+}
