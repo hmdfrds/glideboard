@@ -177,7 +177,8 @@ priv fn tidy(text: str) -> Option<str> {
         let line = lines[all[k].line].clone()
         if !all[k].head.contains(".") || !as_written(line, all[k]) || !alone(all, all[k]) { continue }
         // A remark behind it, or one that begins in its name: in D2 each bare `#` there does (v0.12.0, d2parser/parse.go:1376-1384), here only one behind a gap.
-        if all[k].head.contains("#") || line[all[k].at..line.len].replace(";", "").trim() != "" { continue }
+        let behind = line[all[k].at..line.len].replace(";", "").trim().clone()
+        if all[k].head.contains("#") || behind != "" { continue }
         if made.contains(all[k].line) && !stands(placed_card(all[k])) { continue }
         gone.push(k)
     }
