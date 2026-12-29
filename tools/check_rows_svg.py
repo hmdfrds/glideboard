@@ -346,6 +346,14 @@ def verify(program, folder):
             assert error.args == ("numbers at the ends",)
         else:
             raise AssertionError("Swapped numbers passed.")
+    # Beside the lock this plot would have 212 of its own and one with close ends no numbers.
+    # Both get the full width below the lock.
+    for size, ends in ((b"154 220", b"10..144"), (b"310 220", b"100..140")):
+        slim = source.replace(b"frame 310 220", b"frame " + size).replace(b"20..290", ends)
+        data = run("render", slim, "--width", "960", "--theme", "dark")
+        frames = [g for g in page(data, 960, "dark").findall(NS + "g") if g.find(NS + "defs") is not None]
+        assert transform(frames[1], "translate", 2)[1] > transform(frames[0], "translate", 2)[1] + 400
+        check_ends(frames[1], json.loads(run("inspect", slim))["frames"][1], 24, 912)
     # Without room between its ends, or with an end outside, the words stay alone.
     for scale in (b"5..5.001 min to 290..290.001", b"0..6 min to 20..360"):
         data = run("render", source.replace(b"0..5 min to 20..290", scale), "--width", "320", "--theme", "light")

@@ -22,7 +22,9 @@ test "the four numbers of a plot follow its scales at both widths and in both th
                 let (left, top) = (r.x + 14.0 + plot.left.to_f32(), r.y + 14.0)
                 let factor = plot.factor.to_f32()
                 // The group carries the reading. Four lone numbers would only repeat its words.
+                // The canvas has no place in that tree, so a reading given to it is lost.
                 assert scene.a11y.speak(id).contains("Frame 1. ") && scene.a11y.speak(id).contains("4 m")
+                assert scene.a11y.speak(id.child("plot")) == ""
                 assert shown_text(scene, id_of_words("horizontal")).contains("0 to $high min")
                 assert shown_text(scene, id_of_words("vertical")).contains("0 to 5 m")
                 let words = ["0 min", "$high min", "0 m", "5 m"]
