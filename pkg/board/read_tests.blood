@@ -375,7 +375,8 @@ test "a name stands between quotation marks only when the second one is its end"
     let scene = read(text).scenes[1].clone()
     std.test.assert_eq_str("scene", "${scene.name} / ${scene.label}", "\"a\" or \"b\" / \"a\" or \"b\"")
     std.test.assert_eq_str("edit", edited(text, [.Set { scene: scene.name.clone(), id: "x", key: "left", value: "3" }]), "steps: { \"a\" or \"b\": { x; x.left: 3 } }")
-    std.test.assert_eq_str("column", read("t: { shape: sql_table; \"a\" or \"b\": int }").scenes[0].nodes[0].columns[0].0, "\"a\" or \"b\"")
+    let table = read("t: { shape: sql_table; \"a\" or \"b\": int }").scenes[0].nodes[0].clone()
+    std.test.assert_eq_str("column", table.columns[0].0, "\"a\" or \"b\"")
     std.test.assert_eq_str("words", read("\"a\" or \"b\": |md x|").scenes[0].nodes[0].words(), "\"a\" or \"b\"")
     std.test.assert_eq_str("last name", found(read("shed.\"a\" or \"b\": Hay"), "\"a\" or \"b\""), "0 shed.\"a\" or \"b\"")
 }
@@ -383,7 +384,7 @@ test "a name stands between quotation marks only when the second one is its end"
 test "a setting between quotation marks is reported where no card can have its name" {
     for text in ["a -> b: { \"label\": carries }", "a -> b: {\n  \"style\": { stroke: red }\n}", "a: { style: { \"fill\": red } }", "a.style.\"fill\": red", "a: { style.\"fill\": red }", "a -> b: { style.\"stroke\": red }"] {
         let b = read(text)
-        std.test.assert_eq_str(text, std.text.join([x.1 for x in b.bad], " / "), "a setting stands without quotation marks here")
+        std.test.assert_eq_str(text, std.text.join([x.1.clone() for x in b.bad], " / "), "a setting stands without quotation marks here")
         for n in b.scenes[0].nodes { assert n.color == "" }
         for e in b.scenes[0].edges { assert e.label == "" && e.color == "" }
     }
