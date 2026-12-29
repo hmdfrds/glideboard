@@ -18,6 +18,8 @@ Use the [composition guide](inspect-composition.md) for `glide trial 1`. Discove
 
 Run `glide schema` with no document. The response describes the command line as JSON. A client can build a request without parsing `glide help`. Require `schema` equal to `glide/1` and `ok` equal to `true`. Allow new fields in a response.
 
+For an unfamiliar drawing, [find the reader and its selectors](discovery.md) with the catalog and a plain `check` on the same bytes. The steps below use the commands of that reader.
+
 1. Select a verb from `commands`. Append its positional `args` in order, then each flag at most once with its own ordered `args`. Supply every `required` flag and respect `excludes`. Use an argument array so a path or label cannot introduce another command.
 2. Use `stdin` (`-`) for a source held in memory or pass a regular file ending in `extension`. Prefix a filename beginning with `--` with `./`. Use `name_pattern` and `max_name_bytes` for NAME and OWNER. Match the full argument. NUMBER and OLD are strings constrained by `decimal`, then by the declared unit and grid. Omit the unit from the argument.
 3. Read `stdout` for the success format and `stderr` for the error format. A flag can override either. For example, `set --source` returns source bytes on success and JSON on failure. An accepted `--text` switches both streams to text. For a usage error after decoding the arguments, `usage_error_override` applies. An exact `--text` argument asks for readable diagnostics even on a verb such as `render` that rejects the flag. Keep it out of machine requests. Read `status` by exit code and discard unsuccessful output.

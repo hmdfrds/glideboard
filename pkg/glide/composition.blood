@@ -47,15 +47,11 @@ pub struct ArtFrame {
     width: f64, height: f64, span: Span, ground: ArtInk
     instances: Vec<ArtInstance> = [], anchors: Vec<ExposedPoint> = [], marks: Vec<ArtMark> = []
 }
-// One evaluated statement belongs to one selection and model. The
-// input value is already in the statement. Keep the full source because
-// an unrelated formula can change only the last pose of a search.
-priv struct ClassOrigin {
-    source: str, table_name: str, initial: str, pick: RowPick, driver: Fact, temporary: bool
-    statement: Classification
-}
 pub struct Composition {
-    priv origin: Option<ClassOrigin> = .None
+    priv rows: RowOrigin = RowOrigin {}
+    // The same setting can give different terms after a formula changes.
+    priv applied: Option<Sample> = .None
+    priv statement: Option<Classification> = .None
     decisions: Vec<Decision> = []
     sample: Option<Sample> = .None
     table: Table = Table {}, pick: RowPick = RowPick {}, initial: str = ""
@@ -68,4 +64,13 @@ pub fn Composition.caption(c: Composition) -> str {
     let text = ""
     for word in c.words { text.push(word.text) }
     text
+}
+
+priv fn same_inputs(c: Composition) -> bool {
+    same_rows(c.rows, c.table, c.pick, c.initial, c.words) && c.applied == c.sample
+}
+
+/// Verify the source, table, selection, caption and evaluated sample.
+pub fn Composition.matches_source(c: Composition, source: str) -> bool {
+    c.ok() && c.rows.source == source && same_inputs(c)
 }

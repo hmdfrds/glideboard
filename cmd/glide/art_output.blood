@@ -211,13 +211,6 @@ priv fn write_art_table(mut w: std.json.Writer, source: str, c: glide.Compositio
     if t.rows.len() == 0 {
         return t.name == "" && t.columns.len() == 0 && c.initial == "" && c.pick.name == "" && c.pick.key == ""
     }
-    if !trace_name(source, t.span, t.name) || !glide.valid_name(c.pick.name) || t.rows.len() > glide.MAX_ROWS ||
-       t.columns.len() == 0 || t.columns.len() > glide.MAX_COLUMNS ||
-       t.row(c.initial) is .None || t.row(c.pick.key) is .None { return false }
-    for col in t.columns { if !trace_name(source, col.span, col.name) { return false } }
-    for row in t.rows {
-        if !trace_name(source, row.span, row.key) || row.cells.len() != t.columns.len() { return false }
-    }
     w.key("pick")
     w.begin_object()
     w.field_str("name", c.pick.name)
@@ -287,7 +280,7 @@ priv fn write_art_details(mut w: std.json.Writer, source: str, c: glide.Composit
 /// distinguish a single returned item from a single-item drawing.
 priv fn art_inspection(source: str, c: glide.Composition, full: bool, frame: u64 = 0, path: str = "",
                        query: Option<Query> = .None) -> Option<str> {
-    if !c.ok() || source.len > glide.MAX_BYTES || c.frames.len() > glide.MAX_ART_FRAMES ||
+    if !c.matches_source(source) || c.frames.len() > glide.MAX_ART_FRAMES ||
        c.swatches.len() > glide.MAX_SWATCHES || c.words.len() == 0 || c.words.len() > glide.MAX_ITEMS ||
        frame > c.frames.len() || (frame == 0) != (path == "") ||
        (!full && (frame != 0 || query is .Some(_))) { return .None }
