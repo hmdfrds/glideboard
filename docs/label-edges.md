@@ -95,7 +95,7 @@ say "One narrow strip."
 
 The [layout](../pkg/glide/art_layout.blood) chooses one ratio `P/Q` for the frame and its labels. Using the thousandths and available width above, take the smaller of `A / (c × w)` and `540 / h`. Both `P × w` and `P × h` must reach `Q`. Set the corresponding bound to exactly one on equality. Keep the drawing transform for strokes and interior extents.
 
-Hosts that build their own tiles should call `art_layout` for the bounds. The public `art_overlays_match` check now rejects a sub-point frame even when its dimensions are proportional and it has no labels. Native preflight recomputes the plan and rejects even a one-step change to the clip. Unlabelled frames supplied off the decimal grid retain their floating dimensions.
+Hosts that build their own tiles should call `art_layout` for the bounds. The public `art_overlays_match` check now rejects a sub-point frame even when its dimensions are proportional and it has no labels. Native preflight recomputes the plan and rejects even a one-step change to the clip. A host can supply floating dimensions off the decimal grid only for frames without labels or arrows.
 
 | Short side | Single frame at 320 | Beside four 272 × 100 frames at 1472 |
 | --- | --- | --- |

@@ -79,3 +79,11 @@ The first link takes 46 bytes. The [comparison](../tools/check_arrows.py) uses 1
 - One arrow costs six native strokes. The background takes one of the 256 places. A full canvas can show 249 ordinary lines and one arrow. One more line requires another frame or a simpler drawing. SVG has no native canvas budget.
 
 The library now calls its tile check `art_overlays_match` in place of `art_labels_match`. It checks the arrow and label layers together. Update exhaustive matches for the new shape. A detached tile can establish local geometry and paint consistency. Checking source ownership needs the composition and the original bytes.
+
+## Why moving both ends should preserve the fit
+
+Move two anchors at 16 and 17.2 by the same amount, say 0.003 stretched by 0.5. They stay exactly six widths of 0.2 apart. Subtracting the rounded positions can give 1.1999999999999993 and lose the link. Allowing a small error can let two strokes touch through their backings.
+
+Keep source numbers in thousandths. A single stretch can place an anchor on a millionth. The [geometry checks](../pkg/glide/arrow_projection_tests.blood) use those finer units when the positions round-trip exactly. A diagonal wing gets an exact coordinate only after its direction and squared distance prove it. Other positions, including arbitrary rotations, keep their floating-point values.
+
+Even a frame one million units wide can put two readings a millionth apart. Squaring their coordinates can overflow a 64-bit integer. The reader rules out distant segments with coordinate bounds first, then uses the standard library’s wide integers for close comparisons. The comparisons fit in three 64-bit words. Revisit that bound if the frame, stroke or coordinate limits change.

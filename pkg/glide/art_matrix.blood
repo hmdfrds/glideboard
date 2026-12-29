@@ -25,11 +25,16 @@ priv fn at_least(n: f64, low: f64) -> f64 {
     n
 }
 
-/// A detached or rotated value must round-trip exactly to use the grid.
-priv fn art_ticks(value: f64) -> Option<i64> {
+/// A single stretch can multiply two source thousandths. Keep their
+/// product in millionths while preserving the source and print grids.
+priv const PROJECTION: i64 = ONE * ONE
+
+/// Both grids lie within 10^12 integer units at the frame limit. A value
+/// supplied by a transform or a host must round-trip on the requested grid.
+priv fn art_ticks(value: f64, units: i64 = ONE) -> Option<i64> {
     if !value.is_finite() || value.abs() > 1000000.0 { return .None }
-    let ticks = std.f64.round(value * ONE.to_f64()).to_i64()
-    if local_units(ticks) != value { return .None }
+    let ticks = std.f64.round(value * units.to_f64()).to_i64()
+    if ticks.to_f64() / units.to_f64() != value { return .None }
     .Some(ticks)
 }
 
@@ -44,9 +49,9 @@ priv fn matrix_product(a: f64, b: f64) -> Option<i64> {
 /// Round each projection once, including a nested call's origin. Each
 /// signed numerator has magnitude at most 2 * LIMIT^2 + ONE * LIMIT.
 priv fn matrix_axis(x: f64, y: f64, offset: f64, point: Position) -> f64 {
-    if art_ticks(offset) is .Some(t) && matrix_product(x, point.x) is .Some(u) &&
+    if art_ticks(offset, PROJECTION) is .Some(t) && matrix_product(x, point.x) is .Some(u) &&
        matrix_product(y, point.y) is .Some(v) {
-        return ratio(u + v + ONE * t, ONE * ONE)
+        return ratio(u + v + t, PROJECTION)
     }
     x * point.x + y * point.y + offset
 }

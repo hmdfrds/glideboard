@@ -87,25 +87,28 @@ priv fn straddles(a: Position, b: Position, c: Position, d: Position) -> bool {
     p * q < 0.0
 }
 
-/// Keep half-tick clearances by doubling the required distance. With
-/// both arrows inside the frame each coordinate difference is at most
-/// LIMIT, so even four times a squared distance fits in i64.
+/// The cap distances and the perpendicular foot use the same millionths
+/// as the projected endpoints. Compare 4 * cross² <= twice² * length²
+/// without rounding the division at the foot.
+priv fn projected_near(x: i64, y: i64, u: i64, v: i64, twice: i64) -> bool {
+    if 2 * u < 2 * std.num.min(0i64, x) - twice || 2 * u > 2 * std.num.max(0i64, x) + twice ||
+       2 * v < 2 * std.num.min(0i64, y) - twice || 2 * v > 2 * std.num.max(0i64, y) + twice { return false }
+    let dot = arrow_product(x, u).add(arrow_product(y, v))
+    let limit = arrow_product(twice, twice)
+    if !dot.is_pos() { return !(arrow_norm_squared(2 * u, 2 * v).cmp(limit) is .Greater) }
+    let squared = arrow_norm_squared(x, y)
+    if !(dot.cmp(squared) is .Less) {
+        return !(arrow_norm_squared(2 * (u - x), 2 * (v - y)).cmp(limit) is .Greater)
+    }
+    let cross = arrow_product(2 * x, v).sub(arrow_product(2 * y, u))
+    !(cross.mul(cross).cmp(limit.mul(squared)) is .Greater)
+}
+
 priv fn near_segment(a: Position, b: Position, p: Position, twice: i64) -> bool {
-    if art_ticks(a.x) is .Some(ax) && art_ticks(a.y) is .Some(ay) &&
-       art_ticks(b.x) is .Some(bx) && art_ticks(b.y) is .Some(by) &&
-       art_ticks(p.x) is .Some(px) && art_ticks(p.y) is .Some(py) {
-        let (x, y) = (bx - ax, by - ay)
-        let (u, v) = (px - ax, py - ay)
-        let dot = x * u + y * v
-        let squared = x * x + y * y
-        if dot <= 0 { return 4 * (u * u + v * v) <= twice * twice }
-        if dot >= squared {
-            let (dx, dy) = (px - bx, py - by)
-            return 4 * (dx * dx + dy * dy) <= twice * twice
-        }
-        // At an interior foot, twice * length >= 2 * |cross|.
-        // Reuse the exact fraction comparison to avoid squaring cross.
-        return arrow_clear(twice, (x * v - y * u).abs(), 1, squared)
+    if art_ticks(a.x, PROJECTION) is .Some(ax) && art_ticks(a.y, PROJECTION) is .Some(ay) &&
+       art_ticks(b.x, PROJECTION) is .Some(bx) && art_ticks(b.y, PROJECTION) is .Some(by) &&
+       art_ticks(p.x, PROJECTION) is .Some(px) && art_ticks(p.y, PROJECTION) is .Some(py) {
+        return projected_near(bx - ax, by - ay, px - ax, py - ay, twice * ONE)
     }
     // A transformed point off the grid keeps its original precision.
     let reach = twice.to_f64() / (2 * ONE).to_f64()

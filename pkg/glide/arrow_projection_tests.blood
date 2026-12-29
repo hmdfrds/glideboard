@@ -106,6 +106,25 @@ test "a diagonal cap on a fractional inset admits contact but no extra millionth
     }
 }
 
+test "a nested origin adds the product before rounding" {
+    let point = Position { x: 0.003, y: 0.0 }
+    let origin = 0.0015f64
+    assert matrix_axis(0.333, 0.0, origin, point) == 0.002499
+    assert matrix_axis(-0.333, 0.0, -origin, point) == -0.002499
+    let off = std.f64.from_bits(origin.to_bits() + 1)
+    assert art_ticks(off, PROJECTION) is .None
+    assert matrix_axis(0.333, 0.0, off, point) == 0.333 * point.x + off
+}
+
+test "a diagonal wing on the grid protects its exact round cap" {
+    // For a (6,8) direction the outer wing starts at (5.8,8.4).
+    // Evaluating its two components separately can widen the gap.
+    for x in ["5.199", "5.200", "5.201"] {
+        overlay_gap("20 10", "(1,1)", "(7,9)", "($x,8.4)", "(2.2,8.4)", x == "5.199")
+        overlay_gap("10 20", "(1,1)", "(9,7)", "(8.4,$x)", "(8.4,2.2)", x == "5.199")
+    }
+}
+
 test "every record can use all 32 exact six-width diagonals" {
     let s = "glide trial 1\nrows rooms(place text) {\n"
     for i in 0..MAX_ROWS { s.push(" r$i \"Room $i\"\n") }
