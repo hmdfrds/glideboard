@@ -29,8 +29,8 @@ priv fn at_least(n: f64, low: f64) -> f64 {
 /// product in millionths while preserving the source and print grids.
 priv const PROJECTION: i64 = ONE * ONE
 
-/// Both grids lie within 10^12 integer units at the frame limit. A value
-/// supplied by a transform or a host must round-trip on the requested grid.
+/// A value supplied by a transform or a host must round-trip on the
+/// requested grid. Even the finest grid has at most 10^15 ticks here.
 priv fn art_ticks(value: f64, units: i64 = ONE) -> Option<i64> {
     if !value.is_finite() || value.abs() > 1000000.0 { return .None }
     let ticks = std.f64.round(value * units.to_f64()).to_i64()
@@ -46,12 +46,32 @@ priv fn matrix_product(a: f64, b: f64) -> Option<i64> {
     .Some(x * y)
 }
 
-/// Round each projection once, including a nested call's origin. Each
-/// signed numerator has magnitude at most 2 * LIMIT^2 + ONE * LIMIT.
+/// An anchor under two stretches can need nine decimal places.
+/// Billionths are the finest power-of-ten grid whose ticks are
+/// distinct in binary64 over the entire frame.
+priv const POSITION_TICKS: i64 = PROJECTION * ONE
+
+/// Keep a millionth basis times a thousandth point in billionths.
+/// Opposing products can each reach 10^21 before cancellation.
+priv fn nested_product(a: f64, b: f64) -> Option<std.bigint.BigInt> {
+    if (a == 0.0 || b == 0.0) && a.is_finite() && b.is_finite() { return .Some(std.bigint.BigInt.zero()) }
+    let x = art_ticks(a, PROJECTION) ?? return .None
+    let y = art_ticks(b) ?? return .None
+    .Some(std.bigint.BigInt.from_i64(x).mul(std.bigint.BigInt.from_i64(y)))
+}
+
+/// Keep ordinary placements in signed 64 bits. The numerator has
+/// magnitude at most 2 * LIMIT^2 + ONE * LIMIT on that path.
 priv fn matrix_axis(x: f64, y: f64, offset: f64, point: Position) -> f64 {
     if art_ticks(offset, PROJECTION) is .Some(t) && matrix_product(x, point.x) is .Some(u) &&
        matrix_product(y, point.y) is .Some(v) {
         return ratio(u + v + t, PROJECTION)
+    }
+    if art_ticks(offset, POSITION_TICKS) is .Some(t) && nested_product(x, point.x) is .Some(u) &&
+       nested_product(y, point.y) is .Some(v) {
+        // Every in-range sum fits exactly in 53 bits. Larger results
+        // still reach the normal range check without narrowing to i64.
+        return u.add(v).add(std.bigint.BigInt.from_i64(t)).to_f64() / POSITION_TICKS.to_f64()
     }
     x * point.x + y * point.y + offset
 }

@@ -1,127 +1,78 @@
 /// Directed strokes use the two published anchors in frame coordinates.
 namespace glide
 
-/// Projected points can have six decimal places after just one stretch.
-/// Square only with wide arithmetic. Even a 10^12 displacement can fill
-/// 80 bits when squared. The largest comparison below uses fewer than
-/// 171 bits, including the square of twice the stroke times the reach.
-priv fn arrow_product(x: i64, y: i64) -> std.bigint.BigInt {
-    std.bigint.BigInt.from_i64(x).mul(std.bigint.BigInt.from_i64(y))
-}
+priv struct ArrowStroke { squared: std.bigint.BigInt, width: std.bigint.BigInt }
 
-priv fn arrow_norm_squared(x: i64, y: i64) -> std.bigint.BigInt {
-    arrow_product(x, x).add(arrow_product(y, y))
-}
-
-/// Equal coordinates have zero displacement even off the projected grid.
-priv fn arrow_delta(a: f64, b: f64) -> Option<i64> {
-    if a == b { return .Some(0) }
-    let start = art_ticks(a, PROJECTION) ?? return .None
-    let end = art_ticks(b, PROJECTION) ?? return .None
-    .Some(end - start)
-}
-
-priv fn arrow_long_enough(x: i64, y: i64, width: i64) -> bool {
-    let minimum = 6 * width
-    if x.abs() >= minimum || y.abs() >= minimum { return true }
-    if x.abs() + y.abs() < minimum { return false }
-    !(arrow_norm_squared(x, y).cmp(arrow_product(minimum, minimum)) is .Less)
-}
-
-@derive(Copy)
-priv struct ArrowAxis { along: i64, across: i64, width: i64 }
-
-/// Compare distance * length to stroke * reach in magnitude. The
-/// caller checks signs before squaring the two sides.
-priv fn arrow_distance(squared: std.bigint.BigInt, distance: i64, stroke: i64, reach: i64) -> Ordering {
-    let left = arrow_product(distance, distance).mul(squared)
-    let right = arrow_product(stroke, reach)
+/// Compare doubled distance * length to 2 * width * reach in magnitude.
+/// The caller checks signs before squaring the two sides.
+priv fn arrow_distance(g: ArrowStroke, twice: std.bigint.BigInt, reach: std.bigint.BigInt) -> Ordering {
+    let left = twice.mul(twice).mul(g.squared)
+    let right = g.width.mul(reach).shl(1)
     left.cmp(right.mul(right))
 }
 
-/// In doubled millionths a wing fits when
-/// margin * length >= 2 * width * reach. No wing can extend beyond
-/// sqrt(4² + 2²) widths, so a doubled margin of nine widths is ample.
-priv fn arrow_clear(squared: std.bigint.BigInt, margin: i64, width: i64, reach: i64) -> bool {
-    reach <= 0 || margin >= 9 * width || !(arrow_distance(squared, margin, 2 * width, reach) is .Less)
+priv fn arrow_clear(g: ArrowStroke, margin: std.bigint.BigInt, reach: std.bigint.BigInt) -> bool {
+    !reach.is_pos() || !(arrow_distance(g, margin, reach) is .Less)
 }
 
-/// A diagonal can end on the grid too. Rounding only proposes a tick.
-/// Keep it only if the signed displacement is exactly the projection.
-priv fn wing_coordinate(squared: std.bigint.BigInt, tip: i64, width: i64, reach: i64, value: f64) -> f64 {
-    if reach == 0 { return ratio(tip, PROJECTION) }
-    let tick = std.f64.round(value * PROJECTION.to_f64()).to_i64()
-    let delta = tip - tick
-    if (delta < 0) == (reach < 0) && arrow_distance(squared, delta, width, reach) is .Equal {
-        return ratio(tick, PROJECTION)
+/// A diagonal can end on the decimal grid too. Rounding only proposes a
+/// tick. Keep it only if its signed displacement is the exact projection.
+priv fn wing_coordinate(g: ArrowStroke, tip: std.bigint.BigInt, reach: std.bigint.BigInt, value: f64) -> f64 {
+    let tick = std.f64.round(value * POSITION_TICKS.to_f64()).to_i64()
+    let delta = tip.sub(arrow_ticks(tick))
+    if delta.is_neg() == reach.is_neg() && arrow_distance(g, delta.shl(1), reach) is .Equal {
+        return ratio(tick, POSITION_TICKS)
     }
     value
 }
 
-/// The inset rectangle is convex. On each axis check both anchors and
-/// the worse of the two wing displacements towards either edge.
-priv fn arrow_wings(a: f64, b: f64, size: f64, half: f64, along: f64, across: f64,
-                    grid: Option<ArrowAxis>) -> Option<(f64, f64)> {
-    let base = b - 4.0 * along
-    let left = base + 2.0 * across
-    let right = base - 2.0 * across
-    if grid is .Some(g) && art_ticks(b, PROJECTION) is .Some(tip) && art_ticks(size, PROJECTION) is .Some(limit) {
-        let start = tip - g.along
-        let w = g.width
-        if 2 * start < w || 2 * (limit - start) < w || 2 * tip < w || 2 * (limit - tip) < w { return .None }
-        if g.along == 0 || g.across == 0 {
-            // Both wing endpoints of an axis-aligned shaft stay on this grid.
-            let length = g.along.abs() + g.across.abs()
-            let back = tip - 4 * w * (g.along / length)
-            let offset = 2 * w * (g.across / length)
-            if 2 * (back - offset.abs()) < w || 2 * (limit - back - offset.abs()) < w { return .None }
-            return .Some((ratio(back + offset, PROJECTION), ratio(back - offset, PROJECTION)))
-        }
-        let squared = arrow_norm_squared(g.along, g.across)
-        let side = 2 * g.across.abs()
-        if !arrow_clear(squared, 2 * tip - w, w, side + 4 * g.along) ||
-           !arrow_clear(squared, 2 * (limit - tip) - w, w, side - 4 * g.along) { return .None }
-        // Only clamp rounded wing coordinates after proving clearance.
-        let far = ratio(2 * limit - w, 2 * PROJECTION)
-        let l = wing_coordinate(squared, tip, w, 4 * g.along - 2 * g.across, left)
-        let r = wing_coordinate(squared, tip, w, 4 * g.along + 2 * g.across, right)
-        return .Some((std.num.clamp(l, half, far), std.num.clamp(r, half, far)))
+/// The inset rectangle is convex. Check both anchors and the worse of
+/// the two wing displacements towards each edge before drawing anything.
+priv fn arrow_wings(g: ArrowStroke, b: f64, size: f64, half: f64,
+                    along: std.bigint.BigInt, across: std.bigint.BigInt,
+                    dx: f64, dy: f64) -> Option<(f64, f64)> {
+    let tip = arrow_units(b)
+    let limit = arrow_units(size)
+    let start = tip.sub(along)
+    let low = tip.shl(1).sub(g.width)
+    let high = limit.sub(tip).shl(1).sub(g.width)
+    if low.is_neg() || high.is_neg() || start.shl(1).cmp(g.width) is .Less ||
+       limit.sub(start).shl(1).cmp(g.width) is .Less { return .None }
+    let back = along.shl(2)
+    let side = across.shl(1)
+    if !arrow_clear(g, low, side.abs().add(back)) || !arrow_clear(g, high, side.abs().sub(back)) {
+        return .None
     }
-    for p in [a, b, left, right] {
-        if p < half || size - p < half { return .None }
-    }
-    .Some((left, right))
+    // Clamp rounded wing coordinates only after proving clearance.
+    let base = b - 4.0 * dx
+    let left = wing_coordinate(g, tip, back.sub(side), base + 2.0 * dy)
+    let right = wing_coordinate(g, tip, back.add(side), base - 2.0 * dy)
+    let far = limit.shl(1).sub(g.width).to_f64() / arrow_units(2.0).to_f64()
+    .Some((std.num.clamp(left, half, far), std.num.clamp(right, half, far)))
 }
 
 priv fn arrow_shape(a: Position, b: Position, width: f64, fw: f64, fh: f64, arrow_span: Span) -> Option<Artwork> {
     if !drawing_position(a) || !drawing_position(b) || !drawing_size(width) ||
        !drawing_size(fw) || !drawing_size(fh) { return .None }
-    let horizontal = arrow_delta(a.x, b.x)
-    let vertical = arrow_delta(a.y, b.y)
-    let stroke = art_ticks(width)
-    let grid_x: Option<ArrowAxis> = .None
-    let grid_y: Option<ArrowAxis> = .None
-    let x = if horizontal is .Some(tx) { ratio(tx, PROJECTION) } else { b.x - a.x }
-    let y = if vertical is .Some(ty) { ratio(ty, PROJECTION) } else { b.y - a.y }
-    if horizontal is .Some(u) && vertical is .Some(v) && stroke is .Some(ticks) {
-        let w = ticks * ONE
-        if !arrow_long_enough(u, v, w) { return .None }
-        grid_x = .Some(ArrowAxis { along: u, across: v, width: w })
-        grid_y = .Some(ArrowAxis { along: v, across: -u, width: w })
-        // Normalize the direction in source ticks, including partial ticks.
-        x = local_units(u)
-        y = local_units(v)
-    }
+    for p in [a.x, a.y, b.x, b.y] { if p < 0.0005 { return .None } }
+
+    // An endpoint just above 0.125 can round to a distance of 0.75
+    // from 0.875. Subtract only after preserving the two operands.
+    let d = arrow_difference(arrow_point(b), arrow_point(a))
+    let g = ArrowStroke { squared: arrow_dot(d, d), width: arrow_units(width) }
+    let minimum = g.width.mul(std.bigint.BigInt.from_i64(6))
+    if g.squared.cmp(minimum.mul(minimum)) is .Less { return .None }
+
+    // Normalize in source ticks only after deciding length. In a y-down
+    // frame the left normal to (dx, dy) points along (dy, -dx).
+    let tick = arrow_units(0.001).to_f64()
+    let x = d.x.to_f64() / tick
+    let y = d.y.to_f64() / tick
     let length = std.f64.hypot(x, y)
-    if grid_x is .None {
-        let minimum = if stroke is .Some(ticks) { local_units(6 * ticks) } else { 6.0 * width }
-        if length < minimum { return .None }
-    }
-    // In a y-down frame the left normal to (dx, dy) points along (dy, -dx).
     let dx = width * (x / length)
     let dy = width * (y / length)
-    let (lx, rx) = arrow_wings(a.x, b.x, fw, width * 0.5, dx, dy, grid_x) ?? return .None
-    let (ly, ry) = arrow_wings(a.y, b.y, fh, width * 0.5, dy, -dx, grid_y) ?? return .None
+    let (lx, rx) = arrow_wings(g, b.x, fw, width * 0.5, d.x, d.y, dx, dy) ?? return .None
+    let (ly, ry) = arrow_wings(g, b.y, fh, width * 0.5, d.y, d.x.neg(), dy, -dx) ?? return .None
     let left = Position { x: lx, y: ly }
     let right = Position { x: rx, y: ry }
     .Some(Artwork.Arrow { a, b, left, right, width, arrow_span })

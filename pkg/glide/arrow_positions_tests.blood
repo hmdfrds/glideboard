@@ -85,3 +85,21 @@ test "opposed large products cancel before the final coordinate is narrowed" {
     assert matrix_axis(500000.000001, -500000.0, 0.000000001, near) == 1.0
     assert !drawing_position(matrix_at(ArtMatrix { xx: 500000.000001 }, p))
 }
+
+test "the smallest cap and the far edge preserve every binary place" {
+    let x = 0.0005f64
+    let a = Position { x, y: 0.0025 }
+    let b = Position { x: 0.0065, y: 0.0025 }
+    assert arrow_shape(a, b, 0.001, 0.007, 0.005, Span {}) is .Some(_)
+    let low = Position { x: std.f64.from_bits(x.to_bits() - 1), y: a.y }
+    assert arrow_shape(low, b, 0.001, 0.007, 0.005, Span {}) is .None
+    // At exponent -11, a binary step is exactly 2^-63. At 1 and
+    // 1000000, step down twice to exercise the largest fractions.
+    let unit = std.bigint.BigInt.from_i64(1953125)
+    for (value, shift) in [(x, 0u64), (1.0, 10), (1000000.0, 30)] {
+        let bits = if value == x { value.to_bits() + 2 } else { value.to_bits() - 1 }
+        let upper = arrow_units(std.f64.from_bits(bits))
+        let lower = arrow_units(std.f64.from_bits(bits - 1))
+        assert upper.sub(lower) == unit.shl(shift)
+    }
+}

@@ -80,50 +80,50 @@ priv fn crosses_backing(a: Position, b: Position, factor: f64, pad: f64, box: Ar
     true
 }
 
-priv fn straddles(a: Position, b: Position, c: Position, d: Position) -> bool {
-    let (x, y) = (b.x - a.x, b.y - a.y)
-    let p = x * (c.y - a.y) - y * (c.x - a.x)
-    let q = x * (d.y - a.y) - y * (d.x - a.x)
-    p * q < 0.0
-}
-
-/// The cap distances and the perpendicular foot use the same millionths
-/// as the projected endpoints. Compare 4 * cross² <= twice² * length²
-/// without rounding the division at the foot.
-priv fn projected_near(x: i64, y: i64, u: i64, v: i64, twice: i64) -> bool {
-    if 2 * u < 2 * std.num.min(0i64, x) - twice || 2 * u > 2 * std.num.max(0i64, x) + twice ||
-       2 * v < 2 * std.num.min(0i64, y) - twice || 2 * v > 2 * std.num.max(0i64, y) + twice { return false }
-    let dot = arrow_product(x, u).add(arrow_product(y, v))
-    let limit = arrow_product(twice, twice)
-    if !dot.is_pos() { return !(arrow_norm_squared(2 * u, 2 * v).cmp(limit) is .Greater) }
-    let squared = arrow_norm_squared(x, y)
+/// Test the nearer cap or the perpendicular foot. Compare
+/// 4 * cross² <= twice² * length² without dividing at the foot.
+priv fn near_segment(line: ArrowVector, offset: ArrowVector, squared: std.bigint.BigInt,
+                     cross: std.bigint.BigInt, limit: std.bigint.BigInt) -> bool {
+    let dot = arrow_dot(line, offset)
+    if !dot.is_pos() { return !(arrow_dot(offset, offset).shl(2).cmp(limit) is .Greater) }
     if !(dot.cmp(squared) is .Less) {
-        return !(arrow_norm_squared(2 * (u - x), 2 * (v - y)).cmp(limit) is .Greater)
+        let end = arrow_difference(offset, line)
+        return !(arrow_dot(end, end).shl(2).cmp(limit) is .Greater)
     }
-    let cross = arrow_product(2 * x, v).sub(arrow_product(2 * y, u))
-    !(cross.mul(cross).cmp(limit.mul(squared)) is .Greater)
+    !(cross.mul(cross).shl(2).cmp(limit.mul(squared)) is .Greater)
 }
 
-priv fn near_segment(a: Position, b: Position, p: Position, twice: i64) -> bool {
-    if art_ticks(a.x, PROJECTION) is .Some(ax) && art_ticks(a.y, PROJECTION) is .Some(ay) &&
-       art_ticks(b.x, PROJECTION) is .Some(bx) && art_ticks(b.y, PROJECTION) is .Some(by) &&
-       art_ticks(p.x, PROJECTION) is .Some(px) && art_ticks(p.y, PROJECTION) is .Some(py) {
-        return projected_near(bx - ax, by - ay, px - ax, py - ay, twice * ONE)
-    }
-    // A transformed point off the grid keeps its original precision.
-    let reach = twice.to_f64() / (2 * ONE).to_f64()
-    let (x, y) = (b.x - a.x, b.y - a.y)
-    let (u, v) = (p.x - a.x, p.y - a.y)
-    let t = std.num.clamp((x * u + y * v) / (x * x + y * y), 0.0, 1.0)
-    std.f64.hypot(u - t * x, v - t * y) <= reach
+/// Report straddling and proximity separately. Crossing segments can
+/// meet even when neither endpoint is close to the other segment.
+priv fn segment_sides(a: ArrowVector, b: ArrowVector, c: ArrowVector, d: ArrowVector,
+                      limit: std.bigint.BigInt) -> (bool, bool) {
+    let line = arrow_difference(b, a)
+    let squared = arrow_dot(line, line)
+    let u = arrow_difference(c, a)
+    let v = arrow_difference(d, a)
+    let p = arrow_cross(line, u)
+    let q = arrow_cross(line, v)
+    let straddles = (p.is_pos() && q.is_neg()) || (p.is_neg() && q.is_pos())
+    (straddles, near_segment(line, u, squared, p, limit) || near_segment(line, v, squared, q, limit))
 }
 
-/// Two segments either cross or attain their minimum distance at an
-/// endpoint of at least one segment. Both have nonzero length by construction.
 priv fn meets_segment(a: Position, b: Position, c: Position, d: Position, twice: i64) -> bool {
-    (straddles(a, b, c, d) && straddles(c, d, a, b)) ||
-    near_segment(a, b, c, twice) || near_segment(a, b, d, twice) ||
-    near_segment(c, d, a, twice) || near_segment(c, d, b, twice)
+    // Skip clearly separate boxes before forming wide products. Use
+    // twice the required gap (at least 0.004) so rounding this early
+    // check cannot hide contact anywhere inside the million-unit frame.
+    let pad = local_units(twice)
+    if std.num.max(a.x, b.x) + pad < std.num.min(c.x, d.x) ||
+       std.num.max(c.x, d.x) + pad < std.num.min(a.x, b.x) ||
+       std.num.max(a.y, b.y) + pad < std.num.min(c.y, d.y) ||
+       std.num.max(c.y, d.y) + pad < std.num.min(a.y, b.y) { return false }
+    let reach = arrow_ticks(twice * (POSITION_TICKS / ONE))
+    let limit = reach.mul(reach)
+    let (p, q) = (arrow_point(a), arrow_point(b))
+    let (u, v) = (arrow_point(c), arrow_point(d))
+    let (cuts, near) = segment_sides(p, q, u, v, limit)
+    if near { return true }
+    let (other_cuts, other_near) = segment_sides(u, v, p, q, limit)
+    other_near || (cuts && other_cuts)
 }
 
 /// The caller has already checked the colour count and label suffix.
