@@ -10,6 +10,9 @@ priv fn run_rows(cmd: Request, bytes: [u8]) -> u8 needs { std.sys.Env, std.sys.S
     if cmd.edit is .Some(_) || cmd.scene_given || cmd.selection.preview is .Some(_) {
         return fault("read_only_rows", "Use check, inspect or render with named observations. Select a row with --pick.", cmd.text, 1, ROWS_FORMAT)
     }
+    if cmd.single is .Some(box) {
+        return emit_frame(glide.render_rows_frame(bytes, cmd.pick, theme_of(cmd), box), ROWS_FORMAT)
+    }
     let o = glide.observe_bytes(bytes, cmd.pick)
     if !o.ok() { return failure(o.errors, cmd.text, 1, ROWS_FORMAT) }
     if cmd.verb == "render" {

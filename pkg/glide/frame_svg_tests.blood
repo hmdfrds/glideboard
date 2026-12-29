@@ -1,0 +1,125 @@
+namespace glide
+
+priv fn expect_frame_error(result: FrameExport, code: str) {
+    assert !result.ok() && result.svg == ""
+    assert result.errors.len() == 1 && result.errors[0].code == code
+}
+
+test "a preview and its grip come from the same source even after a change to the cached reading" {
+    let source = "glide 1\neast = input 2 m in 0..5 m step 1 m\nframe 160 124 {\n"
+    source.push(" y = scale 0..5 m to 112..12\n pull = handle east along y at x=64\n}\nsay \"East {east}.\"")
+    let doc = read(source)
+    let box = FrameBox { number: 1, width: 180, height: 144 }
+    let choice = Selection { preview: .Some(Setting { name: "east", value: 4000 }) }
+    let cached = evaluate(doc, choice)
+    assert cached.ok()
+    cached.bindings[0].value = 5000
+    for dark in [false, true] {
+        let first = render_frame(doc, choice, dark, box)
+        assert first.ok() && first.svg.contains("East 4 m.") && first.svg.contains("<title>east · 4 m</title>")
+        assert first.svg.contains("id=\"mark-0-pull\" transform=\"translate(64 32)\"")
+        let changed = Selection { preview: .Some(Setting { name: "east", value: cached.bindings[0].value }) }
+        let next = render_frame(doc, changed, dark, box)
+        assert next.ok() && next.svg.contains("East 5 m.") && next.svg.contains("<title>east · 5 m</title>")
+        assert next.svg.contains("id=\"mark-0-pull\" transform=\"translate(64 12)\"")
+    }
+    expect_frame_error(render_frame(doc, Selection { scene: "absent" }, false, box), "unknown_scene")
+}
+
+test "a literal caption cannot hide a changed pick from a single observation" {
+    let source = lock_data().replace("At {now.time} the chamber reads {now.level}. Gates — {now.gates}.", "Lock.")
+    let box = FrameBox { number: 1, width: 400, height: 236 }
+    let cached = observe(source, follow("wait"))
+    assert cached.ok() && cached.caption() == "Lock."
+    cached.pick.key = "enter"
+    for dark in [false, true] {
+        let before = render_rows_frame(std.bytes.of_str(source), follow("wait"), dark, box)
+        assert before.ok() && before.svg.contains("now = wait") && before.svg.contains("level = 4 m")
+        assert before.svg.contains("id=\"mark-0-water\" x=\"170\" y=\"180\"")
+        let after = render_rows_frame(std.bytes.of_str(source), cached.pick, dark, box)
+        assert after.ok() && after.svg.contains("now = enter") && after.svg.contains("level = 1 m")
+        assert after.svg.contains("id=\"mark-0-water\" x=\"170\" y=\"282\"")
+    }
+    expect_frame_error(render_rows_frame(std.bytes.of_str(source), follow("missing"), false, box), "unknown_row")
+}
+
+test "frame numbers skip captions and graphs while marks keep their panel addresses" {
+    let source = "glide 1\neast = input 2 m in 0..5 m step 1 m\n"
+    source.push("frame 200 100 {\n bed = rect (0,80) (200,100) fill moss\n}\n")
+    source.push("say \"<Gate> & {east}.\"\nseed -> tree\nframe 190 108 {\n")
+    source.push(" y = scale 0..5 m to 108..0\n pull = handle east along y at x=190\n}")
+    let choice = Selection { preview: .Some(Setting { name: "east", value: 0 }) }
+    let pic = evaluate(read(source), choice)
+    assert pic.ok() && pic.panels.len() == 4
+    let first = frame_svg(pic, false, FrameBox { number: 1, width: 400, height: 236 })
+    assert first.ok() && first.svg.contains("id=\"frame-1\"") && first.svg.contains("id=\"mark-0-bed\"")
+    assert first.svg.contains("translate(0 18)") && first.svg.contains("scale(2)")
+    assert !first.svg.contains("mark-3-pull")
+    for dark in [false, true] {
+        let second = frame_svg(pic, dark, FrameBox { number: 2, width: 400, height: 236 })
+        assert second.ok()
+        let page = second.svg
+        assert page.contains("viewBox=\"0 0 400 236\"")
+        assert page.contains("id=\"frame-2\"") && page.contains("id=\"clip-3\"") && page.contains("url(#clip-3)")
+        assert !page.contains("mark-0-bed") && !page.contains("<text ")
+        assert page.contains("&lt;Gate&gt; &amp; 0 m.") && !page.contains("<Gate>")
+        // A ten-unit grip at the bottom right fits exactly at twice the scale.
+        assert page.contains("translate(10 10)") && page.contains("scale(2)")
+        assert page.contains("id=\"mark-3-pull\" transform=\"translate(380 216)\"")
+        assert page.contains("<title>east · 0 m</title>") && page.contains(ink_hex(dark, "coral"))
+    }
+    expect_frame_error(frame_svg(pic, false, FrameBox { number: 3, width: 400, height: 236 }), "unknown_frame")
+    pic.bindings[0].grid = .None
+    expect_frame_error(frame_svg(pic, false, FrameBox { number: 2, width: 400, height: 236 }), "render_limit")
+}
+
+test "a frame must cover at least one display unit on each axis after fitting" {
+    let source = "glide 1\nframe 800 2 {\n bank = rect (0,0) (800,1) fill teal\n}"
+    let box = FrameBox { number: 1, width: 400, height: 236 }
+    let fit = frame_svg(evaluate(read(source), Selection {}), false, box)
+    assert fit.ok() && fit.svg.contains("translate(0 117.5)") && fit.svg.contains("scale(0.5)")
+    let thin = evaluate(read(source.replace("800 2", "800 1.999")), Selection {})
+    assert thin.ok()
+    expect_frame_error(frame_svg(thin, false, box), "render_limit")
+}
+
+test "a single plot keeps coincident keys distinct and reads axes without painting a table" {
+    let source = lock_data().replace("wait 4", "wait 5").replace("Upper open", "<Open> & clear")
+    let box = FrameBox { number: 2, width: 400, height: 236 }
+    for key in ["wait", "go"] {
+        let o = observe(source, follow(key))
+        assert o.ok() && o.notices.len() == 1
+        let result = rows_frame_svg(o, true, box)
+        assert result.ok()
+        let page = result.svg
+        assert page.contains("id=\"frame-2\"") && page.contains("url(#clip-1)")
+        assert page.contains("translate(45 8)") && page.contains("scale(1)")
+        assert page.contains("id=\"mark-1-dot-wait\"") && page.contains("id=\"mark-1-dot-go\"")
+        assert std.text.count(page, "id=\"selected-") == 1
+        assert page.contains("id=\"selected-1-$key\" transform=\"translate(290 46)\"")
+        assert page.contains("time  0 to 5 min  ·  left to right")
+        assert page.contains("level  0 to 5 m  ·  bottom to top")
+        assert !page.contains("<text ") && !page.contains("mark-0-water") && !page.contains("<Open>")
+        if key == "go" { assert page.contains("Gates — &lt;Open&gt; &amp; clear.") }
+        else { assert page.contains("Gates — Both shut.") }
+    }
+}
+
+test "an omitted reading keeps the plot margin and leaves the other drawing at full width" {
+    let o = observe(lock_data().replace("wait 4", "wait 6"), follow("wait"))
+    let boat = rows_frame_svg(o, false, FrameBox { number: 1, width: 360, height: 236 })
+    assert boat.ok() && boat.svg.contains("id=\"mark-0-boat\"") && boat.svg.contains("translate(0 29)")
+    let plot = rows_frame_svg(o, false, FrameBox { number: 2, width: 400, height: 236 })
+    assert plot.ok() && plot.svg.contains("translate(45 8)") && plot.svg.contains("6 min")
+    assert !plot.svg.contains("mark-1-dot-wait") && !plot.svg.contains("id=\"selected-")
+}
+
+test "a missing frame and a detached observation refuse output for different reasons" {
+    let o = observe(lock_data(), follow("wait"))
+    let missing = FrameBox { number: 3, width: 400, height: 236 }
+    expect_frame_error(rows_frame_svg(o, false, missing), "unknown_frame")
+    let box = FrameBox { number: 2, width: 400, height: 236 }
+    let edge = Position { x: 304.001, y: 46.0 }
+    o.frames[1].marks[2].geometry = Geometry.Circle { centre: edge, radius: 6.0, fill: "ink" }
+    expect_frame_error(rows_frame_svg(o, false, box), "render_limit")
+}

@@ -1,0 +1,58 @@
+# Fit one drawing into a page
+
+Use `glide render FILE --frame NUMBER WIDTH HEIGHT` to fill a specific space with one drawing. Give the final size in whole pixels, from 1 to 1600 on each side. The SVG has that exact outer size. The drawing keeps its proportions and sits in the centre.
+
+## Which reading goes with the picture?
+
+The [canal lock](../examples/observations/lock.glide) has a section and a plot. Choose the second drawing. In Windows Command Prompt, use a new output filename for each export.
+
+```bat
+glide inspect examples/observations/lock.glide --pick now go
+glide render examples/observations/lock.glide --pick now go --frame 2 400 236 --theme light > go.svg
+glide render examples/observations/lock.glide --pick now wait --frame 2 400 236 --theme dark > wait.svg
+```
+
+Both readings are 4 m. Look for the ring at minute 5 for `go` and minute 4 for `wait`. The SVG title gives the key. Its description includes the gate state, selected values, scale directions and any notice about missing or overlapping points. The table and page heading stay off the drawing. Read the full table with [the observation commands](read-observations.md).
+
+| Input | What to count from 1 | What to select first |
+|---|---|---|
+| `glide 1` | Drawings in `panels` with `kind` equal to `drawing`. Skip captions and graphs. | Scene and optional preview |
+| `glide rows 1` | Entries of `frames` in order | The pick name and row key |
+| `glide trial 1` | The `number` on each entry of `frames` | A pick, a sample, or both when declared |
+
+Run [`glide schema`](cli.md#discover-commands) and use the selected reader's `commands.render.flags` entry for `--frame`. Resolve `frames_from` on a complete inspection of the same input and selection. A check summary can contain a count in place of an array. Keep the original frame number for [`inspect --at`](inspect-composition.md). A mark keeps the same ID it had on the full export. For example, the second lock drawing has the group `frame-2` and the selected mark `mark-1-dot-go` because the observation painter indexes frames from zero.
+
+Use `--width` for a full page. Use `--compare` to include a comparison table. Neither option can accompany `--frame`. The native viewer and the separate `.board` reader keep their own layouts.
+
+For a Blood application, pass the document and selection to `render_frame`, or the source bytes and selection to `render_rows_frame` or `render_art_frame`. Each call resolves the reading and drawing together. Give the theme and a `FrameBox` with the number, width and height. Only use `FrameExport.svg` when `ok()` succeeds. Otherwise read `errors`.
+
+## What happens when a label is too small?
+
+Try the second [Night Garden print](../examples/composition/garden.glide) at two sizes.
+
+```bat
+glide render examples/composition/garden.glide --frame 2 400 455 > blush.svg
+glide render examples/composition/garden.glide --frame 2 400 236
+```
+
+At 455 pixels high the lettering for `studio` is 15 pixels high. The smaller box would reduce it to about 7.78. The exporter returns `label_limit` and names the occurrence and its source span. Enlarge the box or revise the label. The permitted range is 11 to 128 pixels inclusive. The [same label checks](label-edges.md) also protect contrast, placement and separation.
+
+A missing drawing gives `unknown_frame`. A drawing too thin to cover one pixel on either axis, or a box with no room inside its margins, gives `render_limit`. These failures return status 1, a diagnostic on stderr and no SVG on stdout. Bad arguments give status 2. A shell can still create or truncate a redirected file. Check success before embedding the result.
+
+## Why lay out a frame directly?
+
+The [pipeline lesson](../tools/lesson_trace/stall.glide) has a reading of two sentences. Shorten it to `ADD waits.` and it takes fewer lines. A manual crop based on the previous position can cut off the drawing. Fitting a whole sheet also reduces its labels to make room for the text and margins. The direct export fits only the chosen drawing, so changing the caption alone changes the description and leaves the artwork in place.
+
+```mermaid
+flowchart LR
+  A["400 × 472 drawing"] --> B["400 × 236 space"]
+  B --> C["200 × 236 drawing at x = 100"]
+  C --> D["22 becomes 11 and fits"]
+  C --> E["21.999 falls below 11 and is refused"]
+```
+
+Height limits this example. The layout compares exact thousandths before rounding any displayed number. A canvas with a grip reserves 10 pixels on each side. A plot reserves 8 for its selection ring even when a row is omitted. The authored geometry stays clipped to the drawing. Fixed colours and backgrounds remain in force.
+
+**The ground always stays.** The contrast of each label is measured against it. On another page's background nobody could promise that the label can be read. There is no option for a transparent drawing. An author who wants the drawing to blend in gives the frame the colour of the page with `fill`. The part of the box outside the drawing has the paper colour of the chosen theme. The size check applies at the exported dimensions. A host that scales the SVG down again also shrinks its lettering.
+
+The [frame checks](../tools/check_single_frame.py) compare named occurrences, changed captions, boundary sizes and static output in both themes. Give the check a second CLI with `--before` to compare full pages against the base. These checks cover the SVG and its metadata. A real reader and assistive technology still need to try the embedded result.

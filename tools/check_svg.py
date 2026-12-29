@@ -6,10 +6,9 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from xml.etree import ElementTree as ET
 
+from static_svg import NS, static_svg
 
-NS = "{http://www.w3.org/2000/svg}"
 ROLES = {
     "light": ("#FAF9F4", "#152F38", "#006967", "#436A33", "#8C590A", "#A13F31"),
     "dark": ("#102630", "#F6F2E7", "#72DED3", "#AFD777", "#EFC668", "#FFAC91"),
@@ -29,30 +28,16 @@ def contrast(a, b):
 
 def page(data, width, theme):
     assert data.startswith(b"<svg ") and len(data) <= 4 * 1024 * 1024
-    svg = ET.fromstring(data)
-    assert svg.tag == NS + "svg" and svg.get("role") == "img"
+    svg = static_svg(data)
     assert int(svg.get("width")) == width and 0 < int(svg.get("height")) <= 16384
     assert svg.get("viewBox") == f"0 0 {width} {svg.get('height')}"
-    assert svg.get("aria-labelledby") == "title" and svg.get("aria-describedby") == "desc"
-    assert svg.find(NS + "title").get("id") == "title"
-    assert svg.find(NS + "desc").get("id") == "desc"
     assert svg.find(NS + "rect").get("fill") == ROLES[theme][0]
-    ids = set()
     for item in svg.iter():
-        assert item.tag in {NS + name for name in (
-            "svg", "title", "desc", "text", "g", "defs", "clipPath", "rect", "path", "circle", "line"
-        )}, item.tag
-        if "id" in item.attrib:
-            assert item.get("id") not in ids
-            ids.add(item.get("id"))
         for name, value in item.attrib.items():
-            assert not name.lower().startswith("on") and not name.endswith("href")
             if name in ("stroke", "fill"):
                 assert value == "none" or value in ROLES[theme]
             if name in ("x", "y", "width", "height", "cx", "cy", "r", "x1", "x2", "y1", "y2"):
                 assert math.isfinite(float(value))
-            if name == "clip-path":
-                assert value.startswith("url(#") and value.endswith(")") and value[5:-1] in ids
     return svg
 
 

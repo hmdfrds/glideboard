@@ -9,6 +9,7 @@ priv struct Request {
     compare: str = "", goal: glide.Goal = .Change
     edit: Option<glide.Edit> = .None
     width: u64 = DEFAULT_WIDTH, theme: str = "auto"
+    single: Option<glide.FrameBox> = .None
 }
 
 priv fn usage() -> str {
@@ -16,18 +17,22 @@ priv fn usage() -> str {
     help.push("  glide check   FILE [--text]\n")
     help.push("  glide inspect FILE [--scene NAME] [--preview NAME NUMBER] [--text]\n")
     help.push("  glide set     FILE NAME NUMBER --expect OLD [--scene OWNER] [--source | --text]\n")
-    help.push("  glide render  FILE [--scene NAME] [--preview NAME NUMBER] [--theme auto|light|dark] [--width 320..1600]\n")
+    help.push("  glide render  FILE [--scene NAME] [--preview NAME NUMBER] [--theme auto|light|dark] [--width 320..1600 | --frame NUMBER WIDTH HEIGHT]\n")
     help.push("  glide schema\n\n")
     help.push("Glide rows 1   •   Read-only named observations.\n")
     help.push("  glide check   FILE [--text]\n")
     help.push("  glide inspect FILE [--pick PICK KEY] [--text]\n")
-    help.push("  glide render  FILE [--pick PICK KEY] [--theme auto|light|dark] [--width 320..1600]\n\n")
+    help.push("  glide render  FILE [--pick PICK KEY] [--theme auto|light|dark] [--width 320..1600 | --frame NUMBER WIDTH HEIGHT]\n\n")
     help.push("Glide trial 1   •   Read-only compositions.\n")
     help.push("  glide check   FILE [--text]\n")
     help.push("  glide inspect FILE [--pick PICK KEY] [--sample NAME VALUE] [--compare NAME change|all|none] [--at FRAME PATH] [--text]\n")
     help.push("  glide render  FILE [--pick PICK KEY] [--sample NAME VALUE] [--compare NAME change|all|none] [--theme auto|light|dark] [--width 320..1600]\n")
+    help.push("  glide render  FILE [--pick PICK KEY] [--sample NAME VALUE] [--theme auto|light|dark] --frame NUMBER WIDTH HEIGHT\n")
     help.push("  Use the classification name and an explicit goal. Example   --compare coverage change\n")
     help.push("  Frame numbers start at 1. Repeat indices start at 0. Example   --at 3 \"flower.leaf[1].tip\"\n\n")
+    help.push("For any reader, --frame fits one drawing into a box. Omit --width and --compare.\n")
+    help.push("Count drawings from 1 in source order, skipping captions and chains. Each side takes 1..${glide.MAX_FRAME_SIDE} whole pixels.\n")
+    help.push("Example   glide render examples/gauges.glide --frame 1 400 236\n\n")
     help.push("Use a .glide file or - for UTF-8 on stdin. The default scene is base.\n")
     help.push("JSON goes to stdout. Errors go to stderr. --source emits a proposal. render emits SVG.\n")
     help.push("Glide never saves to the input. Never redirect back to the input file.\n")
@@ -78,7 +83,10 @@ priv fn options(args: Vec<str>) -> Option<Request> {
     }
     while i < args.len() {
         let flag = args[i]
-        if !spec.flags.contains(flag) || seen.contains(flag) || seen.contains(excludes(verb, flag)) { return .None }
+        if !spec.flags.contains(flag) || seen.contains(flag) { return .None }
+        for other in excludes(verb, flag, format) {
+            if seen.contains(other) { return .None }
+        }
         seen.push(flag.clone())
         i += 1
         let count = arguments_of(verb, flag).len()
@@ -110,6 +118,14 @@ priv fn options(args: Vec<str>) -> Option<Request> {
                 if frame == 0 || frame > glide.MAX_ART_FRAMES || !glide.art_path(args[i + 1]) { return .None }
                 cmd.frame = frame
                 cmd.focus = args[i + 1].clone()
+            }
+            "--frame" => {
+                let number = std.text.parse_u64(args[i]) ?? return .None
+                let width = std.text.parse_u64(args[i + 1]) ?? return .None
+                let height = std.text.parse_u64(args[i + 2]) ?? return .None
+                if number == 0 || width == 0 || width > glide.MAX_FRAME_SIDE ||
+                   height == 0 || height > glide.MAX_FRAME_SIDE { return .None }
+                cmd.single = .Some(glide.FrameBox { number, width, height })
             }
             "--width" => {
                 let size = std.text.parse_u64(args[i]) ?? return .None

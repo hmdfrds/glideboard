@@ -78,6 +78,9 @@ priv fn run_art(cmd: Request, bytes: [u8]) -> u8 needs { std.sys.Env, std.sys.St
     if cmd.edit is .Some(_) || cmd.scene_given || cmd.selection.preview is .Some(_) {
         return fault("read_only_trial", "Use check, inspect or render with a composition.", cmd.text, 1, TRIAL_SCHEMA)
     }
+    if cmd.single is .Some(box) {
+        return emit_frame(glide.render_art_frame(bytes, cmd.pick, cmd.sample, theme_of(cmd), box), TRIAL_SCHEMA)
+    }
     let c = glide.sample_bytes(bytes, cmd.pick, cmd.sample)
     if !c.ok() { return failure(c.errors, cmd.text, 1, TRIAL_SCHEMA) }
     if cmd.frame > 0 && !has_occurrence(c, cmd.frame, cmd.focus) {

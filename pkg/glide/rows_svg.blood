@@ -60,9 +60,13 @@ priv fn sample_fits(at: f64, radius: f64, edge: f64) -> bool {
     at + slack >= radius && at + radius <= edge + slack
 }
 
-priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left: f64) -> bool {
+priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left: f64,
+                           target: Option<FrameBox> = .None) -> bool {
     let frame = o.frames[index]
-    let .Some(box) = svg_open(mut page, frame.width, frame.height, index, left) else { return false }
+    // Keep the same plot scale when the pick moves or a sample is omitted.
+    // The selected outline reaches 5 + 5/2 display points past a tangent.
+    let margin = if frame.plot is .Some(_) { 8u64 } else { 0u64 }
+    let .Some(box) = svg_open(mut page, frame.width, frame.height, index, left, target, margin) else { return false }
     let ink = ink_hex(page.dark, "ink")
     let paper = ink_hex(page.dark, "paper")
     let overlay = ""
@@ -121,6 +125,11 @@ priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left:
     }
     if !svg_close(mut page, box, overlay) { return false }
     if frame.plot is .Some(axes) {
+        if target is .Some(_) {
+            let x = axis_reading(o.table, axes.x, true) ?? return false
+            let y = axis_reading(o.table, axes.y, false) ?? return false
+            return svg_note(mut page, x) && svg_note(mut page, y)
+        }
         if !svg_axis(mut page, o.table, axes.x, true, ink, left.to_u64()) ||
            !svg_axis(mut page, o.table, axes.y, false, ink, left.to_u64()) { return false }
     }
@@ -147,8 +156,8 @@ priv fn svg_observed_art(mut page: SvgPage, o: Observations) -> bool {
     true
 }
 
-pub fn rows_svg(o: Observations, dark: bool, width: u64) -> Option<str> {
-    if !o.ok() || width < 320 || width > 1600 || !valid_name(o.table.name) || !valid_name(o.pick.name) ||
+priv fn observed_caption(o: Observations) -> Option<str> {
+    if !o.ok() || !valid_name(o.table.name) || !valid_name(o.pick.name) ||
        o.table.rows.len() > MAX_ROWS || o.frames.len() == 0 || o.frames.len() > MAX_ROW_FRAMES ||
        o.words.len() > MAX_ITEMS || o.notices.len() > 2 * MAX_ROWS || !valid_name(o.pick.key) ||
        o.table.row(o.pick.key) is .None || o.table.row(o.initial) is .None { return .None }
@@ -162,6 +171,12 @@ pub fn rows_svg(o: Observations, dark: bool, width: u64) -> Option<str> {
         if part.text.len > MAX_READING - caption.len { return .None }
         caption.push(part.text)
     }
+    .Some(caption)
+}
+
+pub fn rows_svg(o: Observations, dark: bool, width: u64) -> Option<str> {
+    if width < 320 || width > 1600 { return .None }
+    let caption = observed_caption(o) ?? return .None
     let page = SvgPage { dark, inner: width - 48, y: 16 }
     let ink = ink_hex(dark, "ink")
     let accent = ink_hex(dark, "teal")

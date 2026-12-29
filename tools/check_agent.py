@@ -33,7 +33,7 @@ def catalog(schema):
         "set": ("FILE NAME NUMBER", "json", {
             "--scene": "OWNER", "--expect": "OLD", "--text": "", "--source": "",
         }),
-        "render": ("FILE", "svg", {**select, "--theme": "THEME", "--width": "WIDTH"}),
+        "render": ("FILE", "svg", {**select, "--theme": "THEME", "--width": "WIDTH", "--frame": "NUMBER WIDTH HEIGHT"}),
         "schema": ("", "json", {}),
         "help": ("", "text", {}),
     }

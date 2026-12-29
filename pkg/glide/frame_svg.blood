@@ -1,0 +1,178 @@
+/// One drawing in a host's box. Select before laying out any page text.
+/// The number is one-based. Source addresses inside the drawing do not move.
+namespace glide
+
+pub const MAX_FRAME_SIDE: u64 = 1600
+
+@derive(Copy)
+pub struct FrameBox { number: u64, width: u64, height: u64 }
+pub struct FrameExport { svg: str = "", errors: Vec<Diagnostic> = [] }
+pub fn FrameExport.ok(f: FrameExport) -> bool { f.errors.len() == 0 && f.svg != "" }
+
+/// Resolve the selection and the drawing together. A caller can change a
+/// cached picture's key or reading without moving any of its marks.
+pub fn render_frame(doc: Document, selection: Selection, dark: bool, box: FrameBox) -> FrameExport {
+    if !doc.ok() { return FrameExport { errors: doc.errors.clone() } }
+    let pic = evaluate(doc, selection)
+    if !pic.ok() { return FrameExport { errors: pic.errors } }
+    frame_svg(pic, dark, box)
+}
+
+pub fn render_rows_frame(bytes: [u8], pick: RowPick, dark: bool, box: FrameBox) -> FrameExport {
+    let o = observe_bytes(bytes, pick)
+    if !o.ok() { return FrameExport { errors: o.errors } }
+    rows_frame_svg(o, dark, box)
+}
+
+pub fn render_art_frame(bytes: [u8], pick: RowPick, setting: Option<Setting>, dark: bool, box: FrameBox) -> FrameExport {
+    let c = sample_bytes(bytes, pick, setting)
+    if !c.ok() { return FrameExport { errors: c.errors } }
+    art_frame_svg(c, dark, box)
+}
+
+priv fn frame_error(code: str, message: str, span: Span = Span {}) -> FrameExport {
+    FrameExport { errors: [Diagnostic { code: code.clone(), message: message.clone(), span }] }
+}
+
+priv fn missing_frame(box: FrameBox) -> FrameExport {
+    frame_error("unknown_frame", "No drawing numbered ${box.number}. Count drawings from 1 in the selected document.")
+}
+
+priv fn frame_limit() -> FrameExport {
+    frame_error("render_limit", "Cannot fit the complete drawing. Check the box, drawing dimensions and colours.")
+}
+
+/// A fixed grip or ring sits outside the authored clip. Reserve space
+/// symmetrically before fitting and keep the axes of the drawing uniform.
+priv fn frame_size(box: FrameBox, width: f64, height: f64, margin: u64) -> Option<PrintSize> {
+    let pad = 2 * margin
+    if box.width <= pad || box.height <= pad || box.width > MAX_FRAME_SIDE || box.height > MAX_FRAME_SIDE {
+        return .None
+    }
+    let size = fit_size(width, height, box.width - pad, box.height - pad, 1) ?? return .None
+    // Project the exact clip only once. A rounded scale multiplied back
+    // by its input can put the leading edge just outside the box.
+    if size.exact is .Some(q) {
+        size.width = (q.numerator * q.w).to_f64() / q.denominator.to_f64()
+        size.height = (q.numerator * q.h).to_f64() / q.denominator.to_f64()
+    }
+    .Some(size)
+}
+
+priv fn frame_bounds(box: FrameBox, size: PrintSize) -> ArtBox {
+    ArtBox { left: (box.width.to_f64() - size.width) * 0.5, top: (box.height.to_f64() - size.height) * 0.5,
+        width: size.width, height: size.height }
+}
+
+priv fn frame_document(mut page: SvgPage, box: FrameBox, name: str) -> FrameExport {
+    page.y = box.height
+    let theme = if page.dark { "Dark" } else { "Light" }
+    let title = "$name · Frame ${box.number} · $theme"
+    let .Some(svg) = svg_document(page, box.width, title) else { return frame_limit() }
+    FrameExport { svg }
+}
+
+/// Captions give document context. A dependency graph has no authored
+/// canvas, so adding a graph cannot change the number of a drawing.
+priv fn frame_svg(pic: Picture, dark: bool, box: FrameBox) -> FrameExport {
+    let .Some(trial) = svg_trial(pic) else { return frame_limit() }
+    let room = MAX_ITEMS - pic.bindings.len() - pic.panels.len()
+    let page = SvgPage { dark, inner: box.width }
+    let number = 0u64
+    for i in 0..pic.panels.len() {
+        match pic.panels[i].output {
+            .Drawing(frame) => {
+                if frame.elements.len() > room { return frame_limit() }
+                room -= frame.elements.len()
+                number += 1
+                if number == box.number && !svg_frame(mut page, pic, frame, i, .Some(box)) { return frame_limit() }
+            }
+            .Caption { text, uses } => {
+                if uses.len() > room || !svg_note(mut page, text) { return frame_limit() }
+                room -= uses.len()
+                for fact in uses { if !valid_name(fact) || pic.find(fact) is .None { return frame_limit() } }
+            }
+            .Chain(graph) => {
+                if graph.nodes.len() > room || graph.edges.len() > room - graph.nodes.len() { return frame_limit() }
+                room -= graph.nodes.len() + graph.edges.len()
+            }
+        }
+    }
+    if box.number == 0 || box.number > number { return missing_frame(box) }
+    for b in pic.bindings {
+        let prefix = if b.temporary { "Preview · " } else { "" }
+        if !svg_note(mut page, "$prefix${b.owner}.${b.name} = ${reading(b)}") { return frame_limit() }
+    }
+    let state = if trial { "Preview" } else { "Source" }
+    frame_document(mut page, box, "Scene ${pic.scene} · $state")
+}
+
+/// Quoted cells and explicit keys distinguish equal-looking selections.
+/// Reject a stale cell reference even when the displayed values agree.
+priv fn selected_note(mut page: SvgPage, table: Table, pick: RowPick, initial: str, words: Vec<Words>) -> bool {
+    if !valid_name(table.name) || !valid_name(pick.name) || !valid_name(pick.key) ||
+       table.rows.len() > MAX_ROWS || table.row(initial) is .None { return false }
+    let index = table.row(pick.key) ?? return false
+    let detail = row_details(table, index) ?? return false
+    for i in 0..table.rows.len() {
+        if table.row(table.rows[i].key) != .Some(i) { return false }
+    }
+    for word in words {
+        if word.cell is .Some(cell) {
+            let col = table.column(cell.column) ?? return false
+            if cell != ref_at(table, index, col) ||
+               word.text != cell_text(table.columns[col], table.rows[index].cells[col]) { return false }
+        }
+    }
+    svg_note(mut page, "Selected · ${pick.key} · $detail")
+}
+
+priv fn rows_frame_svg(o: Observations, dark: bool, box: FrameBox) -> FrameExport {
+    let .Some(caption) = observed_caption(o) else { return frame_limit() }
+    if box.number == 0 || box.number > o.frames.len() { return missing_frame(box) }
+    let page = SvgPage { dark, inner: box.width }
+    if !svg_note(mut page, caption) || !selected_note(mut page, o.table, o.pick, o.initial, o.words) ||
+       !svg_observed_frame(mut page, o, box.number - 1, 0.0, .Some(box)) { return frame_limit() }
+    for notice in o.notices {
+        if !svg_note(mut page, notice.message) { return frame_limit() }
+    }
+    frame_document(mut page, box, "${o.table.name} · ${o.pick.name} = ${o.pick.key}")
+}
+
+priv fn art_frame_svg(c: Composition, dark: bool, box: FrameBox) -> FrameExport {
+    if c.words.len() > MAX_ITEMS || c.table.rows.len() > MAX_ROWS || !print_source(c) { return frame_limit() }
+    if box.number == 0 || box.number > c.frames.len() { return missing_frame(box) }
+    let f = c.frames[box.number - 1]
+    let .Some(plan) = frame_size(box, f.width, f.height, 0) else { return frame_limit() }
+    let page = SvgPage { dark, inner: box.width }
+    let .Some(caption) = print_caption(c) else { return frame_limit() }
+    if !nonblank_text(caption) || !svg_note(mut page, caption) { return frame_limit() }
+    let title = if caption.len <= 96 { caption.clone() } else { "Illustration" }
+    if c.pick.name != "" {
+        if !selected_note(mut page, c.table, c.pick, c.initial, c.words) { return frame_limit() }
+        title = "${c.table.name} · ${c.pick.name} = ${c.pick.key}"
+    } else if c.table.rows.len() != 0 || c.pick.key != "" || c.initial != "" { return frame_limit() }
+    if c.sample is .Some(s) {
+        let .Some(reading) = sample_reading(s) else { return frame_limit() }
+        title.push(" · $reading")
+    }
+    if c.classification() is .Some(q) {
+        if !q.consistent(c) || !svg_note(mut page, class_reading(q)) { return frame_limit() }
+    }
+    match art_tile(c, f, dark, frame_bounds(box, plan), plan, box.width, 1) {
+        .Limit => frame_limit()
+        .BadLabel(i) => {
+            let m = f.marks[i]
+            let name = "Label '${m.path}' in frame ${box.number}"
+            let .Label { size, .. } = m.shape else { return frame_limit() }
+            let why = if label_projection(plan, size) is .None {
+                "needs $MIN_LABEL_SIZE to $MAX_LABEL_SIZE px in this box. Change the box or the label size."
+            } else { "cannot fit here. Check contrast, spelling length and overlaps." }
+            frame_error("label_limit", "$name $why", m.span)
+        }
+        .Ready(tile) => {
+            if !svg_print(mut page, f, tile, box.number, 0.0) { return frame_limit() }
+            frame_document(mut page, box, title)
+        }
+    }
+}

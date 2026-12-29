@@ -15,13 +15,13 @@ priv fn command(verb: str, format: str) -> Option<Verb> {
         return .Some(Verb { args: ["FILE"], flags: ["--pick", "--sample", "--compare", "--at", "--text"] })
     }
     if format == TRIAL_SCHEMA && verb == "render" {
-        return .Some(Verb { args: ["FILE"], flags: ["--pick", "--sample", "--compare", "--theme", "--width"], stdout: "svg" })
+        return .Some(Verb { args: ["FILE"], flags: ["--pick", "--sample", "--compare", "--theme", "--width", "--frame"], stdout: "svg" })
     }
     if format == ROWS_FORMAT || format == TRIAL_SCHEMA {
         return match verb {
             "check" => .Some(Verb { args: ["FILE"], flags: ["--text"] })
             "inspect" => .Some(Verb { args: ["FILE"], flags: ["--pick", "--text"] })
-            "render" => .Some(Verb { args: ["FILE"], flags: ["--pick", "--theme", "--width"], stdout: "svg" })
+            "render" => .Some(Verb { args: ["FILE"], flags: ["--pick", "--theme", "--width", "--frame"], stdout: "svg" })
             _ => .None
         }
     }
@@ -29,7 +29,7 @@ priv fn command(verb: str, format: str) -> Option<Verb> {
         "check" => .Some(Verb { args: ["FILE"], flags: ["--text"] })
         "inspect" => .Some(Verb { args: ["FILE"], flags: ["--scene", "--preview", "--text"] })
         "set" => .Some(Verb { args: ["FILE", "NAME", "NUMBER"], flags: ["--expect", "--scene", "--source", "--text"] })
-        "render" => .Some(Verb { args: ["FILE"], flags: ["--scene", "--preview", "--theme", "--width"], stdout: "svg" })
+        "render" => .Some(Verb { args: ["FILE"], flags: ["--scene", "--preview", "--theme", "--width", "--frame"], stdout: "svg" })
         "schema" => .Some(Verb {})
         "help" => .Some(Verb { stdout: "text" })
         _ => .None
@@ -50,15 +50,22 @@ priv fn arguments_of(verb: str, flag: str) -> Vec<str> {
         "--sample" => ["NAME", "VALUE"]
         "--compare" => ["NAME", "GOAL"]
         "--at" => ["FRAME", "PATH"]
+        "--frame" => ["NUMBER", "WIDTH", "HEIGHT"]
         "--width" => ["WIDTH"]
         "--theme" => ["THEME"]
         _ => []
     }
 }
 
-priv fn excludes(verb: str, flag: str) -> str {
-    if verb != "set" { return "" }
-    match flag { "--text" => "--source", "--source" => "--text", _ => "" }
+priv fn excludes(verb: str, flag: str, format: str) -> Vec<str> {
+    if verb == "set" {
+        return match flag { "--text" => ["--source"], "--source" => ["--text"], _ => [] }
+    }
+    if verb != "render" { return [] }
+    if flag == "--width" || flag == "--compare" { return ["--frame"] }
+    if flag != "--frame" { return [] }
+    if format == TRIAL_SCHEMA { return ["--width", "--compare"] }
+    ["--width"]
 }
 
 priv fn string_list(mut w: std.json.Writer, key: str, values: Vec<str>) {
@@ -73,13 +80,13 @@ priv fn comparison_goals() -> Vec<glide.Goal> {
     [glide.Goal.Change, glide.Goal.All, glide.Goal.None]
 }
 
-priv fn describe_flag(mut w: std.json.Writer, verb: str, flag: str) {
+priv fn describe_flag(mut w: std.json.Writer, verb: str, flag: str, format: str) {
     w.key(flag)
     w.begin_object()
     string_list(mut w, "args", arguments_of(verb, flag))
     w.field_bool("required", flag == "--expect")
-    let other = excludes(verb, flag)
-    if other != "" { string_list(mut w, "excludes", [other]) }
+    let others = excludes(verb, flag, format)
+    if others.len() > 0 { string_list(mut w, "excludes", others) }
     match flag {
         "--text" => {
             w.field_str("stdout", "text")
@@ -108,6 +115,20 @@ priv fn describe_flag(mut w: std.json.Writer, verb: str, flag: str) {
             w.field_str("example", "flower.leaf[1].tip")
             w.field_str("result", "one occurrence with its ancestors and the original frame totals")
         }
+        "--frame" => {
+            let frames = if format == GLIDE_FORMAT { "/panels" } else { "/frames" }
+            w.field_str("frames_from", frames)
+            if format == GLIDE_FORMAT {
+                w.field_str("kind_field", "kind")
+                w.field_str("kind", "drawing")
+            }
+            if format == TRIAL_SCHEMA { w.field_str("frame_field", "number") }
+            w.field_u64("first_frame", 1)
+            w.field_u64("minimum_side", 1)
+            w.field_u64("maximum_side", glide.MAX_FRAME_SIDE)
+            w.field_str("example", "--frame 1 400 236")
+            w.field_str("result", "Count drawings from 1 in source order. Use positive integers for the number and both sides in pixels. The SVG fits one drawing into the box and preserves its proportions.")
+        }
         "--width" => {
             w.field_u64("minimum", MIN_WIDTH)
             w.field_u64("maximum", MAX_WIDTH)
@@ -135,7 +156,7 @@ priv fn commands(mut w: std.json.Writer, format: str) {
         if name == "help" { string_list(mut w, "aliases", ["-h", "--help"]) }
         w.key("flags")
         w.begin_object()
-        for flag in spec.flags { describe_flag(mut w, name, flag) }
+        for flag in spec.flags { describe_flag(mut w, name, flag, format) }
         w.end_object()
         w.end_object()
     }

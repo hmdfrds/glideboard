@@ -24,9 +24,9 @@ priv fn svg_stroke(mut page: SvgPage, shape: Artwork, ink: str, id: str) -> bool
     svg_fits(page)
 }
 
-priv fn svg_print(mut page: SvgPage, f: ArtFrame, tile: ArtTile, frame: u64) -> bool {
+priv fn svg_print(mut page: SvgPage, f: ArtFrame, tile: ArtTile, frame: u64, inset: f64 = 24.0) -> bool {
     let r = tile.bounds
-    let origin = "${draw_number(24.0 + r.left)} ${draw_number(page.y.to_f64() + r.top)}"
+    let origin = "${draw_number(inset + r.left)} ${draw_number(page.y.to_f64() + r.top)}"
     let edge = "width=\"${draw_number(r.width)}\" height=\"${draw_number(r.height)}\""
     let paper = rgb_hex(tile.ground)
     page.body.push("<g id=\"frame-$frame\" transform=\"translate($origin)\">\n")
@@ -92,6 +92,16 @@ priv fn svg_swatches(mut page: SvgPage, swatches: Vec<Swatch>, ink: str) -> bool
     true
 }
 
+/// The page and a single frame describe the same words within one limit.
+priv fn print_caption(c: Composition) -> Option<str> {
+    let words = ""
+    for part in c.words {
+        if part.text.len > MAX_READING - words.len { return .None }
+        words.push(part.text)
+    }
+    .Some(words)
+}
+
 pub fn art_svg(c: Composition, dark: bool, width: u64) -> Option<str> {
     print_composition(c, dark, width, .None)
 }
@@ -119,11 +129,7 @@ priv fn print_composition(c: Composition, dark: bool, width: u64, answer: Option
         if !svg_words(mut page, reading, 15, 600, ink) { return .None }
         title.push(" · $reading")
     }
-    let words = ""
-    for part in c.words {
-        if part.text.len > MAX_READING - words.len { return .None }
-        words.push(part.text)
-    }
+    let words = print_caption(c) ?? return .None
     if !svg_words(mut page, words, 18, 400, ink) { return .None }
     if c.classification() is .Some(q) {
         if !q.consistent(c) || !svg_words(mut page, class_reading(q), 16, 600, ink) { return .None }
