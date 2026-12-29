@@ -35,10 +35,21 @@ priv fn field_index(t: Table, scope: str, name: str, span: Span, mut errors: Vec
 }
 
 /// A trial reading has its own quoted range, including an unselected arm.
-/// The older rows format has no per-sentence requirement.
-priv struct ReadingSite { span: Span, rule: str = "", arm: str = "" }
+/// The older rows format has no per-sentence requirement. A label is a short
+/// reading with a place in the drawing.
+priv struct ReadingSite { span: Span, rule: str = "", arm: str = "", label: bool = false }
+
+/// The row to name in an error, if any word so far came from the table.
+priv fn words_key(table: Table, words: Vec<Words>, row: u64) -> str {
+    if row < table.rows.len() && words.find_index(|w| w.cell is .Some(_)) is .Some(_) { table.rows[row].key.clone() } else { "" }
+}
 
 priv fn blank_reading(site: ReadingSite, key: str, mut errors: Vec<Diagnostic>) {
+    if site.label {
+        let which = if key == "" { "" } else { " for row '$key'" }
+        report(mut errors, site.span, "empty_label", "This label is blank$which. Add words beside the value.")
+        return
+    }
     let what = if site.rule == "" { "main reading" } else { "${site.arm} reading of '${site.rule}'" }
     let suffix = if key == "" { "" } else { " for row '$key'" }
     report(mut errors, site.span, "empty_caption", "The $what is blank$suffix. Add words to this reading.")
@@ -46,7 +57,8 @@ priv fn blank_reading(site: ReadingSite, key: str, mut errors: Vec<Diagnostic>) 
 
 priv fn row_words(table: Table, pick: RowPick, runs: Vec<Run>, row: u64, model: Option<Sample>,
                   site: Option<ReadingSite>, mut errors: Vec<Diagnostic>) -> Option<Vec<Words>> {
-    let left = MAX_READING
+    let label = site is .Some(place) && place.label
+    let left = if label { MAX_CELL_TEXT } else { MAX_READING }
     let words: Vec<Words> = []
     let nonblank = false
     for run in runs {
@@ -63,6 +75,13 @@ priv fn row_words(table: Table, pick: RowPick, runs: Vec<Run>, row: u64, model: 
             Words { text, span: run.span, cell: .Some(ref_at(table, row, col)) }
         }
         if part.text.len > left {
+            if label && site is .Some(place) {
+                words.push(part.clone())
+                let key = words_key(table, words, row)
+                let which = if key == "" { "" } else { " for row '$key'" }
+                report(mut errors, place.span, "limit_label_text", "This label needs more than $MAX_CELL_TEXT bytes$which. Use fewer words or a shorter value.")
+                return .None
+            }
             report(mut errors, run.span, "limit_reading", "Every row's reading must fit in $MAX_READING bytes.")
             return .None
         }
@@ -71,10 +90,7 @@ priv fn row_words(table: Table, pick: RowPick, runs: Vec<Run>, row: u64, model: 
         words.push(part)
     }
     if site is .Some(origin) && !nonblank {
-        let key = if row < table.rows.len() && words.find_index(|w| w.cell is .Some(_)) is .Some(_) {
-            table.rows[row].key.clone()
-        } else { "" }
-        blank_reading(origin, key, mut errors)
+        blank_reading(origin, words_key(table, words, row), mut errors)
         return .None
     }
     .Some(words)

@@ -4,7 +4,8 @@ priv fn art_line_example(source: str) -> Option<ArtLine> {
     let input = scan_art(source)
     if input.errors.len() != 0 || input.lines.len() != 1 { assert false; return .None }
     let errors: Vec<Diagnostic> = []
-    let line = parse_art_line(input.lines[0].tokens, mut errors)
+    let left = MAX_ITEMS
+    let line = parse_art_line(input.lines[0].tokens, mut left, mut errors)
     assert errors.len() == 0
     line
 }
@@ -13,7 +14,8 @@ priv fn art_line_problem(source: str, code: str, token: str) {
     let input = scan_art(source)
     if input.errors.len() != 0 || input.lines.len() != 1 { assert false; return }
     let errors: Vec<Diagnostic> = []
-    assert parse_art_line(input.lines[0].tokens, mut errors) is .None
+    let left = MAX_ITEMS
+    assert parse_art_line(input.lines[0].tokens, mut left, mut errors) is .None
     if errors.len() != 1 { assert false; return }
     let span = errors[0].span
     assert errors[0].code == code
@@ -58,16 +60,18 @@ test "anchors and stroke endpoints retain literal and referenced points" {
     assert centre.anchor == "tip" && radius == 2500
 }
 
-test "labels keep braces and escaped quotes literal and only accept numeric offsets" {
-    let source = "tag = text \"水 \\\"{row.a}\\\"\" at bud . tip offset (-2,4) size 13 fill ink"
+test "labels keep escaped quotes, refuse braces and only accept numeric offsets" {
+    let source = "tag = text \"水 \\\"row.a\\\"\" at bud . tip offset (-2,4) size 13 fill ink"
     let .Some(tag) = art_line_example(source) else { assert false; return }
-    let .Label { text, at, offset, size, ink } = tag.shape else { assert false; return }
-    assert text == "水 \"{row.a}\"" && size == 13000 && ink.text == "ink"
+    let .Label { runs, at, offset, size, ink, .. } = tag.shape else { assert false; return }
+    assert runs.len() == 1 && runs[0].fact == "" && runs[0].text == "水 \"row.a\"" && size == 13000 && ink.text == "ink"
     assert source[at.span.start..at.span.end] == "bud . tip"
     assert offset.x == -2000 && offset.y == 4000
     let .Some(plain) = art_line_example("tag = text \"seed\" at (0,0) size 9 fill ink") else { assert false; return }
     let .Label { offset: zero, .. } = plain.shape else { assert false; return }
     assert zero.x == 0 && zero.y == 0 && zero.span == Span {}
+    art_line_problem("x = text \"see {a.b}\" at (1,2) size 8 fill ink", "label_braces", "{")
+    art_line_problem("x = text \"b}}\" at (1,2) size 8 fill ink", "label_braces", "}")
     art_line_problem("x = text name at (1,2) size 8 fill ink", "cell_text", "name")
     art_line_problem("x = text", "cell_text", "")
     art_line_problem("x = text \"a\\n\" at (1,2) size 8 fill ink", "cell_escape", "\\")

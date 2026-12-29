@@ -70,7 +70,7 @@ A composition can have a [drive](inspect-models.md) as well as a named row. Use 
 | `arguments[]` | Parameter name, supplied argument and its origin, including a cell reference for a count taken from a table. |
 | `index`, `count`, `repeat_span` | Which expansion produced this call, the number of copies and the written count token. |
 | `uses[]`, `links[]` | Direct count cells and references to other anchors. Follow each anchor in the same frame with the same pick. An indirect dependency may appear on a parent call. |
-| `words[]` | Join the text in order to reproduce `caption`. Trace a substituted observation through its cell. |
+| `words[]` | Join the text in order to reproduce `caption`. Trace a substituted observation through its cell. A mark has its own `words[]` if its [label reads a value](label-values.md). |
 | `swatches[]`, `ink` | The exact opaque hexadecimal colour where supplied, or a role resolved at render time. The declaration and the name used at a site can have different spans. |
 
 ## Compare the printed result

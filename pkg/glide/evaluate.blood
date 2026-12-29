@@ -38,7 +38,7 @@ pub fn starts_measurement(text: str, at: u64) -> bool {
     false
 }
 
-priv const MAX_READING: u64 = 4096
+pub const MAX_READING: u64 = 4096
 
 pub fn reading(binding: Binding) -> str {
     let text = number_text(binding.value)

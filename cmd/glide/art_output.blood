@@ -130,8 +130,47 @@ priv fn write_art_instance(mut w: std.json.Writer, source: str, c: glide.Composi
     true
 }
 
-priv fn write_art_shape(mut w: std.json.Writer, f: glide.ArtFrame, shape: glide.Artwork) -> bool {
-    match shape {
+/// Write the words of the reading or of one label, each with its source. A word
+/// of a label must lie in the statement of that label (`owner`).
+priv fn write_words(mut w: std.json.Writer, source: str, c: glide.Composition, words: Vec<glide.Words>,
+                    limit: u64, owner: Option<glide.Span> = .None) -> Option<str> {
+    let joined = ""
+    w.key("words")
+    w.begin_array()
+    for part in words {
+        if !trace_span(source, part.span) || part.text.len > limit - joined.len { return .None }
+        if owner is .Some(line) && !within_span(part.span, line) { return .None }
+        joined.push(part.text)
+        w.begin_object()
+        w.field_str("text", part.text)
+        write_span(mut w, part.span)
+        if part.decision is .Some(binding) {
+            if !word_in_decision(part, binding) || !write_decision_use(mut w, source, c, binding) { return .None }
+        }
+        if part.term is .Some(link) {
+            if part.cell is .Some(_) { return .None }
+            let model = c.sample ?? return .None
+            let i = model.find(link.name) ?? return .None
+            if part.text != glide.term_text(model.terms[i]) { return .None }
+            w.key("term")
+            if !write_model_ref(mut w, source, model, link, part.span, model.terms.len()) { return .None }
+        }
+        if part.cell is .Some(cell) {
+            // Equal readings can come from different fields. Match the
+            // written reference and its resolved text as well as the address.
+            let field = "{${c.pick.name}.${cell.column}}"
+            if cell.key != c.pick.key || source[part.span.start..part.span.end] != field { return .None }
+            w.key("cell")
+            if !write_cell_ref(mut w, c.table, cell, .Some(part.text.clone())) { return .None }
+        }
+        w.end_object()
+    }
+    w.end_array()
+    .Some(joined)
+}
+
+priv fn write_art_shape(mut w: std.json.Writer, source: str, c: glide.Composition, f: glide.ArtFrame, m: glide.ArtMark) -> bool {
+    match m.shape {
         .Line { a, b, width } => {
             if !art_size(width) || !art_position(mut w, "a", a) || !art_position(mut w, "b", b) { return false }
             w.field_str("kind", "line")
@@ -148,13 +187,17 @@ priv fn write_art_shape(mut w: std.json.Writer, f: glide.ArtFrame, shape: glide.
             w.field_str("kind", "circle")
             w.field_f64("radius", radius)
         }
-        .Label { text, at, offset, size } => {
+        .Label { words, at, offset, size } => {
+            let text = glide.words_text(words)
             if text.len > glide.MAX_CELL_TEXT || !glide.nonblank_text(text) || !art_size(size) ||
                !art_position(mut w, "at", at) || !art_position(mut w, "offset", offset) { return false }
             if glide.art_baseline(at, offset, f.width, f.height) is .None { return false }
             w.field_str("kind", "text")
             w.field_str("text", text)
             w.field_f64("size", size)
+            // A plain label reads nothing. Its output has no words.
+            if words.find_index(|part| part.term is .Some(_) || part.cell is .Some(_)) is .Some(_) &&
+               write_words(mut w, source, c, words, glide.MAX_CELL_TEXT, .Some(m.statement)) is .None { return false }
         }
     }
     true
@@ -199,7 +242,7 @@ priv fn write_art_items(mut w: std.json.Writer, source: str, c: glide.Compositio
         w.begin_object()
         if !write_art_path(mut w, source, f, m.path, m.parent, m.span, m.statement, m.links) ||
            !write_model_links(mut w, source, c, m.terms, m.statement) ||
-           !write_art_ink(mut w, source, c, "ink", m.ink) || !write_art_shape(mut w, f, m.shape) { return false }
+           !write_art_ink(mut w, source, c, "ink", m.ink) || !write_art_shape(mut w, source, c, f, m) { return false }
         w.end_object()
     }
     w.end_array()
@@ -241,37 +284,7 @@ priv fn write_art_details(mut w: std.json.Writer, source: str, c: glide.Composit
         w.end_object()
     }
     w.end_array()
-    let caption = ""
-    w.key("words")
-    w.begin_array()
-    for part in c.words {
-        if !trace_span(source, part.span) || part.text.len > 4096 - caption.len { return false }
-        caption.push(part.text)
-        w.begin_object()
-        w.field_str("text", part.text)
-        write_span(mut w, part.span)
-        if part.decision is .Some(binding) {
-            if !word_in_decision(part, binding) || !write_decision_use(mut w, source, c, binding) { return false }
-        }
-        if part.term is .Some(link) {
-            if part.cell is .Some(_) { return false }
-            let model = c.sample ?? return false
-            let i = model.find(link.name) ?? return false
-            if part.text != glide.term_text(model.terms[i]) { return false }
-            w.key("term")
-            if !write_model_ref(mut w, source, model, link, part.span, model.terms.len()) { return false }
-        }
-        if part.cell is .Some(cell) {
-            // Equal readings can come from different fields. Match the
-            // written reference and its resolved text as well as the address.
-            let field = "{${c.pick.name}.${cell.column}}"
-            if cell.key != c.pick.key || source[part.span.start..part.span.end] != field { return false }
-            w.key("cell")
-            if !write_cell_ref(mut w, c.table, cell, .Some(part.text.clone())) { return false }
-        }
-        w.end_object()
-    }
-    w.end_array()
+    let caption = write_words(mut w, source, c, c.words, glide.MAX_READING) ?? return false
     w.field_str("caption", caption)
     true
 }

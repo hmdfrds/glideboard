@@ -120,11 +120,11 @@ priv fn label_overlap(a: ArtBox, b: ArtBox) -> bool {
 /// A caption cannot float across two backgrounds. Paint a solid panel
 /// behind each label, and refuse it if the panel would hide another label.
 priv fn place_label(f: ArtFrame, tile: ArtTile, plan: PrintSize, index: u64, ink: u32, prior: u64) -> Option<ArtLabel> {
-    let .Label { text, at, offset, size } = f.marks[index].shape else { return .None }
+    let .Label { words, at, offset, size } = f.marks[index].shape else { return .None }
     if !drawing_position(at) || !drawing_position(offset) || !label_contrast(ink, tile.ground) { return .None }
     let scale = label_projection(plan, size) ?? return .None
     let point = art_baseline(at, offset, f.width, f.height) ?? return .None
-    let advance = label_advance(text) ?? return .None
+    let advance = label_advance(words_text(words)) ?? return .None
     let p = Position { x: point.x * tile.factor, y: point.y * tile.factor }
     let box = label_backing(scale, at, offset, p, advance, tile.bounds) ?? return .None
     for i in 0..prior { if label_overlap(box, tile.labels[i].bounds) { return .None } }

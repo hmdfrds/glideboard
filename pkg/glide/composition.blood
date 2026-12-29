@@ -34,7 +34,8 @@ pub enum Artwork {
     Line { a: Position, b: Position, width: f64 }
     Quad { a: Position, control: Position, b: Position, width: f64 }
     Disc { centre: Position, radius: f64 }
-    Label { text: str, at: Position, offset: Position, size: f64 }
+    /// A plain label is one word without a source. Read the text with words_text.
+    Label { words: Vec<Words>, at: Position, offset: Position, size: f64 }
 }
 pub struct ArtMark {
     terms: Vec<SampleRef> = []
@@ -60,11 +61,7 @@ pub struct Composition {
 }
 
 pub fn Composition.ok(c: Composition) -> bool { c.errors.len() == 0 && c.frames.len() > 0 }
-pub fn Composition.caption(c: Composition) -> str {
-    let text = ""
-    for word in c.words { text.push(word.text) }
-    text
-}
+pub fn Composition.caption(c: Composition) -> str { words_text(c.words) }
 
 priv fn same_inputs(c: Composition) -> bool {
     same_rows(c.rows, c.table, c.pick, c.initial, c.words) && c.applied == c.sample

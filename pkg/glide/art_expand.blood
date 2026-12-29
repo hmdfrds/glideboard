@@ -56,7 +56,9 @@ priv fn expand_block(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>,
             } else if !expand_call(spec, scope, item, call, mut frame, mut labelled, mut left, mut errors) { return false }
             continue
         }
-        if !charge(mut left, 1, item.name.span, mut errors) { return false }
+        // A plain label has one run. Without this charge 1,024 labels could store 200,000 words.
+        let cost = if item.shape is .Label { runs, .. } { runs.len() } else { 1u64 }
+        if !charge(mut left, cost, item.name.span, mut errors) { return false }
         if item.shape is .Anchor(point) {
             let .Some(position) = resolve_art_point(spec, scope, point, frame, mut errors) else { return false }
             frame.anchors.push(ExposedPoint { path: named_path(scope, item.name.text), parent: scope.path.clone(),

@@ -16,11 +16,16 @@ priv fn whole(token: str, limit: u64) -> Option<u64> {
     .Some(n)
 }
 
-/// A say sentence interprets braces. A literal label does not.
+/// A say sentence interprets braces. A plain label must not hold any.
 priv fn quote(value: str, caption: bool) -> str {
     let escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
     let words = if caption { escaped.replace("{", "{{").replace("}", "}}") } else { escaped.clone() }
     "\"$words\""
+}
+
+/// Only a label with a brace needs `say`. All other drawings keep their bytes.
+priv fn label_quote(value: str) -> str {
+    if value.contains("{") || value.contains("}") { "say ${quote(value, true)}" } else { quote(value, false) }
 }
 
 priv fn draft(args: Vec<str>) -> Draft {
