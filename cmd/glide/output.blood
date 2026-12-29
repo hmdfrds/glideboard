@@ -174,10 +174,12 @@ priv fn write_panel(mut w: std.json.Writer, panel: glide.Panel) -> bool {
             w.key("edges")
             w.begin_array()
             for edge in graph.edges {
-                if edge.0 >= graph.nodes.len() || edge.1 >= graph.nodes.len() { return false }
                 w.begin_object()
-                w.field_str("from", graph.nodes[edge.0].name)
-                w.field_str("to", graph.nodes[edge.1].name)
+                w.field_str("from", graph.nodes[edge.from.node].name)
+                w.field_str("to", graph.nodes[edge.to.node].name)
+                write_span(mut w, edge.from.span, "from_span")
+                write_span(mut w, edge.arrow_span, "arrow_span")
+                write_span(mut w, edge.to.span, "to_span")
                 w.end_object()
             }
             w.end_array()
@@ -187,8 +189,37 @@ priv fn write_panel(mut w: std.json.Writer, panel: glide.Panel) -> bool {
     true
 }
 
-priv fn inspection(doc: glide.Document, pic: glide.Picture) -> Option<str> {
-    if !doc.ok() || !pic.ok() { return .None }
+/// Token spelling alone cannot distinguish two identical arrows. Compare
+/// each occurrence in its original panel before either format indexes nodes.
+priv fn same_chain(original: glide.Graph, shown: glide.Graph) -> bool {
+    if original.nodes.len() != shown.nodes.len() || original.edges.len() != shown.edges.len() { return false }
+    for i in 0..shown.nodes.len() {
+        if shown.nodes[i].name != original.nodes[i].name || shown.nodes[i].span != original.nodes[i].span { return false }
+    }
+    for i in 0..shown.edges.len() {
+        let edge = shown.edges[i]
+        if edge.from.node >= shown.nodes.len() || edge.to.node >= shown.nodes.len() || edge != original.edges[i] { return false }
+    }
+    true
+}
+
+priv fn same_panel(block: glide.Block, panel: glide.Panel) -> bool {
+    if block.span != panel.span { return false }
+    match panel.output {
+        .Caption { .. } => block.content is .Caption(_)
+        .Drawing(_) => block.content is .Drawing(_)
+        .Chain(graph) => block.content is .Chain(original) && same_chain(original, graph)
+    }
+}
+
+priv fn inspection(source: str, pic: glide.Picture, text: bool = false) -> Option<str> {
+    if !pic.ok() { return .None }
+    let doc = glide.read(source)
+    if !doc.ok() || doc.blocks.len() != pic.panels.len() { return .None }
+    for i in 0..doc.blocks.len() {
+        if !same_panel(doc.blocks[i], pic.panels[i]) { return .None }
+    }
+    if text { return .Some(show_reading(pic)) }
     let w = response(true)
     w.field_str("scene", pic.scene)
     w.key("scenes")

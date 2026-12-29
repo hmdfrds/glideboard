@@ -36,8 +36,10 @@ test "plain reading names both the source and the temporary choice" {
     let s = glide.Selection { scene: "later", preview: .Some(glide.Setting { name: "east", value: 4000 }) }
     let pic = glide.evaluate(doc, s)
     assert pic.ok()
-    let reading = show_reading(pic)
+    let .Some(reading) = inspection(doc.source, pic, true) else { assert false; return }
     assert reading.contains("east = 4 m  (preview)") && reading.contains("[0..5 step 0.5]")
     assert reading.contains("later  4:") && reading.contains("west = 1 m") && reading.contains("base  3:")
-    assert reading.contains("Now 4 m.") && reading.contains("seed → leaf")
+    assert reading.contains("Now 4 m.") && reading.contains("seed → leaf  ·  line 6")
+    let graph = std.json.Value.parse(schema())?.get("graph")?.as_str()?
+    assert graph.contains("from_span") && graph.contains("arrow_span") && graph.contains("to_span")
 }

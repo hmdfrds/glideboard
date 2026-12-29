@@ -15,16 +15,16 @@ pub fn graph_layers(graph: Graph) -> Option<Vec<GraphSpot>> {
     let n = graph.nodes.len()
     if n == 0 || n > 32 || graph.edges.len() == 0 || graph.edges.len() > 64 { return .None }
     for edge in graph.edges {
-        if edge.0 >= n || edge.1 >= n { return .None }
+        if edge.from.node >= n || edge.to.node >= n { return .None }
     }
     let spots: Vec<GraphSpot> = []
     for _i in 0..n { spots.push(GraphSpot {}) }
     for pass in 0..n {
         let changed = false
         for edge in graph.edges {
-            let next = spots[edge.0].level + 1
-            if next > spots[edge.1].level {
-                spots[edge.1].level = next
+            let next = spots[edge.from.node].level + 1
+            if next > spots[edge.to.node].level {
+                spots[edge.to.node].level = next
                 changed = true
             }
         }
@@ -45,15 +45,16 @@ pub fn graph_layers(graph: Graph) -> Option<Vec<GraphSpot>> {
     }
     for i in 0..graph.edges.len() {
         let edge = graph.edges[i]
-        let a = spots[edge.0]
-        let b = spots[edge.1]
+        let a = spots[edge.from.node]
+        let b = spots[edge.to.node]
         if b.level != a.level + 1 { return .None }
         for j in 0..i {
             let other = graph.edges[j]
-            let c = spots[other.0]
-            let d = spots[other.1]
+            let c = spots[other.from.node]
+            let d = spots[other.to.node]
             if a.level != c.level { continue }
-            if edge.0 == other.0 && edge.1 == other.1 { return .None }
+            // Distinct mentions of one connection would draw on top of each other.
+            if edge.from.node == other.from.node && edge.to.node == other.to.node { return .None }
             if (a.slot < c.slot && b.slot > d.slot) || (a.slot > c.slot && b.slot < d.slot) { return .None }
         }
     }
@@ -119,8 +120,8 @@ priv fn graph_diagram(graph: Graph, width: u64, tint: str, mut svg: str) -> Opti
         }
     }
     for edge in graph.edges {
-        let a = spots[edge.0]
-        let b = spots[edge.1]
+        let a = spots[edge.from.node]
+        let b = spots[edge.to.node]
         if down {
             let start = a.x + 14 * b.slot - 7 * (b.peers - 1)
             let end = b.x + 14 * a.slot - 7 * (a.peers - 1)
@@ -147,8 +148,8 @@ priv fn graph_list(graph: Graph, width: u64, tint: str, mut svg: str) -> Option<
     let offset = 20 + w / 2
     let top = 4u64
     for edge in graph.edges {
-        let a = graph.nodes[edge.0].name
-        let b = graph.nodes[edge.1].name
+        let a = graph.nodes[edge.from.node].name
+        let b = graph.nodes[edge.to.node].name
         let extra = (std.num.max(a.len, b.len) - 1) / cols
         let h = 40 + 18 * extra
         if top + h + 4 > 16384 { return .None }
@@ -175,17 +176,17 @@ priv fn graph_svg(graph: Graph, dark: bool, width: u64) -> Option<(str, u64)> {
         seen.push(false)
     }
     for edge in graph.edges {
-        if edge.0 >= n || edge.1 >= n { return .None }
-        seen[edge.0] = true
-        seen[edge.1] = true
+        if edge.from.node >= n || edge.to.node >= n { return .None }
+        seen[edge.from.node] = true
+        seen[edge.to.node] = true
     }
     for used in seen { if !used { return .None } }
     let ink = ink_hex(dark, "ink")
     let tint = ink_hex(dark, "teal")
     let svg = "<g fill=\"$ink\" font-family=\"Consolas, monospace\" font-size=\"15\" text-anchor=\"middle\"><desc>"
     for edge in graph.edges {
-        let a = escape_xml(graph.nodes[edge.0].name)
-        let b = escape_xml(graph.nodes[edge.1].name)
+        let a = escape_xml(graph.nodes[edge.from.node].name)
+        let b = escape_xml(graph.nodes[edge.to.node].name)
         svg.push("$a to $b. ")
     }
     svg.push("</desc>")

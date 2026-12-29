@@ -27,18 +27,69 @@ test "input and scene literals retain their spelling and byte positions" {
 }
 
 test "comments join chains while blanks and other statements end them" {
-    let doc = syntax_fixture("glide 1\nwarp -> loom -> cloth\n# same graph\nweft->loom\n  \nloom -> frame\nsay = input 1 in 0..2 step 1\nscene -> say")
+    let doc = syntax_fixture("\u{feff}glide 1\nwarp -> loom -> cloth\n# same graph\nweft->loom\n  \nloom -> frame\nsay = input 1 in 0..2 step 1\nscene -> say")
     if !doc.ok() || doc.blocks.len() != 3 || doc.facts.len() != 1 { assert false; return }
     let .Chain(g) = doc.blocks[0].content else { assert false; return }
     if g.nodes.len() != 4 || g.edges.len() != 3 { assert false; return }
     assert g.nodes[0].name == "warp" && g.nodes[1].name == "loom"
     assert g.nodes[2].name == "cloth" && g.nodes[3].name == "weft"
-    assert g.edges[0].0 == 0 && g.edges[0].1 == 1
-    assert g.edges[1].0 == 1 && g.edges[1].1 == 2
-    assert g.edges[2].0 == 3 && g.edges[2].1 == 1
+    assert g.edges[0].from.node == 0 && g.edges[0].to.node == 1
+    assert g.edges[1].from.node == 1 && g.edges[1].to.node == 2
+    assert g.edges[2].from.node == 3 && g.edges[2].to.node == 1
+    assert g.edges[0].to == g.edges[1].from
+    assert g.edges[0].to.span == Span { start: 19, end: 23, line: 2, column: 9 }
+    assert g.edges[2].to.span == Span { start: 52, end: 56, line: 4, column: 7 }
     assert doc.blocks[1].content is .Chain(b) && b.nodes.len() == 2 && b.nodes[0].name == "loom"
     assert doc.blocks[2].content is .Chain(c) && c.nodes.len() == 2 && c.nodes[0].name == "scene"
     assert doc.facts[0].grid is .Some(grid) && grid.step.unit == "" && grid.domain.unit == ""
+}
+
+test "equal links on separate lines keep both sets of mentions" {
+    let doc = syntax_fixture("glide 1\r\n# Café\r\na -> b\r\na -> b")
+    if !doc.ok() || doc.blocks.len() != 1 { assert false; return }
+    let .Chain(g) = doc.blocks[0].content else { assert false; return }
+    if g.nodes.len() != 2 || g.edges.len() != 2 { assert false; return }
+    let first = g.edges[0]
+    let second = g.edges[1]
+    assert first.from.node == 0 && first.to.node == 1 && second.from.node == 0 && second.to.node == 1
+    assert g.nodes[0].span == first.from.span && g.nodes[1].span == first.to.span
+    assert first.from.span == Span { start: 18, end: 19, line: 3, column: 1 }
+    assert first.arrow_span == Span { start: 20, end: 22, line: 3, column: 3 }
+    assert first.to.span == Span { start: 23, end: 24, line: 3, column: 6 }
+    assert second.from.span == Span { start: 26, end: 27, line: 4, column: 1 }
+    assert second.arrow_span == Span { start: 28, end: 30, line: 4, column: 3 }
+    assert second.to.span == Span { start: 31, end: 32, line: 4, column: 6 }
+}
+
+test "each inner mention ends one edge and starts the next" {
+    let doc = syntax_fixture("glide 1\r\n# Café\r\na -> b -> a -> b")
+    if !doc.ok() || doc.blocks.len() != 1 { assert false; return }
+    let .Chain(g) = doc.blocks[0].content else { assert false; return }
+    if g.nodes.len() != 2 || g.edges.len() != 3 { assert false; return }
+    assert g.edges[0].from.node == 0 && g.edges[0].to.node == 1
+    assert g.edges[2].from.node == 0 && g.edges[2].to.node == 1
+    assert g.edges[0].to == g.edges[1].from && g.edges[1].to == g.edges[2].from
+    assert g.edges[0].from.span == Span { start: 18, end: 19, line: 3, column: 1 }
+    assert g.edges[0].arrow_span == Span { start: 20, end: 22, line: 3, column: 3 }
+    assert g.edges[1].from.span == Span { start: 23, end: 24, line: 3, column: 6 }
+    assert g.edges[1].arrow_span == Span { start: 25, end: 27, line: 3, column: 8 }
+    assert g.edges[1].to.span == Span { start: 28, end: 29, line: 3, column: 11 }
+    assert g.edges[2].arrow_span == Span { start: 30, end: 32, line: 3, column: 13 }
+    assert g.edges[2].to.span == Span { start: 33, end: 34, line: 3, column: 16 }
+}
+
+test "two self links share only their middle mention after a UTF-8 comment" {
+    let doc = syntax_fixture("glide 1\r\n# é🪶\r\na->a->a")
+    if !doc.ok() || doc.blocks.len() != 1 { assert false; return }
+    let .Chain(g) = doc.blocks[0].content else { assert false; return }
+    if g.nodes.len() != 1 || g.edges.len() != 2 { assert false; return }
+    for edge in g.edges { assert edge.from.node == 0 && edge.to.node == 0 }
+    assert g.edges[0].from.span == Span { start: 19, end: 20, line: 3, column: 1 }
+    assert g.edges[0].arrow_span == Span { start: 20, end: 22, line: 3, column: 2 }
+    assert g.edges[0].to.span == Span { start: 22, end: 23, line: 3, column: 4 }
+    assert g.edges[0].to == g.edges[1].from
+    assert g.edges[1].arrow_span == Span { start: 23, end: 25, line: 3, column: 5 }
+    assert g.edges[1].to.span == Span { start: 25, end: 26, line: 3, column: 7 }
 }
 
 test "a frame consumes only the lines through its closing brace" {

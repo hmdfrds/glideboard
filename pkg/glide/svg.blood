@@ -204,9 +204,9 @@ priv fn svg_frame(mut page: SvgPage, pic: Picture, frame: Canvas, index: u64) ->
 
 priv fn svg_chain(mut page: SvgPage, graph: Graph) -> bool {
     for node in graph.nodes { if !valid_name(node.name) { return false } }
-    for pair in graph.edges {
-        if pair.0 >= graph.nodes.len() || pair.1 >= graph.nodes.len() { return false }
-        page.description.push("${graph.nodes[pair.0].name} to ${graph.nodes[pair.1].name}. ")
+    for edge in graph.edges {
+        if edge.from.node >= graph.nodes.len() || edge.to.node >= graph.nodes.len() { return false }
+        page.description.push("${graph.nodes[edge.from.node].name} to ${graph.nodes[edge.to.node].name}. ")
     }
     let .Some(group) = graph_svg(graph, page.dark, page.inner) else { return false }
     if group.1 == 0 || group.1 > SVG_HEIGHT || group.0.len > SVG_BYTES { return false }
