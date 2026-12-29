@@ -60,7 +60,7 @@ test "anchors and stroke endpoints retain literal and referenced points" {
     assert centre.anchor == "tip" && radius == 2500
 }
 
-test "labels keep escaped quotes, refuse braces and only accept numeric offsets" {
+test "labels keep escaped quotes, read braces and only accept numeric offsets" {
     let source = "tag = text \"水 \\\"row.a\\\"\" at bud . tip offset (-2,4) size 13 fill ink"
     let .Some(tag) = art_line_example(source) else { assert false; return }
     let .Label { runs, at, offset, size, ink, .. } = tag.shape else { assert false; return }
@@ -70,11 +70,14 @@ test "labels keep escaped quotes, refuse braces and only accept numeric offsets"
     let .Some(plain) = art_line_example("tag = text \"seed\" at (0,0) size 9 fill ink") else { assert false; return }
     let .Label { offset: zero, .. } = plain.shape else { assert false; return }
     assert zero.x == 0 && zero.y == 0 && zero.span == Span {}
-    art_line_problem("x = text \"see {a.b}\" at (1,2) size 8 fill ink", "label_braces", "{")
-    art_line_problem("x = text \"b}}\" at (1,2) size 8 fill ink", "label_braces", "}")
+    let .Some(reads) = art_line_example("x = text \"see {a.b} }}\" at (1,2) size 8 fill ink") else { assert false; return }
+    let .Label { runs: parts, .. } = reads.shape else { assert false; return }
+    assert parts.len() == 3 && parts[0].text == "see " && parts[1].fact == "a.b" && parts[2].text == " }"
+    art_line_problem("x = text \"b}\" at (1,2) size 8 fill ink", "caption_syntax", "}")
+    art_line_problem("x = text \"b{\" at (1,2) size 8 fill ink", "caption_unclosed", "{")
     art_line_problem("x = text name at (1,2) size 8 fill ink", "cell_text", "name")
     art_line_problem("x = text", "cell_text", "")
-    art_line_problem("x = text \"a\\n\" at (1,2) size 8 fill ink", "cell_escape", "\\")
+    art_line_problem("x = text \"a\\n\" at (1,2) size 8 fill ink", "caption_escape", "\\")
     art_line_problem("x = text \"a\" at a.b offset c.d size 9 fill ink", "syntax_expected", "c")
     art_line_problem("x = text \"a\" at (0,0) size -1 fill ink", "art_size", "-1")
 }

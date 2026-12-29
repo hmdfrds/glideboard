@@ -123,36 +123,24 @@ priv fn take_art_size(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnosti
     .Some(n)
 }
 
-/// `text "..."` is literal and holds no braces. The word `say` before the quotes
-/// gives braces the meaning they have in the reading (docs/label-values.md).
+/// A label is a short reading with a place. Braces mean here what they mean there (docs/label-values.md).
 priv fn label_runs(tokens: Vec<Token>, mut at: u64, mut left: u64, mut errors: Vec<Diagnostic>) -> Option<Vec<Run>> {
-    let reads = at < tokens.len() && tokens[at].text == "say"
-    if reads { at += 1 }
-    if at >= tokens.len() {
+    if at >= tokens.len() || tokens[at].kind != Kind.Quoted {
         report(mut errors, cursor_span(tokens, at), "cell_text", "Expected a quoted label.")
         return .None
     }
     let quoted = tokens[at]
     at += 1
-    if !reads {
-        let text = cell_words(quoted, mut errors) ?? return .None
-        if !nonblank_text(text) {
-            report(mut errors, quoted.span, "empty_label", "Write a nonblank label.")
-            return .None
-        }
-        // Braces were drawn as typed here once. Reading them now would change such a label without a word.
-        let raw: view str = quoted.text
-        for i in 0..raw.len {
-            if raw.byte(i) != '{' && raw.byte(i) != '}' { continue }
-            report(mut errors, caption_span(quoted.span, i, i + 1), "label_braces",
-                   "Write 'text say' before these quotes. Then a name in braces shows its value, and a doubled brace shows one brace.")
-            return .None
-        }
-        return .Some([Run { span: quoted.span, text }])
-    }
+    // The line has paid for its first run, as in the expansion.
+    let room = left + 1
     let known = errors.len()
-    let runs = parse_caption_mode(quoted, true, mut left, mut errors, true)
+    let runs = parse_caption_mode(quoted, true, mut room, mut errors, true)
     if errors.len() > known { return .None }
+    if runs.find_index(|run| run.fact != "" || nonblank_text(run.text)) is .None {
+        report(mut errors, quoted.span, "empty_label", "Write a nonblank label.")
+        return .None
+    }
+    left = room
     .Some(runs)
 }
 

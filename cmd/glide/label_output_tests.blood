@@ -2,9 +2,9 @@ namespace glidecli
 
 priv fn gauge_pair() -> str {
     let s = "glide trial 1\n# café\nrows tank(left cm, right cm) {\n a 4 4\n b 7 +4.000\n}\npick view from tank at a\n"
-    s.push("drive level = 4 cm in 4..7 cm step 1 cm\npart tag() {\n note = text say \"Left {view.left}\" at (0,0) size 14 fill ink\n}\n")
+    s.push("drive level = 4 cm in 4..7 cm step 1 cm\npart tag() {\n note = text \"Left {view.left}\" at (0,0) size 14 fill ink\n}\n")
     s.push("frame 300 120 fill paper {\n west = tag() at (75,40)\n east = tag() at (225,40)\n")
-    s.push(" now = text say \"{level}\" at (75,90) size 14 fill ink\n marks = text \"4 cm\" at (225,90) size 14 fill ink\n}\n")
+    s.push(" now = text \"{level}\" at (75,90) size 14 fill ink\n marks = text \"4 cm\" at (225,90) size 14 fill ink\n}\n")
     s.push("say \"{view.left} and {level}.\"")
     s
 }
@@ -60,7 +60,8 @@ test "two equal cells look the same and stay two sources" {
         let .Some(raw) = art_inspection(source, c, true) else { assert false; return }
         let mark = std.json.Value.parse(raw)?.get("frames")?.at(0)?.get("marks")?.at(0)?
         assert mark.get("text")?.as_str() == .Some("Left 4 cm")
-        assert mark.get("words")?.at(1)?.get("cell")?.get("column")?.as_str() == .Some(column)
+        let .Some(name) = mark.get("words")?.at(1)?.get("cell")?.get("column")?.as_str() else { assert false; return }
+        assert name == column
     }
 }
 
@@ -92,8 +93,20 @@ test "inspect tells a missing cell from the same words typed in the table" {
         assert mark.get("text")?.as_str() == .Some("Left not recorded")
         let cell = mark.get("words")?.at(1)?.get("cell")?
         assert cell.get("key")?.as_str() == .Some("a") && cell.get("column")?.as_str() == .Some("left")
-        assert result.get("table")?.get("rows")?.at(0)?.get("cells")?.at(0)?.get("kind")?.as_str() == .Some(kind)
+        let .Some(found) = result.get("table")?.get("rows")?.at(0)?.get("cells")?.at(0)?.get("kind")?.as_str() else { assert false; return }
+        assert found == kind
     }
+}
+
+test "a cell in the form of a reference is reported as its own text" {
+    let src = gauge_pair().replace("left cm,", "left text,").replace(" a 4 4", " a \"{level}\" 4").replace(" b 7 ", " b \"7\" ")
+    let c = glide.compose(src, glide.RowPick {})
+    let .Some(raw) = art_inspection(src, c, true) else { assert false; return }
+    let result = std.json.Value.parse(raw)?
+    let mark = result.get("frames")?.at(0)?.get("marks")?.at(0)?
+    assert mark.get("text")?.as_str() == .Some("Left {level}") && result.get("caption")?.as_str() == .Some("{level} and 4 cm.")
+    let word = mark.get("words")?.at(1)?
+    assert word.get_view("term") is .None && word.get("cell")?.get("column")?.as_str() == .Some("left")
 }
 
 test "the label example of the catalog draws" {

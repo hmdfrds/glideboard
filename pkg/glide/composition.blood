@@ -34,7 +34,7 @@ pub enum Artwork {
     Line { a: Position, b: Position, width: f64 }
     Quad { a: Position, control: Position, b: Position, width: f64 }
     Disc { centre: Position, radius: f64 }
-    /// A plain label is one word without a source. Read the text with words_text.
+    /// Typed words alone are one word without a source. Read the text with words_text.
     Label { words: Vec<Words>, at: Position, offset: Position, size: f64 }
 }
 pub struct ArtMark {

@@ -20,35 +20,36 @@ One input reaches three places. The typed label has no input.
 ## Write it
 
 ```text
-rain = text say "Rain {depth}" at (160,63) size 18 fill teal
+rain = text "Rain {depth}" at (160,63) size 18 fill teal
 marks = text "4 marks" at (160,99) size 14 fill ink
 ```
 
-Quotes directly after `text` are literal and hold no braces. Put `say` before the quotes and they read values, with the same rules as the reading at the end of the file. If you forget `say`, the reader points at the brace and tells you.
+A label reads values by the same rules as the reading at the end of the file.
 
 - `{depth}` is the input or a calculation of the [model](models.md). `{view.depth}` is a cell of the [picked row](observations.md). `{{` and `}}` are braces.
 - The number format, the units and the words “not recorded” are those of the reading. A missing cell never shows as zero.
 - To show an input without its unit, write a calculation such as `let high = finish / 1 m` and use `{high}`. A cell always has the unit of its column.
 - The count or the index of a part is not a value here.
+- A value is filled in once. If a cell holds the text `{depth}`, the label shows {depth}, also when an input has that name.
 
-Every row is checked, also the ones you did not pick. The text can have 256 bytes, the same as a typed label. An error names the row whose words are too long or blank. In a part that is never drawn, the names are checked, but not the length or a blank value.
+Every row is checked, also the ones you did not pick. The text can have 256 bytes. An error names the row whose words are too long or blank. In a part that is never drawn, the names are checked, but not the length or a blank value.
 
 A longer value can need more room than the one you see. The [placement check](inspect-composition.md#compare-the-printed-result) refuses a label that does not fit instead of cutting it off. That happens in `render` and in the viewer. `check` and `inspect` still accept the file. Try the longest value.
 
-## Convert an old label with braces
+## Show a brace
 
-Before this form existed, a plain label drew its braces as typed. The reader now refuses such a label instead of guessing. Write `say` and double every brace to get the same drawing.
+Double it. Labels drew single braces as typed before they could read values, so an older file needs this change:
 
-| Old label | New label | Drawn |
+| Before | Now | Drawn |
 |---|---|---|
-| `text "{depth}"` | `text say "{{depth}}"` | {depth} |
-| `text "{{x}}"` | `text say "{{{{x}}}}"` | {{x}} |
+| `text "{depth}"` | `text "{{depth}}"` | {depth} |
+| `text "{{x}}"` | `text "{{{{x}}}}"` | {{x}} |
 
-`glide` writes no file, so the original stays as it is. None of the 184 labels in this repository's trial files has a brace. The [atlas](../examples/atlas) can put a typed title into a label. It converts a title with braces by itself.
+An unchanged `{depth}` shows the value if there is one with this name. Otherwise the reader points at it. None of the 184 labels in this repository's trial files has a brace. The [atlas](../examples/atlas) doubles the braces of a typed title by itself.
 
 ## What can still be wrong
 
-The label and the reading show the same evaluated value. A shape follows it only if its own coordinates read it. A bar with typed coordinates stays where it is beside a label that changed. A number typed into a plain label can go stale, and `inspect` shows such a label without `words`.
+The label and the reading show the same evaluated value. A shape follows it only if its own coordinates read it. A bar with typed coordinates stays where it is beside a label that changed. A typed number can go stale, and `inspect` shows such a label without `words`.
 
 ## Follow it
 
@@ -61,25 +62,22 @@ In `glide inspect` a label that reads values has `words`, in the same form as th
 | Warn about digits in a typed label | Flags “4 marks”, which is right, and links nothing. In the 24 trial files of this repository 80 of 184 labels have a digit | No |
 | `text {depth}` | One value alone. “Rain 7 cm” needs a second label beside it | No |
 | `text "Rain " {depth}` | Works. It is a second way to mix words and values beside the one of the reading | No |
-| `text "Rain {depth}"`, all labels read braces | Works and is the shortest. An old label `{depth}` beside an input `depth` would show the value without a word | No |
 | `text ("Rain {depth}")` | Works. Parentheses hold positions everywhere else, and they look optional | No |
-| `say "Rain {depth}"` without `text` | Works. `say` would be a mark and could still be the name of a part | Close |
-| A new first line | Every file would need a conversion, although no label in ours has a brace | No |
-| `text say "Rain {depth}"`, braces refused without `say` | One word tells literal from read. It uses the reading's own parser, and no old label changes in silence | Yes |
+| `text say "Rain {depth}"`, braces refused without `say` | Works. It finds a forgotten `say`, a mistake that only this form makes possible | No |
+| `text "Rain {depth}"` | The shortest. One rule for braces in every sentence of the file | Yes |
 
-What the refusal adds, on the same labels in a file with an input `depth`:
+`say` came first, to keep an old `{depth}` from changing in silence. The project keeps no compatibility before a stable release ([#182](https://github.com/hmdfrds/glideboard/issues/182)), so that reason is gone. The same labels in a file with an input `depth`:
 
-| Plain label | Braces drawn as typed | Braces refused |
+| Label | With `say` | One rule |
 |---|---|---|
-| `text "Rain {depth}"`, `say` forgotten | Draws “Rain {depth}”. `check` reports nothing, and only a look at the picture shows it | Error at the brace, with the fix |
-| `text "{depth}"`, meant as typed | Draws {depth} | Error at the brace. The conversion draws the same |
-| `text "4 marks"` | Draws “4 marks” | The same |
+| `text "Rain {depth}"` | Error at the brace, with a hint | Rain 7 cm |
+| `text "Rain {dept}"` | Error at the brace, with a hint | Error at `{dept}`, no such value |
+| `text "{depth}"`, braces wanted | Error at the brace, with a hint | 7 cm. Write `{{depth}}` |
+| `text "4 marks"` | 4 marks | 4 marks |
 
-The price is one edit for each old label that really wants a brace. The gain is that `check` finds a forgotten `say`, which matters most when a program writes the file.
+The price is the third row: an author who wants braces around the name of a real value sees the value instead, as in the reading.
 
-Python marks such a string [with a letter before the quotes](https://peps.python.org/pep-0498/) and keeps the plain form literal. D2 decides by [the kind of quotes](https://d2lang.com/tour/vars): only single quotes keep a reference as typed. Here a plain string with a brace is an error, because it is either an old label or a forgotten `say`.
-
-Nobody has yet compared how authors get on with `say`. Leaving it out is an error with a hint, so no wrong drawing follows. The first line still says `trial`. If one grammar replaces the three formats, that is the moment to let every quoted sentence read values and to drop `say`.
+Python marks a string that reads values [with a letter before the quotes](https://peps.python.org/pep-0498/), because its other strings must stay as they are. D2 reads values [in every string without single quotes](https://d2lang.com/tour/vars). This form is closer to D2.
 
 The older [graph](glide.md) and [observation](observations.md) formats have no labels to place. Their numbers come from the caption, and an observation plot has [numbers at the ends of its scales](plot-axes.md). They do not get this form. Reconsider if a drawing in one of them needs a note that neither can give.
 

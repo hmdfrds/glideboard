@@ -195,7 +195,7 @@ priv fn write_art_shape(mut w: std.json.Writer, source: str, c: glide.Compositio
             w.field_str("kind", "text")
             w.field_str("text", text)
             w.field_f64("size", size)
-            // A plain label reads nothing. Its output has no words.
+            // Typed words alone read nothing. Their output has no words.
             if words.find_index(|part| part.term is .Some(_) || part.cell is .Some(_)) is .Some(_) &&
                write_words(mut w, source, c, words, glide.MAX_CELL_TEXT, .Some(m.statement)) is .None { return false }
         }

@@ -9,7 +9,7 @@ frame 240 136 fill paper {
   six = line (25,52) (35,52) stroke ink width 2
   eight = line (25,32) (35,32) stroke ink width 2
   water = line (38,waterY) (94,waterY) stroke teal width 5
-  rain = text say "Rain {depth}" at (160,63) size 18 fill teal
+  rain = text "Rain {depth}" at (160,63) size 18 fill teal
   marks = text "4 marks" at (160,99) size 14 fill ink
 }
 say "The gauge holds {depth} of rain."

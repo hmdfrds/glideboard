@@ -2,7 +2,7 @@ namespace glideview
 
 test "a label that reads the input is painted and named with the value on screen" {
     let source = "glide trial 1\ndrive depth = 4 cm in 4..7 cm step 1 cm\nframe 240 136 fill paper {\n"
-    source.push(" rain = text say \"Rain {depth}\" at (160,63) size 18 fill teal\n")
+    source.push(" rain = text \"Rain {depth}\" at (160,63) size 18 fill teal\n")
     source.push(" marks = text \"4 marks\" at (160,99) size 14 fill ink\n}\nsay \"Gauge.\"")
     for level in [4i64, 7] {
         let c = glide.sample(source, glide.RowPick {}, .Some(glide.Setting { name: "depth", value: level * glide.ONE }))
@@ -21,7 +21,7 @@ test "a label that reads the input is painted and named with the value on screen
 
 test "the whole label is measured, not only its first word" {
     let source = "glide trial 1\nrows log(note text) {\n a \"WORDS\"\n}\npick view from log at a\n"
-    source.push("frame 400 100 fill paper {\n tag = text say \"A {view.note}\" at (200,50) size 14 fill ink\n}\nsay \"One note.\"")
+    source.push("frame 400 100 fill paper {\n tag = text \"A {view.note}\" at (200,50) size 14 fill ink\n}\nsay \"One note.\"")
     // The test font draws a narrow letter wider than the shared estimate.
     for (note, fits) in [("nnnn", true), ("iiiiiiiiiiiiiiiiiiii", false)] {
         let c = glide.compose(source.replace("WORDS", note), glide.RowPick {})

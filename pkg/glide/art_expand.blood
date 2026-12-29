@@ -56,7 +56,7 @@ priv fn expand_block(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>,
             } else if !expand_call(spec, scope, item, call, mut frame, mut labelled, mut left, mut errors) { return false }
             continue
         }
-        // A plain label has one run. Without this charge 1,024 labels could store 200,000 words.
+        // Typed words alone are one run. Without this charge 1,024 labels could store 200,000 words.
         let cost = if item.shape is .Label { runs, .. } { runs.len() } else { 1u64 }
         if !charge(mut left, cost, item.name.span, mut errors) { return false }
         if item.shape is .Anchor(point) {

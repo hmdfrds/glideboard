@@ -408,7 +408,7 @@ def required_text(run, source):
     for n in (255, 256, 257):
         limit = "limit_cell_text" if n > 256 else None
         token = "é".encode() + b"x" * (n - 2)
-        run("inspect", "-", data=data.replace(b"Lock log", token), error=limit)
+        run("inspect", "-", data=data.replace(b"Lock log", token), error="limit_label_text" if n > 256 else None)
         run("inspect", "-", data=data.replace(b'"open")?', b'"open","' + token + b'")?'), error=limit)
     for n in (2047, 2048, 2049):
         run("inspect", "-", data=data.replace(yes, b"a" * n), error="limit_caption" if n > 2048 else None)
