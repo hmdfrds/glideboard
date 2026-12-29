@@ -54,6 +54,22 @@ priv fn formula_cell(tokens: Vec<Token>, table: Table, pick: str, row: u64,
     .None
 }
 
+/// Only a failing operation can add a row diagnostic. Inspect its own
+/// inputs on failure. Earlier subexpressions may use unrelated cells.
+priv fn calculation_row(terms: Vec<SampleTerm>, table: Table, row: u64, cursor: FormulaCursor,
+                        cells: u64, uses: u64, mut errors: Vec<Diagnostic>) {
+    if row >= table.rows.len() || errors.len() == 0 { return }
+    let fault = errors[errors.len() - 1]
+    if fault.code != "formula_range" && fault.code != "division_zero" && fault.code != "sqrt_domain" { return }
+    if cursor.cells.len() == cells {
+        let inputs: Vec<SampleRef> = []
+        for i in uses..cursor.uses.len() { inputs.push(cursor.uses[i].clone()) }
+        if !reads_measurement(terms, inputs) { return }
+    }
+    let record = table.rows[row]
+    report(mut errors, record.span, "calculation_row", "While checking row '${record.key}'.")
+}
+
 priv fn formula_atom(tokens: Vec<Token>, terms: Vec<SampleTerm>, spec: ArtSpec, row: u64,
                      mut cursor: FormulaCursor, depth: u64, mut errors: Vec<Diagnostic>) -> Option<FormulaNumber> {
     let i = cursor.at
@@ -90,9 +106,15 @@ priv fn formula_atom(tokens: Vec<Token>, terms: Vec<SampleTerm>, spec: ArtSpec, 
     }
     if group || call {
         if call { cursor.at += 1 }
+        let cells = cursor.cells.len()
+        let uses = cursor.uses.len()
         let arg = formula_expression(tokens, terms, spec, row, mut cursor, 1, depth + 1, mut errors) ?? return .None
         if !expect_token(tokens, mut cursor.at, ")", mut errors) { return .None }
-        if call { return formula_call(t, arg, mut errors) }
+        if call {
+            let answer = formula_call(t, arg, mut errors)
+            if answer is .None { calculation_row(terms, spec.table, row, cursor, cells, uses, mut errors) }
+            return answer
+        }
         return .Some(arg)
     }
     if t.kind != .Name {
@@ -112,6 +134,8 @@ priv fn formula_atom(tokens: Vec<Token>, terms: Vec<SampleTerm>, spec: ArtSpec, 
 priv fn formula_expression(tokens: Vec<Token>, terms: Vec<SampleTerm>, spec: ArtSpec, row: u64,
                            mut cursor: FormulaCursor, minimum: u64, depth: u64,
                            mut errors: Vec<Diagnostic>) -> Option<FormulaNumber> {
+    let cells = cursor.cells.len()
+    let uses = cursor.uses.len()
     let left = formula_atom(tokens, terms, spec, row, mut cursor, depth, mut errors) ?? return .None
     while cursor.at < tokens.len() {
         let op = tokens[cursor.at]
@@ -123,8 +147,19 @@ priv fn formula_expression(tokens: Vec<Token>, terms: Vec<SampleTerm>, spec: Art
         if rank < minimum { break }
         if !formula_charge(mut cursor, op.span, mut errors) { return .None }
         cursor.at += 1
+        let right_cells = cursor.cells.len()
+        let right_uses = cursor.uses.len()
         let right = formula_expression(tokens, terms, spec, row, mut cursor, rank + 1, depth, mut errors) ?? return .None
-        left = formula_binary(op, left, right, mut errors) ?? return .None
+        let .Some(result) = formula_binary(op, left, right, mut errors) else {
+            // A zero divisor depends only on the right operand.
+            if op.text == "/" && right.value == 0.0 {
+                calculation_row(terms, spec.table, row, cursor, right_cells, right_uses, mut errors)
+            } else {
+                calculation_row(terms, spec.table, row, cursor, cells, uses, mut errors)
+            }
+            return .None
+        }
+        left = result
     }
     .Some(left)
 }
@@ -145,16 +180,7 @@ priv fn evaluate_formula(tokens: Vec<Token>, mut s: Sample, mut errors: Vec<Diag
         return false
     }
     let cursor = FormulaCursor { at, work: s.work }
-    let .Some(result) = formula_expression(tokens, s.terms, spec, row, mut cursor, 1, 0, mut errors) else {
-        // Leave the failing operator first. The related key identifies an
-        // unselected measurement even if the author reorders equal rows.
-        if row < spec.table.rows.len() && errors.len() > 0 &&
-           (cursor.cells.len() > 0 || reads_measurement(s.terms, cursor.uses)) {
-            let record = spec.table.rows[row]
-            report(mut errors, record.span, "calculation_row", "While checking row '${record.key}'.")
-        }
-        return false
-    }
+    let result = formula_expression(tokens, s.terms, spec, row, mut cursor, 1, 0, mut errors) ?? return false
     if !finished(tokens, cursor.at, mut errors) { return false }
     let statement = tokens[0].span
     statement.end = tokens[cursor.at - 1].span.end

@@ -122,21 +122,40 @@ test "a measured circle keeps the selected frame and both coordinate uses even o
         let borrowed = good.clone()
         borrowed.frames = other.frames.clone()
         check_measured_seed(source, borrowed, false)
-        // Use only fields available to a caller. Start with an ordinary
-        // drawing that has no measurement or arrow to bind its frame.
-        let fixed = source.replace("p.left", "35").replace("p.top", "35")
+        // The two inputs have the same spans. A fixed formula can
+        // still receive another record's measured geometry by mistake.
+        let fixed = source.replace("p.left", "035.00").replace("p.top", "35.00")
+        assert fixed.len == source.len && fixed != source
         let assembled = glide.compose(fixed, glide.RowPick {})
         assert assembled.ok() && assembled.caption() == good.caption()
         check_measured_seed(fixed, assembled, true)
+        assert assembled.frames == good.frames
+        assembled.frames = other.frames.clone()
+        check_measured_seed(fixed, assembled, false)
         assembled.sample = good.sample.clone()
         assembled.table = good.table.clone()
         assembled.pick = good.pick.clone()
         assembled.initial = good.initial.clone()
-        assembled.frames = other.frames.clone()
         assembled.words = good.words.clone()
         assembled.decisions = good.decisions.clone()
         assembled.swatches = good.swatches.clone()
         check_measured_seed(source, assembled, false)
+
+        // Start with a drawing that never bound a sample. Adding the
+        // sample and the other public fields cannot recreate the proof.
+        let plain = "glide trial 1\nframe 100 80 fill paper {\n seed = circle (35,35) radius 3 fill ink\n}\nsay \"Seed.\""
+        let detached = glide.compose(plain, glide.RowPick {})
+        assert detached.ok() && detached.caption() == good.caption()
+        check_measured_seed(plain, detached, true)
+        detached.sample = good.sample.clone()
+        detached.frames = other.frames.clone()
+        detached.table = good.table.clone()
+        detached.pick = good.pick.clone()
+        detached.initial = good.initial.clone()
+        detached.words = good.words.clone()
+        detached.decisions = good.decisions.clone()
+        detached.swatches = good.swatches.clone()
+        check_measured_seed(source, detached, false)
 
         let missing = good.clone()
         let .Some(s) = missing.sample.take() else { assert false; return }

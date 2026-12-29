@@ -285,3 +285,64 @@ test "a long number costs one literal on each record and keeps its written span"
         expect_span(bad, refused.errors[0].span, prefix.concat("1.2500"))
     }
 }
+
+test "a static error after a cell is not assigned to that record" {
+    let source = measured_levels()
+    source.push("let bad = FAIL\nframe 100 80 fill paper {\n seed = circle (35,35) radius 3 fill ink\n}\nsay \"Seed.\"")
+    for (expression, code, part) in [
+        ("p.level - 1.2500", "syntax_number", "1.2500"),
+        ("1.2500 - p.level", "syntax_number", "1.2500"),
+        ("p.level + sqrt(-1)", "sqrt_domain", "sqrt"),
+        ("x + sqrt(-1)", "sqrt_domain", "sqrt"),
+        ("p.level / 0", "division_zero", "/"),
+        ("x / (d - 1)", "division_zero", "/"),
+        ("1 + x + 1000 * 10000", "formula_range", "*"),
+        ("x + 2 m", "formula_unit", "+")
+    ] {
+        let s = source.replace("FAIL", expression)
+        let c = compose(s, RowPick {})
+        assert !c.ok() && c.frames.len() == 0 && c.sample is .None
+        assert c.errors.len() == 1 && c.errors[0].code == code
+        expect_span(s, c.errors[0].span, part)
+    }
+}
+
+test "a term without literals between two lengths keeps its row and its divisor" {
+    let text = "glide trial 1\nrows t(n m) {\n a 2\n b 3\n}\npick p from t at a\ndrive d = 1 in 0..2 step 1\n"
+    text.push("let k = 2 m\nlet raw = p.n\nlet dx = (k + 1 m) / (raw - 3 m)\nlet x = 50 + dx\n")
+    text.push("frame 100 80 fill paper {\n seed = circle (x,40) radius 3 fill ink\n}\nsay \"Seed.\"")
+    let bad = compose(text, RowPick {})
+    assert !bad.ok() && bad.frames.len() == 0 && bad.sample is .None
+    assert bad.errors.len() == 2 && bad.errors[0].code == "division_zero"
+    expect_span(text, bad.errors[0].span, "/")
+    assert bad.errors[1].code == "calculation_row"
+    expect_span(text, bad.errors[1].span, "b")
+
+    let valid = text.replace(" b 3\n", " b 4\n")
+    for key in ["a", "b"] {
+        let c = compose(valid, RowPick { name: "p", key: key.clone() })
+        assert c.ok() && c.pick.key == key
+        let .Some(pose) = c.sample else { assert false; return }
+        assert pose.terms.len() == 5 && pose.work == 12
+        assert pose.terms[4].value == (if key == "a" { 47.0 } else { 53.0 })
+    }
+}
+
+test "a measured label in an omitted arm still has to fit an unselected record" {
+    let source = measured_levels().replace("n + 0", "n * 10")
+    source.push("test held = p.level == 1\npart tag() {\n words = text \"A\" at (x,20) size 12 fill ink\n}\n")
+    source.push("frame 80 80 fill paper {\n seed = circle (35,35) radius 3 fill ink\n tagged = if held then tag() else omit\n}\nsay \"Seed.\"")
+    let other = source.replace(" a 1\n b 10\n", " b 10\n a 1\n")
+    assert source != other
+    for input in [source, other] {
+        for key in ["a", "b"] {
+            let pick = RowPick { name: "p", key: key.clone() }
+            let valid = compose(input.replace("n * 10", "n * 6"), pick)
+            assert valid.ok() && valid.frames[0].marks.len() == (if key == "a" { 2u64 } else { 1u64 })
+            assert valid.frames[0].branches.len() == 1 && valid.frames[0].branches[0].drawn == (key == "a")
+            let bad = compose(input, pick)
+            assert !bad.ok() && bad.frames.len() == 0 && bad.words.len() == 0 && bad.sample is .None
+            assert bad.errors.len() > 0 && bad.errors[0].code == "label_position"
+        }
+    }
+}
