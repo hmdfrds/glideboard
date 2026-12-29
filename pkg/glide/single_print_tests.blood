@@ -68,7 +68,12 @@ test "only the selected print has to fit and bad labels identify the local call"
     let refused = art_frame_svg(c, false, FrameBox { number: 1, ..box })
     expect_frame_error(refused, "label_limit")
     assert refused.errors[0].message.contains("'first.tag'")
-    expect_frame_error(art_frame_svg(c, false, FrameBox { number: 3, ..box }), "unknown_frame")
+    for number in [0u64, 3] {
+        expect_frame_error(art_frame_svg(c, false, FrameBox { number, ..box }), "unknown_frame")
+    }
+    let large = art_frame_svg(c, false, FrameBox { number: 2, width: 1600, height: 1600 })
+    assert large.ok() && large.svg.contains("translate(0 328)")
+    expect_frame_error(art_frame_svg(c, false, FrameBox { width: 1601, ..box }), "render_limit")
     expect_frame_error(art_frame_svg(c, false, FrameBox { width: 0, ..box }), "render_limit")
     expect_frame_error(art_frame_svg(c, false, FrameBox { height: 1601, ..box }), "render_limit")
     c.frames[1].height = std.f64.from_bits(c.frames[1].height.to_bits() + 1)
@@ -94,22 +99,41 @@ test "a literal reading keeps the selected count and its repeated marks together
     expect_frame_error(render_art_frame(std.bytes.of_str(source), missing, .None, false, box), "unknown_row")
 }
 
-test "single prints check selected cells, fixed inks and overlapping label backings" {
+test "the scale is applied once, so the drawing cannot start outside the box" {
+    let source = "glide trial 1\nframe 11 5 fill paper {\n rule = line (1,1) (4,4) stroke ink width 1\n}\nsay \"Ink.\""
+    let c = compose(source, RowPick {})
+    // 11 * (400 / 11) is a little more than 400 and would begin left of zero.
+    let r = art_frame_svg(c, false, FrameBox { number: 1, width: 400, height: 236 })
+    assert c.ok() && r.ok() && r.svg.contains("translate(0 27.09")
+}
+
+test "a title repeats the reading up to 96 bytes" {
+    let box = FrameBox { number: 1, width: 400, height: 236 }
+    for size in [96u64, 97] {
+        let words = ""
+        for _ in 0..size { words.push("b") }
+        let source = "glide trial 1\nframe 400 236 fill paper {\n rule = line (1,1) (4,4) stroke ink width 1\n}\nsay \"$words\""
+        let r = art_frame_svg(compose(source, RowPick {}), false, box)
+        assert r.ok() && r.svg.contains("$words ")
+        assert r.svg.contains(">$words · Frame 1 · Light</title>") == (size == 96)
+        assert r.svg.contains(">Illustration · Frame 1 · Light</title>") == (size == 97)
+    }
+}
+
+test "single prints check fixed inks and overlapping label backings" {
     let box = FrameBox { number: 1, width: 240, height: 160 }
-    let picked = compose(count_series(), RowPick { name: "here", key: "b" })
-    assert picked.ok() && art_frame_svg(picked, false, FrameBox { number: 1, width: 400, height: 400 }).ok()
-    picked.pick.key = "a"
-    expect_frame_error(art_frame_svg(picked, false, box), "render_limit")
     let c = compose(print_sample(), RowPick {})
     assert c.ok() && art_frame_svg(c, false, box).ok()
-    let words = c.words.clone()
-    c.words = []
-    expect_frame_error(art_frame_svg(c, false, box), "render_limit")
-    c.words = words
+    let twice = c.clone()
+    twice.swatches.push(c.swatches[0].clone())
+    expect_frame_error(art_frame_svg(twice, false, box), "render_limit")
     c.swatches[0].rgb = 1u32
     expect_frame_error(art_frame_svg(c, false, box), "render_limit")
     let more = " next = text \"Next\" at (120,95) size 14 fill jet\n}\nsay"
     let both = compose(print_sample().replace("}\nsay", more), RowPick {})
     assert both.ok()
-    expect_frame_error(art_frame_svg(both, false, box), "label_limit")
+    let clash = art_frame_svg(both, false, box)
+    expect_frame_error(clash, "label_limit")
+    // The first label fits. Name the one that does not.
+    assert clash.errors[0].message.contains("'next'") && clash.errors[0].message.contains("overlaps")
 }

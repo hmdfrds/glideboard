@@ -127,7 +127,7 @@ priv fn describe_flag(mut w: std.json.Writer, verb: str, flag: str, format: str)
             w.field_u64("minimum_side", 1)
             w.field_u64("maximum_side", glide.MAX_FRAME_SIDE)
             w.field_str("example", "--frame 1 400 236")
-            w.field_str("result", "Count drawings from 1 in source order. Use positive integers for the number and both sides in pixels. The SVG fits one drawing into the box and preserves its proportions.")
+            w.field_str("result", "Count drawings from 1 in source order. Use positive integers for the number and both sides in pixels. The SVG fits one drawing into the box and preserves its proportions. Grips and the scale of a plot take room from the drawing.")
         }
         "--width" => {
             w.field_u64("minimum", MIN_WIDTH)

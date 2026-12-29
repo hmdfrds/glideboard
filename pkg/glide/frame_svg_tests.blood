@@ -67,8 +67,12 @@ test "frame numbers skip captions and graphs while marks keep their panel addres
         assert page.contains("translate(10 10)") && page.contains("scale(2)")
         assert page.contains("id=\"mark-3-pull\" transform=\"translate(380 216)\"")
         assert page.contains("<title>east · 0 m</title>") && page.contains(ink_hex(dark, "coral"))
+        let theme = if dark { "Dark" } else { "Light" }
+        assert page.contains("Scene base · Trial · Frame 2 · $theme</title>") && page.contains("Trial · base.east = 0 m")
     }
-    expect_frame_error(frame_svg(pic, false, FrameBox { number: 3, width: 400, height: 236 }), "unknown_frame")
+    for number in [0u64, 3] {
+        expect_frame_error(frame_svg(pic, false, FrameBox { number, width: 400, height: 236 }), "unknown_frame")
+    }
     pic.bindings[0].grid = .None
     expect_frame_error(frame_svg(pic, false, FrameBox { number: 2, width: 400, height: 236 }), "render_limit")
 }
@@ -83,9 +87,10 @@ test "a frame must cover at least one display unit on each axis after fitting" {
     expect_frame_error(frame_svg(thin, false, box), "render_limit")
 }
 
-test "a single plot keeps coincident keys distinct and reads axes without painting a table" {
+test "a single plot keeps its scale, coincident keys and every value without painting a table" {
     let source = lock_data().replace("wait 4", "wait 5").replace("Upper open", "<Open> & clear")
-    let box = FrameBox { number: 2, width: 400, height: 236 }
+    // Two lines of 14 with 8 below each take 44 from the box.
+    let box = FrameBox { number: 2, width: 400, height: 280 }
     for key in ["wait", "go"] {
         let o = observe(source, follow(key))
         assert o.ok() && o.notices.len() == 1
@@ -97,9 +102,15 @@ test "a single plot keeps coincident keys distinct and reads axes without painti
         assert page.contains("id=\"mark-1-dot-wait\"") && page.contains("id=\"mark-1-dot-go\"")
         assert std.text.count(page, "id=\"selected-") == 1
         assert page.contains("id=\"selected-1-$key\" transform=\"translate(290 46)\"")
-        assert page.contains("time  0 to 5 min  ·  left to right")
-        assert page.contains("level  0 to 5 m  ·  bottom to top")
-        assert !page.contains("<text ") && !page.contains("mark-0-water") && !page.contains("<Open>")
+        assert page.contains("<g id=\"scale-2\" transform=\"translate(0 236)\">")
+        for line in ["time  0 to 5 min  ·  left to right", "level  0 to 5 m  ·  bottom to top"] {
+            // Once for the eye and once in the description.
+            assert page.contains(">$line</text>") && std.text.count(page, line) == 2
+        }
+        assert std.text.count(page, "<text ") == 2 && !page.contains("mark-0-water") && !page.contains("<Open>")
+        let other = if key == "go" { "wait" } else { "go" }
+        assert page.contains("Selected · $key · time = 5 min") && page.contains("$other · time = 5 min")
+        assert page.contains("enter · time = 0 min") && page.contains("shut · time = 1 min")
         if key == "go" { assert page.contains("Gates — &lt;Open&gt; &amp; clear.") }
         else { assert page.contains("Gates — Both shut.") }
     }
@@ -109,15 +120,36 @@ test "an omitted reading keeps the plot margin and leaves the other drawing at f
     let o = observe(lock_data().replace("wait 4", "wait 6"), follow("wait"))
     let boat = rows_frame_svg(o, false, FrameBox { number: 1, width: 360, height: 236 })
     assert boat.ok() && boat.svg.contains("id=\"mark-0-boat\"") && boat.svg.contains("translate(0 29)")
-    let plot = rows_frame_svg(o, false, FrameBox { number: 2, width: 400, height: 236 })
+    // The other drawing has no point to omit and none to read.
+    assert o.notices.len() == 1 && !boat.svg.contains(o.notices[0].message) && !boat.svg.contains("go · time")
+    let plot = rows_frame_svg(o, false, FrameBox { number: 2, width: 400, height: 280 })
+    assert plot.svg.contains(o.notices[0].message)
     assert plot.ok() && plot.svg.contains("translate(45 8)") && plot.svg.contains("6 min")
     assert !plot.svg.contains("mark-1-dot-wait") && !plot.svg.contains("id=\"selected-")
+}
+
+test "a plot needs room for its scale, its ring and one point of drawing" {
+    let o = observe(lock_data(), follow("go"))
+    let box = FrameBox { number: 2, width: 400, height: 236 }
+    let small = rows_frame_svg(o, false, box)
+    // 192 are left above the scale and 176 of them inside the margins.
+    assert small.ok() && small.svg.contains("translate(76 8)") && small.svg.contains("scale(0.8)")
+    assert small.svg.contains("translate(0 192)")
+    // One point of drawing, 8 above and below it and 44 for the scale.
+    assert rows_frame_svg(o, false, FrameBox { height: 61, ..box }).ok()
+    for height in [1u64, 44, 60] {
+        expect_frame_error(rows_frame_svg(o, false, FrameBox { height, ..box }), "render_limit")
+    }
+    for width in [1u64, 15, 16, 17] {
+        expect_frame_error(rows_frame_svg(o, false, FrameBox { width, ..box }), "render_limit")
+    }
 }
 
 test "a missing frame and a detached observation refuse output for different reasons" {
     let o = observe(lock_data(), follow("wait"))
     let missing = FrameBox { number: 3, width: 400, height: 236 }
     expect_frame_error(rows_frame_svg(o, false, missing), "unknown_frame")
+    expect_frame_error(rows_frame_svg(o, false, FrameBox { number: 0, ..missing }), "unknown_frame")
     let box = FrameBox { number: 2, width: 400, height: 236 }
     let edge = Position { x: 304.001, y: 46.0 }
     o.frames[1].marks[2].geometry = Geometry.Circle { centre: edge, radius: 6.0, fill: "ink" }

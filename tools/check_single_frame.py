@@ -51,16 +51,22 @@ class Cli:
         static_svg(p.stdout)
         return p.stdout
 
-    def drawing(self, data, number, theme, *flags, width=400, height=236):
+    def drawing(self, data, number, theme, *flags, width=400, height=236, scale=()):
         svg = self.call(data, *flags, "--theme", theme, "--frame", str(number), str(width), str(height))
         root = ET.fromstring(svg)
         assert (root.get("width"), root.get("height")) == (str(width), str(height))
         assert root.get("viewBox") == f"0 0 {width} {height}"
-        title, desc, ground, group = root
+        title, desc, ground, group, *legend = root
         assert (title.tag, desc.tag, ground.tag, group.tag) == tuple(NS + t for t in ("title", "desc", "rect", "g"))
         assert f"Frame {number}" in title.text and group.get("id") == f"frame-{number}"
         assert ground.get("fill") == THEMES[theme] and len(svg) <= 4 * 1024 * 1024
-        assert all(t.get("data-path") for t in root.iter(NS + "text")), "visible page text"
+        assert all(t.get("data-path") for t in group.iter(NS + "text")), "visible page text"
+        # Only a plot has words of its own beside the drawing. They name its scale at the size of a page.
+        assert len(legend) == bool(scale)
+        for part in legend:
+            assert part.attrib == {"id": f"scale-{number}", "transform": f"translate(0 {height - 44})"}
+            assert [t.text for t in part] == list(scale) and all(line in desc.text for line in scale)
+            assert [(t.get("x"), t.get("y"), t.get("font-size")) for t in part] == [("8", "14", "14"), ("8", "36", "14")]
         return title.text, desc.text, group
 
 
@@ -81,7 +87,7 @@ def discovery(cli):
         given = {"NUMBER": str(n), "WIDTH": "400", "HEIGHT": "455"}
         opts = [given[name] for name in spec["args"]]
         root = static_svg(cli.call(data, "--frame", *opts))
-        assert root[-1].get("id") == f"frame-{n}"
+        assert root[3].get("id") == f"frame-{n}"
         cli.call(data, "--frame", str(n + 1), "400", "236", error="unknown_frame")
     cli.call(example("loom"), "--frame", "1", "400", "236", error="unknown_frame")
     select = ("--frame", "1", "400", "236")
@@ -121,7 +127,7 @@ def kites(cli, theme):
     seen = {}
     for place, answer in [("yard", "Some values qualify."), ("park", "No values qualify.")]:
         title, desc, group = cli.drawing(data, 1, theme, "--pick", "view", place, "--sample", "ribbon", "46", **box)
-        assert f"view = {place}" in title and "ribbon = 46 m" in title and answer in desc
+        assert f"view = {place}" in title and "ribbon = 46 m" in title and "ribbon = 46 m" in desc and answer in desc
         seen[place] = marker(group)
     assert seen["yard"] and seen["yard"] == seen["park"]
     title, _, group = cli.drawing(data, 1, theme, "--pick", "view", "yard", **box)
@@ -138,12 +144,18 @@ def fitted(group, width, height, factor):
                                 for s in scales)
 
 
+SCALE = ("time  0 to 5 min  ·  left to right", "level  0 to 5 m  ·  bottom to top")
+READINGS = {"enter": (0, 1), "shut": (1, 1), "wait": (4, 4), "go": (5, 4)}
+
+
 def plots(cli, theme):
+    """The scale takes 44 of the height. At 280 the plot keeps its own size, at 236 it has 0.8 of it."""
     data = example("observations/lock")
     for key, time, gates, x in [("wait", 4, "Both shut", 236), ("go", 5, "Upper open", 290)]:
-        title, desc, group = cli.drawing(data, 2, theme, "--pick", "now", key)
+        title, desc, group = cli.drawing(data, 2, theme, "--pick", "now", key, height=280, scale=SCALE)
         assert f"now = {key}" in title and f"At {time} min the chamber reads 4 m. Gates — {gates}." in desc
-        assert "left to right" in desc and "bottom to top" in desc
+        for row, (minute, level) in READINGS.items():
+            assert f"{row} · time = {minute} min  ·  level = {level} m" in desc, row
         assert group.get("transform") == "translate(45 8)"
         fixed, ring, points = group.findall(NS + "g")
         assert fixed.get("clip-path") == points.get("clip-path") == "url(#clip-1)"
@@ -152,9 +164,11 @@ def plots(cli, theme):
         assert ring.get("id") == f"selected-1-{key}" and ring.get("transform") == f"translate({x} 46)"
         assert len([e for e in points.iter() if e.get("id", "").startswith("mark-1-dot-")]) == 4
     pick = ("--pick", "now", "go")
+    _, _, group = cli.drawing(data, 2, theme, *pick, scale=SCALE)
+    assert group.get("transform") == "translate(76 8)" and fitted(group, 248, 176, 0.8)
     for end in (b"304", b"304.001"):
         trial = data.replace(b"20..290", b"20.." + end)
-        _, desc, group = cli.drawing(trial, 2, theme, *pick, width=326)
+        _, desc, group = cli.drawing(trial, 2, theme, *pick, width=326, height=280, scale=SCALE)
         assert group.get("transform") == "translate(8 8)"
         point = group.find(".//*[@id='mark-1-dot-go']")
         ring = group.find(".//*[@id='selected-1-go']")
@@ -189,6 +203,13 @@ def labels(cli, theme):
     even = tall.replace(b"400 472", b"400 236").replace(b"200,236", b"200,118").replace(b"size 22", b"size 11")
     cli.drawing(even, 1, theme)
     cli.call(even, "--frame", "1", "400", "235", "--theme", theme, error="label_limit")
+    # The two commands of docs/single-frame.md.
+    garden = example("composition/garden")
+    _, _, group = cli.drawing(garden, 2, theme, height=455)
+    word, = [t for t in group.iter(NS + "text") if t.get("data-path") == "studio"]
+    assert float(word.get("font-size")) == 15
+    error = cli.call(garden, "--frame", "2", "400", "236", "--theme", theme, error="label_limit")
+    assert "'studio'" in error["message"]
 
 
 def identity(cli):
@@ -201,10 +222,10 @@ def identity(cli):
         return group.get("id") == "frame-2" and mark.get("id") == "mark-2-0" and mark.get("data-path") == "dawn"
     assert second(groups[1]) and not second(groups[0])
     check_mutations(cli.call(source, "--frame", "2", "400", "236"))
-    plot = cli.call(example("observations/lock"), "--frame", "2", "400", "236", "--pick", "now", "go")
+    plot = cli.call(example("observations/lock"), "--frame", "2", "400", "280", "--pick", "now", "go")
     assert plot.count(b'clip-path="url(#clip-1)"') == 2
     check_mutations(plot)
-    clipped = static_svg(plot)[-1]
+    clipped = static_svg(plot)[3]
     assert fitted(clipped, 310, 220, 1)
     for rect in (clipped[0][0][0], clipped[1]):
         rect.set("width", "1")

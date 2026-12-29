@@ -25,6 +25,9 @@ priv fn svg_pair(mut page: SvgPage, reading: str, first: str, second: str,
     svg_reading_block(mut page, block, reading)
 }
 
+/// Between the edge of a fixed box and the lines that name a plot's scale.
+priv const SCALE_INSET: u64 = 8
+
 priv fn svg_axis(mut page: SvgPage, t: Table, a: SampleAxis, horizontal: bool, ink: str, x: u64) -> bool {
     let extent = axis_range(t, a) ?? return false
     let direction = a.direction(horizontal)
@@ -63,11 +66,22 @@ priv fn sample_fits(at: f64, radius: f64, edge: f64) -> bool {
 priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left: f64,
                            target: Option<FrameBox> = .None) -> bool {
     let frame = o.frames[index]
+    let ink = ink_hex(page.dark, "ink")
+    // Points mean nothing without their scale. Set its lines first, at the
+    // size they have on a page, and fit the drawing into the rest of the box.
+    let legend = SvgPage { dark: page.dark, inner: 0 }
+    let room = target
+    if target is .Some(whole) && frame.plot is .Some(axes) {
+        if whole.width <= 2 * SCALE_INSET { return false }
+        legend.inner = whole.width - 2 * SCALE_INSET
+        if !svg_axis(mut legend, o.table, axes.x, true, ink, SCALE_INSET) ||
+           !svg_axis(mut legend, o.table, axes.y, false, ink, SCALE_INSET) || legend.y >= whole.height { return false }
+        room = .Some(FrameBox { height: whole.height - legend.y, ..whole })
+    }
     // Keep the same plot scale when the pick moves or a sample is omitted.
     // The selected outline reaches 5 + 5/2 display points past a tangent.
     let margin = if frame.plot is .Some(_) { 8u64 } else { 0u64 }
-    let .Some(box) = svg_open(mut page, frame.width, frame.height, index, left, target, margin) else { return false }
-    let ink = ink_hex(page.dark, "ink")
+    let .Some(box) = svg_open(mut page, frame.width, frame.height, index, left, room, margin) else { return false }
     let paper = ink_hex(page.dark, "paper")
     let overlay = ""
     // Convert page widths to frame units once. An embedded export can
@@ -125,10 +139,12 @@ priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left:
     }
     if !svg_close(mut page, box, overlay) { return false }
     if frame.plot is .Some(axes) {
-        if target is .Some(_) {
-            let x = axis_reading(o.table, axes.x, true) ?? return false
-            let y = axis_reading(o.table, axes.y, false) ?? return false
-            return svg_note(mut page, x) && svg_note(mut page, y)
+        if room is .Some(rest) {
+            page.body.push("<g id=\"scale-${rest.number}\" transform=\"translate(0 ${rest.height})\">\n")
+            page.body.push(legend.body)
+            page.body.push("</g>\n")
+            page.description.push(legend.description)
+            return svg_fits(page)
         }
         if !svg_axis(mut page, o.table, axes.x, true, ink, left.to_u64()) ||
            !svg_axis(mut page, o.table, axes.y, false, ink, left.to_u64()) { return false }

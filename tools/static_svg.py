@@ -1,5 +1,6 @@
 """Test the static SVG dialect emitted by Glideboard. Only for generated fixtures."""
 
+import io
 import re
 from xml.etree import ElementTree as ET
 
@@ -87,6 +88,8 @@ def static_svg(data: bytes) -> ET.Element:
         root = ET.fromstring(data.decode("utf-8"))
     except (UnicodeDecodeError, ET.ParseError) as error:
         raise AssertionError("Expected a UTF-8 SVG document") from error
+    # ElementTree drops declarations of unused namespaces. Only the one of SVG may occur.
+    assert [name for _, name in ET.iterparse(io.BytesIO(data), events=("start-ns",))] == [("", NS[1:-1])]
     assert root.tag == NS + "svg" and root.attrib.keys() == ATTRS[root.tag]
     for name in ("title", "desc"):
         parts = root.findall(NS + name)
@@ -133,6 +136,7 @@ def check_mutations(data: bytes) -> None:
         b'<g href="https://example.invalid/paint.svg"/>',
         b'<g xml:base="https://example.invalid/"/>',
         b'<g xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#title"/>',
+        b'<g xmlns:unused="https://example.invalid/"/>',
         b'<g style="fill: red"/>',
         b'<g filter="url(https://example.invalid/ink.svg#red)"/>',
         b'<g fill=" u&#x52;l( https://example.invalid/ink.svg#red )"/>',
