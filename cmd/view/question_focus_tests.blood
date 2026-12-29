@@ -234,7 +234,7 @@ test "both long tied choices fit at 320 points even when stacked" {
 }
 
 test "a page key from the preview cannot hide the goal after Escape" {
-    for page in [false, true] {
+    for page in 0..3 {
         let src = question_demo()
         let c = glide.sample(src, glide.RowPick {}, .Some(glide.Setting { name: "ribbon", value: 45000 }))
         let s = print_view(src, c, "dark", .None)
@@ -245,8 +245,9 @@ test "a page key from the preview cannot hide the goal after Escape" {
         let shell = ui.FakeShell {}
         let _ = scene.step(s, mut shell, ui.OutlineText {})
         let scroll = ui.key("root").child("scroll")
-        if page { scene.input(mut s, .Key { key: .PageDown }) }
+        if page == 1 { scene.input(mut s, .Key { key: .PageDown }) }
         scene.input(mut s, .Key { key: .Escape })
+        if page == 2 { scene.input(mut s, .Key { key: .PageDown }) }
         for _ in 0..2 {
             Desktop.after_input(mut s, mut scene, false)
             let _ = scene.step(s, mut shell, ui.OutlineText {})
@@ -306,4 +307,71 @@ test "completing a search preserves keyboard focus but never a held press" {
         assert s.query.goal == .Some(glide.Goal.All) && s.query.pending is .None
         assert question_test_table(s) is .Some(a) && a.nearest == [38000i64]
     }
+}
+
+test "the last search turn expires a queued page before moving focus" {
+    let s = question_state(question_demo())
+    ask(mut s, .All, s.query.generation)
+    for _ in 0..8 { continue_question(mut s, false) }
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let scroll = ui.key("root").child("scroll")
+    let q = scroll.child("question")
+    assert scene.eph.focus_to(q.child("goals ${s.query.generation}").child("none"))
+    Desktop.after_input(mut s, mut scene, false)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert s.query.pending is .Some(_)
+    row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+    let focused = q.child("goals ${s.query.generation}").child("none")
+    assert s.query.answer is .Some(_) && scene.focused() == focused
+    assert scene.control(focused) is .Some(_) && scene.scroll_of(scroll) == 0.0
+    row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+    assert scene.scroll_of(scroll) > 0.0
+}
+
+test "missing evidence and its dismissal keep the invoking goal in reach" {
+    let s = question_state(question_demo())
+    assert visit(mut s, "fog")
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let q = ui.key("root").child("scroll").child("question")
+    let all = q.child("goals ${s.query.generation}").child("all")
+    for _ in 0..16 {
+        if scene.focused() == all { break }
+        row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+    }
+    assert scene.focused() == all
+    row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+    for _ in 0..10 {
+        if s.query.pending is .None { break }
+        Desktop.after_input(mut s, mut scene, false)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+    }
+    assert s.query.message.contains("missing") && s.query.answer is .None
+    assert scene.focused() == q.child("goals ${s.query.generation}").child("all")
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.query.message == "" && s.o.pick.key == "fog"
+    assert scene.focused() == q.child("goals ${s.query.generation}").child("all")
+}
+
+test "a startup preview takes its first page key without another turn" {
+    let s = question_state(question_demo())
+    let .Some(launch) = arguments(["q.glide", "--sample", "ribbon", "42", "--question", "reach", "change", "--try", "46"]) else {
+        assert false
+        return
+    }
+    assert load_question(mut s, launch)
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let scroll = ui.key("root").child("scroll")
+    row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+    assert scene.scroll_of(scroll) > 0.0
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert scene.scroll_of(scroll) == 0.0 && s.query.trial is .None
 }

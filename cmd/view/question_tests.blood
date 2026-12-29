@@ -339,6 +339,9 @@ test "keyboard comparison reveals a tied preview and Escape restores the origina
         let last = tries.child("try ${s.query.generation} 46000")
         let viewport = ui.key("root").child("scroll")
         let .Some(view) = scene.rect_of(viewport) else { assert false; return }
+        assert scene.control(change) is .None
+        change = q.child("goals ${s.query.generation}").child("change")
+        assert scene.focused() == change
         for key in [first, last, change] {
             let .Some(r) = scene.rect_of(key) else { assert false; return }
             assert scene.control(key) is .Some(_)

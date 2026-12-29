@@ -23,7 +23,7 @@ In the dark preview at 46 m, **Start** still reads 42 m. **Return** restores tha
 
 ## Move between the controls
 
-Use Tab or Shift+Tab to reach a button and Enter or Space to choose it. Page Down and Page Up scroll the reading and drawing. During a preview, the **Try** buttons give way to **Return**. Returning puts keyboard focus back on the chosen goal. If the row or answer changes while a button is held, release it and press again. The earlier press cannot choose for the new row or answer.
+Use Tab or Shift+Tab to reach a button and Enter or Space to choose it. Page Down and Page Up scroll the reading and drawing. During a preview, the **Try** buttons give way to **Return**. Returning puts keyboard focus back on the chosen goal. If the row or answer changes while a comparison button is held, release it and press again. The earlier press cannot choose for the new row or answer.
 
 ### Why the choices come first
 
