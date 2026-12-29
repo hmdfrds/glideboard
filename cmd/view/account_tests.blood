@@ -113,6 +113,18 @@ priv fn account_source(return_cell: str) -> str {
     src
 }
 
+priv fn cancel_switch(mut s: RowView, mut scene: ui.Scene<Msg>, mut shell: ui.FakeShell,
+                      button: ui.Id, leg: str, omar: bool) {
+    let .Some(r) = scene.rect_of(button) else { assert false; return }
+    let x = r.x + r.w * 0.5
+    let y = r.y + r.h * 0.5
+    row_event(mut s, mut scene, mut shell, .Down { x, y })
+    row_event(mut s, mut scene, mut shell, .Cancel)
+    check_account(s, scene, leg, omar)
+    row_event(mut s, mut scene, mut shell, .Up { x, y })
+    check_account(s, scene, leg, omar)
+}
+
 test "one viewer keeps the leg and restores only the route that its speaker reported" {
     let src = account_source("_")
     let s = print_state(src, glide.RowPick {})
@@ -131,6 +143,8 @@ test "one viewer keeps the leg and restores only the route that its speaker repo
         check_account(s, scene, "out", false)
         account_click(mut s, mut scene, mut shell, model.child("higher"))
         check_account(s, scene, "out", true)
+        // Both choices differ from the defaults. A reset would show Lina's walk.
+        cancel_switch(mut s, mut scene, mut shell, model.child("lower"), "out", true)
         account_click(mut s, mut scene, mut shell, model.child("lower"))
         check_account(s, scene, "out", false)
         account_click(mut s, mut scene, mut shell, model.child("higher"))
@@ -139,15 +153,7 @@ test "one viewer keeps the leg and restores only the route that its speaker repo
         check_account(s, scene, "back", true)
         account_click(mut s, mut scene, mut shell, model.child("lower"))
         check_account(s, scene, "back", false)
-        // Cancel a switch while the walk is showing. The late release is harmless.
-        let .Some(r) = scene.rect_of(model.child("higher")) else { assert false; return }
-        let x = r.x + r.w * 0.5
-        let y = r.y + r.h * 0.5
-        row_event(mut s, mut scene, mut shell, .Down { x, y })
-        row_event(mut s, mut scene, mut shell, .Cancel)
-        check_account(s, scene, "back", false)
-        row_event(mut s, mut scene, mut shell, .Up { x, y })
-        check_account(s, scene, "back", false)
+        cancel_switch(mut s, mut scene, mut shell, model.child("higher"), "back", false)
         account_click(mut s, mut scene, mut shell, model.child("higher"))
         check_account(s, scene, "back", true)
         account_click(mut s, mut scene, mut shell, model.child("lower"))
