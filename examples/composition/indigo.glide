@@ -1,0 +1,135 @@
+glide trial 1
+# The flowers repeat across the whole cloth. They do not mark a dye edge.
+rows wash(low cm?, high cm?) {
+  loom 38 46
+  faded _ 46
+}
+pick reading from wash at loom
+drive seam = 42 cm in 38..47 cm step 1 cm
+let seamX = 25 + 30 * ((seam - 38 cm) / 1 cm)
+classify reach = reading.low .. reading.high >= seam
+
+swatch linen = rgb(255,249,232)
+swatch midnight = rgb(16,27,58)
+swatch indigo = rgb(37,64,123)
+swatch flax = rgb(135,204,222)
+swatch saffron = rgb(255,188,86)
+swatch madder = rgb(184,52,38)
+
+part twill() {
+  a = line (-32.5,3) (-27.5,-3) stroke flax width 3
+  b = line (-20.5,3) (-15.5,-3) stroke flax width 3
+  c = line (-8.5,3) (-3.5,-3) stroke flax width 3
+  d = line (3.5,3) (8.5,-3) stroke flax width 3
+  e = line (15.5,3) (20.5,-3) stroke flax width 3
+  f = line (27.5,3) (32.5,-3) stroke flax width 3
+}
+
+part hem() {
+  band = line (-148,0) (148,0) stroke midnight width 20
+  selvedge = line (-148,-7) (148,-7) stroke saffron width 2
+  piping = line (-148,7) (148,7) stroke linen width 2
+  west = twill() at (-108,0)
+  left = twill() at (-36,0)
+  right = twill() at (36,0)
+  east = twill() at (108,0)
+}
+
+part lozenge(tone paint) {
+  edge = line (-31,0) (31,0) stroke tone width 62
+  field = line (-28.5,0) (28.5,0) stroke midnight width 57
+}
+
+part bud(tone paint) {
+  left = quad (0,-4) (-16,-14) (0,-30) stroke linen width 3.5
+  right = quad (0,-4) (16,-14) (0,-30) stroke linen width 3.5
+  vein = line (0,-10) (0,-23) stroke tone width 4
+  bead = circle (0,-35) radius 2 fill tone
+  knot = circle (13,-13) radius 2.5 fill tone
+}
+
+part lotus(tone paint) {
+  border = lozenge(tone) turn (45)
+  repeat i in 4 {
+    petal = bud(tone) turn (90*i)
+  }
+  rim = circle (0,0) radius 9 fill midnight
+  ring = circle (0,0) radius 7 fill linen
+  heart = circle (0,0) radius 4.5 fill tone
+}
+
+part seed() {
+  rim = line (-8,0) (8,0) stroke flax width 16
+  core = line (-5,0) (5,0) stroke indigo width 10
+  bead = circle (0,0) radius 2.5 fill linen
+  left = line (-18,0) (-12,0) stroke linen width 2
+  right = line (12,0) (18,0) stroke linen width 2
+}
+
+# The pin, running stitches and ring share one centreline.
+part stitches() {
+  shaft = line (0,18) (0,202) stroke midnight width 3
+  pin = circle (0,18) radius 10 fill midnight
+  head = circle (0,18) radius 7 fill madder
+  glint = circle (-2.5,15.5) radius 2 fill linen
+  casing = line (0,36) (0,180) stroke midnight width 9
+  a = line (0,39) (0,49) stroke linen width 4.5
+  b = line (0,55) (0,65) stroke linen width 4.5
+  c = line (0,71) (0,81) stroke linen width 4.5
+  d = line (0,87) (0,97) stroke linen width 4.5
+  e = line (0,103) (0,113) stroke linen width 4.5
+  f = line (0,119) (0,129) stroke linen width 4.5
+  g = line (0,135) (0,145) stroke linen width 4.5
+  h = line (0,151) (0,161) stroke linen width 4.5
+  i = line (0,167) (0,177) stroke linen width 4.5
+  rim = circle (0,202) radius 9 fill midnight
+  ring = circle (0,202) radius 6.5 fill linen
+  point = circle (0,202) radius 4 fill madder
+  anchor tick = (0,202)
+}
+
+part division() {
+  notch = line (0,-7) (0,7) stroke midnight width 2
+  anchor centre = (0,0)
+}
+
+frame 320 274 fill linen {
+  cloth = line (12,108) (308,108) stroke indigo width 144
+  upper = hem() at (160,46)
+  lower = hem() turn (180) at (160,170)
+  west = lotus(flax) at (64,108)
+  centre = lotus(saffron) at (160,108)
+  east = lotus(flax) at (256,108)
+  nw = seed() turn (45) at (112,78)
+  ne = seed() turn (-45) at (208,78)
+  sw = seed() turn (-45) at (112,138)
+  se = seed() turn (45) at (208,138)
+
+  rail = line (25,202) (295,202) stroke midnight width 2
+  tick38 = division() at (25,202)
+  tick39 = division() at (55,202)
+  tick40 = division() at (85,202)
+  tick41 = division() at (115,202)
+  tick42 = division() at (145,202)
+  tick43 = division() at (175,202)
+  tick44 = division() at (205,202)
+  tick45 = division() at (235,202)
+  tick46 = division() at (265,202)
+  tick47 = division() at (295,202)
+  marker = stitches() at (seamX,0)
+  leftRule = line (25,254) (130,254) stroke indigo width 2
+  rightRule = line (190,254) (295,254) stroke indigo width 2
+
+  label38 = text "38" at tick38.centre offset (0,30) size 16 fill midnight
+  label39 = text "39" at tick39.centre offset (0,30) size 16 fill midnight
+  label40 = text "40" at tick40.centre offset (0,30) size 16 fill midnight
+  label41 = text "41" at tick41.centre offset (0,30) size 16 fill midnight
+  label42 = text "42" at tick42.centre offset (0,30) size 16 fill midnight
+  label43 = text "43" at tick43.centre offset (0,30) size 16 fill midnight
+  label44 = text "44" at tick44.centre offset (0,30) size 16 fill midnight
+  label45 = text "45" at tick45.centre offset (0,30) size 16 fill midnight
+  label46 = text "46" at tick46.centre offset (0,30) size 16 fill midnight
+  label47 = text "47" at tick47.centre offset (0,30) size 16 fill midnight
+  measure = text "cm" at (160,260) size 16 fill midnight
+}
+say "Indigo wash. Lower bound {reading.low}, upper bound {reading.high}. Seam at {seam}."
