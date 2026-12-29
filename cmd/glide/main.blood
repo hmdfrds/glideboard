@@ -23,6 +23,8 @@ priv fn fault(code: str, message: str, text: bool, status: u8, format: str = GLI
     failure([glide.Diagnostic { code: code.clone(), message: message.clone(), span: glide.Span {} }], text, status, format)
 }
 
+priv fn byte_range(span: glide.Span) -> str { "[${span.start},${span.end})" }
+
 priv fn show_reading(pic: glide.Picture) -> str {
     let out = "Scene  ${pic.scene}\n"
     for binding in pic.bindings {
@@ -36,10 +38,13 @@ priv fn show_reading(pic: glide.Picture) -> str {
     }
     for i in 0..pic.panels.len() {
         match pic.panels[i].output {
-            .Caption { text, .. } => out.push("$text\n")
+            .Caption { text, .. } => out.push("Caption · panel ${i + 1}  $text\n")
             .Chain(graph) => {
                 out.push("Graph · panel ${i + 1}\n")
-                for edge in graph.edges { out.push("${graph.nodes[edge.0].name} → ${graph.nodes[edge.1].name}\n") }
+                for edge in graph.edges {
+                    out.push("${graph.nodes[edge.from.node].name} → ${graph.nodes[edge.to.node].name}  ·  line ${edge.arrow_span.line}")
+                    out.push("  ·  from ${byte_range(edge.from.span)}  arrow ${byte_range(edge.arrow_span)}  to ${byte_range(edge.to.span)}\n")
+                }
             }
             .Drawing(canvas) => {
                 out.push("Frame  ${canvas.width} × ${canvas.height}\n")
@@ -88,10 +93,10 @@ priv fn run(cmd: Request, doc: glide.Document) -> u8 needs { std.sys.Env, std.sy
         }
         return emit(svg, false)
     }
-    if cmd.text { return emit(show_reading(pic), true) }
-    let .Some(report) = inspection(doc, pic) else {
-        return fault("invalid_output", "The result is inconsistent. Read the drawing again.", false, 1)
+    let .Some(report) = inspection(doc.source, pic, cmd.text) else {
+        return fault("invalid_output", "The result is inconsistent. Read the drawing again.", cmd.text, 1)
     }
+    if cmd.text { return emit(report, true) }
     emit(report.concat("\n"), false)
 }
 

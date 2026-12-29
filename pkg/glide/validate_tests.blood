@@ -14,6 +14,7 @@ test "root values and scenes share names, but graphs and frames have their own l
     semantic_error("scene b { absent = 2 }", "unknown_fact")
     semantic_error("source -> tap\ntap = 1", "node_collision")
     semantic_error("a = 1\nscene dry { a = 2 }\nsource -> dry", "node_collision")
+    assert read("glide 1\nbase->b").ok()
     semantic_error("frame 2 2 {\ny = scale 0..1 to 2..0\ny = circle (0,0) radius 1 fill ink\n}", "duplicate_mark")
     assert read("glide 1\na -> b -> a\n\na -> c\nframe 2 2 {\ny = scale 0..1 to 2..0\n}\nframe 1 1 {\ny = scale 0..1 to 0..1\n}").ok()
 }

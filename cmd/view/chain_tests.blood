@@ -25,19 +25,79 @@ test "the loom keeps its two input tips apart in native drawing records" {
     assert chain_layout(spots, 118.0, 252.0) is .Some(p) && p.width == 252.0 && p.down
     assert chain_layout(spots, 119.0, 252.0) is .None
     for w in [252.0f32, 1180.0f32] {
-        let v = ui.View.empty<Msg>(w, 400.0)
-        chain(mut v, graph, w, true)
-        v.finish_build()
-        if v.decl.canvases.len() != 1 || v.decl.strokes.len() != 11 { assert false; return }
-        assert v.decl.canvases[0].dropped == 0
-        let first = std.simd.f32x4.to_array(v.decl.strokes[1].end_w)
-        let last = std.simd.f32x4.to_array(v.decl.strokes[8].end_w)
-        if w == 252.0 {
-            assert first[1] == 98.0 && last[1] == 98.0 && last[0] - first[0] == 14.0
-        } else {
-            assert first[0] == last[0] && first[1] == 49.0 && last[1] == 63.0
+        for night in [false, true] {
+            let v = ui.View.empty<Msg>(w, 400.0)
+            chain(mut v, graph, w, night)
+            v.finish_build()
+            if v.decl.canvases.len() != 1 || v.decl.strokes.len() != 11 { assert false; return }
+            assert v.decl.canvases[0].dropped == 0
+            for stroke in v.decl.strokes { assert recorded_ink(stroke, tone(night, "teal")) }
+            let first = std.simd.f32x4.to_array(v.decl.strokes[1].end_w)
+            let last = std.simd.f32x4.to_array(v.decl.strokes[8].end_w)
+            if w == 252.0 {
+                assert first[1] == 98.0 && last[1] == 98.0 && last[0] - first[0] == 14.0
+            } else {
+                assert first[0] == last[0] && first[1] == 49.0 && last[1] == 63.0
+            }
         }
     }
+}
+
+test "moving the blank line moves both visible and spoken duplicate rows to the other panel" {
+    // Each arrow keeps its byte range. The middle one changes panels.
+    for pair in 0..2u64 {
+        let source = if pair == 0 { "glide 1\n# Café\na->b\n#\na->b\n \na->b" }
+            else { "glide 1\n# Café\na->b\n \na->b\n#\na->b" }
+        let doc = glide.read(source)
+        for w in [320.0f32, 960.0] {
+            for theme in ["light", "dark"] {
+                let .Some(s) = open_view(doc, glide.Selection {}, theme, .None) else { assert false; return }
+                let scene = ui.Scene.new<Msg>(w, 960.0)
+                scene.prefer(.Instant)
+                let shell = ui.FakeShell {}
+                show(s, mut scene, mut shell)
+                let panels = ui.key("root").child("scroll").child("pages").child("live").child("panel")
+                let single = panels.index(1u64 - pair).child("chain")
+                assert scene.rect_of(single.child("diagram")) is .Some(box) && box.h == 48.0
+                assert scene.a11y.speak(single) == "group, a to b. "
+                let ranks = single.child("diagram").child("levels").child("rank")
+                assert shown_text(scene, ranks.index(0).child("node").index(0).child("name")) == "a"
+                assert shown_text(scene, ranks.index(1).child("node").index(1).child("name")) == "b"
+                let rows = panels.index(pair).child("chain")
+                assert scene.rect_of(rows.child("diagram")) is .None
+                for i in 0..2u64 {
+                    let row = rows.child("link").index(i)
+                    assert shown_text(scene, row.child("from").child("line 0")) == "a"
+                    assert shown_text(scene, row.child("direction")) == "to"
+                    assert shown_text(scene, row.child("to").child("line 0")) == "b"
+                    assert scene.a11y.speak(row) == "group, a to b"
+                }
+                assert scene.rect_of(rows.child("link").index(2)) is .None
+            }
+        }
+    }
+}
+
+test "the viewer keeps all 32 links when the chain outgrows the layered layout" {
+    let source = "glide 1\nn0"
+    for i in 1..32u64 { source.push("->n$i") }
+    let doc = glide.read(source)
+    if !doc.ok() || doc.blocks.len() != 1 { assert false; return }
+    let .Chain(line) = doc.blocks[0].content else { assert false; return }
+    assert glide.graph_layers(line) is .Some(spots) && spots.len() == 32 && spots[31].level == 31
+    source.push("->n32")
+    let .Some(s) = open_view(glide.read(source), glide.Selection {}, "light", .None) else { assert false; return }
+    if s.image.panels.len() != 1 { assert false; return }
+    let .Chain(graph) = s.image.panels[0].output else { assert false; return }
+    assert graph.edges.len() == 32 && glide.graph_layers(graph) is .None
+    let v = ui.View.empty<Msg>(252.0, 400.0)
+    chain(mut v, graph, 252.0, false)
+    v.finish_build()
+    assert v.decl.canvases.len() == 0
+    for i in 0..32u64 { assert v.decl.find(ui.key("chain").child("link").index(i)) is .Some(_) }
+    source.push("->n33")
+    let over = glide.read(source)
+    assert over.ok() && open_view(over, glide.Selection {}, "light", .None) is .None
 }
 
 test "a cycle and a repeated edge yield a native text row per link" {

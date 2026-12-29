@@ -13,6 +13,19 @@ priv fn caption_control(c: u32) -> bool {
         (c >= 0x2066 && c <= 0x2069) || c == 0xfeff
 }
 
+/// Expanded words can exceed the source caption limit. Validate a whole line
+/// before displaying a cached reading beside generated panel headings.
+pub fn valid_reading_line(text: str) -> bool {
+    if text.len > MAX_READING { return false }
+    let at = 0u64
+    while at < text.len {
+        let ch = std.text.decode_char(text, at)
+        if caption_control(ch.c) || ch.c == 0xfffe || ch.c == 0xffff { return false }
+        at += ch.len
+    }
+    true
+}
+
 priv fn caption_take(mut left: u64, span: Span, mut errors: Vec<Diagnostic>) -> bool {
     if left == 0 {
         report(mut errors, span, "limit_items", "This drawing exceeds the $MAX_ITEMS item limit.")

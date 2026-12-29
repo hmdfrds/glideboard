@@ -41,6 +41,7 @@ priv fn schema() -> str {
     w.field_str("quantities", "signed decimal strings with up to three fractional places")
     w.field_str("numbers", "JSON numbers for drawing coordinates, counts and source addresses")
     w.field_str("spans", "zero-based UTF-8 bytes [start,end), one-based line and byte column")
+    w.field_str("graph", "Within a chain panel, nodes keep their first span. Edges in source order carry from, to, from_span, arrow_span and to_span for each occurrence.")
     w.field_str("source", "one .glide file or - for stdin")
     w.field_u64("max_bytes", glide.MAX_BYTES)
     w.field_bool("writes_files", false)
