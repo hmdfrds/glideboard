@@ -29,6 +29,8 @@ test "a place in brackets, beside another statement or before a remark stays" {
     // In D2 the names of the first four hold a remark, an arrow, a pattern and an escape. The last one is a remark here too.
     for line in ["a# keep.left: 5", "a--gate.left: 5", "*.left: 5", "a\\.left: 5", "a # keep.left: 5"] { tidied_to(line, line) }
     tidied_to("a: One\na# keep.left: 5\na.left: 2", "a: One\na# keep.left: 5")
+    // Marks count only where a name begins, so here D2 finds the remark too (#146).
+    for line in ["a \"b#c\".left: 5", "a \"b--c\".left: 5"] { tidied_to(line, line) }
     // Between quotation marks it is a letter of the name (#146).
     tidied_to("a: One\n\"a # b\": Two\n\"a # b\".left: 5", "a: One\n\"a # b\": Two")
     tidied_to("a: One\n\"a#b\".left: 5\na# b.left: 5", "a: One\n\"a#b\"\na# b.left: 5")

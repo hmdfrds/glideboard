@@ -34,7 +34,7 @@ The input limits are 65,536 bytes and 1,024 separators. After reading, the selec
 
 ## Read the drawing
 
-The title gives the board and chosen scene. The reader uses `Now` for an untitled board too. The description follows the boxes and their contents, then the relations. Two boxes labelled `Till` get their source names, such as `Till (a)`. If an author also named a third box `Till (a)`, the description numbers the whole list. Quoted arrow endpoints keep a label such as `A to A` distinct from the direction word. A line of code keeps its line ending so that a comment cannot swallow the next statement.
+The title gives the board and chosen scene. The reader uses `Now` for an untitled board too. The description follows the boxes and their contents, then the relations. Two boxes labelled `Till` get their source names without quotation marks, such as `Till (a)`. If an author also named a third box `Till (a)`, or if two of these names read the same, the description numbers the whole list. Quoted arrow endpoints keep a label such as `A to A` distinct from the direction word. A line of code keeps its line ending so that a comment cannot swallow the next statement.
 
 If a single opaque card or caption background covers all three corners of an arrowhead, the command refuses the picture. Try moving the cards apart or shortening the label. For example, two cards 100 points wide with left edges at 0 and 140 leave only 40 points for the word `warehouse` and the arrow. Moving the second card to 260 clears the head. A warning alone could be missed by a person receiving just the picture.
 

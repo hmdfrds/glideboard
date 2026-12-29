@@ -329,3 +329,51 @@ test "a scene and a search know a name with and without its marks" {
     let both = read("\"v1.2\": One\nv1.2: Two")
     assert found(both, "v1.2") == "0 v1.2" && found(both, "\"v1.2\"") == "0 \"v1.2\""
 }
+
+test "each rule of the guide on signs in and around a name" {
+    for (text, says) in [
+        // Only `"` is a mark, and it opens only where a name begins, not behind another name.
+        ("'v1.2': One", "'v1='v1 / 'v1.2'=One"), ("\"a\" \"b.c\": x", "\"a\" \"b=\"a\" \"b / \"a\" \"b.c\"=x"),
+        // `--` beside another arrow needs no space, and between marks it is no arrow.
+        ("a--b -> c", "a=a / b=b / c=c / a>b= / b>c="), ("\"a--b\" -> c", "a--b=a--b / c=c / a--b>c="),
+        // A remark needs an ordinary space before it, and one mark hides a bracket behind it.
+        ("b\u{a0}# x: y", "b\u{a0}# x=y"), ("19\" rack: Rack { a }", "19\" rack=Rack { a }"),
+        ("a.style: Blue", "a=a / a.\"style\"=Blue")
+    ] {
+        let b = read(text)
+        assert b.bad.len() == 0
+        std.test.assert_eq_str(text, listed(b.scenes[0]), says)
+    }
+    // `null` behind a setting takes no card away that has the same name.
+    for key in ["left", "top", "icon", "shape", "link", "label"] { std.test.assert_eq_str(key, listed(read("a.${key} -> b\na.${key}: null").scenes[0]), "a=a / a.${key}=${key} / b=b / a.${key}>b=") }
+    let late = read("scenarios\u{a0}: { late\u{a0}: { a } }")
+    assert late.scenes.len() == 2 && late.scenes[1].name == "late" && late.scenes[0].nodes.len() == 0
+    let table = read("t: { shape: sql_table; style . x: int; \"style . x\": int }").scenes[0].nodes[0].clone()
+    assert [c.0.clone() for c in table.columns] == ["style . x"]
+    std.test.assert_eq_str("find", found(read("a\nSeed bed"), "\"Seed bed\""), "nothing")
+}
+test "a name stands between quotation marks only when the second one is its end" {
+    for (text, says) in [
+        ("\"Old\" and \"New\" -> pot", "\"Old\" and \"New\"=\"Old\" and \"New\" / pot=pot / \"Old\" and \"New\">pot="), ("shed.\"a\" or \"b\"", "shed=shed / shed.\"a\" or \"b\"=\"a\" or \"b\""),
+        // These are three cards. Without its first mark, the box would give the card in it the id of the last one.
+        ("\"\"a\": 5\" {\nb\": x\n}\n\"a.b\": y", "\"\"a\"=5\" / \"\"a\".b\"=x / \"a.b\"=y")
+    ] {
+        let b = read(text)
+        std.test.assert_eq_str(text, listed(b.scenes[0]), says)
+        assert b.bad.len() == 0
+        for n in b.scenes[0].nodes { assert path(n.id) == n.id }
+    }
+}
+
+test "a setting between quotation marks is reported where no card can have its name" {
+    for text in ["a -> b: { \"label\": carries }", "a -> b: {\n  \"style\": { stroke: red }\n}", "a: { style: { \"fill\": red } }", "a.style.\"fill\": red", "a: { style.\"fill\": red }", "a -> b: { style.\"stroke\": red }"] {
+        let b = read(text)
+        std.test.assert_eq_str(text, std.text.join([x.1 for x in b.bad], " / "), "a setting stands without quotation marks here")
+        for n in b.scenes[0].nodes { assert n.color == "" }
+        for e in b.scenes[0].edges { assert e.label == "" && e.color == "" }
+    }
+    // Their neighbours without marks count, and in a card a word between marks is a card.
+    let b = read("a -> b: { label: carries; style.stroke: red }\na: { style: { fill: red }; \"label\": Tag }")
+    assert b.bad.len() == 0 && b.scenes[0].edges[0].label == "carries" && b.scenes[0].edges[0].color == "red" && b.scenes[0].nodes[0].color == "red"
+    std.test.assert_eq_str("cards", listed(b.scenes[0]), "a=a / b=b / a.label=Tag / a>b=carries")
+}

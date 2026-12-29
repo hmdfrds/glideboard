@@ -310,7 +310,7 @@ test "every card can be changed by its id, whatever signs its name has" {
 }
 
 test "a change finds its line and its scene in another spelling" {
-    assert put("\"Seed bed\".left: 5", "Seed bed", "left", "7") == "Seed bed.left: 7"
+    assert put("\"Seed bed\".left: 5", "Seed bed", "left", "7") == "\"Seed bed\".left: 7"
     let text = "\"v1.2\"\nscenarios: { \"late; dusk\": { b } }"
     let b = read(put(text, "\"v1.2\"", "left", "7", "late; dusk"))
     assert b.scenes[0].nodes[0].left is .None && b.scenes[1].nodes[0].left == .Some(7.0) && b.scenes[1].nodes.len() == 2
@@ -331,4 +331,30 @@ test "Tidy leaves a card alone whose name only looks like a place" {
     for arrow in ["a -> b.left: 5\nc", "a -> b . top: 5\nc"] { assert edited(arrow, [.Tidy]) == arrow && !placed(arrow) }
     let text = "\"v1.left\": 5\na.\"top\": 6"
     assert edited(text, [.Tidy]) == text && !placed(text) && edited("${text}\n\"v1.left\".left: 7", [.Tidy]) == text
+}
+
+test "a line for a card keeps the quotation marks that somebody wrote around a name of its path" {
+    // D2 reads each of these names as something else without its marks: a remark, an arrow, a pattern, an escape, another mark, a word with a meaning.
+    for (text, id, path) in [
+        ("\"Pot#1\": Hay", "Pot#1", "\"Pot#1\""), ("\"a--b\": Hay", "a--b", "\"a--b\""), ("\"*\": Hay", "*", "\"*\""), ("\"a\\b\": Hay", "a\\b", "\"a\\b\""), ("\"'a\": Hay", "'a", "\"'a\""),
+        ("\"near\": Hay", "near", "\"near\""), ("\"Label\": Hay", "Label", "\"Label\""), ("\"_\": Hay", "_", "\"_\""),
+        // Inside of a path and of brackets, and each name for itself.
+        ("shop.\"C#\": Stall", "shop.C#", "shop.\"C#\""), ("a.\"left\": One", "a.left", "a.\"left\""), ("a.\"*\": One", "a.*", "a.\"*\""),
+        ("x: { \"C#\": One }", "x.C#", "x.\"C#\""), ("\"C#\": { b: { \"D#\" } }", "C#.b.D#", "\"C#\".b.\"D#\""), ("\"v1.2\".\"near\": Hay", "\"v1.2\".near", "\"v1.2\".\"near\""),
+        // The first line that names a card may have no marks, and an arrow can be the one that has them.
+        ("x -> Pot#1\n\"Pot#1\": Hay", "Pot#1", "\"Pot#1\""), ("a -> \"C#\" -> b", "C#", "\"C#\""), ("near: Hay\nsteps: { later: { \"near\": Oak } }", "near", "\"near\""),
+        // The same word in another box, in a remark, in the words of a card or of an arrow has nothing to do with it.
+        ("x.near: One\ny.\"near\": Two", "x.near", "x.near"), ("x.near: One\ny.\"near\": Two", "y.near", "y.\"near\""), ("x: { C# }\ny: { \"C#\" }", "x.C#", "x.C#"), ("\"near\": { b }\nx.near", "x.near", "x.near"),
+        ("# \"near\"\nnear: \"near\"\na -> near: \"near\"", "near", "near"), ("Seed bed: Beans", "Seed bed", "Seed bed")
+    ] {
+        let one = put(text, id, "left", "5")
+        assert one.contains("${path}.left: 5") && !one.contains(".${path}.left") && read(one).bad.len() == 0
+        // A second hand finds the line of the first one, and Tidy gives back what was there before.
+        std.test.assert_eq_str("again", put(one, id, "left", "7"), one.replace("${path}.left: 5", "${path}.left: 7"))
+        std.test.assert_eq_str("tidied", edited(one, [.Tidy]), if path == id && id.contains("#") { one } else { text })
+        assert put(text, id, "style.fill", "red").contains("${path}.style.fill: red") && put(text, id, "label", "New").contains("New")
+    }
+    // In a scene, and in place of a line with marks.
+    std.test.assert_eq_str("scene", put("a.\"C#\"\nsteps: { later: { b } }", "a.C#", "left", "5", "later"), "a.\"C#\"\nsteps: { later: { b; a.\"C#\".left: 5 } }")
+    std.test.assert_eq_str("in place", put("\"C#\".left: 5; b", "C#", "left", "7"), "\"C#\".left: 7; b")
 }

@@ -192,3 +192,16 @@ test "a card with signs in its name can be named, painted and pulled" {
     let n = s.now().nodes[0].clone()
     assert n.label == "New" && n.color == "blue" && n.left == .Some(30.0) && n.top == .Some(50.0)
 }
+
+/// Without this, a card in the pulled one would glide after it. Its box has marks in its id, so the text of the ids could not tell what lies in it.
+test "what lies in a pulled card is under the hand at once" {
+    let d = room("\"v1.2\": Shop { pot: Pot { icon: star } }\nb: Two\n\"v1.2\".left: 0\n\"v1.2\".top: 0\nb.left: 600\nb.top: 300")
+    d.send(.Hold { id: "\"v1.2\"", x: 100.0, y: 100.0, left: 0.0, top: 0.0, cam: Cam { zoom: 2.0 } })
+    d.send(.Pull { x: 400.0, y: 100.0 })
+    let soon = d.at(icon_of(1))
+    d.wait(1500)
+    d.wait(30)
+    let end = d.at(icon_of(1))
+    assert soon.w > 0.0 && end.x > 300.0
+    assert soon.x > end.x - 1.0 && soon.x < end.x + 1.0
+}
