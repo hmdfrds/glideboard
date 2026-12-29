@@ -11,7 +11,9 @@ pub const MAX_CHOICES: u64 = 8
 
 /// A closed vocabulary and an optional value are opt-in composition features.
 /// A quoted underscore is ordinary text, even in an optional column.
+@derive(Eq)
 pub struct Choice { text: str, span: Span }
+@derive(Eq)
 pub struct Column {
     name: str, kind: str, span: Span
     kind_span: Span = Span {}, optional: bool = false, choices: Vec<Choice> = []
@@ -23,8 +25,11 @@ pub fn Column.accepts(c: Column, text: str) -> bool {
     c.kind == "text" && text.len <= MAX_CELL_TEXT &&
         (c.choices.len() == 0 || c.choices.find_index(|a| a.text == text) is .Some(_))
 }
+@derive(Eq)
 pub struct Cell { value: CellValue, span: Span }
+@derive(Eq)
 pub struct Row { key: str, span: Span, cells: Vec<Cell> = [] }
+@derive(Eq)
 pub struct Table {
     name: str = "", span: Span = Span {}, columns: Vec<Column> = [], rows: Vec<Row> = []
 }
@@ -54,7 +59,23 @@ pub struct Words {
     term: Option<SampleRef> = .None
 }
 pub struct RowNotice { code: str, keys: Vec<str>, message: str, uses: Vec<CellRef> = [] }
+// Keep the original declarations with a resolved choice. Equal values,
+// offsets and visible labels do not identify a record. This also covers
+// a composition with no table when a later source introduces one.
+pub struct RowOrigin {
+    priv source: str = "", priv table: Table = Table {}
+    priv pick: RowPick = RowPick {}, priv initial: str = ""
+}
+priv fn row_origin(source: str, table: Table, pick: RowPick, initial: str) -> RowOrigin {
+    RowOrigin { source: source.clone(), table: table.clone(), pick: pick.clone(), initial: initial.clone() }
+}
+priv fn same_rows(r: RowOrigin, table: Table, pick: RowPick, initial: str) -> bool {
+    r.source != "" && r.pick == pick && r.initial == initial && r.table == table
+}
+
 pub struct Observations {
+    /// An observed source carries its inputs. A view assembled for display has none.
+    origin: Option<RowOrigin> = .None
     table: Table = Table {}
     pick: RowPick = RowPick {}
     initial: str = ""
@@ -64,6 +85,27 @@ pub struct Observations {
     errors: Vec<Diagnostic> = []
 }
 pub fn Observations.ok(o: Observations) -> bool { o.errors.len() == 0 && o.pick.key != "" }
+/// Verify the exact source, table and selection behind an inspection.
+pub fn Observations.matches_source(o: Observations, source: str) -> bool {
+    let r = o.origin ?? return false
+    if !o.ok() || r.source != source || !same_rows(r, o.table, o.pick, o.initial) { return false }
+    if o.words.len() == 0 || o.frames.len() == 0 { return false }
+    // A reading and ordinary marks use the selected record. A repeated
+    // circle uses its own record, even when two positions coincide.
+    for word in o.words {
+        if word.cell is .Some(c) && c.key != o.pick.key { return false }
+    }
+    for frame in o.frames {
+        for mark in frame.marks {
+            for cell in mark.uses {
+                if mark.row == "" {
+                    if cell.key != o.pick.key { return false }
+                } else if cell.key != mark.row { return false }
+            }
+        }
+    }
+    true
+}
 pub fn Observations.caption(o: Observations) -> str {
     let text = ""
     for word in o.words { text.push(word.text) }

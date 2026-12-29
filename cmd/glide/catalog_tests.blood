@@ -7,7 +7,12 @@ test "machine-readable option shapes and formats agree with the parser" {
     assert data.get("status")?.get("2")?.as_str() == .Some("usage")
     assert spec.get("set")?.get("args")?.at(2)?.as_str() == .Some("NUMBER")
     let set = spec.get("set")?.get("flags")?
-    assert set.get("--expect")?.get("required")?.as_bool() == .Some(true)
+    let old = set.get("--expect")?
+    assert old.get("required")?.as_bool() == .Some(true)
+    assert old.get("old_from_binding")?.as_str() == .Some("original")
+    assert old.get("owner_from_binding")?.as_str() == .Some("owner")
+    assert old.get("scope")?.as_str() == .Some("read_by")
+    assert old.get("revision_check")?.as_bool() == .Some(false)
     assert set.get("--scene")?.get("args")?.at(0)?.as_str() == .Some("OWNER")
     assert set.get("--source")?.get("excludes")?.at(0)?.as_str() == .Some("--text")
     assert spec.get("render")?.get("stdout")?.as_str() == .Some("svg")

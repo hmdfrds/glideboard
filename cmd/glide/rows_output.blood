@@ -179,9 +179,7 @@ priv fn write_row_frames(mut w: std.json.Writer, o: glide.Observations) -> bool 
 }
 
 priv fn row_inspection(source: str, o: glide.Observations, full: bool) -> Option<str> {
-    if !o.ok() || source.len > glide.MAX_BYTES || o.table.rows.len() > glide.MAX_ROWS ||
-        o.table.columns.len() == 0 || o.table.columns.len() > glide.MAX_COLUMNS ||
-        o.table.row(o.pick.key) is .None || o.table.row(o.initial) is .None { return .None }
+    if !o.matches_source(source) { return .None }
     let w = response(true, ROWS_FORMAT)
     w.field_str("command", if full { "inspect" } else { "check" })
     w.field_u64("bytes", source.len)

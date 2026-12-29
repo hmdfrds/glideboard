@@ -46,7 +46,7 @@ BROWSER_CHECKS = {"check_print_browser": "glide", "check_rows_browser": "glide",
 GROUPS = {
     "native": {"test_verify": (), "test_record": (), "test_consumer": (),
                "test_board_headers": (), "test": ()},
-    "author": {"smoke": CLI, "check_agent": CLI, "check_svg": CLI, "check_single_frame": CLI,
+    "author": {"smoke": CLI, "check_agent": CLI, "check_discovery": CLI, "check_svg": CLI, "check_single_frame": CLI,
                "check_cli_parity": CLI, "check_view": VIEW, "check_board_svg": ("boardsvg",)},
     "observations": {"check_rows": CLI, "check_rows_svg": CLI, "check_rows_view": BOTH,
                      "check_choices": CLI, "check_choices_view": BOTH, "check_rulers": CLI},
@@ -81,6 +81,7 @@ def native_count(report):
 
 
 EXACT_REPORTS = {
+    "check_discovery": "PASS  184 calls, three readers, literal and observed comparisons, repair and missing evidence.",
     "check_cli_parity": "PASS  Three CLI exports matched and the changed lock was rejected.",
     "check_single_frame": "PASS  72 candidate calls for frame identity, fitting, readings and refusals.",
     "check_rulers": "PASS  Journey scales, keyed readings, paint origins, contrast and print legends.",

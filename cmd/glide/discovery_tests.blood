@@ -1,0 +1,314 @@
+namespace glidecli
+
+test "a full or short inspection checks the declared names against the same bytes" {
+    let source = row_output_example()
+    let selection = glide.RowPick { name: "now", key: "late" }
+    let old = glide.observe(source, selection)
+    for edited in [source.replace("wait", "soon"), source.replace("level", "depth"),
+                   source.replace("lock", "pond"), source.replace("now", "day")] {
+        let fresh = glide.observe(edited, glide.RowPick {})
+        for full in [false, true] {
+            assert row_inspection(edited, old, full) is .None
+            assert row_inspection(edited, fresh, full) is .Some(_)
+        }
+    }
+    let renamed = source.replace("wait", "soon")
+    let .Some(raw) = row_inspection(renamed, glide.observe(renamed, selection), true) else { assert false; return }
+    let result = std.json.Value.parse(raw)?
+    assert result.get("table")?.get("rows")?.at(0)?.get("key")?.as_str() == .Some("soon")
+    assert result.get("pick")?.get("key")?.as_str() == .Some("late")
+}
+
+test "a temporary choice does not hide a change to the authored initial row" {
+    let pick = "pick now from lock at go"
+    let original = "  pick now from lock at wait\r\n# pick now from lock at late"
+    let swapped = "# pick now from lock at wait\r\n  pick now from lock at late"
+    let source = row_output_example().replace(pick, original)
+    let selection = glide.RowPick { name: "now", key: "late" }
+    let o = glide.observe(source, selection)
+    assert o.initial == "wait" && o.pick.key == "late"
+    assert row_inspection(source, o, true) is .Some(_)
+    for newer in [source.replace("at wait", "at late"), source.replace(original, swapped)] {
+        assert newer.len == source.len && row_inspection(newer, o, true) is .None
+        let changed = glide.observe(newer, selection)
+        assert changed.initial == "late" && changed.pick.key == "late"
+        assert row_inspection(newer, changed, true) is .Some(_)
+    }
+}
+
+test "a shorter row key cannot match a prefix of a renamed row" {
+    let source = row_output_example().replace("wait 4", "wait  4")
+    let longer = source.replace("wait  4", "waits 4")
+    let o = glide.observe(source, glide.RowPick {})
+    assert source.len == longer.len && row_inspection(source, o, true) is .Some(_)
+    assert row_inspection(longer, o, true) is .None
+    assert row_inspection(longer, glide.observe(longer, glide.RowPick {}), true) is .Some(_)
+}
+
+test "an old initial key hidden at the same offset inside a comment has no authority" {
+    let pick = "pick now from lock at "
+    let before = pick.concat("    wait # 水\r")
+    let after = pick.concat("go #wait # 水\r")
+    let source = row_output_example().replace("pick now from lock at go", before)
+    let newer = source.replace(before, after)
+    let chosen = glide.RowPick { name: "now", key: "late" }
+    let old = glide.observe(source, chosen)
+    let fresh = glide.observe(newer, chosen)
+    assert source.len == newer.len && old.initial == "wait" && fresh.initial == "go"
+    assert old.pick == fresh.pick && fresh.pick.key == "late"
+    for full in [false, true] {
+        assert row_inspection(source, old, full) is .Some(_)
+        assert row_inspection(newer, old, full) is .None
+        assert row_inspection(newer, fresh, full) is .Some(_)
+    }
+}
+
+test "a column name cannot come from the middle of a longer name" {
+    let before = row_output_example().replace("{now.gate}", "steady")
+    let after = before.replace(", gate text", ",xgate text")
+    let pick = glide.RowPick { name: "now", key: "late" }
+    let old = glide.observe(before, pick)
+    let fresh = glide.observe(after, pick)
+    assert before.len == after.len && old.ok() && fresh.ok()
+    assert old.table.columns[2].name == "gate" && fresh.table.columns[2].name == "xgate"
+    assert fresh.table.columns[2].span.start + 1 == old.table.columns[2].span.start
+    for full in [false, true] {
+        assert row_inspection(before, old, full) is .Some(_)
+        assert row_inspection(after, fresh, full) is .Some(_)
+        assert row_inspection(after, old, full) is .None
+    }
+}
+
+test "the same active trial row cannot hide a different initial pick" {
+    let before = art_trace_example().replace("visits at a\n", "visits at     a # 画\r\n")
+    let after = before.replace("at     a # 画", "at b  #a # 画")
+    let pick = glide.RowPick { name: "here", key: "b" }
+    let old = glide.compose(before, pick)
+    let fresh = glide.compose(after, pick)
+    assert before.len == after.len && old.ok() && fresh.ok()
+    assert old.pick == fresh.pick && old.pick.key == "b"
+    assert old.initial == "a" && fresh.initial == "b"
+    for full in [false, true] {
+        assert art_inspection(before, old, full) is .Some(_)
+        assert art_inspection(after, fresh, full) is .Some(_)
+        assert art_inspection(after, old, full) is .None
+    }
+}
+
+test "a replaced cell under a different selection still belongs to the report" {
+    let before = row_output_example()
+    let after = before.replace("wait 4 +4.000", "wait 4 +5.000")
+    let pick = glide.RowPick { name: "now", key: "late" }
+    let old = glide.observe(before, pick)
+    let fresh = glide.observe(after, pick)
+    assert before.len == after.len && old.ok() && fresh.ok() && old.pick == fresh.pick
+    for full in [false, true] {
+        assert row_inspection(before, old, full) is .Some(_)
+        assert row_inspection(after, fresh, full) is .Some(_)
+        assert row_inspection(after, old, full) is .None
+    }
+}
+
+test "an agent can copy a working source and find its drive without guessing a question" {
+    let data = std.json.Value.parse(schema())?
+    assert data.encode().contains("\"reader_pointers\"")
+    assert data.get("reader_pointers")?.encode() == "[\"\",\"/rows\",\"/trial\"]"
+    let art = data.get("trial")?
+    let example = art.get("source_example")?
+    let .Some(source) = example.as_str() else { assert false; return }
+    let c = glide.sample(source, glide.RowPick {}, .None)
+    assert c.ok() && c.classification() is .None
+    let .Some(s) = c.sample else { assert false; return }
+    assert s.driver.name == "angle" && s.driver.initial.unit == "deg"
+    assert art.get("drive_units")?.at(4)?.as_str() == .Some("deg")
+    for verb in ["inspect", "render"] {
+        let flags = art.get("commands")?.get(verb)?.get("flags")?
+        assert flags.get("--sample")?.get("name_from")?.as_str() == .Some("/sample/name")
+        assert flags.get("--compare")?.get("name_from")?.as_str() == .Some("/classification/name")
+        assert flags.get("--compare")?.get("requires_inspect")?.at(0)?.as_str() == .Some("/classification/name")
+    }
+}
+
+test "question hints separate selection from evidence and advertise every goal the parser accepts" {
+    let art = std.json.Value.parse(schema())?.get("trial")?
+    for verb in ["inspect", "render"] {
+        let flags = art.get("commands")?.get(verb)?.get("flags")?
+        let f = flags.get("--compare")?
+        assert f.encode().contains("\"requires_values\"")
+        assert f.get("requires_values")?.at(0)?.as_str() == .Some("/classification/low/value")
+        assert f.get("requires_values")?.at(1)?.as_str() == .Some("/classification/high/value")
+        assert f.get("goals")?.encode() == "[\"change\",\"all\",\"none\"]"
+        for goal in ["change", "all", "none"] {
+            let .Some(c) = options([verb.clone(), "-", "--compare", "reach", goal.clone()]) else {
+                assert false
+                return
+            }
+            assert c.compare == "reach" && glide.goal_name(c.goal) == goal
+        }
+        assert options([verb.clone(), "-", "--compare", "reach", "any"]) is .None
+        assert options([verb.clone(), "-", "--compare", "reach"]) is .None
+    }
+}
+
+test "an unknown format cannot borrow commands from Glide 1" {
+    assert command("set", GLIDE_FORMAT) is .Some(_)
+    for format in ["future", "", ROWS_FORMAT, TRIAL_SCHEMA] {
+        assert command("set", format) is .None
+    }
+    assert command("inspect", ROWS_FORMAT) is .Some(_)
+    assert command("inspect", TRIAL_SCHEMA) is .Some(_)
+    assert command("inspect", "future") is .None
+}
+
+test "a composition cannot lose a pick introduced at unchanged offsets" {
+    let rows = "#rows visits(n number) {\r\n#a 0\r\n#}\r\n#pick here from visits at a # 画\r\n"
+    let front = "\u{feff}glide trial 1\r\n"
+    let frame = "frame 10 10 fill paper {\n dot = circle (5,5) radius 1 fill ink\n}\nsay \"One\""
+    let old = front.concat(rows).concat(frame)
+    let live = rows.replace("#rows", " rows").replace("#a", " a").replace("#}", " }").replace("#pick", " pick")
+    let next = front.concat(live).concat(frame)
+    let plain = glide.compose(old, glide.RowPick {})
+    let active = glide.compose(next, glide.RowPick {})
+    assert old.len == next.len && plain.ok() && active.ok()
+    assert plain.pick.key == "" && active.pick.key == "a" && plain.frames[0].span == active.frames[0].span
+    for full in [false, true] {
+        assert art_inspection(old, plain, full) is .Some(_)
+        assert art_inspection(next, active, full) is .Some(_)
+        assert art_inspection(next, plain, full) is .None
+        assert art_inspection(old, active, full) is .None
+    }
+    assert art_reading(next, plain, 0, "") is .None
+}
+
+test "equal levels do not let a caller relabel a snapshot with the other row" {
+    let source = row_output_example()
+    let o = glide.observe(source, glide.RowPick {})
+    let other = glide.observe(source, glide.RowPick { name: "now", key: "wait" })
+    assert o.ok() && other.ok() && o.caption() != other.caption()
+    o.pick.key = "wait"
+    for full in [false, true] {
+        assert row_inspection(source, other, full) is .Some(_)
+        assert row_inspection(source, o, full) is .None
+    }
+}
+
+test "a valid replacement key does not own another composition" {
+    let source = art_trace_example()
+    let c = glide.compose(source, glide.RowPick {})
+    let other = glide.compose(source, glide.RowPick { name: "here", key: "b" })
+    assert c.ok() && other.ok() && c.caption() != other.caption()
+    c.pick.key = "b"
+    for full in [false, true] {
+        assert art_inspection(source, other, full) is .Some(_)
+        assert art_inspection(source, c, full) is .None
+    }
+    assert art_reading(source, c, 0, "") is .None
+}
+
+test "a changed upper end is a new grid even at the same initial angle" {
+    let example = std.json.Value.parse(schema())?.get("trial")?.get("source_example")?
+    let .Some(source) = example.as_str() else { assert false; return }
+    let next = source.replace("0..90", "0..45")
+    let original = glide.compose(source, glide.RowPick {})
+    let changed = glide.compose(next, glide.RowPick {})
+    assert source.len == next.len && source != next && original.ok() && changed.ok()
+    let .Some(a) = original.sample else { assert false; return }
+    let .Some(b) = changed.sample else { assert false; return }
+    assert a.current == b.current && a.steps == 3 && b.steps == 2
+    for full in [false, true] {
+        assert art_inspection(source, original, full) is .Some(_)
+        assert art_inspection(next, changed, full) is .Some(_)
+        assert art_inspection(next, original, full) is .None
+    }
+    assert art_reading(next, original, 0, "") is .None
+}
+
+test "a temporary sample cannot be detached or attached to another reading" {
+    let src = sample_claim()
+    let c = glide.compose(src, glide.RowPick {})
+    let preview = glide.sample(src, glide.RowPick {}, .Some(glide.Setting { name: "size", value: 500 }))
+    assert c.ok() && preview.ok() && c.caption() != preview.caption()
+    let none = c.clone()
+    none.sample = .None
+    c.sample = preview.sample.clone()
+    for full in [false, true] {
+        assert art_inspection(src, preview, full) is .Some(_)
+        assert art_inspection(src, c, full) is .None
+        assert art_inspection(src, none, full) is .None
+    }
+    assert art_reading(src, none, 0, "") is .None
+}
+
+test "a missing header comes before a formula but never replaces a real gauge error" {
+    let body = "let x = 60 + 30 * sin(angle)\n"
+    for prefix in ["# notes\n", "\n", "\u{feff}glide trial 2\r\n", "glide rows 3\n"] {
+        let source = prefix.concat("glide trial 1\n").concat(body)
+        let doc = glide.read(source)
+        assert !doc.ok()
+        let .Some(d) = header_problem(doc) else { assert false; return }
+        assert d.code == "syntax_header" && d.span.line == 1 && d.span.end < prefix.len
+        for label in ["glide 1", "glide rows 1", "glide trial 1"] { assert d.message.contains(label) }
+    }
+    for prefix in ["glide 1\n", "\u{feff}glide 1 # start\r\n"] {
+        let doc = glide.read(prefix.concat(body))
+        assert !doc.ok() && doc.errors[0].code == "number" && header_problem(doc) is .None
+    }
+    assert header_problem(glide.read("glide 1\na -> b")) is .None
+    let corrupt: [u8; 1] = [0xffu8]
+    assert header_problem(glide.read_bytes(corrupt)) is .None
+}
+
+test "a viewer can assemble a row reading without claiming the inspected source" {
+    let text = row_output_example()
+    let obs = glide.observe(text, glide.RowPick {})
+    let view = glide.Observations { table: obs.table.clone(), pick: obs.pick.clone(),
+                                   initial: obs.initial.clone(), words: obs.words.clone() }
+    assert view.ok() && view.caption() == obs.caption() && obs.matches_source(text)
+    assert !view.matches_source(text)
+    for full in [false, true] {
+        assert row_inspection(text, view, full) is .None
+        assert row_inspection(text, obs, full) is .Some(_)
+    }
+}
+
+test "equal measurements keep the row and span they came from" {
+    let text = row_output_example()
+    let obs = glide.observe(text, glide.RowPick { name: "now", key: "late" })
+    assert obs.ok() && obs.table.rows[0].cells[1].value == obs.table.rows[1].cells[1].value
+    let value = obs.clone()
+    let span = obs.clone()
+    value.table.rows[0].cells[1].value = .Number(5000)
+    span.table.rows[0].cells[1].span = obs.table.rows[1].cells[1].span
+    let source = art_trace_example()
+    let art = glide.compose(source, glide.RowPick {})
+    let changed = art.clone()
+    changed.table.rows[1].cells[0].value = .Number(5000)
+    for full in [false, true] {
+        assert row_inspection(text, obs, full) is .Some(_)
+        assert row_inspection(text, value, full) is .None
+        assert row_inspection(text, span, full) is .None
+        assert art_inspection(source, art, full) is .Some(_)
+        assert art_inspection(source, changed, full) is .None
+    }
+    assert art_reading(source, changed, 0, "") is .None
+}
+
+test "a pick and its source proof cannot stand in for a different drawing" {
+    let text = row_output_example()
+    let first = glide.observe(text, glide.RowPick {})
+    let next = glide.observe(text, glide.RowPick { name: "now", key: "wait" })
+    assert first.ok() && next.ok() && first.pick.key == "go" && first.caption() != next.caption()
+    let mislabeled = first.clone()
+    mislabeled.origin = next.origin.clone()
+    mislabeled.pick = next.pick.clone()
+    let wrong_mark = mislabeled.clone()
+    wrong_mark.words = next.words.clone()
+    let empty = glide.Observations { table: next.table.clone(), pick: next.pick.clone(),
+                                    initial: next.initial.clone(), origin: next.origin.clone() }
+    for full in [false, true] {
+        assert row_inspection(text, next, full) is .Some(_)
+        assert row_inspection(text, mislabeled, full) is .None
+        assert row_inspection(text, wrong_mark, full) is .None
+        assert row_inspection(text, empty, full) is .None
+    }
+}
