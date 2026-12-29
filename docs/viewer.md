@@ -82,6 +82,8 @@ A composition is read-only. Each frame has its own clipped canvas. Its surroundi
 
 ## Step through a model
 
+For a model with a named interval, [preview a nearest setting](preview-question.md). Press Escape to return to the starting value, even when you chose a different value at startup.
+
 ```sh
 glideview examples/composition/crank.glide --sample angle 37 --width 960 --height 816 --theme dark
 glideview examples/composition/turntable.glide --sample cue 30 --width 320 --height 592 --theme dark

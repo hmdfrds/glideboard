@@ -1,0 +1,238 @@
+/// Each message from a comparison belongs to one presentation.
+/// Keep the user's original row and model untouched during a preview.
+namespace glideview
+
+priv const QUESTION_STALE: str = "The drawing changed. Reopen it to compare settings."
+
+priv struct QuestionView {
+    // Buttons follow the presentation epoch. The original request stays
+    // fixed when a preview changes the visible controls and again on Return.
+    generation: u64 = 1
+    request: Option<glide.Question> = .None
+    goal: Option<glide.Goal> = .None
+    pending: Option<glide.GridSearch> = .None
+    answer: Option<glide.Answer> = .None
+    // Keep the chosen value independent of the cached picture, including at a tie.
+    preview_value: Option<i64> = .None
+    trial: Option<glide.Composition> = .None
+    message: str = ""
+}
+
+/// The evaluated picture already retains its source when it has a classification.
+priv fn print_view(source: str, c: glide.Composition, theme: str, hint: Option<bool>) -> RowView {
+    RowView { source: source.clone(), o: print_reading(c), theme: theme.clone(), hint, prints: .Some(c.clone()) }
+}
+
+priv fn stale_question(s: RowView) -> bool {
+    if s.prints is .Some(c) && c.classification() is .Some(q) { return !q.from_source(c, s.source) }
+    s.query.request is .Some(_) || s.query.trial is .Some(_)
+}
+
+priv fn invalidate_question(mut s: RowView) {
+    if s.query.message != QUESTION_STALE { ask_problem(mut s, QUESTION_STALE) }
+}
+
+priv fn QuestionView.next(v: QuestionView) -> u64 {
+    if v.generation == std.u64.MAX { std.u64.MAX } else { v.generation + 1 }
+}
+
+priv fn dismiss(mut s: RowView) {
+    s.query = QuestionView { generation: s.query.next() }
+    s.notice = ""
+}
+
+priv fn ask_problem(mut s: RowView, message: str) {
+    dismiss(mut s)
+    s.query.message = message.clone()
+    s.notice = message.clone()
+}
+
+priv fn current_question(c: glide.Composition, goal: glide.Goal, generation: u64) -> Option<glide.Question> {
+    let q = c.classification() ?? return .None
+    .Some(glide.Question {
+        name: q.name.clone(), goal, generation, pick: c.pick.clone(), setting: held_sample(c)
+    })
+}
+
+/// The active question belongs to the original composition, including
+/// whether the input was an explicit setting or the author's default.
+priv fn active_question(s: RowView, c: glide.Composition) -> Option<glide.Question> {
+    let request = s.query.request ?? return .None
+    let q = c.classification() ?? return .None
+    let model = c.sample ?? return .None
+    if !q.from_source(c, s.source) || s.query.goal != .Some(request.goal) ||
+       request.generation == 0 || request.generation > s.query.generation ||
+       request.name != q.name || request.pick != c.pick || s.o.pick != c.pick {
+        return .None
+    }
+    if request.setting is .Some(setting) {
+        if !model.temporary || setting.name != model.driver.name || setting.value != model.current { return .None }
+    } else if model.temporary { return .None }
+    .Some(request.clone())
+}
+
+priv fn matches_preview(source: str, t: glide.Composition, a: glide.AnswerTable, value: i64) -> bool {
+    let model = t.sample ?? return false
+    if !model.temporary || model.driver != a.driver || model.current != value ||
+       model.steps != a.rows.len() || t.pick != a.pick || !a.nearest.contains(value) { return false }
+    let distance = a.distance
+    let ix = a.rows.find_index(|r| r.value == value && r.matches && distance == .Some(r.distance)) ?? return false
+    // Only the input value and result may change. Check the original bounds,
+    // operator and source spans against the preview's own resolved evidence.
+    let expected = a.classification.clone()
+    expected.input.value = .Number(value)
+    expected.result = a.rows[ix].result
+    expected.from_source(t, source)
+}
+
+/// Read a short-lived copy only after checking the current bytes and the
+/// retained request. An answer from another generation must stay hidden.
+priv fn checked_answer(s: RowView, c: glide.Composition) -> Option<(glide.AnswerTable, str)> {
+    if s.query.pending is .Some(_) || s.query.message != "" { return .None }
+    let request = active_question(s, c) ?? return .None
+    let answer = s.query.answer ?? return .None
+    let (table, summary) = answer.presentation(s.source, request, c) ?? return .None
+    if s.query.trial is .Some(t) {
+        let value = s.query.preview_value ?? return .None
+        if !matches_preview(s.source, t, table, value) { return .None }
+    } else if s.query.preview_value is .Some(_) { return .None }
+    .Some((table, summary))
+}
+
+priv fn current_answer(s: RowView, c: glide.Composition) -> bool {
+    checked_answer(s, c) is .Some(_)
+}
+
+priv fn ask(mut s: RowView, goal: glide.Goal, generation: u64) {
+    if generation != s.query.generation || (generation == std.u64.MAX && s.query.trial is .Some(_)) { return }
+    if stale_question(s) { invalidate_question(mut s); return }
+    let .Some(c) = s.prints else { return }
+    dismiss(mut s)
+    if s.query.generation == std.u64.MAX {
+        ask_problem(mut s, "Reopen the drawing to start a new question.")
+        return
+    }
+    let .Some(q) = current_question(c, goal, s.query.generation) else { return }
+    s.problem = ""
+    s.query.goal = .Some(goal)
+    s.query.request = .Some(q.clone())
+    s.show_art = true
+    s.query.pending = .Some(glide.GridSearch.start(s.source, q))
+    s.notice = "Checking each setting. ${glide.goal_text(goal)}."
+}
+
+/// Run one candidate per event-loop turn. The view only publishes a
+/// complete answer if it still belongs to this revision and question.
+priv fn continue_question(mut s: RowView, interrupted: bool) {
+    let .Some(search) = s.query.pending.take() else { return }
+    if stale_question(s) { invalidate_question(mut s); return }
+    if interrupted {
+        search.cancel()
+        ask_problem(mut s, "Comparison interrupted. Select a question to start again.")
+        return
+    }
+    let .Some(c) = s.prints else { dismiss(mut s); return }
+    let .Some(q) = active_question(s, c) else { dismiss(mut s); return }
+    if q.generation != s.query.generation { dismiss(mut s); return }
+    if search.advance(s.source, q) {
+        s.query.pending = .Some(search)
+        return
+    }
+    match search.finish(s.source, q) {
+        .Incomplete(u) => {
+            let message = match u.reason {
+                "missing_evidence" => "An endpoint is missing. Check the recorded bounds."
+                "comparison_limit" => "The comparison exceeds the grid, row or source limit."
+                "invalid_pose" => {
+                    let unit = if u.unit == "" { "" } else { " ${u.unit}" }
+                    let where = if u.failed is .Some(n) { " at ${glide.number_text(n)}$unit" } else { "" }
+                    "The drawing failed$where. No nearest choice is available."
+                }
+                _ => "Comparison unavailable. Check the input and try again."
+            }
+            ask_problem(mut s, message)
+        }
+        .Complete(a) => {
+            s.query.answer = .Some(a.clone())
+            let .Some((_, summary)) = checked_answer(s, c) else { dismiss(mut s); return }
+            // The request still names the original search. Events for Stop
+            // and Escape in the last pending frame must expire together.
+            s.query.generation = s.query.next()
+            s.notice = summary.clone()
+        }
+    }
+}
+
+priv fn try_nearest(mut s: RowView, generation: u64, value: i64) -> bool {
+    if generation != s.query.generation || generation == std.u64.MAX { return false }
+    if stale_question(s) { invalidate_question(mut s); return false }
+    if s.query.answer is .None || s.query.trial is .Some(_) { return false }
+    let c = s.prints ?? return false
+    let .Some((a, _)) = checked_answer(s, c) else { dismiss(mut s); return false }
+    if !a.nearest.contains(value) { return false }
+    let setting = glide.Setting { name: a.driver.name.clone(), value }
+    let next = glide.sample(s.source, c.pick, .Some(setting))
+    if !matches_preview(s.source, next, a, value) {
+        ask_problem(mut s, "That picture is unavailable. Choose a question again.")
+        return false
+    }
+    let .Some(q) = next.classification() else { dismiss(mut s); return false }
+    let unit = if a.driver.initial.unit == "" { "" } else { " ${a.driver.initial.unit}" }
+    s.notice = "Preview at ${glide.number_text(value)}$unit. ${glide.class_reading(q)} Return restores ${glide.number_text(a.current)}$unit."
+    s.query.preview_value = .Some(value)
+    s.show_art = true
+    s.query.trial = .Some(next)
+    s.query.generation = s.query.next()
+    s.page_down = .None
+    true
+}
+
+priv fn return_to_input(mut s: RowView, generation: u64) {
+    if generation != s.query.generation || s.query.trial is .None { return }
+    let .Some(c) = s.prints else { dismiss(mut s); return }
+    if stale_question(s) { invalidate_question(mut s); return }
+    if !current_answer(s, c) { dismiss(mut s); return }
+    s.show_art = true
+    s.query.preview_value = .None
+    s.query.trial = .None
+    s.query.generation = s.query.next()
+    // The last preview can always return, even when no new action ID remains.
+    if s.query.generation == std.u64.MAX { dismiss(mut s) }
+    s.notice = "Returned to the starting setting. ${model_context(c)}"
+    if c.classification() is .Some(r) { s.notice.push(" ${glide.class_reading(r)}") }
+}
+
+/// A named startup question, including a requested still, uses exactly
+/// the same bounded transitions as the buttons. Never save a stale frame.
+priv fn load_question(mut s: RowView, launch: Launch) -> bool {
+    if launch.question == "" { return launch.try_value is .None }
+    let c = s.prints ?? return false
+    let .Some(q) = c.classification() else {
+        ask_problem(mut s, "This drawing has no classification. Open it without --question.")
+        return false
+    }
+    if launch.question != q.name {
+        ask_problem(mut s, "Unknown classification. Use --question ${q.name} with a goal.")
+        return false
+    }
+    ask(mut s, launch.goal, s.query.generation)
+    if s.query.pending is .None || s.query.goal != .Some(launch.goal) { return false }
+    for _ in 0..glide.MAX_CANDIDATES {
+        if s.query.pending is .None { break }
+        continue_question(mut s, false)
+    }
+    if s.query.pending is .Some(_) { dismiss(mut s); return false }
+    let (table, _) = checked_answer(s, c) ?? return false
+    if launch.try_value is .Some(n) {
+        if table.nearest.len() == 0 {
+            ask_problem(mut s, "No setting matches this goal. Omit --try to read the result.")
+            return false
+        }
+        if !table.nearest.contains(n) {
+            ask_problem(mut s, "For --try, choose a nearest setting. ${s.notice}")
+            return false
+        }
+        return try_nearest(mut s, s.query.generation, n)
+    }
+    true
+}

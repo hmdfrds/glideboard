@@ -1,4 +1,4 @@
-/// A read-only document has no editable value, comparison or drag state.
+/// A read-only document has no editable value or drag state.
 /// Resolve a new snapshot only for a named choice, never on a redraw.
 namespace glideview
 
@@ -6,7 +6,7 @@ priv struct RowView {
     source: str, o: glide.Observations, theme: str, hint: Option<bool>
     notice: str = "", page_down: Option<bool> = .None, show_art: bool = false
     prints: Option<glide.Composition> = .None
-    problem: str = ""
+    problem: str = "", query: QuestionView = QuestionView {}
 }
 
 priv fn next_key(o: glide.Observations, forward: bool) -> str {
@@ -36,6 +36,8 @@ priv fn current_words(o: glide.Observations) -> str {
 priv fn visit(mut s: RowView, key: str) -> bool {
     if s.o.table.row(key) is .None { return false }
     let pick = glide.RowPick { name: s.o.pick.name.clone(), key: key.clone() }
+    if stale_question(s) { invalidate_question(mut s); return false }
+    dismiss(mut s)
     if s.prints is .Some(previous) {
         let c = glide.sample(s.source, pick, held_sample(previous))
         if !c.ok() { return false }
@@ -59,8 +61,64 @@ impl ui.App<Msg> for RowView {
         if s.prints is .Some(c) { draw_prints(s, c, mut v) } else { draw_rows(s, mut v) }
     }
     fn on(mut s: RowView, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        let question = ui.key("root").child("scroll").child("question")
+        // Stopping a search clears its goal. Keep the invoking button for focus.
+        let selected = if s.query.goal is .Some(g) { glide.goal_name(g) } else { "change" }
+        if msg is .Ask { goal, generation } {
+            ask(mut s, goal, generation)
+            return
+        }
+        if msg is .TryAnswer { generation, value } {
+            if try_nearest(mut s, generation, value) {
+                cmds.focus(question.child("return ${s.query.generation}"))
+            }
+            return
+        }
+        if msg is .ReturnTo { generation } {
+            if generation == s.query.generation && s.query.trial is .Some(_) {
+                return_to_input(mut s, generation)
+                cmds.focus(question.child("goals").child(selected))
+            }
+            return
+        }
+        if msg is .StopQuestion { generation } {
+            if generation == s.query.generation && s.query.pending is .Some(_) {
+                s.show_art = true
+                continue_question(mut s, true)
+                cmds.focus(question.child("goals").child(selected))
+            }
+            return
+        }
+        // All keys dispatched against one drawing share its generation.
+        // A queued Escape cannot close the result just restored by Return.
+        if msg is .EscapeQuestion { generation } {
+            if generation != s.query.generation { return }
+            let .Some(c) = s.prints else { return }
+            if c.classification() is .None { return }
+            if stale_question(s) { invalidate_question(mut s); return }
+            if s.query.trial is .Some(_) {
+                return_to_input(mut s, generation)
+            } else if s.query.pending is .Some(_) {
+                continue_question(mut s, true)
+            } else if s.query.answer is .Some(_) || s.query.message != "" {
+                let message = s.query.message != ""
+                dismiss(mut s)
+                s.notice = "Comparison closed. ${model_context(c)} Escape resets the record and input."
+                if message { return }
+            } else {
+                // At exhaustion, a previous Return can share this last ID.
+                if generation == std.u64.MAX { return }
+                model_change(mut s, .All)
+                cmds.focus(ui.key("root").child("model").child("higher"))
+                return
+            }
+            s.show_art = true
+            cmds.focus(question.child("goals").child(selected))
+            return
+        }
         if msg is .Model(action) { model_change(mut s, action); return }
         if msg is .Cancel && s.prints is .Some(c) && c.sample is .Some(_) {
+            if c.classification() is .Some(_) { return }
             model_change(mut s, .All)
             cmds.focus(ui.key("root").child("model").child("higher"))
             return
@@ -76,7 +134,13 @@ impl ui.App<Msg> for RowView {
                 s.theme = match s.theme { "auto" => "light", "light" => "dark", _ => "auto" }
                 s.notice = "Theme ${s.theme}."
                 if s.o.pick.key != "" { s.notice.push(" Selected ${s.o.pick.key}.") }
-                if s.prints is .Some(art) && art.sample is .Some(_) { s.notice.push(" ${model_context(art)}") }
+                if s.prints is .Some(art) && art.sample is .Some(_) {
+                    if s.query.trial is .Some(t) && current_answer(s, art) {
+                        s.notice.push(" Preview. ${model_context(t)}")
+                    } else {
+                        s.notice.push(" ${model_context(art)}")
+                    }
+                }
                 return
             }
             .Page { down } => { s.page_down = .Some(down); return }
@@ -91,13 +155,48 @@ impl ui.App<Msg> for RowView {
     }
 }
 
+/// A start can change before the next event-loop turn clears the old result.
+priv fn invalid_answer(s: RowView) -> bool {
+    if s.query.answer is .None && s.query.trial is .None { return false }
+    let c = s.prints ?? return true
+    !current_answer(s, c)
+}
+
 impl Desktop for RowView {
     fn night(s: RowView) -> bool { glide.dark_theme(s.theme, s.hint) ?? false }
-    fn announcement(s: RowView) -> str { s.notice.clone() }
+    fn announcement(s: RowView) -> str {
+        if stale_question(s) { return QUESTION_STALE }
+        if invalid_answer(s) { return "" }
+        s.notice.clone()
+    }
     fn can_capture(s: RowView, scene: ui.Scene<Msg>) -> bool {
+        if stale_question(s) || s.query.pending is .Some(_) || s.query.message != "" { return false }
+        if invalid_answer(s) { return false }
         s.problem == "" && (s.prints is .None || scene.rect_of(ui.key("root").child("scroll").child("prints")) is .Some(_))
     }
-    fn after_input(mut s: RowView, mut scene: ui.Scene<Msg>, _interrupted: bool) {
+    fn after_input(mut s: RowView, mut scene: ui.Scene<Msg>, interrupted: bool) {
+        if stale_question(s) {
+            if s.query.message != QUESTION_STALE {
+                invalidate_question(mut s)
+                scene.invalidate()
+            }
+            return
+        }
+        if s.query.pending is .Some(_) {
+            let panel = ui.key("root").child("scroll").child("question")
+            let stopping = scene.focused() == panel.child("cancel ${s.query.generation}")
+            let goal = s.query.goal
+            continue_question(mut s, interrupted)
+            // Stop disappears at completion. Leave other focused controls alone.
+            if stopping && s.query.pending is .None && goal is .Some(g) {
+                s.show_art = true
+                let _ = scene.eph.focus_to(panel.child("goals").child(glide.goal_name(g)))
+            }
+            scene.invalidate()
+        } else if invalid_answer(s) {
+            dismiss(mut s)
+            scene.invalidate()
+        }
         if s.show_art {
             s.show_art = false
             let id = ui.key("root").child("scroll")
@@ -117,6 +216,14 @@ impl Desktop for RowView {
             let .Some(view) = scene.rect_of(id) else { return }
             let .Some(button) = scene.rect_of(focused) else { return }
             if button.y - distance >= view.y && button.y + button.h - distance <= view.y + view.h { return }
+            // A comparison can also have controls in the scrolling viewport.
+            // Only move focus if paging hides a button in that part of the page.
+            if button.y + button.h > view.y && button.y < view.y + view.h &&
+               scene.rect_of(id.child("question")) is .Some(panel) &&
+               button.y >= panel.y && button.y + button.h <= panel.y + panel.h {
+                if scene.eph.focus_to(ui.key("root").child("model").child("higher")) { scene.invalidate() }
+                return
+            }
             for row in s.o.table.rows {
                 if focused == id.child("samples").child("choice ${row.key}").child("select") {
                     let next = ui.key("root").child("navigation").child("next")

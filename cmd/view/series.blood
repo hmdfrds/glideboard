@@ -86,20 +86,38 @@ priv fn draw_prints(s: RowView, c: glide.Composition, mut v: ui.View<Msg>) {
     // The scroll viewport starts at its padding. A narrower fixed child
     // needs its own symmetric inset, independent of the navigation bar.
     let inset = (w - width) * 0.5
-    let plan = print_plan(mut v, c, night, width)
+    let answer = checked_answer(s, c)
+    let preview = s.query.trial is .Some(_) && answer is .Some(_)
+    let displayed = if preview && s.query.trial is .Some(t) { t.clone() } else { c.clone() }
+    let plan = print_plan(mut v, displayed, night, width)
     let table = c.pick.name != ""
     let bg = v.style(ui.Style { bg: .Some(surround(night)) })
     v.col("root", ui.Box { w: .Fill, h: .Fill, align: .Center, style: bg }) { mut v =>
-        if table || c.sample is .Some(_) { v.key(.Escape, ui.Mods {}, .Cancel) }
+        if c.classification() is .Some(_) {
+            v.key(.Escape, ui.Mods {}, .EscapeQuestion { generation: s.query.generation })
+        } else if table || c.sample is .Some(_) { v.key(.Escape, ui.Mods {}, .Cancel) }
         v.key(.PageDown, ui.Mods {}, .Page { down: true })
         v.key(.PageUp, ui.Mods {}, .Page { down: false })
         top(mut v, night, s.theme, wide, pad)
         divider(mut v, "edge", night)
         if table { row_nav(mut v, s.o, w - 2.0 * pad, night, wide) }
+        // The controls stay on screen when the preview explanation scrolls away.
+        if preview && displayed.sample is .Some(trial) {
+            let unit = if trial.driver.initial.unit == "" { "" } else { " ${trial.driver.initial.unit}" }
+            let value = glide.number_text(trial.current)
+            let hint = "Adjust start · Preview at $value$unit"
+            let font = font_of(14.0, true)
+            if v.measure_text(hint, font) > width - 8.0 { hint = "Start · Preview $value$unit" }
+            if v.measure_text(hint, font) > width - 8.0 { hint = "Start · Preview $value" }
+            if v.measure_text(hint, font) > width - 8.0 { hint = "Start · Preview" }
+            label(mut v, "start-controls", hint, 14.0, true, tone(night, "teal"))
+        }
         if c.sample is .Some(_) { model_nav(mut v, c, w - 2.0 * pad, night, wide) }
         v.scroll("scroll", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 14.0, pad: ui.Insets.xy(inset, 14.0) }) { mut v =>
             let title = if table { "${c.table.name}    /    Selected · ${c.pick.key}" }
                 else if c.frames.len() == 1 { "Illustration" } else { "Series · ${c.frames.len()} frames" }
+            // The controls come first so wrapping a reading cannot displace a keyboard target.
+            if c.classification() is .Some(r) { question_panel(mut v, s.query, r, answer, width, night) }
             if s.problem != "" { observed_lines(mut v, "refusal", s.problem, width, 15, true, tone(night, "coral")) }
             if table || c.sample is .None {
                 observed_lines(mut v, "series", title, width, 15, true, tone(night, "teal"))
@@ -108,9 +126,9 @@ priv fn draw_prints(s: RowView, c: glide.Composition, mut v: ui.View<Msg>) {
                 let reading = glide.sample_reading(m) ?? ""
                 observed_lines(mut v, "setting", reading, width, 15, true, tone(night, "teal"))
             }
-            observed_lines(mut v, "caption", c.caption(), width, 18, true, tone(night, "ink"))
+            observed_lines(mut v, "caption", displayed.caption(), width, 18, true, tone(night, "ink"))
             if plan is .Some(layout) {
-                print_series(mut v, c, layout, width)
+                print_series(mut v, displayed, layout, width)
             } else {
                 observed_lines(mut v, "problem", "Cannot show the complete drawing here. Check the frame size, ink contrast and label placement or use the text reading.", width, 16, true, tone(night, "coral"))
             }

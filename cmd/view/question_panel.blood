@@ -1,0 +1,82 @@
+/// Use words as well as colour. The ordinary model controls always
+/// refer to the original input. A temporary picture is labelled separately.
+namespace glideview
+
+priv fn goal_button(mut v: ui.View<Msg>, key: str, label: str, goal: glide.Goal, q: QuestionView,
+                    width: f32, night: bool) {
+    action(mut v, key, label, width, q.goal == .Some(goal), true, night,
+        .Ask { generation: q.generation, goal })
+    v.describe(if q.goal == .Some(goal) { ui.SELECTED } else { 0u8 },
+        "${glide.goal_text(goal)}. Show all nearest settings.")
+}
+
+priv fn answer_controls(mut v: ui.View<Msg>, q: QuestionView, table: glide.AnswerTable,
+                        width: f32, night: bool) {
+    let unit = if table.driver.initial.unit == "" { "" } else { " ${table.driver.initial.unit}" }
+    let full = std.num.min(252.0f32, width)
+    if q.trial is .Some(_) {
+        let title = "Return to ${glide.number_text(table.current)}$unit"
+        let label = if v.measure_text(title, font_of(14.0, true)) > full - 20.0 { "Return to start" } else { title.clone() }
+        action(mut v, "return ${q.generation}", label, full, true, true, night,
+            .ReturnTo { generation: q.generation })
+        v.describe(0u8, "$title and keep this question. Escape also restores the starting setting.")
+        return
+    }
+    if table.nearest.len() == 0 { return }
+    let size = std.num.min((width - 8.0) * 0.5, 188.0f32)
+    let stacked = false
+    for value in table.nearest {
+        if v.measure_text("Try ${glide.number_text(value)}$unit", font_of(14.0, true)) > size - 20.0 {
+            stacked = true
+        }
+    }
+    if stacked {
+        for value in table.nearest { try_button(mut v, q, value, unit, full, night) }
+    } else {
+        v.row("nearest", ui.Box { w: .Fixed(width), h: .Hug, gap: 8.0 }) { mut v =>
+            for value in table.nearest { try_button(mut v, q, value, unit, size, night) }
+        }
+    }
+}
+
+priv fn try_button(mut v: ui.View<Msg>, q: QuestionView, value: i64, unit: str, width: f32, night: bool) {
+    let number = glide.number_text(value)
+    let title = "Try $number$unit"
+    let label = if v.measure_text(title, font_of(14.0, true)) > width - 20.0 { "Try $number" } else { title.clone() }
+    action(mut v, "try ${q.generation} $value", label, width, true, true, night,
+        .TryAnswer { generation: q.generation, value })
+    v.describe(0u8, "$title in a preview. Press Escape during the preview to restore the starting setting.")
+}
+
+/// In a 320-point window the row and model navigation can leave only 139
+/// points. Keep the goal and the current action together above long readings.
+priv fn question_panel(mut v: ui.View<Msg>, q: QuestionView, r: glide.Classification,
+                       answer: Option<(glide.AnswerTable, str)>, width: f32, night: bool) {
+    let size = std.num.min((width - 16.0) / 3.0, 130.0f32)
+    v.col("question", ui.Box { w: .Fixed(width), h: .Hug, gap: 8.0 }) { mut v =>
+        v.row("goals", ui.Box { w: .Fixed(width), h: .Hug, gap: 8.0 }) { mut v =>
+            goal_button(mut v, "change", "Change", .Change, q, size, night)
+            goal_button(mut v, "all", "All", .All, q, size, night)
+            goal_button(mut v, "none", "None", .None, q, size, night)
+        }
+        if q.pending is .Some(_) && q.goal is .Some(goal) {
+            let name = match goal { .Change => "Change", .All => "All", .None => "None" }
+            action(mut v, "cancel ${q.generation}", "Stop · $name", 170.0, false, true, night,
+                .StopQuestion { generation: q.generation })
+            v.describe(0u8, "${glide.goal_text(goal)}. Escape also stops this comparison.")
+        } else if answer is .Some((table, _)) { answer_controls(mut v, q, table, width, night) }
+
+        observed_lines(mut v, "original", "Start · ${glide.class_reading(r)}", width, 16, true, tone(night, "ink"))
+        if q.message != "" {
+            observed_lines(mut v, "issue", q.message, width, 15, true, tone(night, "coral"))
+        } else if answer is .Some((_, summary)) {
+            if q.trial is .Some(t) && t.classification() is .Some(preview) {
+                observed_lines(mut v, "preview", "Preview · ${glide.class_reading(preview)}", width, 16, true, tone(night, "teal"))
+            }
+            observed_lines(mut v, "summary", summary, width, 16, true, tone(night, "ink"))
+        } else if q.pending is .None {
+            observed_lines(mut v, "help", "Find the nearest setting for a different class, all values or none.",
+                width, 15, false, muted(night))
+        }
+    }
+}

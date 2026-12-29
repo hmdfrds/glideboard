@@ -13,6 +13,8 @@ At the park, the kite can be anywhere from 38 to 45 metres high. Which heights a
 
 The [Sunbird drawing](../examples/composition/kite.glide) shows the starting setting. Its caption gives the bounds and the ribbon height. The comparison checks every setting on the written grid. The [plain table of all ten settings](classification.md#compare-settings) shows how to work out each answer.
 
+To try a tied answer and return to the start, [open the viewer](preview-question.md).
+
 ## Ask the command
 
 How high must the ribbon be for every possible kite height to fall short?

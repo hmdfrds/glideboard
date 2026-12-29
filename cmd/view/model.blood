@@ -27,6 +27,8 @@ priv fn model_change(mut s: RowView, action: ModelAction) {
     let .Some(c) = s.prints else { return }
     let .Some(m) = c.sample else { return }
     let .Some(g) = m.driver.grid else { return }
+    if stale_question(s) { invalidate_question(mut s); return }
+    dismiss(mut s)
     let value = match action {
         .Lower => std.num.max(g.domain.low, m.current - g.step.value)
         .Higher => std.num.min(g.domain.high, m.current + g.step.value)

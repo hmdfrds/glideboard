@@ -34,11 +34,19 @@ priv fn comparison_match(a: AnswerTable, index: u64) -> str {
     if a.nearest.contains(row.value) { "Best" } else if row.matches { "Yes" } else { "No" }
 }
 
+/// A single display gets the heading and choices from the same checked
+/// result. Discard the pair before handling a later action.
+pub fn Answer.presentation(a: Answer, source: str, request: Question,
+                           picture: Composition) -> Option<(AnswerTable, str)> {
+    let table = a.for_picture(source, request, picture) ?? return .None
+    let summary = answer_summary(table)
+    .Some((table, summary))
+}
+
 /// Use one reading of the active request for the heading and every row.
 /// An answer kept across a source change cannot supply even a single line.
 pub fn Answer.transcript(a: Answer, source: str, request: Question, picture: Composition) -> Option<str> {
-    let table = a.for_picture(source, request, picture) ?? return .None
-    let out = answer_summary(table)
+    let (table, out) = a.presentation(source, request, picture) ?? return .None
     out.push("\n")
     for i in 0..table.rows.len() {
         let row = table.rows[i]
