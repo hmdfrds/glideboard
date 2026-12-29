@@ -1,0 +1,128 @@
+/// Projected anchors can fall between the thousandths used in the source.
+namespace glide
+
+priv fn projected_pin(vertical: bool, x: str, y: str) -> str {
+    if vertical { "($y,$x)" } else { "($x,$y)" }
+}
+
+priv fn projected_link(tip: str, stretch: str, start: str, end: str, width: str, fits: bool) {
+    let s = "glide trial 1\npart pin() {\n anchor p = $tip\n}\nframe 20 20 fill paper {\n"
+    s.push(" a = pin() stretch $stretch at $start\n b = pin() stretch $stretch at $end\n")
+    s.push(" feed = a.p -> b.p stroke ink width $width\n}\nsay \"Thread.\"")
+    for text in [s.clone(), s.replace("a.p -> b.p", "b.p -> a.p")] {
+        if fits { overlay_result(compose(text, RowPick {}), true) }
+        else { model_refusal(text, .None, "arrow_geometry", "feed") }
+    }
+}
+
+test "common fractional translations keep the six-width threshold in all four directions" {
+    for vertical in [false, true] {
+        let tip = projected_pin(vertical, "0.003", "0")
+        let a = projected_pin(vertical, "16", "5")
+        for scale in ["1", "0.5", "0.333"] {
+            let stretch = projected_pin(vertical, scale, "1")
+            for at in ["17.199", "17.2", "17.201"] {
+                projected_link(tip, stretch, a, projected_pin(vertical, at, "5"), "0.2", at != "17.199")
+            }
+        }
+    }
+}
+
+test "a projected wing touches the inset at exactly 2.5 widths from the edge" {
+    for vertical in [false, true] {
+        let stretch = projected_pin(vertical, "1", "0.5")
+        let a = projected_pin(vertical, "1", "0")
+        let b = projected_pin(vertical, "3", "0")
+        for y in ["1.004", "1.005", "1.006"] {
+            projected_link(projected_pin(vertical, "0", y), stretch, a, b, "0.201", y != "1.004")
+        }
+    }
+}
+
+test "millionth gaps remain independent of the absolute position and paint order" {
+    let first = " feed = a.p -> b.p stroke ink width 0.3\n"
+    let second = " draw = c.p -> d.p stroke ink width 0.3\n"
+    for vertical in [false, true] {
+        let pin = projected_pin(vertical, "0.003", "0")
+        for scale in ["0.5", "0.333"] {
+            let stretch = projected_pin(vertical, scale, "1")
+            for x in ["16.599", "16.600", "16.601"] {
+                let s = "glide trial 1\npart pin() {\n anchor p = $pin\n}\nframe 20 20 fill paper {\n"
+                for (name, at) in [("a", "14"), ("b", "16"), ("c", x.clone()), ("d", "19")] {
+                    let place = projected_pin(vertical, at, "5")
+                    s.push(" $name = pin() stretch $stretch at $place\n")
+                }
+                for edges in [first.concat(second), second.concat(first)] {
+                    let text = s.concat(edges).concat("}\nsay \"Two threads.\"")
+                    let c = compose(text, RowPick {})
+                    assert c.ok()
+                    overlay_result(c, x == "16.601")
+                }
+            }
+        }
+    }
+}
+
+test "a large primitive displacement straddles six widths within one binary step" {
+    // In squared millionths dx² + dy² - (6w)² is -11999 and +1788002.
+    let a = Position { x: 100000.0, y: 500000.0 }
+    for y in [500000.9f64, 500000.900001] {
+        let b = Position { x: 505000.005999, y }
+        let arrow = arrow_shape(a, b, 67500.001, 1000000.0, 1000000.0, Span {})
+        assert (arrow is .Some(_)) == (y > 500000.9)
+    }
+}
+
+test "two full-range shafts distinguish a one-millionth gap from contact" {
+    // Both strokes are exactly 1.25 points on the 400-wide print.
+    let prefix = "glide trial 1\npart pin() {\n anchor p = (0.001,0)\n}\nframe 1000000 500000 fill paper {\n"
+    for scale in ["0.001", "0.002", "0.003"] {
+        let s = prefix.clone()
+        s.push(" a = pin() stretch (0.001,1) at (20000,200000)\n")
+        s.push(" b = pin() stretch (0.002,1) at (500000,200000)\n")
+        s.push(" c = pin() stretch ($scale,1) at (506250,200000)\n")
+        s.push(" d = pin() stretch (0.007,1) at (980000,200000)\n")
+        s.push(" feed = a.p -> b.p stroke ink width 3125\n draw = c.p -> d.p stroke ink width 3125\n}\nsay \"Two threads.\"")
+        let c = compose(s, RowPick {})
+        assert c.ok()
+        overlay_result(c, scale == "0.003")
+    }
+}
+
+test "a diagonal cap on a fractional inset admits contact but no extra millionth" {
+    for (x, tip) in [(0.180899f64, 0.904499f64), (0.1809, 0.9045), (0.180901, 0.904501)] {
+        let a = Position { x, y: 0.1005 }
+        let b = Position { x: tip, y: 1.0653 }
+        let arrow = arrow_shape(a, b, 0.201, 2.0, 2.0, Span {})
+        assert (arrow is .Some(_)) == (x >= 0.1809)
+    }
+    let y = 0.5025f64
+    let outside = std.f64.from_bits(y.to_bits() - 1)
+    for height in [0.502499f64, outside, y, 0.502501] {
+        let a = Position { x: 1.0, y: height }
+        let b = Position { x: 3.0, y: height }
+        let arrow = arrow_shape(a, b, 0.201, 4.0, 2.0, Span {})
+        assert (arrow is .Some(_)) == (height >= y)
+    }
+}
+
+test "every record can use all 32 exact six-width diagonals" {
+    let s = "glide trial 1\nrows rooms(place text) {\n"
+    for i in 0..MAX_ROWS { s.push(" r$i \"Room $i\"\n") }
+    s.push("}\npick site from rooms at r0\npart pin() {\n anchor p = (0.003,0.003)\n}\n")
+    s.push("frame 400 540 fill paper {\n")
+    let links = ""
+    for i in 0..MAX_ART_ARROWS {
+        let x = 20 + 90 * (i % 4)
+        let y = 25 + 60 * (i / 4)
+        s.push(" a$i = pin() stretch (0.5,0.333) at ($x,$y)\n")
+        s.push(" b$i = pin() stretch (0.5,0.333) at (${x + 18},${y + 24})\n")
+        links.push(" tie$i = a${i}.p -> b${i}.p stroke ink width 5\n")
+    }
+    s.push(links)
+    s.push("}\nsay \"{site.place}.\"")
+    let c = compose(s, RowPick { name: "site", key: "r63" })
+    assert c.ok() && c.table.rows.len() == 64 && c.pick.key == "r63"
+    assert c.frames[0].marks.len() == 32 && c.caption().starts_with("Room 63. tie0 from a0.p to b0.p.")
+    overlay_result(c, true)
+}
