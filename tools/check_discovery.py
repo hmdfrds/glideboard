@@ -116,6 +116,8 @@ class Client:
             assert not {"nearest", "frames", "comparison", "sample", "classification", "pick", "rows"}.intersection(out)
             return out
         assert p.returncode == 0 and not p.stderr, (args, p.stderr[:240])
+        if "--text" in args:
+            return p.stdout.decode("utf8")
         if verb == "render":
             return ET.fromstring(p.stdout)
         result = json.loads(p.stdout)
@@ -151,7 +153,10 @@ class Client:
         selected = self.invoke("inspect", *row, source=source) if row else initial
         assert goal in compare["goals"] and available(selected, sample) and available(selected, compare)
         if row:
-            assert read(selected, pick["selected_from"]) == key
+            for verb in ("inspect", "render"):
+                flag = reader["commands"][verb]["flags"]["--pick"]
+                assert read(selected, flag["selected_from"]) == key
+                assert read(selected, flag["initial_from"]) == read(initial, flag["selected_from"])
             assert selected["schema"] == reader["schema"]
         name, question = names(selected, flags)
         assert name != question and available(selected, flags["--at"])
@@ -242,15 +247,31 @@ def gauge_change(client, gauge):
               b'scene later { east = 2 m }\nscene dusk { west = 3 m }\nsay "{east}"')
     revised = source.replace(b"later { east", b"later { west")
     assert revised != source and len(revised) == len(source)
-    reader, _ = client.open(source)
+    reader, initial = client.open(source)
     assert reader == gauge
-    report = client.invoke("inspect", "--scene", "dusk", "--preview", "east", "3", source=source)
-    east, = [b for b in report["bindings"] if b["name"] == "east"]
+    for verb in ("inspect", "render"):
+        flags = reader["commands"][verb]["flags"]
+        scene, preview = flags["--scene"], flags["--preview"]
+        assert read(initial, scene["names_from"]) == ["base", "later", "dusk"]
+        assert available(initial, preview)
+        candidate, = [b for b in read(initial, preview["bindings_from"]) if b[preview["eligible_field"]]]
+        assert candidate[preview["name_field"]] == "east"
+        assert candidate[preview["grid_field"]] == {"low": "0", "high": "5", "step": "1"}
+    flags = reader["commands"]["inspect"]["flags"]
+    scene, preview = flags["--scene"], flags["--preview"]
+    option = ordered(scene, NAME=read(initial, scene["names_from"])[-1])
+    proposal = ordered(preview, NAME=candidate[preview["name_field"]], NUMBER="3")
+    report = client.invoke("inspect", "--scene", *option, "--preview", *proposal, source=source)
+    assert report["scene"] == "dusk"
+    east, = [b for b in read(report, preview["bindings_from"]) if b[preview["name_field"]] == "east"]
     command = gauge["commands"]["set"]
     assert command["writes_files"] is False and command["stdout"] == "json"
     flags = command["flags"]
     expect = flags["--expect"]
     assert expect["required"] is True and expect["revision_check"] is False
+    for flag in (expect, flags["--scene"]):
+        assert east in read(report, flag["bindings_from"])
+        assert east[flag["owner_from_binding"]] == "base"
     old, owner = east[expect["old_from_binding"]], east[expect["owner_from_binding"]]
     assert east["inherited"] and (old, owner, east["value"]) == ("2", "base", "3")
     options = ["--expect", *ordered(expect, OLD=old), "--scene", *ordered(flags["--scene"], OWNER=owner)]
@@ -281,7 +302,10 @@ def lock_selection(client, source):
     picked = client.invoke("inspect", *select(report, pick, "go"), source=source)
     assert picked["pick"] == dict(name="now", initial="wait", key="go")
     assert read(picked, pick["selected_from"]) == "go"
-    assert read(picked, "/pick/initial") == "wait"
+    for verb in ("inspect", "render"):
+        flag = reader["commands"][verb]["flags"]["--pick"]
+        assert read(picked, flag["initial_from"]) == "wait"
+        assert read(picked, flag["selected_from"]) == "go"
     row, = [r for r in read(picked, pick["rows_from"]) if r["key"] == "go"]
     assert [c["spelling"] for c in row["cells"]] == ["5", "4", '"Upper open"']
     for cell in row["cells"]:
@@ -351,6 +375,48 @@ def compare_limits(client, reader):
         client.invoke("inspect", *select(current, choice, "gap"), *request,
                       source=data, error="missing_evidence")
         assert client.invoke("inspect", source=data) == current
+
+
+def candidate_limit(client, trial, unitless):
+    """Without a table, both inputs are well inside the byte and row budgets."""
+    cap = trial["max_candidates"]
+    for size in (cap, cap + 1):
+        source = unitless.replace(b"0..1 step", f"0..{size - 1} step".encode())
+        reader, report = client.open(source)
+        assert reader == trial and report["sample"]["steps"] == size and "table" not in report
+        assert len(source) * size < trial["max_comparison_bytes"] and size < trial["max_comparison_rows"]
+        flag = reader["commands"]["inspect"]["flags"]["--compare"]
+        args = ordered(flag, NAME=read(report, flag["name_from"]), GOAL="none")
+        result = client.invoke("inspect", "--compare", *args, source=source,
+                               error="comparison_limit" if size > cap else None)
+        assert result["schema"] == reader["schema"]
+        if size == cap:
+            answer = result["comparison"]
+            assert answer["complete"] is True and answer["checked"] == cap
+            assert answer["nearest"] == ["1"] and answer["distance"] == 1
+        assert client.invoke("inspect", source=source) == report
+
+
+def caption_control(client, trial, unitless):
+    """An author can write the same line as the reader. Use the declaration in JSON."""
+    claim = "q · 0 to 0 · >= 0. All values qualify."
+    term = "  x = 1  •  line 3"
+    for declaration, caption, present in [("let x = 1", claim, False),
+                                          ("classify q = 0 .. 0 >= h", term, True)]:
+        source = unitless.replace(b"classify high = 0 .. 0 >= h", declaration.encode())
+        source = source.replace(b"Reading {h}.", caption.encode())
+        reader, report = client.open(source)
+        assert reader == trial and report["caption"] == caption
+        words = client.invoke("inspect", "--text", source=source)
+        assert claim in words and term in words
+        flag = reader["commands"]["inspect"]["flags"]["--compare"]
+        assert available(report, flag) is present
+        if present:
+            assert read(report, flag["name_from"]) == "q"
+        result = client.invoke("inspect", "--compare", "q", "none", source=source,
+                               error=None if present else "unknown_classification")
+        if present:
+            assert result["comparison"]["nearest"] == ["1"]
 
 
 def check(client):
@@ -426,6 +492,8 @@ def check(client):
     upper = unitless.replace(b"0 in 0..1", b"999999 in 999999..1000000").replace(
         b"0 .. 0 >=", b"999999 .. 999999 >=")
     assert client.compare(upper, "none") == ("h", "high", "999999", ["1000000"], 1)
+    candidate_limit(client, trial, unitless)
+    caption_control(client, trial, unitless)
     compare_limits(client, trial)
     # Change only the catalog pointers. No hard-coded path may rescue the lookup.
     spec, report = client.open(cloth)

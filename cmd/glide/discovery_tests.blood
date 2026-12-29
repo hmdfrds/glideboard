@@ -312,3 +312,44 @@ test "a pick and its source proof cannot stand in for a different drawing" {
         assert row_inspection(text, empty, full) is .None
     }
 }
+
+test "a caption cannot move with an origin from another revision of the same row" {
+    let source = row_output_example()
+    let old = glide.observe(source, glide.RowPick {})
+    assert old.ok() && old.caption().contains("Open")
+    for other in [source.replace("Level", "Depth"), source.replace("{now.gate}", "{now.time}"),
+                  source.replace("Open", "Shut")] {
+        let now = glide.observe(other, glide.RowPick {})
+        assert now.ok() && now.pick == old.pick && now.caption() != old.caption()
+        assert source.len == other.len && now.matches_source(other)
+        let stale = old.clone()
+        stale.origin = now.origin.clone()
+        stale.table = now.table.clone()
+        for full in [false, true] {
+            assert row_inspection(other, now, full) is .Some(_)
+            assert row_inspection(other, stale, full) is .None
+        }
+        assert !stale.matches_source(other)
+    }
+}
+
+test "a term from another formula cannot explain the original circle" {
+    let catalog = std.json.Value.parse(schema())?.get("trial")?.get("source_example")?
+    let .Some(text) = catalog.as_str() else { assert false; return }
+    let other = text.replace("60 +", "61 +")
+    let old = glide.compose(text, glide.RowPick {})
+    let now = glide.compose(other, glide.RowPick {})
+    assert old.ok() && now.ok() && text.len == other.len && old.caption() == now.caption()
+    let .Some(a) = old.sample else { assert false; return }
+    let .Some(b) = now.sample else { assert false; return }
+    assert a.terms[1].value == 60.0 && b.terms[1].value == 61.0
+    let stale = old.clone()
+    stale.sample = now.sample.clone()
+    assert art_reading(text, old, 0, "") is .Some(_)
+    assert art_reading(other, now, 0, "") is .Some(_)
+    assert art_reading(text, stale, 0, "") is .None
+    for full in [false, true] {
+        assert art_inspection(text, old, full) is .Some(_)
+        assert art_inspection(text, stale, full) is .None
+    }
+}

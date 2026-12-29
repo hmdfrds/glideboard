@@ -14,8 +14,10 @@ Use the first command to get the catalog. Pass the source to plain `check`. For 
 
 1. Require exit 0 and `ok` equal to `true`. On an error, read the diagnostics on standard error. An early failure can use the root schema before the CLI has selected a reader.
 2. Resolve each entry of `reader_pointers` on the catalog. The empty pointer selects the entire catalog. Choose the **one** reader whose `schema` matches the successful check. Stop if there is no unique match.
-3. Read `commands` from that reader. Build each request in the order given by `args` and respect `required` and `excludes`. The result of `render` is SVG. Use `--text` for a person where the command offers it.
+3. Read `commands` from that reader. Build each request in the order given by `args` and respect `required` and `excludes`. The result of `render` is SVG. Keep plain JSON for discovery, even when reading it yourself.
 4. Request a full inspection. A short check can omit a declared question. Resolve the flag’s `requires_inspect` pointers on the full result, then check `requires_values` on the selected record. Require every named value to be present and non-null. **Zero is a measurement.**
+
+Use `--text` for a follow-up reading. A caption can say “All values qualify” even in a drawing with no question. A calculation can also look like a caption. In plain `inspect` JSON, look for the `classification` object before trying a comparison.
 
 | First physical line | Success schema | Pointer | What you can inspect |
 |---|---|---|---|
@@ -73,7 +75,7 @@ Before a comparison, count the candidates in `sample.steps`, including the two e
 
 A drive alone, as in the [crank](inspect-models.md), permits sampling. A comparison requires a declared question. An `off_grid` diagnostic can point at the author’s domain. Correct the argument and keep the source intact. Spans are zero-based, half-open UTF-8 byte ranges in the revision that produced the report.
 
-Only `glide 1` offers `set`. Check the binding's `original`, `owner` and `read_by` even when two scenes have the same value. Use `--expect` and skip an unchanged proposal. [Review before saving](cli.md#before-saving) and require a host that can replace that exact revision atomically.
+Only `glide 1` offers `set`. Get the binding’s `original` and `owner` from `inspect`. Pass the original number as `--expect` and target that owner. Check `read_by` on the `set` proposal even when two scenes have the same value. Skip an unchanged proposal. [Review before saving](cli.md#before-saving) and require a host that can replace that exact revision atomically.
 
 ## Why discovery starts with a check
 
@@ -81,7 +83,7 @@ Two files called `picture.glide` can support different commands. Even the same d
 
 We keep the command rules in the catalog and publish pointers to the facts in the inspection. This lets a client follow a renamed question without a second grammar. For example, the seam can be called `thread` and the reach question `clearance`. Neither name has to occur in the client.
 
-Use a fresh inspection after the source or selection changes. Two rows can have the same numbers at the same position and different captions. The rows and trial readers retain the input bytes and declarations with a resolved reading. This costs a copy of the source and table. It lets a report reject a different source even if its length, offsets and visible marks match. A display assembled from fields alone has no such record. These checks do not certify hand-edited geometry.
+Use a fresh inspection after the source or selection changes. Two rows can have the same numbers at the same position and different captions. The rows and trial readers retain the input bytes and declarations with a resolved reading. They keep a copy of the source, table, chosen words and, for a sampled drawing, the evaluated terms. The report can reject a calculation copied from another formula and a source swap that preserves length, offsets and visible marks. A display assembled from fields alone has no such record. These checks do not certify hand-edited geometry.
 
 If a future reader can prove the same source and selection without retaining a copy, compare both on rows with equal numbers and a different caption before replacing the check.
 

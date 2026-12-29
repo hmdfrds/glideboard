@@ -122,8 +122,8 @@ priv fn art_result(source: str, spec: ArtSpec, selection: RowPick, mut errors: V
             out.decisions = decisions
         }
     }
-    out.rows = row_origin(source, spec.table, out.pick, out.initial)
-    out.applied = sample_origin(out.sample)
+    out.rows = row_origin(source, spec.table, out.pick, out.initial, out.words)
+    out.applied = out.sample.clone()
     out.table = spec.table.clone()
     out.swatches = spec.paints.clone()
     .Some(out)

@@ -218,7 +218,7 @@ priv fn row_inspection(source: str, o: glide.Observations, full: bool) -> Option
             write_span(mut w, part.span)
             if part.cell is .Some(cell) {
                 w.key("cell")
-                if !write_cell_ref(mut w, o.table, cell) { return .None }
+                if !write_cell_ref(mut w, o.table, cell, .Some(part.text.clone())) { return .None }
             }
             w.end_object()
         }

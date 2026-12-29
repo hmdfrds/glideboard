@@ -24,7 +24,7 @@ ACCOUNTS = "PASS  340 commands, two accounts, 184 altered prints and the borrowe
 PREVIEWS = "PASS  59 commands, startup previews, printed scale, missing and incomplete questions.\n"
 INDIGO = "PASS  220 commands, two seam drawings, three editions and 368 altered prints.\n"
 QUESTIONS = "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.\n"
-DISCOVERY = "PASS  184 calls, three readers, literal and observed comparisons, repair and missing evidence.\n"
+DISCOVERY = "PASS  200 calls, three readers, literal and observed comparisons, repair and missing evidence.\n"
 FRAMES = "PASS  72 candidate calls for frame identity, fitting, readings and refusals.\n"
 EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 
@@ -190,7 +190,7 @@ class Verification(unittest.TestCase):
             ("author", "check_cli_parity", EXPORTS * 2),
             ("author", "check_discovery", ""),
             ("author", "check_discovery", "PASS  fixture"),
-            ("author", "check_discovery", DISCOVERY.replace("184 calls", "183 calls")),
+            ("author", "check_discovery", DISCOVERY.replace("200 calls", "199 calls")),
             ("author", "check_discovery", DISCOVERY * 2),
             ("author", "check_single_frame", ""),
             ("author", "check_single_frame", "PASS  fixture"),

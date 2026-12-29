@@ -210,7 +210,7 @@ priv fn catalog(mut w: std.json.Writer) {
     // The root and both read-only readers retain their own command sets.
     // Pointers keep the existing positions and field names available to callers.
     string_list(mut w, "reader_pointers", ["", "/rows", "/trial"])
-    w.field_str("routing", "Use plain check on the original bytes. Require success and a unique schema match at a reader pointer. Inspect the same bytes before choosing flags.")
+    w.field_str("routing", "Use plain check on the original bytes. Require success and a unique schema match at a reader pointer. Use inspect JSON on the same bytes before choosing flags. The human reading can contain author text that resembles a result.")
     w.field_str("pointers", "Resolve reader_pointers on this catalog. The empty pointer means the root. Resolve requires_inspect on a full inspection. All listed fields must exist. For a comparison, check requires_values on the selected inspection. Both endpoints must be present and non-null. Zero is present.")
     w.field_str("header", "Use a supported format on the first physical line after an optional UTF-8 byte order mark. A failure can precede reader selection.")
     commands(mut w, GLIDE_FORMAT)

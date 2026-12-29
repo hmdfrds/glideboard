@@ -81,7 +81,7 @@ def native_count(report):
 
 
 EXACT_REPORTS = {
-    "check_discovery": "PASS  184 calls, three readers, literal and observed comparisons, repair and missing evidence.",
+    "check_discovery": "PASS  200 calls, three readers, literal and observed comparisons, repair and missing evidence.",
     "check_cli_parity": "PASS  Three CLI exports matched and the changed lock was rejected.",
     "check_single_frame": "PASS  72 candidate calls for frame identity, fitting, readings and refusals.",
     "check_rulers": "PASS  Journey scales, keyed readings, paint origins, contrast and print legends.",

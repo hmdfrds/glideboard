@@ -53,6 +53,7 @@ pub struct RowDrawing {
     width: f64, height: f64, span: Span, marks: Vec<Occurrence> = []
     plot: Option<SamplePlot> = .None
 }
+@derive(Eq)
 pub struct Words {
     decision: Option<DecisionUse> = .None
     text: str, span: Span, cell: Option<CellRef> = .None
@@ -65,12 +66,14 @@ pub struct RowNotice { code: str, keys: Vec<str>, message: str, uses: Vec<CellRe
 pub struct RowOrigin {
     priv source: str = "", priv table: Table = Table {}
     priv pick: RowPick = RowPick {}, priv initial: str = ""
+    priv words: Vec<Words> = []
 }
-priv fn row_origin(source: str, table: Table, pick: RowPick, initial: str) -> RowOrigin {
-    RowOrigin { source: source.clone(), table: table.clone(), pick: pick.clone(), initial: initial.clone() }
+priv fn row_origin(source: str, table: Table, pick: RowPick, initial: str, words: Vec<Words>) -> RowOrigin {
+    RowOrigin { source: source.clone(), table: table.clone(), pick: pick.clone(),
+                initial: initial.clone(), words: words.clone() }
 }
-priv fn same_rows(r: RowOrigin, table: Table, pick: RowPick, initial: str) -> bool {
-    r.source != "" && r.pick == pick && r.initial == initial && r.table == table
+priv fn same_rows(r: RowOrigin, table: Table, pick: RowPick, initial: str, words: Vec<Words>) -> bool {
+    r.source != "" && r.pick == pick && r.initial == initial && r.table == table && r.words == words
 }
 
 pub struct Observations {
@@ -85,16 +88,13 @@ pub struct Observations {
     errors: Vec<Diagnostic> = []
 }
 pub fn Observations.ok(o: Observations) -> bool { o.errors.len() == 0 && o.pick.key != "" }
-/// Verify the exact source, table and selection behind an inspection.
+/// Verify the source, table, selection and caption behind an inspection.
 pub fn Observations.matches_source(o: Observations, source: str) -> bool {
     let r = o.origin ?? return false
-    if !o.ok() || r.source != source || !same_rows(r, o.table, o.pick, o.initial) { return false }
+    if !o.ok() || r.source != source || !same_rows(r, o.table, o.pick, o.initial, o.words) { return false }
     if o.words.len() == 0 || o.frames.len() == 0 { return false }
-    // A reading and ordinary marks use the selected record. A repeated
-    // circle uses its own record, even when two positions coincide.
-    for word in o.words {
-        if word.cell is .Some(c) && c.key != o.pick.key { return false }
-    }
+    // Ordinary marks use the selected record. Each repeated circle uses
+    // its own record, even when two positions coincide.
     for frame in o.frames {
         for mark in frame.marks {
             for cell in mark.uses {
