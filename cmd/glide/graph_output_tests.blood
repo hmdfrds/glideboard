@@ -54,6 +54,9 @@ test "both readings reject substitutions between identical arrows" {
     bad.edges[1] = second
     bad.nodes[0].span = second.from.span
     assert rejects_chain(source, pic, bad)
+    bad = g.clone()
+    bad.nodes[0].name = "c"
+    assert rejects_chain(source, pic, bad)
 
     // Both caches agree on the wrong order. Only the source can correct it.
     bad = g.clone()
@@ -71,6 +74,21 @@ test "a comment and a blank swap the middle arrow between two panels without mov
     assert a.panels.len() == 2 && b.panels.len() == 2
     assert graph_reports(left, a, true) && graph_reports(right, b, true)
     assert graph_reports(left, b, false) && graph_reports(right, a, false)
+}
+
+test "a caption cannot add a graph heading on a new line in either inspection" {
+    let source = "glide 1\nsay \"Notes\""
+    let pic = glide.evaluate(glide.read(source), glide.Selection {})
+    if pic.panels.len() != 1 { assert false; return }
+    assert graph_reports(source, pic, true)
+    for separator in ["\r", "\n", "\u{85}", "\u{2028}", "\u{2029}"] {
+        let bad = pic.clone()
+        bad.panels[0].output = .Caption { text: "Notes${separator}Graph · panel 2", uses: [] }
+        assert graph_reports(source, bad, false)
+    }
+    for invalid in ["\n", "\r", "\u{85}", "\u{2028}", "\u{2029}", "\\n", "\\r"] {
+        assert !glide.read("glide 1\nsay \"Notes${invalid}Graph · panel 2\"").ok()
+    }
 }
 
 test "graph inspection checks each panel kind and span and requires the last panel" {

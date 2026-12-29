@@ -94,6 +94,24 @@ def utf16_alias(data, edges):
     assert units[2 * arrow["start"]:2 * arrow["end"]].decode("utf-16-le") == "->"
 
 
+def authored_heading(run):
+    heading = "Graph · panel 1"
+    link = "a → b  ·  line 2  ·  from [10,11)  arrow [11,13)  to [13,14)"
+    graph = b"glide 1\n  a->b"
+    notes = f'glide 1\n# a->b\nsay "{heading}"\nsay "{link}"'.encode()
+    assert graph[10:14] == notes[10:14] == b"a->b"
+    genuine = run(graph, "inspect", "--text").decode()
+    assert genuine == f"Scene  base\n{heading}\n{link}\n"
+    panels = json.loads(run(notes, "inspect"))["panels"]
+    assert [p["kind"] for p in panels] == ["caption", "caption"]
+    assert [p["text"] for p in panels] == [heading, link]
+    # A plain concatenation of the authored lines used to imitate the real report.
+    assert "Scene  base\n" + "".join(p["text"] + "\n" for p in panels) == genuine
+    labelled = run(notes, "inspect", "--text").decode()
+    assert labelled == f"Scene  base\nCaption · panel 1  {heading}\nCaption · panel 2  {link}\n"
+    assert labelled != genuine
+
+
 def drawing(svg, theme):
     root = page(svg, 960, theme)
     # The last panel needs separate rows solely because of the duplicate.
@@ -111,6 +129,8 @@ def drawing(svg, theme):
         assert [t.text for t in group.findall(NS + "text")] == list(labels)
         paths = group.findall(NS + "path")
         assert len(paths) == 2 * len(tips)
+        length = 44 if group is chain else 32
+        assert [p.get("d") for p in paths[::2]] == [f"M{x - length} {y}H{x - 7}" for x, y in tips]
         assert [p.get("d") for p in paths[1::2]] == [f"M{x} {y}l-9 -5v10Z" for x, y in tips]
     assert root.findtext(NS + "desc") == description
 
@@ -123,6 +143,7 @@ def check_occurrences(run):
         verify(data, groups, gap, *result)
         return result
 
+    authored_heading(run)
     prefix = "glide 1\r\n# Café\r\n".encode()
     inspect(prefix + b"a -> b\r\na -> b", [[20, 28]])
     chain = prefix + b"a -> b -> a -> b"
@@ -150,4 +171,4 @@ def check_occurrences(run):
         assert svg == run(bom, "render", *flags), "graph changed with source encoding"
         drawing(svg, theme)
         hashes.append(f"{theme}_svg={sha256(svg).hexdigest()}")
-    print("Checked seven graph sources, UTF-16 alias, panel ownership and both SVG layouts.", *hashes)
+    print("Checked seven graph sources, a caption imitation, UTF-16 alias, panel ownership and both SVG layouts.", *hashes)

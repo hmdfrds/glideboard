@@ -84,17 +84,10 @@ priv fn svg_break(text: str, start: u64, width: u64, size: u64) -> u64 {
 }
 
 priv fn svg_words(mut page: SvgPage, text: str, size: u64, weight: u64, paint: str, x: u64 = 24) -> bool {
-    // An expanded run may be longer than the 2048-byte source caption.
-    if text.len > MAX_READING { return false }
-    let at = 0u64
-    while at < text.len {
-        let ch = std.text.decode_char(text, at)
-        if caption_control(ch.c) || ch.c == 0xfffe || ch.c == 0xffff { return false }
-        at += ch.len
-    }
+    if !valid_reading_line(text) { return false }
     page.description.push(escape_xml(text))
     page.description.push(" ")
-    at = 0
+    let at = 0u64
     while at < text.len {
         let end = svg_break(text, at, page.inner, size)
         if end <= at || end > text.len { return false }

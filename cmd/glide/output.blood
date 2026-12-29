@@ -206,7 +206,7 @@ priv fn same_chain(original: glide.Graph, shown: glide.Graph) -> bool {
 priv fn same_panel(block: glide.Block, panel: glide.Panel) -> bool {
     if block.span != panel.span { return false }
     match panel.output {
-        .Caption { .. } => block.content is .Caption(_)
+        .Caption { text, .. } => block.content is .Caption(_) && glide.valid_reading_line(text)
         .Drawing(_) => block.content is .Drawing(_)
         .Chain(graph) => block.content is .Chain(original) && same_chain(original, graph)
     }

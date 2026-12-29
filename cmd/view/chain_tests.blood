@@ -59,7 +59,7 @@ test "moving the blank line moves both visible and spoken duplicate rows to the 
                 let panels = ui.key("root").child("scroll").child("pages").child("live").child("panel")
                 let single = panels.index(1u64 - pair).child("chain")
                 assert scene.rect_of(single.child("diagram")) is .Some(box) && box.h == 48.0
-                assert std.text.count(scene.a11y.speak(single), "a to b.") == 1
+                assert scene.a11y.speak(single) == "group, a to b. "
                 let ranks = single.child("diagram").child("levels").child("rank")
                 assert shown_text(scene, ranks.index(0).child("node").index(0).child("name")) == "a"
                 assert shown_text(scene, ranks.index(1).child("node").index(1).child("name")) == "b"
@@ -70,7 +70,7 @@ test "moving the blank line moves both visible and spoken duplicate rows to the 
                     assert shown_text(scene, row.child("from").child("line 0")) == "a"
                     assert shown_text(scene, row.child("direction")) == "to"
                     assert shown_text(scene, row.child("to").child("line 0")) == "b"
-                    assert std.text.count(scene.a11y.speak(row), "a to b") == 1
+                    assert scene.a11y.speak(row) == "group, a to b"
                 }
                 assert scene.rect_of(rows.child("link").index(2)) is .None
             }

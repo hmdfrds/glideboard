@@ -12,8 +12,9 @@ import tempfile
 def catalog(schema):
     assert schema["writes_files"] is False and schema["format"] == "glide 1"
     assert (schema["max_bytes"], schema["extension"], schema["stdin"]) == (262144, ".glide", "-")
-    for field in ("quantities", "numbers", "spans", "source", "usage"):
+    for field in ("quantities", "numbers", "spans", "source", "usage", "graph"):
         assert isinstance(schema[field], str) and schema[field]
+    assert all(key in schema["graph"] for key in ("from_span", "arrow_span", "to_span"))
     assert schema["status"] == {"0": "ok", "1": "document_or_operation", "2": "usage", "3": "io"}
     assert schema["stderr"] == "json"
     assert schema["usage_error_override"] == {

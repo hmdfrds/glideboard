@@ -43,7 +43,7 @@ In [shoot.glide](../examples/shoot.glide), change just the `4` on line 2 to `7`.
 
 In [the loom](../examples/loom.glide), `warp -> loom -> cloth` uses the same word `loom` as the target of the first arrow and the source of the second. The next line, `weft -> loom`, names the same node at a different byte range. [Inspect each arrow](cli.md#find-one-arrow) to see which words it uses.
 
-Node names belong to one graph panel and must be distinct from root values and scenes. A comment alone keeps the group together. After a blank line, the same name in another graph refers to a separate node.
+Node names belong to one graph panel and must be distinct from root values and explicitly declared scenes. The implicit scene allows a node called `base`. A comment alone keeps the group together. After a blank line, the same name in another graph refers to a separate node.
 
 `glide set` proposes numeric changes only. Replacing the middle word in a chain changes both links. To redirect just the first arrow while keeping `loom -> cloth`, you may need to split the chain into two lines. See the [graph design decision](graph-mentions.md).
 

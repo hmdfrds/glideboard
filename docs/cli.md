@@ -104,6 +104,8 @@ a → b  ·  line 4  ·  from [26,27)  arrow [28,30)  to [31,32)
 
 Drop `--text` for JSON. In each panel with `kind` equal to `chain`, `nodes[].span` points to each name’s first mention. The `edges` array keeps every link in source order. Each edge gives the names `from` and `to` and the exact ranges `from_span`, `arrow_span` and `to_span`. Look under `graph` in `glide schema` for this contract.
 
+In a `glide 1` text reading, captions start with `Caption · panel` and their panel number. For instance, `say "Graph · panel 1"` in the first panel reads as `Caption · panel 1  Graph · panel 1`. The quoted content stays intact in JSON. Use the JSON panel kind to distinguish the two in a program.
+
 The second `arrow_span` is `{"start":28,"end":30,"line":4,"column":3}`. Bytes `[28,30)` spell `->`. Count UTF-8 bytes from zero and exclude the end. Lines and byte columns start at one. Use each span only with its panel and the exact source revision. Inspect again after editing or reopening the file. See [how graph mentions work](graph-mentions.md).
 
 ## Interface

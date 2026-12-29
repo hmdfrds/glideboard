@@ -38,6 +38,8 @@ Endpoint pairs alone cannot tell the two `a -> b` links in `a -> b -> a -> b` ap
 
 [Inspection](../cmd/glide/output.blood) reads the source once more before producing text or JSON. It checks panel order, kinds and bounds, then each graph’s ordered nodes and edges against that reading. Checking spelling alone would accept an arrow from a comment. Checking offsets alone would miss a blank line moving a link into another panel.
 
+Two authored captions could spell the graph header and its entire link report, with the suggested bytes pointing into a comment. The human reading labels each caption with its panel number. The CLI and SVG writer both use `valid_reading_line` to reject a cached line break or direction control. JSON keeps the authored words in the caption’s `text` field.
+
 ## Where a host has to take care
 
 * **Address units.** In `glide 1\r\n# é🪶\r\na->a->a`, bytes [20,22) point to the first arrow. The same numbers in UTF-16 units point to the second. Convert against the original bytes and check the round trip before highlighting. The surrounding `a->a` looks right either way.

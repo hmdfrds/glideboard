@@ -38,7 +38,7 @@ priv fn show_reading(pic: glide.Picture) -> str {
     }
     for i in 0..pic.panels.len() {
         match pic.panels[i].output {
-            .Caption { text, .. } => out.push("$text\n")
+            .Caption { text, .. } => out.push("Caption · panel ${i + 1}  $text\n")
             .Chain(graph) => {
                 out.push("Graph · panel ${i + 1}\n")
                 for edge in graph.edges {
