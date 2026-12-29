@@ -26,7 +26,7 @@ test "each link adds one word in drawing order and each frame keeps the authored
     let back = " feed from loom.rim to warp.end."
     assert c.caption() == "$common Frame 1.$feed$draw Frame 2.$back"
     assert c.words[1] == Words { text: " Frame 1.$feed", span: c.frames[0].marks[0].statement }
-    assert c.words[2] == Words { text: draw, span: c.frames[0].marks[1].statement }
+    assert c.words[2] == Words { text: draw.clone(), span: c.frames[0].marks[1].statement }
     assert c.words[3] == Words { text: " Frame 2.$back", span: c.frames[1].marks[0].statement }
     assert c.frame_caption(1) == .Some("$common$feed$draw")
     assert c.frame_caption(2) == .Some("$common$back")

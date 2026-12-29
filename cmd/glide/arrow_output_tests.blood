@@ -37,7 +37,7 @@ test "the full and focused readings keep the exact two references and arrow betw
     let .Some(raw) = art_inspection(source, c, true) else { assert false; return }
     let report = std.json.Value.parse(raw)?
     let caption = "Cloth. feed from warp.end to loom.top."
-    assert report.get("caption")?.as_str() == .Some(caption)
+    assert report.get("caption")?.as_str() == .Some(caption.clone())
     let marks = report.get("frames")?.at(0)?.get("marks")?
     let m = marks.at(0)?
     assert m.get("path")?.as_str() == .Some("feed") && m.get("kind")?.as_str() == .Some("arrow")
