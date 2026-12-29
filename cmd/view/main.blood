@@ -147,8 +147,8 @@ priv fn display<A: ui.App<Msg> + Desktop>(mut s: A, launch: Launch) -> u8 needs 
             scene.invalidate()
         }
         let kind = scene.step_host(s, mut window)
-        // A result may have displaced a focused record. Apply at most
-        // one scroll correction before presenting or polling again.
+        // A result or resize may have displaced a focused record. Apply
+        // at most one scroll correction before presenting or polling again.
         if Desktop.after_layout(mut s, mut scene) { kind = scene.step_host(s, mut window) }
         let _ = window.present(mut scene, kind, scene.wants_frame())
         let notice = Desktop.announcement(s)

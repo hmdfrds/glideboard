@@ -8,8 +8,7 @@ priv enum ReadingScroll { Start, Page { down: bool } }
 priv struct RowView {
     source: str, o: glide.Observations, theme: str, hint: Option<bool>
     notice: str = "", scroll: Option<ReadingScroll> = .None
-    // A completed search can change the height above the focused record.
-    // Reveal that record once, using its new bounds after layout.
+    // Check the focused record once against the new bounds, after layout.
     reveal_record: Option<ui.Id> = .None
     prints: Option<glide.Composition> = .None
     problem: str = "", query: QuestionView = QuestionView {}
@@ -192,13 +191,22 @@ priv fn focused_record(s: RowView, focused: ui.Id) -> bool {
     false
 }
 
+/// A focused record can be pushed out of the viewport by either a new
+/// answer or a smaller window. Only follow a record that was visible.
+priv fn remember_record(mut s: RowView, scene: ui.Scene<Msg>) {
+    let focused = scene.focused()
+    if focused_record(s, focused) && scene.control(focused) is .Some(_) {
+        s.reveal_record = .Some(focused)
+    }
+}
+
 impl Desktop for RowView {
     fn after_layout(mut s: RowView, mut scene: ui.Scene<Msg>) -> bool {
-        let .Some(record) = s.reveal_record.take() else { return false }
-        if scene.focused() != record { return false }
+        let .Some(target) = s.reveal_record.take() else { return false }
+        if scene.focused() != target { return false }
         let id = ui.key("root").child("scroll")
         let area = scene.rect_of(id) ?? return false
-        let button = scene.rect_of(record) ?? return false
+        let button = scene.rect_of(target) ?? return false
         let distance = if button.y < area.y { button.y - area.y }
             else { std.num.max(0.0f32, button.y + button.h - area.y - area.h) }
         if distance == 0.0 { return false }
@@ -221,6 +229,8 @@ impl Desktop for RowView {
         s.problem == "" && (s.prints is .None || scene.rect_of(ui.key("root").child("scroll").child("prints")) is .Some(_))
     }
     fn after_input(mut s: RowView, mut scene: ui.Scene<Msg>, interrupted: bool) {
+        // Keep keyboard focus on resize. Cancel a press made in the old coordinates.
+        if interrupted && scene.pressed() != ui.Id.none() { scene.input(mut s, .Cancel) }
         if stale_question(s) {
             if s.query.message != QUESTION_STALE {
                 invalidate_question(mut s)
@@ -228,7 +238,8 @@ impl Desktop for RowView {
             }
             return
         }
-        if s.query.pending is .Some(_) {
+        let searching = s.query.pending is .Some(_)
+        if searching {
             let panel = ui.key("root").child("scroll").child("question")
             let prior = panel.child(goal_row(s.query.generation))
             let focused = scene.focused()
@@ -248,9 +259,6 @@ impl Desktop for RowView {
                     reveal_start(mut s)
                     let _ = scene.eph.focus_to(next.child(glide.goal_name(g)))
                 } else {
-                    if focused_record(s, focused) && scene.control(focused) is .Some(_) {
-                        s.reveal_record = .Some(focused)
-                    }
                     for name in ["change", "all", "none"] {
                         if focused == prior.child(name) {
                             let _ = scene.eph.focus_to(next.child(name))
@@ -264,6 +272,7 @@ impl Desktop for RowView {
             dismiss(mut s)
             scene.invalidate()
         }
+        if interrupted || (searching && s.query.pending is .None) { remember_record(mut s, scene) }
         let .Some(scroll) = s.scroll.take() else { return }
         if scroll is .Start {
             let id = ui.key("root").child("scroll")

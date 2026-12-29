@@ -29,7 +29,9 @@ Use Tab or Shift+Tab to reach a button and Enter or Space to choose it. Page Dow
 
 A long reading can push buttons below a short window. Keep **Try** and **Return** above the explanation, close to the question. At 320 × 320 both tied choices fit, even when long numbers stack the buttons. The value beside the picture follows the preview. The controls at the top still adjust the start.
 
-If you page down and focus a record while the search runs, the answer can move it below the window. The viewer measures the record again and scrolls just enough to keep it in reach. Enter still selects that record. Returning to the start discards a page key that was waiting in the preview. A new page key works immediately.
+If you page down and focus a record while the search runs, the answer can move it below the window. The viewer measures the record again and scrolls just enough to keep it in reach. The same check keeps the record in view if you shorten the window. Enter still selects that record. When **Try** buttons stack in a narrow window, keyboard focus stays on the same setting. After a resize, start any pointer press again.
+
+Returning to the start discards a page key that was waiting in the preview. A new page key works immediately.
 
 The viewer shows **Stop** before checking the first candidate. Even an immediate failure leaves focus on the question you chose. The [focus tests](../cmd/view/question_focus_tests.blood) cover timing and scrolling. The [keyboard test](../cmd/view/question_tests.blood) checks both choices and **Return**. The design follows [W3C guidance on visible focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html).
 

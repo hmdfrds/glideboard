@@ -37,7 +37,10 @@ priv fn answer_controls(mut v: ui.View<Msg>, q: QuestionView, table: glide.Answe
         }
     }
     if stacked {
-        for value in table.nearest { try_button(mut v, q, value, unit, full, night) }
+        // A change of axis must keep the focused choice mounted under the same key.
+        v.col("nearest", ui.Box { w: .Fixed(full), h: .Hug, gap: 4.0 }) { mut v =>
+            for value in table.nearest { try_button(mut v, q, value, unit, full, night) }
+        }
     } else {
         v.row("nearest", ui.Box { w: .Fixed(width), h: .Hug, gap: 8.0 }) { mut v =>
             for value in table.nearest { try_button(mut v, q, value, unit, size, night) }

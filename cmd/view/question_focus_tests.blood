@@ -225,7 +225,7 @@ test "both long tied choices fit at 320 points even when stacked" {
     let panel = scroll.child("question")
     let .Some(view) = scene.rect_of(scroll) else { assert false; return }
     for value in [999990999i64, 999998999] {
-        let button = panel.child("try ${s.query.generation} $value")
+        let button = panel.child("nearest").child("try ${s.query.generation} $value")
         let .Some(r) = scene.rect_of(button) else { assert false; return }
         assert r.y >= view.y && r.y + r.h <= view.y + view.h
         assert r.x >= view.x && r.x + r.w <= view.x + view.w
@@ -508,4 +508,87 @@ test "the eighth and ninth search turns allow paging through the drawing" {
     Desktop.after_input(mut s, mut scene, false)
     let _ = scene.step(s, mut shell, ui.OutlineText {})
     assert s.query.answer is .Some(_) && s.query.pending is .None
+}
+
+test "resizing across the stack threshold preserves the focused long comparison" {
+    for narrow in [true, false] {
+        let src = long_settings()
+        let s = print_view(src, glide.sample(src, glide.RowPick {}, .None), "light", .None)
+        complete_query(mut s, .Change)
+        let scene = ui.Scene.new<Msg>(if narrow { 320.0 } else { 960.0 }, 560.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        Desktop.after_input(mut s, mut scene, false)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let panel = ui.key("root").child("scroll").child("question")
+        let before = panel.child("nearest").child("try ${s.query.generation} 999998999")
+        assert scene.control(before) is .Some(_) && scene.eph.focus_to(before)
+        scene.input(mut s, .Resize { width: if narrow { 960.0 } else { 320.0 }, height: 560.0 })
+        Desktop.after_input(mut s, mut scene, true)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        if Desktop.after_layout(mut s, mut scene) { let _ = scene.step(s, mut shell, ui.OutlineText {}) }
+        assert s.query.answer is .Some(_) && s.query.trial is .None
+        assert scene.focused() == before && scene.control(before) is .Some(_)
+        row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+        assert s.query.preview_value == .Some(999998999)
+        row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+        assert s.query.trial is .None && question_test_table(s) is .Some(t) && t.current == 999994999
+    }
+}
+
+test "a completed comparison preserves a focused record after the window becomes shorter" {
+    let s = question_state(question_demo())
+    complete_query(mut s, .Change)
+    let scene = ui.Scene.new<Msg>(320.0, 1600.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    Desktop.after_input(mut s, mut scene, false)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let scroll = ui.key("root").child("scroll")
+    let fog = scroll.child("samples").child("choice fog").child("select")
+    assert scene.control(fog) is .Some(_) && scene.eph.focus_to(fog)
+    scene.input(mut s, .Resize { width: 320.0, height: 320.0 })
+    Desktop.after_input(mut s, mut scene, true)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    if Desktop.after_layout(mut s, mut scene) { let _ = scene.step(s, mut shell, ui.OutlineText {}) }
+    assert s.query.answer is .Some(_) && scene.focused() == fog
+    assert scene.control(fog) is .Some(_)
+    let .Some(area) = scene.rect_of(scroll) else { assert false; return }
+    let .Some(button) = scene.rect_of(fog) else { assert false; return }
+    assert button.y >= area.y && button.y + button.h <= area.y + area.h
+    assert !Desktop.after_layout(mut s, mut scene)
+    row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+    assert s.o.pick.key == "fog" && s.query.answer is .None
+}
+
+test "a resize cancels a held choice even if the pointer lands on the same value" {
+    let src = long_settings()
+    let s = print_view(src, glide.sample(src, glide.RowPick {}, .None), "light", .None)
+    complete_query(mut s, .Change)
+    let scene = ui.Scene.new<Msg>(960.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    Desktop.after_input(mut s, mut scene, false)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let choices = ui.key("root").child("scroll").child("question").child("nearest")
+    let id = choices.child("try ${s.query.generation} 999990999")
+    let .Some(r) = scene.rect_of(id) else { assert false; return }
+    let x = r.x + 20.0
+    let y = r.y + 20.0
+    row_event(mut s, mut scene, mut shell, .Down { x, y })
+    assert scene.pressed() == id
+    scene.input(mut s, .Resize { width: 320.0, height: 560.0 })
+    Desktop.after_input(mut s, mut scene, true)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    if Desktop.after_layout(mut s, mut scene) { let _ = scene.step(s, mut shell, ui.OutlineText {}) }
+    let .Some(now) = scene.rect_of(id) else { assert false; return }
+    assert x > now.x && x < now.x + now.w && y > now.y && y < now.y + now.h
+    row_event(mut s, mut scene, mut shell, .Up { x, y })
+    assert s.query.answer is .Some(_) && s.query.trial is .None
+    row_event(mut s, mut scene, mut shell, .Down { x, y })
+    row_event(mut s, mut scene, mut shell, .Up { x, y })
+    assert s.query.preview_value == .Some(999990999)
 }
