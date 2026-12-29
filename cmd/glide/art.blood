@@ -13,6 +13,7 @@ priv fn has_occurrence(c: glide.Composition, frame: u64, path: str) -> bool {
 
 priv fn art_reading(source: str, c: glide.Composition, frame: u64, path: str,
                     query: Option<Query> = .None) -> Option<str> {
+    if !c.matches_source(source) { return .None }
     let out = "Composition  •  ${c.frames.len()} frames\n"
     if c.pick.name != "" {
         let i = c.table.row(c.pick.key) ?? return .None

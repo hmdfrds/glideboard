@@ -127,14 +127,12 @@ priv fn range_cell(e: Evidence, c: Composition) -> bool {
 /// A copy of the evaluated statement, including an explicit Missing
 /// result. None means there is no statement to inspect in this picture.
 pub fn Composition.classification(c: Composition) -> Option<Classification> {
-    let origin = c.origin ?? return .None
-    .Some(origin.statement.clone())
+    c.statement.clone()
 }
 
 /// Check a reading before using its spans with an external document.
 pub fn Classification.from_source(q: Classification, c: Composition, source: str) -> bool {
-    let origin = c.origin ?? return false
-    origin.source == source && q.consistent(c)
+    c.rows.source == source && q.consistent(c)
 }
 
 /// Match the entire resolved statement before checking its operands.
@@ -142,11 +140,9 @@ pub fn Classification.from_source(q: Classification, c: Composition, source: str
 pub fn Classification.consistent(q: Classification, c: Composition) -> bool {
     if !c.ok() || c.table.rows.len() > MAX_ROWS || c.table.columns.len() > MAX_COLUMNS ||
        !correct_class(q) { return false }
-    let origin = c.origin ?? return false
+    let statement = c.statement ?? return false
     let s = c.sample ?? return false
-    if origin.statement != q || origin.table_name != c.table.name ||
-       origin.pick != c.pick || origin.initial != c.initial ||
-       origin.driver != s.driver || origin.temporary != s.temporary || sample_reading(s) is .None { return false }
+    if statement != q || !same_inputs(c) || sample_reading(s) is .None { return false }
     let driver = q.input.driver ?? return false
     let kind = if s.driver.initial.unit == "" { "number" } else { s.driver.initial.unit.clone() }
     if driver.name != s.driver.name || q.input.kind != kind || q.input.value != .Number(s.current) ||

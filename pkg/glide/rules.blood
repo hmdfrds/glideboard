@@ -24,6 +24,7 @@ pub struct Decision {
 
 /// A use ties a sentence or a position in the paint order to a decision.
 /// A missing decision has no chosen span. An explicit omission does.
+@derive(Eq)
 pub struct DecisionUse {
     name: str, span: Span, yes: Span, no: Span
     chosen: Option<Span> = .None

@@ -11,10 +11,12 @@ pub const MAX_SAMPLES: u64 = 512
 /// Following its name to the declaration gives the next source dependency.
 @derive(Eq)
 pub struct SampleRef { name: str, span: Span }
+@derive(Eq)
 pub struct SampleTerm {
     name: str, span: Span, statement: Span, value: f64, unit: str
     uses: Vec<SampleRef> = []
 }
+@derive(Eq)
 pub struct Sample {
     driver: Fact, current: i64, temporary: bool, steps: u64
     work: u64 = 0, terms: Vec<SampleTerm> = []

@@ -11,7 +11,9 @@ pub const MAX_CHOICES: u64 = 8
 
 /// A closed vocabulary and an optional value are opt-in composition features.
 /// A quoted underscore is ordinary text, even in an optional column.
+@derive(Eq)
 pub struct Choice { text: str, span: Span }
+@derive(Eq)
 pub struct Column {
     name: str, kind: str, span: Span
     kind_span: Span = Span {}, optional: bool = false, choices: Vec<Choice> = []
@@ -23,8 +25,11 @@ pub fn Column.accepts(c: Column, text: str) -> bool {
     c.kind == "text" && text.len <= MAX_CELL_TEXT &&
         (c.choices.len() == 0 || c.choices.find_index(|a| a.text == text) is .Some(_))
 }
+@derive(Eq)
 pub struct Cell { value: CellValue, span: Span }
+@derive(Eq)
 pub struct Row { key: str, span: Span, cells: Vec<Cell> = [] }
+@derive(Eq)
 pub struct Table {
     name: str = "", span: Span = Span {}, columns: Vec<Column> = [], rows: Vec<Row> = []
 }
@@ -37,24 +42,52 @@ pub struct RowPick { name: str = "", key: str = "" }
 @derive(Eq)
 pub struct CellRef { key: str, column: str, span: Span }
 /// Inside one frame, a mark name and optional row key identify an occurrence.
+@derive(Eq)
 pub struct Occurrence {
     name: str, row: str = "", span: Span, geometry: Geometry, uses: Vec<CellRef> = []
 }
 /// A frame keeps both declared axes even when the plot has no visible dots.
 /// span names the scale. expression covers its use on the loop variable.
+@derive(Eq)
 pub struct SampleAxis { scale: Scale, column: u64, name: str, span: Span, expression: Span }
+@derive(Eq)
 pub struct SamplePlot { x: SampleAxis, y: SampleAxis }
+@derive(Eq)
 pub struct RowDrawing {
     width: f64, height: f64, span: Span, marks: Vec<Occurrence> = []
     plot: Option<SamplePlot> = .None
 }
+@derive(Eq)
 pub struct Words {
     decision: Option<DecisionUse> = .None
     text: str, span: Span, cell: Option<CellRef> = .None
     term: Option<SampleRef> = .None
 }
+@derive(Eq)
 pub struct RowNotice { code: str, keys: Vec<str>, message: str, uses: Vec<CellRef> = [] }
+// Keep the original declarations with a resolved choice. Equal values,
+// offsets and visible labels do not identify a record. This also covers
+// a composition with no table when a later source introduces one.
+pub struct RowOrigin {
+    priv source: str = "", priv table: Table = Table {}
+    priv pick: RowPick = RowPick {}, priv initial: str = ""
+    priv words: Vec<Words> = []
+    // Only rows resolve these. Off-plot readings can change without moving any mark.
+    priv frames: Vec<RowDrawing> = [], priv notices: Vec<RowNotice> = []
+}
+priv fn row_origin(source: str, table: Table, pick: RowPick, initial: str, words: Vec<Words>,
+                   frames: Vec<RowDrawing> = [], notices: Vec<RowNotice> = []) -> RowOrigin {
+    RowOrigin { source: source.clone(), table: table.clone(), pick: pick.clone(),
+                initial: initial.clone(), words: words.clone(),
+                frames: frames.clone(), notices: notices.clone() }
+}
+priv fn same_rows(r: RowOrigin, table: Table, pick: RowPick, initial: str, words: Vec<Words>) -> bool {
+    r.source != "" && r.pick == pick && r.initial == initial && r.table == table && r.words == words
+}
+
 pub struct Observations {
+    /// An observed source carries its inputs. A view assembled for display has none.
+    origin: Option<RowOrigin> = .None
     table: Table = Table {}
     pick: RowPick = RowPick {}
     initial: str = ""
@@ -64,6 +97,12 @@ pub struct Observations {
     errors: Vec<Diagnostic> = []
 }
 pub fn Observations.ok(o: Observations) -> bool { o.errors.len() == 0 && o.pick.key != "" }
+/// Check the source and every part of the resolved row report.
+pub fn Observations.matches_source(o: Observations, source: str) -> bool {
+    let r = o.origin ?? return false
+    o.ok() && r.source == source && same_rows(r, o.table, o.pick, o.initial, o.words) &&
+        r.frames == o.frames && r.notices == o.notices
+}
 pub fn Observations.caption(o: Observations) -> str {
     let text = ""
     for word in o.words { text.push(word.text) }

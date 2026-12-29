@@ -108,12 +108,7 @@ priv fn art_result(source: str, spec: ArtSpec, selection: RowPick, mut errors: V
         if spec.range_rule is .Some(rule) {
             let result = classify_at(spec, rule, row, mut errors) ?? return .None
             if row == index {
-                let s = out.sample ?? return .None
-                out.origin = .Some(ClassOrigin {
-                    source: source.clone(), table_name: spec.table.name.clone(), initial: out.initial.clone(),
-                    pick: out.pick.clone(),
-                    driver: s.driver.clone(), temporary: s.temporary, statement: result
-                })
+                out.statement = .Some(result)
             }
         }
         let decisions = decisions_for(spec, row) ?? return .None
@@ -127,6 +122,8 @@ priv fn art_result(source: str, spec: ArtSpec, selection: RowPick, mut errors: V
             out.decisions = decisions
         }
     }
+    out.rows = row_origin(source, spec.table, out.pick, out.initial, out.words)
+    out.applied = out.sample.clone()
     out.table = spec.table.clone()
     out.swatches = spec.paints.clone()
     .Some(out)
