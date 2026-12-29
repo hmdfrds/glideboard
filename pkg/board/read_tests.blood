@@ -259,7 +259,7 @@ test "names in quotation marks are names of any signs, and marks that nothing ne
     }
     for (text, why) in [("\"\": x", "a name is missing before \":\" or beside a \".\""), ("\"\".b: x", "a name is missing before \":\" or beside a \".\""), (".b: x", "a name is missing before \":\" or beside a \".\""), ("a.\"\": x", "a name is missing before \":\" or beside a \".\""), ("a..left: 5", "a name is missing before \":\" or beside a \".\""), ("a -> b.", "an arrow needs a name on both sides"), ("a -> \"\"", "an arrow needs a name on both sides"), ("Seeds etc. -- pot: needs", "an arrow needs a name on both sides"), ("a -- .b", "an arrow needs a name on both sides")] {
         let b = read(text)
-        assert b.bad.len() == 1 && !b.scenes[0].nodes.any(|n| nameless(n.id))
+        assert b.bad.len() == 1 && !b.scenes[0].nodes.any(|n| gap_in(names(n.id)))
         std.test.assert_eq_str(text, b.bad[0].1, why)
     }
     assert read("\u{a0}\na").bad.len() == 0
@@ -412,8 +412,8 @@ test "a line reaches the card that its name means, however often and from wherev
         ("6\" by 8\" or 9\" pot: One\nshed.6\" by 8\" or 9\" pot: Two\nshed: {\n  6\" by 8\" or 9\" pot.top: 3\n}", "6\" by 8\" or 9\" pot=One / shed=shed / shed.6\" by 8\" or 9\" pot=Two"),
         // A name without marks whose id has them.
         ("a.style -> b\na . style -> b: again", "a=a / a.\"style\"=style / b=b / a.\"style\">b= / a.\"style\">b=again"),
-        // A card that is called like a setting. Alone in its statement the word is a name.
-        ("left: One\na -> left", "left=One / a=a / a>left="),
+        // A card that is called like a setting. Alone in its statement the word is a name, and at the end of a path `style` is one.
+        ("a -> left\nleft: One", "a=a / left=One / a>left="), ("a.style: Mint\na.style: null", "a=a"),
         // Two paths with the same letters (#179). From the outside the marks of the second line pair in another way than in the brackets, so it names
         // no card there is, and `null` takes none away.
         ("5\".\"p { \"a.#.c\" }\n5\".\"p.\"a.#.c\": null", "5\"=5\" / 5\".\"p=\"p / 5\".\"p.\"a.#.c\"=a.#.c"),

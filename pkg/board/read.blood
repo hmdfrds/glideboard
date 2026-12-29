@@ -242,8 +242,8 @@ priv fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>
     .Node(ix)
 }
 
-/// Which card this statement sets something of, and what: `a.b.left` sets `left` of `a.b`. None when it is a card itself or an arrow. The reader,
-/// an edit and Tidy all ask here. So none of them takes `style.left` or an arrow that ends in `.left` for the place of a card, and `null` never
+/// Which card this statement sets something of, and what: `a.b.left` sets `left` of `a.b`. None when it is a card itself or an arrow. An edit
+/// and Tidy ask here, and the reader asks `setting_at`, which decides it for all of them. So none of them takes `style.left` or an arrow that ends in `.left` for the place of a card, and `null` never
 /// takes away the card `a."left"` where `a.left` is written (#146). Tests: "a setting without quotation marks …", "a change leaves a line …", "Tidy …".
 priv fn setting(written: str) -> Option<(str, str)> {
     if arrow_in(written) { return .None }
@@ -300,16 +300,17 @@ fn arrow_in(head: str) -> bool { outside(head, ["->", "<-", " -- "]) is .Some(_)
 /// quotation marks …" (#146).
 priv fn outside(text: str, signs: Vec<str>) -> Option<(u64, str)> {
     let b: [u8] = text
-    if !text.contains("\"") {
-        // Without a mark every sign counts, and most lines have none (#186). A sign begins with a byte of ASCII, so no cut falls inside of a letter (#144).
-        for at in 0..text.len {
-            for sign in signs {
-                let s: [u8] = sign
-                if b[at] == s[0] && text[at..text.len].starts_with(sign) { return .Some((at, sign.clone())) }
-            }
+    // Before the first mark every sign counts, and most lines have none (#186). A sign begins with a byte of ASCII, so no cut falls inside of a letter (#144).
+    // This walk ends at what it finds. A look for a mark in the whole text would come again for each name of a path in `names`.
+    let marks = false
+    for at in 0..text.len {
+        if b[at] == '"' { marks = true; break }
+        for sign in signs {
+            let s: [u8] = sign
+            if b[at] == s[0] && text[at..text.len].starts_with(sign) { return .Some((at, sign.clone())) }
         }
-        return .None
     }
+    if !marks { return .None }
     // Where the name between marks ends that was found last.
     let to = 0u64
     let begins = true
@@ -339,10 +340,8 @@ priv fn names(written: str) -> Vec<str> {
     all
 }
 
-/// Whether a name in this path is empty. The view takes the empty id for the ground, and D2 reports a dot with nothing behind it too (v0.12.0,
+/// Whether one of these names is empty. The view takes the empty id for the ground, and D2 reports a dot with nothing behind it too (v0.12.0,
 /// d2parser/parse.go, parseKeyPath).
-priv fn nameless(written: str) -> bool { gap_in(names(written)) }
-
 priv fn gap_in(own: Vec<str>) -> bool { own.any(|name| called(name) == "") }
 
 /// Its path as a person reads it, without quotation marks. Two cards can have the same one, as `"v1.2"` and the card `2` in `v1`.
@@ -406,11 +405,13 @@ priv fn Scene.known(s: Scene, here: Within, own: Vec<str>) -> Option<u64> {
 /// The id of a path in its one spelling, seen from where the line stands.
 priv fn Scene.within(s: Scene, here: Within, own: str) -> str { if here is .Node(ix) { "${s.nodes[ix].id}.${own}" } else { own.clone() } }
 
-/// The same, made when it is not there yet, together with the boxes around it. Each name that stands between marks here is noted with its whole id, for
+/// The box that `find` looks for, made when it is not there yet, together with the boxes around it. Each name that stands between marks here is noted with its whole id, for
 /// `near` in one box can be another thing than `"near"` in the next.
 priv fn Scene.need(mut s: Scene, here: Within, own: Vec<str>, line: u64, mut notes: Notes) -> u64 {
     if s.known(here, own) is .Some(ix) { return ix }
     let words = [spelled(n) for n in own]
+    // More than a short way for the walk below: that one makes each box on the path which is not there. With `5"."x.b."style"` in the text, `b.style` in the
+    // brackets of `5"."x` is that card, though no `5"."x.b` stands around it.
     if !own.any(|n| n.contains("\"")) {
         let whole = std.text.join(words, ".")
         if whole != std.text.join(own, ".") {
