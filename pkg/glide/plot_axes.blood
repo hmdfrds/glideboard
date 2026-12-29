@@ -1,0 +1,89 @@
+/// Numbers at the four ends of a plot's scales. They stand in bands beside
+/// and below the drawing, where no authored mark, point or selection ring
+/// can meet them. The words under the plot keep each name and direction, so
+/// a plot without room for all four numbers still states both ranges.
+/// The decision is in docs/plot-axes.md, its tests in plot_axes_tests.blood.
+namespace glide
+
+/// The centre is measured from the top left corner of the fitted drawing.
+pub struct AxisEnd { text: str, width: u64, centre: Position }
+
+/// The left edge is measured from the start of the room given by the host.
+pub struct PlotAxes {
+    left: f64, width: f64, height: f64, factor: f64
+    ends: Vec<AxisEnd>
+}
+
+pub const AXIS_FONT: u64 = 12
+/// A selection ring reaches 7.5 beyond a point that touches the edge.
+priv const AXIS_GAP: u64 = 12
+priv const AXIS_LINE: u64 = 16
+/// The room that a host adds under the drawing for the horizontal numbers.
+pub const AXIS_BAND: u64 = AXIS_GAP + AXIS_LINE
+
+priv struct AxisBands { left: u64, right: u64, ends: Vec<AxisEnd> }
+
+priv fn axis_end(domain: Interval, value: i64) -> Option<AxisEnd> {
+    let unit = if domain.unit == "" { "" } else { " ${domain.unit}" }
+    let text = "${number_text(value)}$unit"
+    // The advance is in hundredths of an em. One more point on each side
+    // allows for native font rounding, as it does behind a label.
+    let advance = label_advance(text) ?? return .None
+    let width = (AXIS_FONT * advance + 99) / 100 + 2
+    .Some(AxisEnd { text, width, centre: Position { x: 0.0, y: 0.0 } })
+}
+
+/// A scale may continue past its frame. Its end has no place in the drawing
+/// then, and a number moved to the edge would name the wrong position.
+priv fn ends_inside(s: Scale, length: f64) -> bool {
+    let low = project(s, s.domain.low)
+    let high = project(s, s.domain.high)
+    low >= 0.0 && low <= length && high >= 0.0 && high <= length
+}
+
+/// The bands depend on the text alone. A host can reserve them before it
+/// knows the scale of the drawing.
+priv fn axis_bands(frame: RowDrawing) -> Option<AxisBands> {
+    let .Some(axes) = frame.plot else { return .None }
+    let across = axes.x.scale.domain
+    let along = axes.y.scale.domain
+    if !ends_inside(axes.x.scale, frame.width) || !ends_inside(axes.y.scale, frame.height) { return .None }
+    let ends: Vec<AxisEnd> = []
+    ends.push(axis_end(across, across.low) ?? return .None)
+    ends.push(axis_end(across, across.high) ?? return .None)
+    ends.push(axis_end(along, along.low) ?? return .None)
+    ends.push(axis_end(along, along.high) ?? return .None)
+    // A horizontal number is centred on its end, which can be the very edge.
+    let half = (std.num.max(ends[0].width, ends[1].width) + 1) / 2
+    let side = std.num.max(ends[2].width, ends[3].width) + AXIS_GAP
+    .Some(AxisBands { left: std.num.max(side, half), right: half, ends })
+}
+
+/// Fit the drawing between its bands. The height excludes AXIS_BAND. Give
+/// all four numbers or none, since a single one would look like a mistake.
+pub fn plot_axes(frame: RowDrawing, width: u64, height: u64) -> Option<PlotAxes> {
+    let .Some(axes) = frame.plot else { return .None }
+    let bands = axis_bands(frame) ?? return .None
+    if width <= bands.left + bands.right || height == 0 { return .None }
+    let room = width - bands.left - bands.right
+    let size = projected_size(frame.width, frame.height, room, height) ?? return .None
+    let x = axes.x.scale
+    let y = axes.y.scale
+    let below = size.height + (AXIS_GAP + AXIS_LINE / 2).to_f64()
+    let ends = bands.ends.clone()
+    ends[0].centre = Position { x: project(x, x.domain.low) * size.factor, y: below }
+    ends[1].centre = Position { x: project(x, x.domain.high) * size.factor, y: below }
+    ends[2].centre = Position { x: beside(ends[2].width), y: project(y, y.domain.low) * size.factor }
+    ends[3].centre = Position { x: beside(ends[3].width), y: project(y, y.domain.high) * size.factor }
+    let apart = (ends[0].centre.x - ends[1].centre.x).abs()
+    if apart < (ends[0].width + ends[1].width).to_f64() * 0.5 + 4.0 { return .None }
+    if (ends[2].centre.y - ends[3].centre.y).abs() < AXIS_LINE.to_f64() { return .None }
+    let left = bands.left.to_f64() + (room.to_f64() - size.width) * 0.5
+    .Some(PlotAxes { left, width: size.width, height: size.height, factor: size.factor, ends })
+}
+
+priv fn beside(width: u64) -> f64 { 0.0 - AXIS_GAP.to_f64() - width.to_f64() * 0.5 }
+
+priv fn bands_width(frame: RowDrawing) -> u64 {
+    if axis_bands(frame) is .Some(bands) { bands.left + bands.right } else { 0u64 }
+}

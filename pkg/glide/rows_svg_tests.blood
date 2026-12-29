@@ -19,11 +19,11 @@ test "the observation export includes the current selection and every row at eit
 }
 
 test "a tiny sample keeps its measured radius while its outline stays visible in either theme" {
-    // The frame doubles in size. A 1.25 unit outline radius needs 0.625 local units.
+    // Beside the plot the numbers take 41 and 15. The frame doubles in size. A 1.25 unit outline radius needs 0.625 local units.
     let source = short_plot().replace("100 100", "272 100").replace("radius 2", "radius 0.125")
     let o = observe(source, RowPick {})
     for dark in [false, true] {
-        let .Some(svg) = rows_svg(o, dark, 592) else { assert false; return }
+        let .Some(svg) = rows_svg(o, dark, 648) else { assert false; return }
         let paper = ink_hex(dark, "paper")
         let ink = ink_hex(dark, "ink")
         let fill = "id=\"mark-0-dot-a\" cx=\"26\" cy=\"26\" r=\"0.125\" fill=\"$ink\"/>\n"

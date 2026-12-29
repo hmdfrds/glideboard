@@ -1,0 +1,80 @@
+namespace glide
+
+// The lock plot is 310 by 220. "0 min" and "5 min" are 43 wide and "0 m" and
+// "5 m" are 29, so the bands take 41 at the left and 22 at the right.
+
+test "the numbers stay at the ends of a reversed scale when the selected row is omitted" {
+    let source = lock_data().replace("20..290", "290..20").replace("wait 4", "wait 6")
+    let o = observe(source, follow("wait"))
+    assert o.ok() && o.notices.len() == 1
+    assert plot_axes(o.frames[0], 373, 264) is .None
+    let .Some(axes) = plot_axes(o.frames[1], 373, 264) else { assert false; return }
+    assert axes.factor == 1.0 && axes.left == 41.0 && axes.width == 310.0 && axes.height == 220.0
+    assert axes.ends.len() == 4
+    assert axes.ends[0].text == "0 min" && axes.ends[0].centre.x == 290.0
+    assert axes.ends[1].text == "5 min" && axes.ends[1].centre.x == 20.0
+    assert axes.ends[2].text == "0 m" && axes.ends[2].centre.y == 190.0
+    assert axes.ends[3].text == "5 m" && axes.ends[3].centre.y == 10.0
+    // A ring reaches 7.5 past the drawing. Every number starts beyond it.
+    for i in 0..2u64 {
+        assert axes.ends[i].centre.y - 8.0 > axes.height + 7.5
+        assert axes.ends[i + 2].centre.x + axes.ends[i + 2].width.to_f64() * 0.5 < -7.5
+    }
+    let .Some(page) = rows_svg(o, true, 320) else { assert false; return }
+    assert page.contains(">0 min</text>") && page.contains(">5 min</text>") && !page.contains("id=\"selected-")
+}
+
+test "a wider range changes one number and moves the point while the end stays in place" {
+    for high in ["5", "6"] {
+        let o = observe(lock_data().replace("0..5 min", "0..$high min"), follow("wait"))
+        let .Some(axes) = plot_axes(o.frames[1], 373, 264) else { assert false; return }
+        assert o.ok() && axes.ends[1].text == "$high min" && axes.ends[1].centre.x == 290.0
+        let .Some(page) = rows_svg(o, false, 960) else { assert false; return }
+        let at = if high == "6" { "200" } else { "236" }
+        assert page.contains("id=\"mark-1-dot-wait\" cx=\"$at\"")
+        assert page.contains(">$high min</text>") && page.contains(">5 m</text>")
+        assert std.text.count(page, "text-anchor=\"middle\"") == 4
+    }
+}
+
+test "ends that collide or leave the frame keep the words and give no misplaced number" {
+    for out in ["10..10.001", "-2..90", "10..102"] {
+        let o = observe(short_plot().replace("10..90", out), RowPick {})
+        assert o.ok() && plot_axes(o.frames[0], 272, 540) is .None
+        let .Some(page) = rows_svg(o, true, 320) else { assert false; return }
+        assert page.contains("level  0 to 5 m") && !page.contains(">5 m</text>")
+    }
+}
+
+test "the smallest room for four numbers is known on both sides" {
+    // Two numbers of 29 need 33 between their centres, which are 80 apart
+    // in a drawing of 100. The bands take another 41 and 15.
+    let o = observe(short_plot(), RowPick {})
+    assert o.ok() && plot_axes(o.frames[0], 98, 540) is .Some(_) && plot_axes(o.frames[0], 97, 540) is .None
+    assert plot_axes(o.frames[0], 272, 42) is .Some(_) && plot_axes(o.frames[0], 272, 41) is .None
+    for side in [0u64, 1, 56] { assert plot_axes(o.frames[0], side, 540) is .None }
+    assert plot_axes(o.frames[0], 272, 0) is .None
+}
+
+test "a number without a unit has no trailing space and a scale beyond its limit has no numbers" {
+    let source = short_plot().replace("level m", "level number").replace("0..5 m", "0..5")
+    let o = observe(source, RowPick {})
+    assert o.ok()
+    let .Some(axes) = plot_axes(o.frames[0], 272, 540) else { assert false; return }
+    assert axes.ends[1].text == "5" && axes.ends[3].text == "5" && axes.ends[3].width == 11
+    let .Some(plot) = o.frames[0].plot.clone() else { assert false; return }
+    plot.x.scale.first = LIMIT + 1
+    o.frames[0].plot = .Some(plot)
+    assert plot_axes(o.frames[0], 272, 540) is .None
+}
+
+test "drawings side by side stay equally tall after the bands are taken" {
+    let o = observe(lock_data(), follow("wait"))
+    for width in [764u64, 912, 1552] {
+        let .Some(first) = row_split(o, width, 24) else { assert false; return }
+        let .Some(axes) = plot_axes(o.frames[1], width - 24 - first, 540) else { assert false; return }
+        let height = first.to_f64() * o.frames[0].height / o.frames[0].width
+        // The first width is a whole number, and the drawing after it takes the rest.
+        assert (axes.height - height).abs() < 1.5
+    }
+}

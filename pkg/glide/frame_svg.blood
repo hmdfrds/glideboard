@@ -53,14 +53,7 @@ priv fn box_in_range(box: FrameBox) -> bool {
 priv fn frame_size(box: FrameBox, width: f64, height: f64, margin: u64) -> Option<PrintSize> {
     let pad = 2 * margin
     if box.width <= pad || box.height <= pad { return .None }
-    let size = fit_size(width, height, box.width - pad, box.height - pad, 1) ?? return .None
-    // Project the exact clip only once. A rounded scale multiplied back
-    // by its input can put the leading edge just outside the box.
-    if size.exact is .Some(q) {
-        size.width = (q.numerator * q.w).to_f64() / q.denominator.to_f64()
-        size.height = (q.numerator * q.h).to_f64() / q.denominator.to_f64()
-    }
-    .Some(size)
+    projected_size(width, height, box.width - pad, box.height - pad)
 }
 
 priv fn frame_bounds(box: FrameBox, size: PrintSize) -> ArtBox {

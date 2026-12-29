@@ -15,6 +15,55 @@ EXAMPLES = ROOT / "examples" / "observations"
 PICTURES = ROOT / "docs" / "design" / "pictures"
 
 
+# Twelve pixels to an em. A digit takes 0.68 of it, a space 0.38, most letters
+# 0.72, an i 0.42 and an m 1.15. Round up and add one pixel on each side.
+NUMBER_WIDTHS = {"0": 11, "14": 19, "0 m": 29, "2 m": 29, "5 m": 29, "63 m": 37, "0 cm": 38, "20 cm": 46,
+                 "0 min": 43, "5 min": 43, "6 min": 43, "7 min": 43, "24 min": 51}
+
+
+def end_numbers(drawing):
+    """Text, width and position in the drawing for the low and high ends of time, then of level."""
+    ends = []
+    for axis in (drawing["axes"]["x"], drawing["axes"]["y"]):
+        for value, place in (("low", "first"), ("high", "last")):
+            text = axis[value] + (" " + axis["unit"] if axis["unit"] else "")
+            ends.append((text, NUMBER_WIDTHS[text], axis[place]))
+    return ends
+
+
+def number_bands(drawing):
+    """Beside the plot. A horizontal number is centred on its end, a vertical one keeps 12 away."""
+    a, b, c, d = [width for _, width, _ in end_numbers(drawing)]
+    half = (max(a, b) + 1) // 2
+    return max(max(c, d) + 12, half), half
+
+
+def check_ends(group, drawing, column, room):
+    """Numbers stand at their own ends, clear of the ring, of each other and of the page edge."""
+    left, right = number_bands(drawing)
+    factor = min((room - left - right) / drawing["width"], 540 / drawing["height"])
+    width, height = drawing["width"] * factor, drawing["height"] * factor
+    x, y = transform(group, "translate", 2)
+    assert abs(x - column - left - (room - left - right - width) / 2) < 1e-6
+    numbers = group.findall(NS + "text")
+    ends = end_numbers(drawing)
+    assert [n.text for n in numbers] == [text for text, _, _ in ends], "numbers at the ends"
+    boxes = []
+    for i, (number, (_, wide, at)) in enumerate(zip(numbers, ends)):
+        centre = (at * factor, height + 20) if i < 2 else (-12 - wide / 2, at * factor)
+        assert number.get("font-size") == "12" and number.get("text-anchor") == "middle"
+        assert abs(float(number.get("x")) - centre[0]) < 1e-6
+        # The baseline is four below the middle of a digit.
+        assert abs(float(number.get("y")) - centre[1] - 4) < 1e-6
+        box = (centre[0] - wide / 2, centre[1] - 8, centre[0] + wide / 2, centre[1] + 8)
+        # The selection ring ends 7.5 outside of a point that touches the edge.
+        assert box[1] > height + 7.5 if i < 2 else box[2] < -7.5
+        assert column <= x + box[0] and x + box[2] <= column + room and y + box[1] > 0
+        assert all(box[0] >= b[2] or box[2] <= b[0] or box[1] >= b[3] or box[3] <= b[1] for b in boxes)
+        boxes.append(box)
+    return y + height + 28
+
+
 def transform(element, kind, count):
     value = element.get("transform")
     match = re.fullmatch(rf"{kind}\(([^()]+)\)", value)
@@ -151,6 +200,7 @@ def plot_limits(run):
             frame, = [g for g in root.findall(NS + "g") if g.find(NS + "defs") is not None]
             check_samples(frame, drawing, 0, items, "light")
             check_selection(frame, drawing, 0, "a0", items, "light")
+            check_ends(frame, drawing, 24, width - 48)
 
 
 def verify(program, folder):
@@ -215,6 +265,15 @@ def verify(program, folder):
                 description += mark["name"] + suffix + ". "
         # An author can also write a mark name in the caption or a note.
         axes = observed["frames"][1]["axes"]
+        assert not frames[0].findall(NS + "text")
+        words, = [t for t in text if t.text in (axes["x"]["label"], axes["x"]["label"].split("  ·  ")[0])]
+        column = int(words.get("x"))
+        assert column == 24 if width == 320 else column > 264
+        bottom = check_ends(frames[1], observed["frames"][1], column, width - 24 - column)
+        assert float(words.get("y")) - 14 >= bottom
+        if width == 960:
+            heights = [float(f.find(NS + "rect").get("height")) for f in frames]
+            assert abs(heights[0] - heights[1]) < 1.5
         description += axes["x"]["label"] + " " + axes["y"]["label"] + " "
         description += "".join(n["message"] + " " for n in observed["notices"])
         assert desc == description + table, desc
@@ -269,11 +328,35 @@ def verify(program, folder):
     reverse = source.replace(b"20..290", b"290..20").replace(b"190..10", b"10..190")
     check(reverse, "now", "wait", 960, "dark")
     check(source.replace(b'say "At ', b'say "dot-go. At '), "now", "wait", 320, "light")
+    # Only the range changes here. Its number follows, and so does each point.
+    wider = source.replace(b"0..5 min", b"0..6 min")
+    for width in (320, 960):
+        marks, data = check(wider, "now", "wait", width, "light")
+        assert marks["mark-1-dot-wait"].get("cx") == "200"
+        assert b">6 min</text>" in data and b">5 min</text>" not in data
+        group, = [g for g in page(data, width, "light").findall(NS + "g") if g.find(NS + "text") is not None]
+        drawing = json.loads(run("inspect", wider))["frames"][1]
+        column = 24 if width == 320 else 534
+        check_ends(group, drawing, column, width - 24 - column)
+        low, high = group.findall(NS + "text")[:2]
+        low.text, high.text = high.text, low.text
+        try:
+            check_ends(group, drawing, column, width - 24 - column)
+        except AssertionError as error:
+            assert error.args == ("numbers at the ends",)
+        else:
+            raise AssertionError("Swapped numbers passed.")
+    # Without room between its ends, or with an end outside, the words stay alone.
+    for scale in (b"5..5.001 min to 290..290.001", b"0..6 min to 20..360"):
+        data = run("render", source.replace(b"0..5 min to 20..290", scale), "--width", "320", "--theme", "light")
+        root = page(data, 320, "light")
+        assert all(g.find(NS + "text") is None for g in root.findall(NS + "g"))
+        assert b">level  0 to 5 m" in data and b"left to right" in data
     # On ink the unselected go point needs paper between its fill and the bed.
     each = b"  each row in lock {"
     bed = source.replace(each, b"  bed = rect (260,20) (305,75) fill ink\n" + each)
     tangent = source.replace(b"20..290", b"20..304")
-    near = edit("time", b"4.875").replace(b"radius 6 fill ink select", b"radius 1 fill ink select")
+    near = edit("time", b"4.844").replace(b"radius 6 fill ink select", b"radius 1 fill ink select")
     for theme in ("light", "dark"):
         marks, data = check(bed, "now", "wait", 960, theme)
         point = marks["mark-1-dot-go"]
@@ -308,11 +391,11 @@ def verify(program, folder):
         marks, _ = check(tangent, "now", "wait", 320, theme)
         point = marks["mark-1-dot-go"]
         assert float(point.get("cx")) + float(point.get("r")) == 310
-        # The neighbour lies on the selection ring, even after scaling to 272 px.
+        # The neighbour lies on the selection ring. The numbers leave 209 px to the plot.
         marks, _ = check(near, "now", "wait", 320, theme)
         selected, neighbour = marks["mark-1-dot-wait"], marks["mark-1-dot-go"]
         assert selected.get("cy") == neighbour.get("cy") and float(selected.get("r")) == 1
-        distance = (float(neighbour.get("cx")) - float(selected.get("cx"))) * 272 / 310
+        distance = (float(neighbour.get("cx")) - float(selected.get("cx"))) * 209 / 310
         ring = marks["selected-1-wait"].find(NS + "circle")
         assert abs(distance - float(ring.get("r"))) < 0.05
     plot_limits(run)

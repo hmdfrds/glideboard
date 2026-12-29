@@ -51,7 +51,7 @@ class Cli:
         static_svg(p.stdout)
         return p.stdout
 
-    def drawing(self, data, number, theme, *flags, width=400, height=236, scale=()):
+    def drawing(self, data, number, theme, *flags, width=400, height=236, scale=(), numbers=()):
         svg = self.call(data, *flags, "--theme", theme, "--frame", str(number), str(width), str(height))
         root = ET.fromstring(svg)
         assert (root.get("width"), root.get("height")) == (str(width), str(height))
@@ -60,7 +60,11 @@ class Cli:
         assert (title.tag, desc.tag, ground.tag, group.tag) == tuple(NS + t for t in ("title", "desc", "rect", "g"))
         assert f"Frame {number}" in title.text and group.get("id") == f"frame-{number}"
         assert ground.get("fill") == THEMES[theme] and len(svg) <= 4 * 1024 * 1024
-        assert all(t.get("data-path") for t in group.iter(NS + "text")), "visible page text"
+        # A plot has numbers at its ends. All other lettering belongs to the author.
+        lettering = [t for t in group.iter(NS + "text") if not t.get("data-path")]
+        found = [(t.text, float(t.get("x")), float(t.get("y"))) for t in lettering]
+        assert [t[0] for t in found] == [t[0] for t in numbers], "visible page text"
+        assert all(abs(a - b) < 1e-9 for f, n in zip(found, numbers) for a, b in zip(f[1:], n[1:])), found
         # Only a plot has words of its own beside the drawing. They name its scale at the size of a page.
         assert len(legend) == bool(scale)
         for part in legend:
@@ -158,18 +162,28 @@ def fitted(group, width, height, factor):
 
 
 SCALE = ("time  0 to 5 min  ·  left to right", "level  0 to 5 m  ·  bottom to top")
+LONGER = (SCALE[0].replace("5", "6"), SCALE[1])
 READINGS = {"enter": (0, 1), "shut": (1, 1), "wait": (4, 4), "go": (5, 4)}
 
 
+def ends(factor, last=290):
+    """Centres of the four numbers. The digits stand on a line four below the centre."""
+    below = 220 * factor + 24
+    return (("0 min", 20 * factor, below), ("5 min", last * factor, below),
+            ("0 m", -26.5, 190 * factor + 4), ("5 m", -26.5, 10 * factor + 4))
+
+
 def plots(cli, theme):
-    """The scale takes 44 of the height. At 280 the plot keeps its own size, at 236 it has 0.8 of it."""
+    """The words take 44 of the height and the numbers 28, with 41 and 22 beside the plot.
+    A box of 389 by 308 keeps the plot at its own size."""
     data = example("observations/lock")
     for key, time, gates, x in [("wait", 4, "Both shut", 236), ("go", 5, "Upper open", 290)]:
-        title, desc, group = cli.drawing(data, 2, theme, "--pick", "now", key, height=280, scale=SCALE)
+        title, desc, group = cli.drawing(data, 2, theme, "--pick", "now", key, width=389, height=308,
+                                         scale=SCALE, numbers=ends(1))
         assert f"now = {key}" in title and f"At {time} min the chamber reads 4 m. Gates — {gates}." in desc
         for row, (minute, level) in READINGS.items():
             assert f"{row} · time = {minute} min  ·  level = {level} m" in desc, row
-        assert group.get("transform") == "translate(45 8)"
+        assert group.get("transform") == "translate(49 8)"
         fixed, ring, points = group.findall(NS + "g")
         assert fixed.get("clip-path") == points.get("clip-path") == "url(#clip-1)"
         assert fitted(group, 310, 220, 1)
@@ -177,24 +191,34 @@ def plots(cli, theme):
         assert ring.get("id") == f"selected-1-{key}" and ring.get("transform") == f"translate({x} 46)"
         assert len([e for e in points.iter() if e.get("id", "").startswith("mark-1-dot-")]) == 4
     pick = ("--pick", "now", "go")
-    _, _, group = cli.drawing(data, 2, theme, *pick, scale=SCALE)
-    assert group.get("transform") == "translate(76 8)" and fitted(group, 248, 176, 0.8)
-    # Neither line fits in 155, so each breaks before its direction.
+    _, _, group = cli.drawing(data, 2, theme, *pick, height=264, scale=SCALE, numbers=ends(0.8))
+    assert group.get("transform") == "translate(85.5 8)" and fitted(group, 248, 176, 0.8)
+    # The numbers would collide in 38 of height. The words stay and the plot takes 66.
+    _, _, group = cli.drawing(data, 2, theme, *pick, height=126, scale=SCALE)
+    assert group.get("transform") == "translate(153.5 8)" and fitted(group, 93, 66, 0.3)
+    # Neither line fits in 218, so each breaks before its direction.
     broken = [half for line in SCALE for half in line.split("  ·  ")]
-    _, _, group = cli.drawing(data, 2, theme, *pick, width=171, height=214, scale=broken)
-    assert group.get("transform") == "translate(8 8)" and fitted(group, 155, 110, 0.5)
-    for end in (b"304", b"304.001"):
-        trial = data.replace(b"20..290", b"20.." + end)
-        _, desc, group = cli.drawing(trial, 2, theme, *pick, width=326, height=280, scale=SCALE)
-        assert group.get("transform") == "translate(8 8)"
+    _, _, group = cli.drawing(data, 2, theme, *pick, width=234, height=242, scale=broken, numbers=ends(0.5))
+    assert group.get("transform") == "translate(49 8)" and fitted(group, 155, 110, 0.5)
+    # Minute 5 is at 304 in both ranges. The second one ends outside of the frame and has only words.
+    for scale, fits, left, box in [
+        ("0..5 min to 20..304", True, 49, dict(width=389, height=308, scale=SCALE, numbers=ends(1, 304))),
+        ("0..5 min to 20..304.001", False, 49, dict(width=389, height=308, scale=SCALE, numbers=ends(1, 304.001))),
+        ("0..6 min to 20..360.8", True, 8, dict(width=326, height=280, scale=LONGER)),
+        ("0..6 min to 20..360.802", False, 8, dict(width=326, height=280, scale=LONGER)),
+    ]:
+        trial = data.replace(b"0..5 min to 20..290", scale.encode())
+        _, desc, group = cli.drawing(trial, 2, theme, *pick, **box)
+        assert group.get("transform") == f"translate({left} 8)"
         point = group.find(".//*[@id='mark-1-dot-go']")
         ring = group.find(".//*[@id='selected-1-go']")
         notices = cli.call(trial, *pick, verb="inspect")["notices"]
-        if end == b"304":
+        if fits:
             assert not notices and point.get("cx") == "304" and point.get("r") == "6"
             assert ring.get("transform") == "translate(304 46)"
             outer = ring[0]
-            assert 8 + 304 + float(outer.get("r")) + float(outer.get("stroke-width")) / 2 == 325.5
+            assert 304 + float(outer.get("r")) + float(outer.get("stroke-width")) / 2 == 317.5
+            assert left + 317.5 < box["width"]
         else:
             notice, = notices
             assert notice["code"] == "outside_frame" and notice["message"] in desc
@@ -239,7 +263,7 @@ def identity(cli):
         return group.get("id") == "frame-2" and mark.get("id") == "mark-2-0" and mark.get("data-path") == "dawn"
     assert second(groups[1]) and not second(groups[0])
     check_mutations(cli.call(source, "--frame", "2", "400", "236"))
-    plot = cli.call(example("observations/lock"), "--frame", "2", "400", "280", "--pick", "now", "go")
+    plot = cli.call(example("observations/lock"), "--frame", "2", "389", "308", "--pick", "now", "go")
     assert plot.count(b'clip-path="url(#clip-1)"') == 2
     check_mutations(plot)
     clipped = static_svg(plot)[3]
@@ -250,22 +274,25 @@ def identity(cli):
     assert not fitted(clipped, 310, 220, 1)
 
 
-def page_bytes(cli, before):
+def page_bytes(cli, before, changed):
+    """Every page of a named example must differ from the base. All others keep each byte."""
     assert not cli.path.samefile(before.path)
-    before.call(example("gauges"), "--frame", "1", "400", "236", error="usage")
-    compared = 0
-    for name, options in [
+    pages = [
         ("gauges", "--scene later --preview east 4"), ("loom", ""), ("observations/lock", "--pick now go"),
         ("composition/garden", ""), ("composition/wheels", "--pick exhibit dune"),
         ("composition/turntable", "--sample cue 60"), ("composition/quay", "--pick leg out --sample speaker 1"),
         ("composition/kite", "--sample ribbon 42"), ("composition/kite", "--sample ribbon 42 --compare coverage change"),
-    ]:
+    ]
+    assert changed <= {name for name, _ in pages}, "unknown example"
+    same = other = 0
+    for name, options in pages:
         data = example(name)
         for extra in [()] + [("--theme", t, "--width", w) for t in THEMES for w in ("320", "960")]:
             args = (*options.split(), *extra)
-            assert before.call(data, *args) == cli.call(data, *args), (name, args)
-            compared += 1
-    return compared
+            assert (before.call(data, *args) != cli.call(data, *args)) == (name in changed), (name, args)
+            other += name in changed
+            same += name not in changed
+    return same, other
 
 
 if __name__ == "__main__":
@@ -274,7 +301,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("glide", type=Path)
     parser.add_argument("--before", type=Path, help="CLI from the unmodified base")
+    parser.add_argument("--changed", action="append", default=[], metavar="EXAMPLE",
+                        help="example whose pages must differ from the base")
     args = parser.parse_args()
+    if args.changed and not args.before:
+        parser.error("--changed needs --before")
     with tempfile.TemporaryDirectory(prefix="glide-frames-") as tmp:
         tool = Cli(args.glide, Path(tmp))
         discovery(tool)
@@ -287,6 +318,6 @@ if __name__ == "__main__":
             kites(tool, mode)
         parity = ""
         if args.before:
-            count = page_bytes(tool, Cli(args.before, Path(tmp)))
-            parity = f", {count} unchanged full-page exports"
+            same, other = page_bytes(tool, Cli(args.before, Path(tmp)), set(args.changed))
+            parity = f", {same} unchanged and {other} changed full-page exports"
         print(f"PASS  {tool.calls} candidate calls for frame identity, fitting, readings and refusals{parity}.")

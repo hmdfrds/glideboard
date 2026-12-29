@@ -1,0 +1,56 @@
+namespace glideview
+
+test "the four numbers of a plot follow its scales at both widths and in both themes" {
+    // Text size and position in display units, for each width, theme and range.
+    for theme in ["light", "dark"] {
+        for width in [320.0f32, 960.0] {
+            for high in ["5", "6"] {
+                let source = pond_source().replace("0..5 min to 10..90", "0..$high min to 90..10")
+                let o = glide.observe(source, glide.RowPick {})
+                assert o.ok()
+                let s = RowView { source, o, theme: theme.clone(), hint: .None }
+                let scene = ui.Scene.new<Msg>(width, 720.0)
+                scene.prefer(.Instant)
+                let shell = ui.FakeShell {}
+                let _ = scene.step(s, mut shell, ui.OutlineText {})
+                let id = ui.key("root").child("scroll").child("figure").child("frame 0")
+                let .Some(r) = scene.rect_of(id) else { assert false; return }
+                let .Some(plot) = glide.plot_axes(o.frames[0], (r.w - 28.0).to_u64(), 352) else { assert false; return }
+                let (left, top) = (r.x + 14.0 + plot.left.to_f32(), r.y + 14.0)
+                let factor = plot.factor.to_f32()
+                let words = ["0 min", "$high min", "0 m", "5 m"]
+                for i in 0..4u64 {
+                    let tag = id.child("axis").index(i).child("value")
+                    assert shown_text(scene, tag) == words[i]
+                    let .Some(box) = scene.rect_of(tag) else { assert false; return }
+                    assert box.x > r.x && box.y > r.y && box.x + box.w < r.x + r.w && box.y + box.h < r.y + r.h
+                    // The scales run from 10 to 90. Time is reversed here, and
+                    // level has its low end at the bottom.
+                    let end = (if i % 2 == 0 { 90.0f32 } else { 10.0 }) * factor
+                    if i < 2 {
+                        assert (box.x + box.w * 0.5 - left - end).abs() < 1.0
+                        assert box.y > top + plot.height.to_f32() + 7.5
+                    } else {
+                        assert box.x + box.w < left - 7.5
+                        assert (box.y + box.h * 0.5 - top - end).abs() < 5.0
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "a plot whose ends collide keeps its canvas and its words" {
+    let source = pond_source().replace("0..5 min to 10..90", "0..5 min to 10..10.001")
+    let o = glide.observe(source, glide.RowPick {})
+    assert o.ok()
+    let s = RowView { source, o, theme: "light", hint: .None }
+    let scene = ui.Scene.new<Msg>(320.0, 720.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let figure = ui.key("root").child("scroll").child("figure")
+    assert scene.rect_of(figure.child("frame 0")) is .Some(_)
+    assert scene.rect_of(figure.child("frame 0").child("axis").index(0)) is .None
+    assert scene.rect_of(figure.child("axes")) is .Some(_)
+}

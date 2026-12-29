@@ -46,7 +46,7 @@ say "At {now.time} the chamber reads {now.level}. Gates — {now.gates}."
 6. End one frame with an `each` block. Repeat one circle. Both coordinates use scaled numeric fields from its loop variable, such as `r.time`. End the circle with `select` and the pick name. The two axes need distinct endpoints and matching units. Each mark instance keeps its authored name and row key.
 7. Finish with a single `say` reading. A substitution uses the selected row, such as `{now.gates}`. Fixed words and field references retain separate source ranges. Cell text never becomes another substitution.
 
-The plot frame keeps both axes even when no dot fits. Each `SampleAxis` names a source scale, its column index, the scale name’s byte span and the expression applying it to a row. `scale.domain` gives the range and unit. `scale.first` and `scale.last` give the drawing coordinates of the low and high endpoints in thousandths. Increasing drawing y runs down the page.
+The plot frame keeps both axes even when no dot fits. Each `SampleAxis` names a source scale, its column index, the scale name’s byte span and the expression applying it to a row. `scale.domain` gives the range and unit. `scale.first` and `scale.last` give the drawing coordinates of the low and high endpoints in thousandths. Increasing drawing y runs down the page. A caller can place the two values of each scale with [`plot_axes`](plot-axes.md).
 
 The [basil example](../examples/observations/basil.glide) uses the same rules for five visits to a plant. Day seven gives a stem height of 9.5 cm. The distance between measured points carries no claim about growth between visits.
 

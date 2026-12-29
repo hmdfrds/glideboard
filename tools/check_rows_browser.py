@@ -9,6 +9,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from check_print_browser import run_probe
+from check_rows_svg import NUMBER_WIDTHS
 from check_rows_view import EXAMPLES, paper_bands, visible_rim
 from check_svg import ROLES
 
@@ -25,6 +26,10 @@ async function inspect() {
     const {x, y} = new DOMPoint(dot.cx.baseVal.value, dot.cy.baseVal.value).matrixTransform(m);
     const r = dot.r.baseVal.value * m.a;
     const left = Math.floor(x) - 24, top = Math.floor(y) - 24;
+    const numbers = Array.from(svg.querySelectorAll('text[text-anchor]'), t => {
+      const box = t.getBBox();
+      return [t.textContent, box.width, box.height];
+    });
     const patch = document.createElement('canvas');
     patch.width = patch.height = 48;
     const ctx = patch.getContext('2d');
@@ -53,7 +58,7 @@ async function inspect() {
     const edge = new DOMPoint(0, -ring.r.baseVal.value).matrixTransform(ring.getScreenCTM());
     const target = document.elementFromPoint(edge.x, edge.y);
     const caught = target && target.closest('#selected-1-wait');
-    results.push([theme, x-left, y-top, r, pixels, hidden, hit === dot, !!caught, png]);
+    results.push([theme, x-left, y-top, r, pixels, hidden, hit === dot, !!caught, png, numbers]);
     svg.remove();
   }
   const pre = document.createElement('pre');
@@ -77,7 +82,7 @@ def check(program, shell, work, before):
         assert p.returncode == 0 and not p.stderr, p.stderr[:300]
         cases.append([theme, base64.b64encode(p.stdout).decode("ascii")])
     images = {}
-    for theme, x, y, radius, pixels, muted, hit, caught, png in run_probe(shell, work, cases, PROBE):
+    for theme, x, y, radius, pixels, muted, hit, caught, png, numbers in run_probe(shell, work, cases, PROBE):
         assert theme not in images and hit and 4 < radius < 16
         paper, ink = [bytes.fromhex(c[1:]) for c in ROLES[theme][:2]]
 
@@ -98,6 +103,11 @@ def check(program, shell, work, before):
             assert muted is None and max(map(abs, bands)) < .01
         else:
             assert not caught and visible_rim(bands)
+            # The page gives each number a line of 16 and an estimated width. The real font must stay inside.
+            assert [n[0] for n in numbers] == ["0 min", "5 min", "0 m", "5 m"]
+            for text, wide, high in numbers:
+                assert 0 < wide <= NUMBER_WIDTHS[text] and 0 < high <= 17, (text, wide, high)
+            print(theme, "number widths", [round(n[1], 1) for n in numbers])
             assert max(map(abs, measure(muted))) < .01
         images[theme] = base64.b64decode(png, validate=True)
     assert list(images) == ["light", "dark"] and path.read_bytes() == source

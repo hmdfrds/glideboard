@@ -87,6 +87,18 @@ priv fn fit_size(fw: f64, fh: f64, width: u64, height: u64, count: u64) -> Optio
     }
 }
 
+/// One drawing inside a fixed room, for a frame and for a plot with numbers.
+priv fn projected_size(width: f64, height: f64, room: u64, ceiling: u64) -> Option<PrintSize> {
+    let size = fit_size(width, height, room, ceiling, 1) ?? return .None
+    // Project the exact clip only once. A rounded scale multiplied back
+    // by its input can put the leading edge just outside the box.
+    if size.exact is .Some(q) {
+        size.width = (q.numerator * q.w).to_f64() / q.denominator.to_f64()
+        size.height = (q.numerator * q.h).to_f64() / q.denominator.to_f64()
+    }
+    .Some(size)
+}
+
 /// Look up literals at their declaration. A changed snapshot cannot put
 /// different colours in its legend and its actual drawing.
 priv fn paint_value(c: Composition, paint: ArtInk, dark: bool) -> Option<u32> {
