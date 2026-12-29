@@ -357,7 +357,9 @@ test "a name stands between quotation marks only when the second one is its end"
     for (text, says) in [
         ("\"Old\" and \"New\" -> pot", "\"Old\" and \"New\"=\"Old\" and \"New\" / pot=pot / \"Old\" and \"New\">pot="), ("shed.\"a\" or \"b\"", "shed=shed / shed.\"a\" or \"b\"=\"a\" or \"b\""),
         // These are three cards. Without its first mark, the box would give the card in it the id of the last one.
-        ("\"\"a\": 5\" {\nb\": x\n}\n\"a.b\": y", "\"\"a\"=5\" / \"\"a\".b\"=x / \"a.b\"=y")
+        ("\"\"a\": 5\" {\nb\": x\n}\n\"a.b\": y", "\"\"a\"=5\" / \"\"a\".b\"=x / \"a.b\"=y"),
+        // Marks inside of a name hide no `:`.
+        ("Bed \"A: north\": x", "Bed \"A=north\": x")
     ] {
         let b = read(text)
         std.test.assert_eq_str(text, listed(b.scenes[0]), says)
@@ -370,6 +372,8 @@ test "a name stands between quotation marks only when the second one is its end"
     std.test.assert_eq_str("note", note.words(), "Bed \"A: north\"")
     std.test.assert_eq_str("find", found(b, note.words()), "0 ${note.id}")
     assert path(note.id) == note.id
+    // Without a block a line for this card would name another one, so it is not written.
+    assert applied("Bed \"A: north\": |md Beans |", [.Set { scene: "", id: note.id.clone(), key: "left", value: "5" }]) is .None
     // A scene, an edit in it, a column, a note and a search have the same rule.
     let text = "steps: { \"a\" or \"b\": { x } }"
     let scene = read(text).scenes[1].clone()

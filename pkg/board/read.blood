@@ -337,7 +337,7 @@ pub fn Node.words(n: Node) -> str { if n.label != "" { n.label.clone() } else { 
 priv fn last_name(written: str) -> str { let all = names(written); called(all[all.len() - 1]) }
 
 /// One spelling for each name, so that `Seed bed` and `"Seed bed"` are one card: without marks, unless the name would then be read as something
-/// else. An edit writes `id.left: 5`, so that is what is tried. A name that holds a mark gets none: nobody could tell them from its own (#163).
+/// else. An edit writes `id.left: 5`, so that is what is tried. A name that holds a mark gets none: nobody could tell them from its own (#179).
 priv fn spelled(written: str) -> str {
     let name = called(written)
     if !name.contains("\"") && (name == "style" || !reads_bare(name)) { "\"${name}\"" } else { name }

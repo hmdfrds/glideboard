@@ -117,16 +117,16 @@ shop."East; West" -> "v1.2": sells
 | `shop."East; West"` | `shop."East; West"` | East; West |
 | `"style"` | `"style"` | style |
 
-An id is the path of the card in one spelling. A name in it has quotation marks when a line such as `name.left: 5` would not reach it without them, or when the name is `style`. So give an edit the id as `read` returns it, and compare ids as they are. An id can hold spaces and quotation marks, so escape it in a link or a file name. For a person use `Node.words`: the words of the card, or its path without quotation marks when it has none. `Node.plain` is that path alone. `Board.find` takes the id first, then the path without marks, the last name in it and the words. It compares the whole text, without regard to capital letters. So `"Seed bed"` with its marks finds nothing when the id is `Seed bed`. When both `"v1.2"` and `v1.2` are there, `v1.2` finds the second.
+An id is the path of the card in one spelling. A name in it has quotation marks when it holds none itself and a line such as `name.left: 5` would not reach it without them, or when the name is `style`. So give an edit the id as `read` returns it, and compare ids as they are. An id can hold spaces and quotation marks, so escape it in a link or a file name. For a person use `Node.words`: the words of the card, or its path without quotation marks when it has none. `Node.plain` is that path alone. `Board.find` takes the id first, then the path without marks, the last name in it and the words. It compares the whole text, without regard to capital letters. So `"Seed bed"` with its marks finds nothing when the id is `Seed bed`. When both `"v1.2"` and `v1.2` are there, `v1.2` finds the second.
 
 - Only the sign `"` counts as a quotation mark. D2 also takes `'`. For D2 a `\` begins an escape, also between marks. Here it is a letter.
 - A name stands between marks only when the second one is its last sign. `"Old" and "New" -> pot` joins a card with that whole name.
-- In a style and in the brackets of an arrow only settings can stand. So `style: { "fill": red }` and `a -> b: { "label": x }` are reported. Write the word without marks.
+- In a style and in the brackets of an arrow only settings can stand. So `style: { "fill": red }` and `a -> b: { "label": x }` are reported. Write the word without marks. With a bare `null` behind it there is nothing to report, for D2 takes the setting away before it looks at it.
 - For dots, colons and arrows, quotation marks open only where a name begins: at the start, behind a dot or behind an arrow. `5" pipe -> can` is an arrow between two cards.
 - `a.left: null` and `a.style.fill: null` change nothing. `a."left": null` takes away the card `left` in `a`.
 - For `;`, `{`, `}`, `#` and `|` every quotation mark in the line counts, as before. So one `"` inside a name hides those signs behind it: `19" rack: Rack { a }` is one card with the words `Rack { a }`. [#163](https://github.com/hmdfrds/glideboard/issues/163) is about one rule for both.
 - White space around a name is no part of it. This holds for all white space that Unicode knows, such as a no-break space, and also around a dot: `bed . left: 5` places the card `bed`. Between quotation marks it stays. In a line without another arrow the line sign `--` still needs an ordinary space on both sides, so `a--b` is one name. Beside another arrow it needs none: `a--b -> c` has three cards, and `"a--b" -> c` has two. A remark `#` needs an ordinary space before it. The name of a scene or a column is no path, so `1. Sow` keeps its space.
-- An edit is refused when a `"` inside a name leaves a `;`, `{`, `}` or ` #` outside of the marks. An example is the label `a; b` for the card `5" pipe`. It is also refused for a card such as `Bed "A: north"`, whose name holds a `:` outside of the marks that count. Only a block behind it lets such a name stand.
+- An edit is refused when a `"` inside a name leaves a `;`, `{`, `}` or ` #` outside of the marks. An example is the label `a; b` for the card `5" pipe`. It is also refused for a card such as `Bed "A: north"`, whose name holds a `:` outside of the marks that count. Only a block behind it lets such a name stand. A name that begins with a `"` and has no second one takes no value that needs marks, such as the words `Bed: north` for the card `"b`: the first mark of the value would end the name.
 - A card needs a name. `"": x`, `.b: x`, `a.: x` and `a -> ""` are reported, as is a name that ends with a dot, such as `Seeds etc.`
 
 **Decision ([#146](https://github.com/hmdfrds/glideboard/issues/146)).** The id of D2 is a path with quotation marks where they are needed too (v0.12.0, `d2graph/d2graph.go`, `objectID`). It writes `style` bare, where this one keeps the marks, because an edit here is a line of text. Taking the marks off would give `"v1.2"` and the card `2` in `v1` the same id. A list of names as id is clear, but it changes a public type for every caller. Taking the marks off the whole line and repairing the names afterwards cannot work: `"a -> b"` and `a -> b` are the same text then. One function finds dots, colons and arrows outside of quotation marks, and one says which value of which card a line sets. The reader, an edit and Tidy all use them, so they agree. To learn whether a name needs marks, the reader reads a line with it, so there is no second list of special signs.
@@ -334,6 +334,7 @@ A change of a value keeps every remark. Tidy takes a line away when it is nothin
 | `a: "null"`, `a -> b: "null"` | Takes the card or the arrow away | The word null. Without the quotation marks it still takes them away. |
 | `a.left: nan`, `inf` or `1e39` | A position | Reported as no number |
 | `"v1.2": One` | The card `2` in the card `v1` | One card, with the id `"v1.2"` |
+| `"v1.2": One` and below it `v1.2.left: 40`, as an edit in v0.1.2 wrote it | Two cards: `v1`, and in it `2` with the id `v1.2`, the words One and the place 40 | Three cards: `"v1.2"` with the words One and no place, `v1`, and in it `2` with the id `v1.2` and the place 40. Nothing is reported. |
 | `"East; West": Stall` | The id `East; West` | The id `"East; West"` |
 | `"Seed bed" -> can` beside `Seed bed` | A second card with a quotation mark in its name | An arrow from `Seed bed` |
 | `a: { "left": 1 }` | A position | The card `left` in `a` |
@@ -344,6 +345,13 @@ A change of a value keeps every remark. Tidy takes a line away when it is nothin
 | `"title": Shed`, `"scenarios": { … }` outside of every card | The title, scenes | Cards |
 | `a: { style: { "fill": red } }`, `a -> b: { "label": x }` | A colour, the words of the arrow | Reported. D2 refuses both. |
 | `style . x: int` in a table | A column | A style, and no column. Write `"style . x"`. |
+
+**Look through a board that v0.1.2 has edited** when a name in it needs its quotation marks. That version left them out of the lines it added, and both readings are right now, so the reader cannot say which one was meant. For the row with `v1.2.left: 40` choose one:
+
+- The name is `v1.2`: put the marks into the added line too, `"v1.2".left: 40`. Then there is one card with its words and its place.
+- The card `2` in `v1` is meant: take the marks off the first line, `v1.2: One`. Then the board has the two cards of v0.1.2.
+
+The same holds for `top`, `label` and `style.fill`. A name such as `"Old" and "New"` lost its first and last mark, so there the added line begins with `Old" and "New.left`.
 
 `Node.words` and `Node.plain` are newer than v0.1.2. A program that keeps ids, for example in links, has to read them again.
 

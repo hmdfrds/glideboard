@@ -358,3 +358,28 @@ test "a line for a card keeps the quotation marks that somebody wrote around a n
     std.test.assert_eq_str("scene", put("a.\"C#\"\nsteps: { later: { b } }", "a.C#", "left", "5", "later"), "a.\"C#\"\nsteps: { later: { b; a.\"C#\".left: 5 } }")
     std.test.assert_eq_str("in place", put("\"C#\".left: 5; b", "C#", "left", "7"), "\"C#\".left: 7; b")
 }
+
+test "a line that v0.1.2 wrote without the quotation marks of a name belongs to the path without them" {
+    // v0.1.2 took both for the card `2` in `v1`. Now they name two cards, and only a hand can say which one was meant (docs/board.md).
+    let old = "# Shed\n\"v1.2\": One\nv1.2.left: 40\nv1.2.top: 10\n# Yard\ncan: Can"
+    let b = read(old)
+    assert b.bad.len() == 0
+    std.test.assert_eq_str("old", listed(b.scenes[0]), "\"v1.2\"=One / v1=v1 / v1.2=2 / can=Can")
+    assert b.scenes[0].nodes[0].left is .None && b.scenes[0].nodes[0].top is .None
+    assert b.scenes[0].nodes[2].left == .Some(40.0) && b.scenes[0].nodes[2].top == .Some(10.0)
+    // An edit of either card leaves the other one and every other line as they are.
+    std.test.assert_eq_str("literal", put(old, "\"v1.2\"", "left", "7"), "${old}\n\"v1.2\".left: 7")
+    std.test.assert_eq_str("nested", put(old, "v1.2", "left", "7"), "# Shed\n\"v1.2\": One\nv1.2.left: 7\nv1.2.top: 10\n# Yard\ncan: Can")
+    // The two repairs of the guide.
+    for (text, says, ix) in [
+        ("# Shed\n\"v1.2\": One\n\"v1.2\".left: 40\n\"v1.2\".top: 10\n# Yard\ncan: Can", "\"v1.2\"=One / can=Can", 0u64),
+        ("# Shed\nv1.2: One\nv1.2.left: 40\nv1.2.top: 10\n# Yard\ncan: Can", "v1=v1 / v1.2=One / can=Can", 1)
+    ] {
+        let s = read(text).scenes[0].clone()
+        std.test.assert_eq_str(text, listed(s), says)
+        assert s.nodes[ix].left == .Some(40.0) && s.nodes[ix].top == .Some(10.0)
+    }
+    // Marks around the first and the last word only.
+    std.test.assert_eq_str("words", listed(read("\"Old\" and \"New\": x\nOld\" and \"New.left: 40").scenes[0]), "\"Old\" and \"New\"=x / Old\" and \"New=Old\" and \"New")
+    std.test.assert_eq_str("repaired", listed(read("\"Old\" and \"New\": x\n\"Old\" and \"New\".left: 40").scenes[0]), "\"Old\" and \"New\"=x")
+}
