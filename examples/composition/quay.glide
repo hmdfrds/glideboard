@@ -1,0 +1,140 @@
+glide trial 1
+# Two accounts of a visit to the light at fictional Sable Bay.
+rows trip(question oneof("Ferry on the way out?","Ferry on the way back?"), lina oneof("We took the ferry out.","No ferry back. We walked.","No ferry on the way out."), omar text?) {
+  out  "Ferry on the way out?"  "We took the ferry out."    "No ferry on the way out."
+  back "Ferry on the way back?" "No ferry back. We walked." _
+}
+pick leg from trip at back
+drive speaker = 0 in 0..1 step 1
+
+# 0 selects Lina and 1 selects Omar. A denial supplies no alternative route.
+test lina = speaker == 0
+# Each travel symbol needs the corresponding question, speaker and exact report.
+test ferry = speaker == 0 and leg.question == trip.out.question and leg.question == "Ferry on the way out?" and leg.lina == "We took the ferry out."
+test walk = speaker == 0 and leg.question == trip.back.question and leg.question == "Ferry on the way back?" and leg.lina == "No ferry back. We walked."
+
+swatch salt = rgb(255,249,231)
+swatch navy = rgb(22,51,70)
+swatch tide = rgb(171,223,222)
+swatch surf = rgb(48,127,139)
+swatch brick = rgb(175,54,32)
+swatch amber = rgb(247,181,62)
+
+part gull() {
+  left = quad (-12,-3) (-5,-6) (0,1) stroke navy width 2.2
+  right = quad (0,1) (4,-6) (12,-5) stroke navy width 2.2
+}
+
+part ripple() {
+  crest = quad (-13,0) (-7,5) (0,0) stroke surf width 2
+  curl = quad (0,0) (7,5) (13,0) stroke surf width 2
+}
+
+part jetty() {
+  postA = line (-22,-5) (-22,18) stroke navy width 5
+  postB = line (22,-5) (22,18) stroke navy width 5
+  beam = line (-32,0) (32,0) stroke navy width 10
+  trim = line (-32,2) (32,2) stroke amber width 3
+}
+
+part cottage() {
+  wall = line (0,0) (0,-27) stroke navy width 36
+  face = line (0,0) (0,-24) stroke salt width 30
+  chimney = line (10,-30) (10,-42) stroke navy width 5
+  west = line (-21,-24) (1,-42) stroke brick width 5
+  east = line (-1,-42) (21,-24) stroke brick width 5
+  attic = circle (0,-32) radius 3 fill navy
+  door = line (-7,0) (-7,-17) stroke navy width 8
+  window = line (7,-8) (7,-17) stroke surf width 8
+}
+
+part beacon() {
+  tower = line (0,0) (0,-53) stroke navy width 28
+  plaster = line (0,0) (0,-53) stroke salt width 22
+  stripe = line (0,-37) (0,-23) stroke brick width 22
+  door = line (0,0) (0,-13) stroke navy width 8
+  sill = line (-18,-54) (18,-54) stroke navy width 5
+  lantern = line (0,-55) (0,-72) stroke navy width 20
+  lamp = line (0,-58) (0,-70) stroke amber width 14
+  cap = line (-14,-73) (14,-73) stroke brick width 5
+  rod = line (0,-75) (0,-84) stroke navy width 2
+  ball = circle (0,-85) radius 3 fill navy
+}
+
+part landing() {
+  outer = circle (0,0) radius 9 fill salt
+  rim = circle (0,0) radius 7 fill navy
+  point = circle (0,0) radius 3 fill salt
+}
+
+# Both trips use the same endpoints. The question gives the direction.
+part sail(tone paint) {
+  wake = quad (-112,0) (0,46) (112,0) stroke salt width 9
+  route = quad (-112,0) (0,46) (112,0) stroke tone width 5
+  stack = line (-6,-8) (-6,-20) stroke tone width 7
+  cabin = line (-16,-1) (16,-1) stroke navy width 18
+  wall = line (-13,-1) (13,-1) stroke salt width 12
+  port = circle (-8,-1) radius 2.5 fill navy
+  mid = circle (0,-1) radius 2.5 fill navy
+  starboard = circle (8,-1) radius 2.5 fill navy
+  deck = line (-25,10) (25,10) stroke navy width 8
+  hull = line (-21,16) (21,16) stroke navy width 6
+  keel = line (-16,21) (16,21) stroke navy width 5
+}
+
+part trail(tone paint) {
+  west1 = circle (-110,13) radius 3.6 fill tone
+  west2 = circle (-107,25) radius 3.6 fill tone
+  west3 = circle (-101,36) radius 3.6 fill tone
+  west4 = circle (-93,46) radius 3.6 fill tone
+  west5 = circle (-84,54) radius 3.6 fill tone
+  west6 = circle (-74,60) radius 3.6 fill tone
+  west7 = circle (-62,65) radius 3.6 fill tone
+  west8 = circle (-49,70) radius 3.6 fill tone
+  west9 = circle (-36,74) radius 3.6 fill tone
+  west10 = circle (-23,76) radius 3.6 fill tone
+  east10 = circle (23,76) radius 3.6 fill tone
+  east9 = circle (36,74) radius 3.6 fill tone
+  east8 = circle (49,70) radius 3.6 fill tone
+  east7 = circle (62,65) radius 3.6 fill tone
+  east6 = circle (74,60) radius 3.6 fill tone
+  east5 = circle (84,54) radius 3.6 fill tone
+  east4 = circle (93,46) radius 3.6 fill tone
+  east3 = circle (101,36) radius 3.6 fill tone
+  east2 = circle (107,25) radius 3.6 fill tone
+  east1 = circle (110,13) radius 3.6 fill tone
+  step = line (-11,79) (0,64) stroke navy width 5
+  stride = line (-1,64) (11,79) stroke navy width 5
+  arms = quad (-13,62) (1,48) (13,60) stroke navy width 4
+  coat = line (0,66) (2,51) stroke tone width 9
+  head = circle (3,43) radius 5 fill navy
+}
+
+frame 360 230 fill salt {
+  sun = circle (258,65) radius 20 fill amber
+  flight = gull() at (86,44)
+  wing = gull() at (116,63)
+  horizon = line (10,108) (350,108) stroke tide width 30
+  inlet = line (77,122) (283,122) stroke tide width 26
+  bay = quad (80,106) (180,180) (280,106) stroke tide width 36
+  near = ripple() at (137,145)
+  far = ripple() at (221,145)
+  west = ripple() at (105,104)
+  east = ripple() at (255,104)
+  house = cottage() at (38,106)
+  light = beacon() at (322,106)
+  quay = jetty() at (42,110)
+  pier = jetty() at (318,110)
+
+  crossing = if ferry then sail(brick) at (180,118) else omit
+  footpath = if walk then trail(brick) at (180,118) else omit
+
+  home = landing() at (68,118)
+  point = landing() at (292,118)
+  title = text "Sable Bay" at (180,34) size 22 fill navy
+  quayLabel = text "Old quay" at (60,211) size 17 fill navy
+  beaconLabel = text "Beacon" at (300,211) size 17 fill navy
+}
+
+say "{leg.question} The lines show the type of travel only."
+say if lina then "Lina — {leg.lina}" else "Omar — {leg.omar}"

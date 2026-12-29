@@ -85,3 +85,5 @@ You can check operand types and results in a detached decision. To verify source
 [The crossing register](../examples/composition/crossings.glide) records whether warp or weft runs on top. Compare the [southeast reading](design/pictures/woven-south.png). Selecting another key moves the focus. Changing a cell alters one crossing while preserving its path and paint order.
 
 The [evidence checks](../tools/check_conditions.py) cover reordering, deleted keys and blank answers. The [native comparisons](../tools/check_branches_view.py) check the three lock states and compare underpasses with the [hand-written weave](weave.md).
+
+In [two accounts of a journey](accounts.md), both speakers deny taking a ferry at some point. Only one reports walking. Keep the question fixed and check which quotation supports the dotted trail.

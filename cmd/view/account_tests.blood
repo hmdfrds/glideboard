@@ -1,0 +1,124 @@
+namespace glideview
+
+priv fn account_click(mut s: RowView, mut scene: ui.Scene<Msg>, mut shell: ui.FakeShell, button: ui.Id) {
+    let .Some(r) = scene.rect_of(button) else { assert false; return }
+    let x = r.x + r.w * 0.5
+    let y = r.y + r.h * 0.5
+    row_event(mut s, mut scene, mut shell, .Down { x, y })
+    row_event(mut s, mut scene, mut shell, .Up { x, y })
+}
+
+priv fn account_canvas(d: ui.engine.Decl, path: ui.Id) -> Option<ui.canvas.Rec> {
+    let node = d.find(path) ?? return .None
+    for c in d.canvases { if c.node == node { return .Some(c) } }
+    .None
+}
+
+// The 100 by 80 frame fits the 540 point height at 6.75 points per unit.
+priv fn account_route(line: ui.engine.StrokeInst, back: bool) -> bool {
+    let a = std.simd.f32x4.to_array(line.ctrl)
+    let b = std.simd.f32x4.to_array(line.end_w)
+    let y = if back { 405.0f32 } else { 135.0f32 }
+    std.simd.u32x4.to_array(line.meta)[3] == ui.engine.STROKE_LINE &&
+        a[0] == 67.5 && a[1] == y && b[0] == 607.5 && b[1] == y && b[2] * 2.0 == 20.25
+}
+
+priv fn check_account(s: RowView, scene: ui.Scene<Msg>, leg: str, omar: bool) {
+    let .Some(c) = s.prints else { assert false; return }
+    let .Some(model) = c.sample else { assert false; return }
+    let back = leg == "back"
+    let question = if back { "Ferry on the way back?" } else { "Ferry on the way out?" }
+    let reply = if omar { if back { "not recorded" } else { "No ferry on the way out." } }
+        else if back { "No ferry back. We walked." } else { "We took the ferry out." }
+    let caption = if omar { "$question Omar — $reply" } else { "$question Lina — $reply" }
+    let setting = if omar { "Model · speaker = 1 · 2 of 2" } else { "Model · speaker = 0 · 1 of 2" }
+    let root = ui.key("root")
+    let scroll = root.child("scroll")
+    assert Desktop.can_capture(s, scene) && c.ok() && c.frames.len() == 1
+    assert model.driver.name == "speaker" && model.current == (if omar { 1000i64 } else { 0i64 })
+    assert c.pick.name == "leg" && c.pick.key == leg && s.o.pick == c.pick
+    assert market_lines(scene, scroll.child("series")) == "trip    /    Selected · $leg"
+    assert market_lines(scene, scroll.child("setting")) == setting
+    assert market_lines(scene, scroll.child("caption")) == caption && s.o.caption() == caption && c.caption() == caption
+
+    let .Some(row) = c.table.row(leg) else { assert false; return }
+    let speaker = if omar { "omar" } else { "lina" }
+    let .Some(col) = c.table.column(speaker) else { assert false; return }
+    let cell = c.table.rows[row].cells[col]
+    assert c.words.len() == 4 && c.words[0].text == question && c.words[3].text == reply
+    assert c.words[0].cell is .Some(q) && q.key == leg && q.column == "question" && q.span == c.table.rows[row].cells[0].span
+    assert c.words[3].cell is .Some(r) && r.key == leg && r.column == speaker && r.span == cell.span
+    if omar && back { assert cell.value is .Missing }
+    else { assert cell.value is .Words(text) && text == reply }
+
+    let f = c.frames[0]
+    assert f.branches.len() == 2 && f.branches[0].drawn == (!omar && !back) && f.branches[1].drawn == (!omar && back)
+    assert f.marks.len() == (if omar { 1u64 } else { 2u64 }) && f.marks[0].path == "dock"
+    let d = scene.slab.v.decl
+    let path = scroll.child("prints").child("picture 0").child("art")
+    let .Some(art) = account_canvas(d, path) else { assert false; return }
+    let .Some(sign) = account_canvas(d, root.child("header").child("sign")) else { assert false; return }
+    // Measure the historical whole-window count separately from the picture.
+    assert sign.dropped == 0 && sign.from < sign.to && sign.to <= art.from
+    assert sign.to - sign.from == 4
+    assert art.dropped == 0 && art.from < art.to && art.to.to_u64() <= d.strokes.len()
+    let count = (art.to - art.from).to_u64()
+    assert count == 1 + f.marks.len()
+    assert d.strokes.len() == count + (sign.to - sign.from).to_u64()
+    let first = art.from.to_u64()
+    let night = Desktop.night(s)
+    for i in first..art.to.to_u64() { assert d.canvas_clip[i] == ui.Rect.new(0.0, 0.0, 675.0, 540.0) }
+    assert recorded_ink(d.strokes[first], tone(night, "paper"))
+    let dock = d.strokes[first + 1]
+    assert recorded_ink(dock, tone(night, "ink")) && std.simd.u32x4.to_array(dock.meta)[3] == ui.engine.STROKE_ARC
+    let centre = std.simd.f32x4.to_array(dock.ctrl)
+    let radius = std.simd.f32x4.to_array(dock.end_w)
+    assert centre[0] == 67.5 && centre[1] == 270.0 && radius[0] + radius[2] == 27.0
+    if omar { assert f.instances.len() == 0; return }
+    let route = if back { "footpath" } else { "crossing" }
+    assert f.instances.len() == 1 && f.instances[0].path == route && f.marks[1].path == "${route}.lineA"
+    let line = d.strokes[first + 2]
+    assert recorded_ink(line, tone(night, "teal")) && account_route(line, back)
+    // A stale line from the other leg passes the same count and ink checks.
+    assert !account_route(line, !back)
+}
+
+test "one viewer keeps the leg and restores only the route that its speaker reported" {
+    let src = "glide trial 1\nrows trip(question oneof(\"Ferry on the way out?\",\"Ferry on the way back?\"), "
+    src.push("lina oneof(\"We took the ferry out.\",\"No ferry back. We walked.\"), omar text?) {\n")
+    src.push(" out \"Ferry on the way out?\" \"We took the ferry out.\" \"No ferry on the way out.\"\n")
+    src.push(" back \"Ferry on the way back?\" \"No ferry back. We walked.\" _\n}\npick leg from trip at back\n")
+    src.push("drive speaker = 0 in 0..1 step 1\ntest lina = speaker == 0\n")
+    src.push("test ferry = speaker == 0 and leg.question == \"Ferry on the way out?\" and leg.lina == \"We took the ferry out.\"\n")
+    src.push("test walk = speaker == 0 and leg.question == \"Ferry on the way back?\" and leg.lina == \"No ferry back. We walked.\"\n")
+    src.push("part route() {\n lineA = line (10,20) (90,20) stroke teal width 3\n}\n")
+    src.push("frame 100 80 fill paper {\n dock = circle (10,40) radius 4 fill ink\n")
+    src.push(" crossing = if ferry then route() else omit\n footpath = if walk then route() at (0,40) else omit\n}\n")
+    src.push("say \"{leg.question}\"\nsay if lina then \"Lina — {leg.lina}\" else \"Omar — {leg.omar}\"")
+    let s = print_state(src, glide.RowPick {})
+    let scene = ui.Scene.new<Msg>(960.0, 980.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let root = ui.key("root")
+    let nav = root.child("navigation")
+    let model = root.child("model")
+    for dark in [false, true] {
+        if dark { account_click(mut s, mut scene, mut shell, root.child("header").child("appearance")) }
+        assert Desktop.night(s) == dark
+        check_account(s, scene, "back", false)
+        account_click(mut s, mut scene, mut shell, nav.child("next"))
+        check_account(s, scene, "out", false)
+        account_click(mut s, mut scene, mut shell, model.child("higher"))
+        check_account(s, scene, "out", true)
+        account_click(mut s, mut scene, mut shell, model.child("lower"))
+        check_account(s, scene, "out", false)
+        account_click(mut s, mut scene, mut shell, model.child("higher"))
+        check_account(s, scene, "out", true)
+        account_click(mut s, mut scene, mut shell, nav.child("previous"))
+        check_account(s, scene, "back", true)
+        account_click(mut s, mut scene, mut shell, model.child("lower"))
+        check_account(s, scene, "back", false)
+        assert s.source == src && Desktop.night(s) == dark
+    }
+}
