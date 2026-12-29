@@ -205,3 +205,24 @@ test "what lies in a pulled card is under the hand at once" {
     assert soon.w > 0.0 && end.x > 300.0
     assert soon.x > end.x - 1.0 && soon.x < end.x + 1.0
 }
+
+/// A caller outside of the package of the reader, so a change of what `find` takes does not compile here (#186).
+test "another package finds a card by its written path" {
+    let s = board.read("Shop: Shed { c1: One }\n\"v1.2\": Vase\n5\" pipe: Clay").scenes[0].clone()
+    for (name, want) in [("Shop", "Shop"), ("Shop.c1", "Shop.c1"), (" Shop . c1 ", "Shop.c1"), ("\"Shop\".c1", "Shop.c1"), ("\"v1.2\"", "\"v1.2\""), ("5\" pipe", "5\" pipe"), ("v1.2", "none"), ("c1", "none"), ("", "none")] {
+        std.test.assert_eq_str(name, if s.find(.Root, name) is .Some(ix) { s.nodes[ix].id.clone() } else { "none" }, want)
+    }
+    let shed = s.find(.Root, "Shop") ?? s.nodes.len()
+    assert s.find(.Node(shed), "c1") is .Some(ix) && s.nodes[ix].id == "Shop.c1"
+    assert s.find(.Node(shed), "Shop.c1") is .None
+}
+
+/// The reader writes the id of such a card with quotation marks. A host can fill in one without them, and the name still means the other card (#186).
+test "another package finds the same card among ids that no reader writes" {
+    let s = board.read("a: One\nb: Two").scenes[0].clone()
+    s.nodes[0].id = "style"
+    s.nodes[1].id = "\"style\""
+    for name in ["style", "\"style\""] { std.test.assert_eq_str(name, if s.find(.Root, name) is .Some(ix) { s.nodes[ix].label.clone() } else { "none" }, "Two") }
+    s.nodes.truncate(1)
+    assert s.find(.Root, "style") is .None
+}
