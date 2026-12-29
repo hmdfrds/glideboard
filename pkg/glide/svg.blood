@@ -117,7 +117,7 @@ priv fn svg_open(mut page: SvgPage, width: f64, height: f64, index: u64, left: f
         frame_size(box, width, height, margin) ?? return .None
     } else {
         if !drawing_size(width) || !drawing_size(height) { return .None }
-        let factor = std.num.min(page.inner.to_f64() / width, 540.0 / height)
+        let factor = std.num.min(page.inner.to_f64() / width, ART_HEIGHT.to_f64() / height)
         if width * factor < 1.0 || height * factor < 1.0 { return .None }
         PrintSize { width: width * factor, height: height * factor, factor }
     }

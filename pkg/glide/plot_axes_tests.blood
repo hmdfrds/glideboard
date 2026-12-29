@@ -11,14 +11,14 @@ test "the numbers stay at the ends of a reversed scale when the selected row is 
     let .Some(axes) = plot_axes(o.frames[1], 373, 264) else { assert false; return }
     assert axes.factor == 1.0 && axes.left == 41.0 && axes.width == 310.0 && axes.height == 220.0
     assert axes.ends.len() == 4
-    assert axes.ends[0].text == "0 min" && axes.ends[0].centre.x == 290.0
-    assert axes.ends[1].text == "5 min" && axes.ends[1].centre.x == 20.0
-    assert axes.ends[2].text == "0 m" && axes.ends[2].centre.y == 190.0
-    assert axes.ends[3].text == "5 m" && axes.ends[3].centre.y == 10.0
+    assert axes.ends[0].text == "0 min" && axes.ends[0].baseline.x == 290.0
+    assert axes.ends[1].text == "5 min" && axes.ends[1].baseline.x == 20.0
+    assert axes.ends[2].text == "0 m" && axes.ends[2].baseline.y == 194.0
+    assert axes.ends[3].text == "5 m" && axes.ends[3].baseline.y == 14.0
     // A ring reaches 7.5 past the drawing. Every number starts beyond it.
     for i in 0..2u64 {
-        assert axes.ends[i].centre.y - 8.0 > axes.height + 7.5
-        assert axes.ends[i + 2].centre.x + axes.ends[i + 2].width.to_f64() * 0.5 < -7.5
+        assert axes.ends[i].baseline.y - 12.0 > axes.height + 7.5
+        assert axes.ends[i + 2].baseline.x + axes.ends[i + 2].width.to_f64() * 0.5 < -7.5
     }
     let .Some(page) = rows_svg(o, true, 320) else { assert false; return }
     assert page.contains(">0 min</text>") && page.contains(">5 min</text>") && !page.contains("id=\"selected-")
@@ -28,7 +28,7 @@ test "a wider range changes one number and moves the point while the end stays i
     for high in ["5", "6"] {
         let o = observe(lock_data().replace("0..5 min", "0..$high min"), follow("wait"))
         let .Some(axes) = plot_axes(o.frames[1], 373, 264) else { assert false; return }
-        assert o.ok() && axes.ends[1].text == "$high min" && axes.ends[1].centre.x == 290.0
+        assert o.ok() && axes.ends[1].text == "$high min" && axes.ends[1].baseline.x == 290.0
         let .Some(page) = rows_svg(o, false, 960) else { assert false; return }
         let at = if high == "6" { "200" } else { "236" }
         assert page.contains("id=\"mark-1-dot-wait\" cx=\"$at\"")
@@ -46,6 +46,33 @@ test "ends that collide or leave the frame keep the words and give no misplaced 
     }
 }
 
+test "each end of the vertical scale is held against the height and its own neighbour" {
+    // 230 lies inside of the width of 310 and outside of the height of 220.
+    for out in ["230..10", "190..-4", "190..175"] {
+        let o = observe(lock_data().replace("190..10", out), follow("wait"))
+        assert o.ok() && plot_axes(o.frames[1], 373, 264) is .None
+    }
+    // A line of 16 is enough for two numbers above each other.
+    let near = observe(lock_data().replace("190..10", "190..174"), follow("wait"))
+    assert near.ok() && plot_axes(near.frames[1], 373, 264) is .Some(_)
+}
+
+test "a wide number under the very left edge keeps half of its width as a band" {
+    // "100000 min" is 83 wide. The vertical numbers need only 11 and the gap.
+    let source = lock_data().replace("level m,", "level number,").replace("0..5 m ", "0..5 ")
+    let o = observe(source.replace("0..5 min to 20..290", "0..100000 min to 0..290"), follow("wait"))
+    assert o.ok()
+    let .Some(axes) = plot_axes(o.frames[1], 394, 264) else { assert false; return }
+    assert axes.left == 42.0 && axes.factor == 1.0 && axes.ends[1].width == 83
+}
+
+test "decimals and a sign stay in the number" {
+    let o = observe(short_plot().replace("0..5 m", "-2.5..2.5 m"), RowPick {})
+    assert o.ok()
+    let .Some(axes) = plot_axes(o.frames[0], 272, 540) else { assert false; return }
+    assert axes.ends[0].text == "-2.5 m" && axes.ends[1].text == "2.5 m"
+}
+
 test "the smallest room for four numbers is known on both sides" {
     // Two numbers of 29 need 33 between their centres, which are 80 apart
     // in a drawing of 100. The bands take another 41 and 15.
@@ -54,6 +81,11 @@ test "the smallest room for four numbers is known on both sides" {
     assert plot_axes(o.frames[0], 272, 42) is .Some(_) && plot_axes(o.frames[0], 272, 41) is .None
     for side in [0u64, 1, 56] { assert plot_axes(o.frames[0], side, 540) is .None }
     assert plot_axes(o.frames[0], 272, 0) is .None
+    // Beyond the last side a product of the layout would no longer fit into 64 bits.
+    assert plot_axes(o.frames[0], 1600, 1600) is .Some(_)
+    for side in [1601u64, 1000000000000000000] {
+        assert plot_axes(o.frames[0], side, 540) is .None && plot_axes(o.frames[0], 272, side) is .None
+    }
 }
 
 test "a number without a unit has no trailing space and a scale beyond its limit has no numbers" {
@@ -77,4 +109,22 @@ test "drawings side by side stay equally tall after the bands are taken" {
         // The first width is a whole number, and the drawing after it takes the rest.
         assert (axes.height - height).abs() < 1.5
     }
+    // The bands belong to the plot, also when it comes first.
+    let turned = o.clone()
+    turned.frames = [o.frames[1].clone(), o.frames[0].clone()]
+    let .Some(left) = row_split(turned, 912, 24) else { assert false; return }
+    let .Some(plot) = plot_axes(turned.frames[0], left, 540) else { assert false; return }
+    assert (plot.height - (888 - left).to_f64() * 356.0 / 720.0).abs() < 1.5
+}
+
+test "a plot that would lose its size or its numbers beside a drawing stands below it" {
+    // At 912 this plot has 212 of its own beside the lock. The bands do not count as drawing.
+    let narrow = lock_data().replace("frame 310 220", "frame 154 220").replace("20..290", "10..144")
+    let o = observe(narrow, follow("wait"))
+    assert o.ok() && row_split(o, 912, 24) is .None
+    // Beside the lock these ends are 44 apart and need 47. The full width gives them 98.
+    let close = observe(lock_data().replace("20..290", "100..140"), follow("wait"))
+    assert close.ok() && row_split(close, 912, 24) is .None
+    let .Some(page) = rows_svg(close, false, 960) else { assert false; return }
+    assert page.contains(">0 min</text>") && page.contains(">5 min</text>")
 }

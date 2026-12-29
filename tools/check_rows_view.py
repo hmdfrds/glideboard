@@ -125,7 +125,7 @@ def readable_number(patch):
     width = len(patch[0])
     # The place has one pixel of padding on each side of the estimate.
     return (right - left + 1 >= (width - 2) / 2 and abs(left + right + 1 - width) <= 4
-            and bottom - top >= 6 and abs(top + bottom + 1 - 16) <= 5)
+            and 6 <= bottom - top <= 9 and abs(top + bottom + 1 - 16) <= 3)
 
 
 def check_pixels(raw, report, dark=False, vacant=None, on_ink=None, patches=None):
@@ -233,11 +233,13 @@ def check_pixels(raw, report, dark=False, vacant=None, on_ink=None, patches=None
             assert 1 - seam > .65, (context, name, "tiny outline", seam)
         if name == on_ink:
             assert name != key and matches(x + radius + 3, y, ink)
-            if radius < 3:
-                assert small_rim(seam, outside), (context, name, "tiny point lost on ink", seam, outside)
+            if radius < 4:
+                # Too few pixels lie inside of such a small edge for the larger measure.
+                seam, outside = small_bands(pixel, x, y, radius, paper, ink)
+                assert small_rim(seam, outside), (context, name, "small point lost on ink", seam, outside)
                 for flat in (paper, ink):
                     assert not small_rim(*small_bands(lambda px, py: flat, x, y, radius, paper, ink))
-                print("Tiny point over ink", context, round(seam, 3), round(outside, 3))
+                print("Small point over ink", context, round(seam, 3), round(outside, 3))
                 continue
             bands = paper_bands(pixel, x, y, radius, paper, ink)
             assert visible_rim(bands), (context, name, "lost edge", bands)
@@ -343,8 +345,8 @@ def check(viewer, cli, folder):
     on_ink = inspect(bed, *wait)
     for theme in ("light", "dark"):
         check_pixels(capture(bed, *wait, theme=theme), on_ink, dark=theme == "dark", on_ink="go")
-    # The plot is 173 wide here. A radius of 8 leaves enough pixels inside the edge to measure.
-    for radius in (1, 8):
+    # The plot is 173 wide here. Only a radius of 8 leaves enough pixels inside the edge to measure both sides.
+    for radius in (1, 6, 8):
         variant = bed.replace(b"radius 6 fill ink select", f"radius {radius} fill moss select".encode())
         assert variant != bed
         report = inspect(variant, *wait)

@@ -193,6 +193,9 @@ def plots(cli, theme):
     pick = ("--pick", "now", "go")
     _, _, group = cli.drawing(data, 2, theme, *pick, height=264, scale=SCALE, numbers=ends(0.8))
     assert group.get("transform") == "translate(85.5 8)" and fitted(group, 248, 176, 0.8)
+    # The box of the guide.
+    _, _, group = cli.drawing(data, 2, theme, *pick, scale=SCALE, numbers=ends(148 / 220))
+    assert fitted(group, 148 * 310 / 220, 148, 148 / 220)
     # The numbers would collide in 38 of height. The words stay and the plot takes 66.
     _, _, group = cli.drawing(data, 2, theme, *pick, height=126, scale=SCALE)
     assert group.get("transform") == "translate(153.5 8)" and fitted(group, 93, 66, 0.3)
@@ -275,7 +278,7 @@ def identity(cli):
 
 
 def page_bytes(cli, before, changed):
-    """Every page of a named example must differ from the base. All others keep each byte."""
+    """Every page of a named example must differ from the base and say the same. All others keep each byte."""
     assert not cli.path.samefile(before.path)
     pages = [
         ("gauges", "--scene later --preview east 4"), ("loom", ""), ("observations/lock", "--pick now go"),
@@ -285,11 +288,20 @@ def page_bytes(cli, before, changed):
     ]
     assert changed <= {name for name, _ in pages}, "unknown example"
     same = other = 0
+    for name in ("gauges", "observations/lock"):
+        for theme in THEMES:
+            args = ("--frame", "1", "400", "236", "--theme", theme)
+            assert before.call(example(name), *args) == cli.call(example(name), *args), (name, args)
+            same += 1
     for name, options in pages:
         data = example(name)
         for extra in [()] + [("--theme", t, "--width", w) for t in THEMES for w in ("320", "960")]:
             args = (*options.split(), *extra)
-            assert (before.call(data, *args) != cli.call(data, *args)) == (name in changed), (name, args)
+            old, new = before.call(data, *args), cli.call(data, *args)
+            assert (old != new) == (name in changed), (name, args)
+            # A new layout says the same.
+            words = [[static_svg(page).findtext(NS + tag) for tag in ("title", "desc")] for page in (old, new)]
+            assert words[0] == words[1], (name, args)
             other += name in changed
             same += name not in changed
     return same, other
@@ -319,5 +331,5 @@ if __name__ == "__main__":
         parity = ""
         if args.before:
             same, other = page_bytes(tool, Cli(args.before, Path(tmp)), set(args.changed))
-            parity = f", {same} unchanged and {other} changed full-page exports"
+            parity = f", {same} unchanged and {other} changed exports"
         print(f"PASS  {tool.calls} candidate calls for frame identity, fitting, readings and refusals{parity}.")

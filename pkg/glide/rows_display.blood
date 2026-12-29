@@ -48,8 +48,9 @@ pub fn row_details(t: Table, index: u64) -> Option<str> {
 
 /// Prefer equal-height drawings side by side when both would be readable.
 /// The return value is the first width. The caller owns the inter-frame gap.
-/// The numbers beside a plot take their bands first. If they turn out to
-/// collide, the plot fills its bands and stands a little taller.
+/// The numbers beside a plot take their bands first. If four numbers do not
+/// fit into the column, stack the drawings and give the plot the full width.
+/// Place the plot in its column with `plot_axes`, or it stands too tall.
 pub fn row_split(o: Observations, width: u64, gap: u64) -> Option<u64> {
     if width < 740 || width > 1600 || gap > 64 || o.frames.len() != 2 { return .None }
     for frame in o.frames { if !drawing_size(frame.width) || !drawing_size(frame.height) { return .None } }
@@ -58,10 +59,13 @@ pub fn row_split(o: Observations, width: u64, gap: u64) -> Option<u64> {
     let first = bands_width(o.frames[0])
     let spare = first + bands_width(o.frames[1])
     let room = width - gap
-    if spare >= room { return .None }
-    let height = (room - spare).to_f64() / (a + b)
-    let left = (height * a).to_u64() + first
-    if left < 240 || left > room - 240 || height < 120.0 { return .None }
+    if spare + 240 > room { return .None }
+    let drawn = room - spare
+    let height = drawn.to_f64() / (a + b)
+    let across = (height * a).to_u64()
+    if across < 240 || across > drawn - 240 || height < 120.0 { return .None }
+    let left = across + first
+    if !numbers_fit(o.frames[0], left) || !numbers_fit(o.frames[1], room - left) { return .None }
     .Some(left)
 }
 

@@ -1,7 +1,10 @@
 namespace glideview
 
+priv fn id_of_words(axis: str) -> ui.Id {
+    ui.key("root").child("scroll").child("figure").child("axes").child(axis).child("line 0")
+}
+
 test "the four numbers of a plot follow its scales at both widths and in both themes" {
-    // Text size and position in display units, for each width, theme and range.
     for theme in ["light", "dark"] {
         for width in [320.0f32, 960.0] {
             for high in ["5", "6"] {
@@ -18,10 +21,14 @@ test "the four numbers of a plot follow its scales at both widths and in both th
                 let .Some(plot) = glide.plot_axes(s.o.frames[0], (r.w - 28.0).to_u64(), 352) else { assert false; return }
                 let (left, top) = (r.x + 14.0 + plot.left.to_f32(), r.y + 14.0)
                 let factor = plot.factor.to_f32()
+                // The group carries the reading. Four lone numbers would only repeat its words.
+                assert scene.a11y.speak(id).contains("Frame 1. ") && scene.a11y.speak(id).contains("4 m")
+                assert shown_text(scene, id_of_words("horizontal")).contains("0 to $high min")
+                assert shown_text(scene, id_of_words("vertical")).contains("0 to 5 m")
                 let words = ["0 min", "$high min", "0 m", "5 m"]
                 for i in 0..4u64 {
                     let tag = id.child("axis").index(i).child("value")
-                    assert shown_text(scene, tag) == words[i]
+                    assert shown_text(scene, tag) == words[i] && scene.a11y.speak(tag) == ""
                     let .Some(box) = scene.rect_of(tag) else { assert false; return }
                     assert box.x > r.x && box.y > r.y && box.x + box.w < r.x + r.w && box.y + box.h < r.y + r.h
                     // The scales run from 10 to 90. Time is reversed here, and
@@ -38,6 +45,11 @@ test "the four numbers of a plot follow its scales at both widths and in both th
             }
         }
     }
+}
+
+test "a number wider than its estimate or without a measure does not fit" {
+    assert end_fits(43.0, 43) && !end_fits(43.1, 43)
+    assert !end_fits(0.0, 43) && !end_fits(std.f32.NAN, 43)
 }
 
 test "a plot whose ends collide keeps its canvas and its words" {

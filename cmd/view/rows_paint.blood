@@ -13,11 +13,10 @@ priv fn sample_canvas(frame: glide.RowDrawing, fixed: bool = false) -> glide.Can
 
 priv fn row_area(frame: glide.RowDrawing, canvas: glide.Canvas, key: str, width: f32, height: f32,
                  axes: Option<glide.PlotAxes> = .None) -> Option<Fit> {
-    let area = fit(canvas, width, height) ?? return .None
-    if axes is .Some(plot) {
-        area = Fit { x: 14.0 + plot.left.to_f32(), y: 14.0, width: plot.width.to_f32(),
-                     height: plot.height.to_f32(), zoom: plot.factor.to_f32() }
-    }
+    let area = if axes is .Some(plot) {
+        Fit { x: 14.0 + plot.left.to_f32(), y: 14.0, width: plot.width.to_f32(),
+              height: plot.height.to_f32(), zoom: plot.factor.to_f32() }
+    } else { fit(canvas, width, height) ?? return .None }
     let extra = 0u64
     for mark in frame.marks {
         if mark.row == "" { continue }
@@ -60,14 +59,17 @@ priv fn axis_font() -> ui.Font {
     ui.Font.aligned(glide.AXIS_FONT.to_f32(), ui.FACE_REGULAR, .Center)
 }
 
+priv fn end_fits(measured: f32, width: u64) -> bool {
+    measured.is_finite() && measured > 0.0 && measured <= width.to_f32()
+}
+
 /// Keep the inset of 14 on every side, as `fit` does. A fallback font can be
 /// wider than the shared estimate. The words below the plot remain then.
 priv fn sample_axes(mut v: ui.View<Msg>, frame: glide.RowDrawing, width: f32, height: f32) -> Option<glide.PlotAxes> {
     if width < 29.0 || height < 29.0 { return .None }
     let axes = glide.plot_axes(frame, (width - 28.0).to_u64(), (height - 28.0).to_u64()) ?? return .None
     for end in axes.ends {
-        let measured = v.measure_text(end.text, axis_font())
-        if !measured.is_finite() || measured <= 0.0 || measured > end.width.to_f32() { return .None }
+        if !end_fits(v.measure_text(end.text, axis_font()), end.width) { return .None }
     }
     .Some(axes)
 }
@@ -79,17 +81,20 @@ priv fn plot_frame(mut v: ui.View<Msg>, o: glide.Observations, n: u64, axes: gli
     let h = area.height + 28.0 + glide.AXIS_BAND.to_f32()
     let paper = v.style(ui.Style { clip_children: true, bg: .Some(tone(night, "paper")) })
     v.stack("frame $n", ui.Box { w: .Fixed(width), h: .Fixed(h), style: paper }) { mut v =>
+        // A canvas without input has no place in the accessibility tree. The group has one.
+        v.describe(0u8, "Frame ${n + 1}. ${current_words(o)}")
         v.canvas("plot", ui.Size { w: width, h }) { mut c, _ =>
             paint_samples(mut c, frame, o.pick.key, area, night)
         }
-        v.describe(0u8, "Frame ${n + 1}. ${current_words(o)}")
         let style = v.style(ui.Style { font: axis_font(), color: .Some(tone(night, "ink")) })
         for i in 0..axes.ends.len() {
             let end = axes.ends[i]
-            let x = area.x + end.centre.x.to_f32() - end.width.to_f32() * 0.5
-            let y = area.y + end.centre.y.to_f32() + 4.0
+            let x = area.x + end.baseline.x.to_f32() - end.width.to_f32() * 0.5
             v.row_at("axis", i, ui.Box { w: .Fill, h: .Hug, align: .Baseline }) { mut v =>
-                v.spacer("origin", .Fixed(x), .Fixed(y))
+                // The words below name the axis and give both ends. A lone "5 m" would only repeat them.
+                v.decorative()
+                // The bottom of the spacer is the baseline, as in print_tile.
+                v.spacer("origin", .Fixed(x), .Fixed(area.y + end.baseline.y.to_f32()))
                 v.text_box("value", end.text, .Fixed(end.width.to_f32()), .Hug, style)
             }
         }
@@ -100,6 +105,8 @@ priv fn sample_frame(mut v: ui.View<Msg>, o: glide.Observations, n: u64, night: 
     let frame = o.frames[n]
     let canvas = sample_canvas(frame)
     let axes = sample_axes(mut v, frame, width, height)
+    // A smaller plot can round a thin mark away. Prefer the drawing to its numbers.
+    if axes is .Some(_) && row_area(frame, canvas, o.pick.key, width, height, axes) is .None { axes = .None }
     let .Some(area) = row_area(frame, canvas, o.pick.key, width, height, axes) else {
         lines(mut v, "limit $n", "Frame ${n + 1} exceeds desktop limits. Try the SVG or the text reading.", width, 15.0, true, tone(night, "coral"))
         return

@@ -96,9 +96,8 @@ priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left:
     let overlay = ""
     if axes is .Some(numbers) {
         for end in numbers.ends {
-            let x = draw_number(end.centre.x)
-            // Digits are about eight high at this size. Put their middle on the end.
-            let y = draw_number(end.centre.y + 4.0)
+            let x = draw_number(end.baseline.x)
+            let y = draw_number(end.baseline.y)
             overlay.push("<text x=\"$x\" y=\"$y\" font-size=\"$AXIS_FONT\" text-anchor=\"middle\" fill=\"$ink\">${escape_xml(end.text)}</text>\n")
         }
     }
