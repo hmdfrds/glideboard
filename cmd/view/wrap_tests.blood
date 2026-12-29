@@ -219,7 +219,7 @@ test "a resize or scene switch cancels before a late release at unchanged track 
         assert_east(s, 4000, true)
         if action == "resize" {
             scene.input(mut s, .Resize { width: 320.0, height: 959.0 })
-            Desktop.after_input(mut s, mut scene, true)
+            Desktop.after_input(mut s, mut scene, .Resize)
             show(s, mut scene, mut shell)
             assert s.drag is .None && scene.rect_of(art) == .Some(r)
         }

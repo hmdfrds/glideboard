@@ -17,7 +17,7 @@ priv fn pond(scheme: str) -> RowView {
 
 priv fn row_event(mut s: RowView, mut scene: ui.Scene<Msg>, mut shell: ui.FakeShell, event: ui.Input) {
     scene.input(mut s, event)
-    Desktop.after_input(mut s, mut scene, false)
+    Desktop.after_input(mut s, mut scene, .Ordinary)
     let _ = scene.step(s, mut shell, ui.OutlineText {})
 }
 

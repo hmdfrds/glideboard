@@ -1,6 +1,6 @@
 # How far would the ribbon have to move?
 
-The Blood library evaluates each setting. Use the [command and print guide](compare-settings.md) to ask a question and see all the answers. The [viewer controls](https://github.com/hmdfrds/glideboard/issues/51) are a separate step.
+The Blood library evaluates each setting. Use the [command and print guide](compare-settings.md) to ask a question and see all the answers. The [viewer controls](preview-question.md) are a separate step.
 
 A kite is somewhere between 38 and 45 metres above a park. A ribbon marks 42 metres. Could the kite be at or above the ribbon? Yes. Must it be? No.
 
@@ -75,6 +75,8 @@ The exact input is in thousandths. Use `glide.compose` or `glide.sample` to obta
 - `.Incomplete(problem)` gives the reason and count checked. A failed drawing may also identify its setting, unit and source diagnostics. Do not show a suggested value for any incomplete result.
 
 Use `glide.GridSearch.start` for an interruptible comparison. Call `advance` with the current source and request. A true return asks for another turn. Call `finish` with the current pair before displaying anything. To stop early, call `cancel`. A premature finish is terminal. Assign a fresh, nonzero `generation` whenever the document, selection, setting or question changes, even if a later action restores the earlier values. Drop the old preview and announcements at the same time. Keep the live request separately. Passing the original request back cannot tell you that another question has replaced it. Read once for each output or decision. Changes to a local copy never update the completed answer. When pairing the answer with an existing drawing, use `answer.for_picture(source, request, picture)`. This checks the original selection, model grid, temporary setting and classification as well. A temporary preview needs its own drawing.
+
+For controls that show choices next to a heading, use `answer.presentation(source, request, picture)`. Unpack the table and heading from the same checked pair. Keep neither for a later action. A click can arrive after the question or the document changes. Check the request again before showing the chosen preview.
 
 A changed formula can give the same picture and reading at 42 m yet fail at 47 m. Matching the classification and current input alone would attach a complete table to the wrong picture. A classified composition retains one private record of its statement, source, selected row and drive. This lets `for_picture` reject even an equal-length substitution without evaluating the drawing again. Retaining a classified picture costs up to one extra document plus its statement and input identifiers. Pass an unmodified composition from `sample`. This check covers the classification. It cannot certify manual changes to drawn shapes.
 

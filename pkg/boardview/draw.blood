@@ -243,7 +243,7 @@ priv fn ground(mut v: ui.View<Msg>, s: State, w: f32, h: f32, live: bool, held: 
     for ix in 0..many {
         let id = scene.nodes[ix].id
         let a = glide(mut v, id, goal.areas[ix])
-        let held = placing is .Some(hand) && (hand.0 == id || id.starts_with("${hand.0}."))
+        let held = placing is .Some(hand) && belongs(scene, ix, hand.0)
         now.areas.push(seen(eye, if held { goal.areas[ix] } else { a }))
         strong.push(v.spring("a ${id}", if s.fresh.contains(id) { 0.0 } else if near.len() > 0 && !near.contains(ix) { 0.28 } else { 1.0 }, motion.REFLOW))
     }
@@ -552,7 +552,14 @@ priv fn set_at(mut v: ui.View<Msg>, ix: u64, x: f32, y: f32, w: f32, h: f32, bod
     v.row_at("at", ix, ui.Box { w: .Fixed(x + w), h: .Fixed(y + h), justify: .End, align: .End }) { mut v => body(mut v) }
 }
 
-priv fn touches(s: board.Scene, e: board.Edge, id: str) -> bool { for n in [e.from, e.to] { let own = s.nodes[n].id; if own == id || own.starts_with("${id}.") { return true } }; false }
+priv fn touches(s: board.Scene, e: board.Edge, id: str) -> bool { belongs(s, e.from, id) || belongs(s, e.to, id) }
+
+/// Whether this card is the one with the id, or lies somewhere in it. The text of the ids cannot tell: `"v1.2"` does not lie in a card `"v1` (#146).
+priv fn belongs(s: board.Scene, ix: u64, id: str) -> bool {
+    let at: Option<u64> = .Some(ix)
+    while at is .Some(k) { if s.nodes[k].id == id { return true }; at = s.nodes[k].up }
+    false
+}
 
 priv fn edge_ink(s: board.Scene, shot: Shot, e: board.Edge, t: Tones, at: str) -> ui.Color {
     let on = std.num.min(shot.strong[e.from], shot.strong[e.to])

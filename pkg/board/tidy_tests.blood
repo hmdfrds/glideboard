@@ -12,9 +12,11 @@ test "what only looks like a place stays" {
         // The words of an arrow, a column, a style, something the reader leaves out, the name of a scene, code and a remark.
         "a -> gate.left: 5\nb <- gate.top: 4\nc -- d.left: 5", "t: {\n  shape: sql_table\n  c.top: 3\n}", "a.style.top: 8\nstyle.left: 1", "vars: {\n  a.left: 5\n}\nb",
         "x -> y: {\n  z.left: 5\n}", "a\nsteps: {\n  dawn.left: 3\n}", "a: |js\n  a.left: 5\n|", "a: |js\n  a.left: 5", "a\n# a.top: 7", "a.left: wide\nb", ".left: 5\nb", "a -> b.left: 5\nc",
-        // Names in quotation marks belong to #146. Until then such a line stays.
-        "\"v1.left\": 5\nb: Two", "\"a: b\".left: 5"
+        // Cards whose own name ends like a place (#146).
+        "\"v1.left\": 5\nb: Two", "\"v1.left\": 5", "a.\"top\": 6", "a: {\n  \"left\": 4\n}"
     ] { tidied_to(text, text) }
+    // White space beside the dot makes no place of a column or of the words of an arrow.
+    for text in ["t: {\n  shape: sql_table\n  c . top: 3\n}", "a -> b . left: 5\nc", "a . style . top: 8"] { tidied_to(text, text) }
     let table = "steps: {\n  late: {\n    ledger: {\n      gate.left: 4\n    }\n    garden: {\n      gate.left: 4\n    }\n  }\n}\nledger: { shape: sql_table }\ngarden: { gate: Gate }"
     // The same words are a column above and a place below.
     tidied_to(table, table.replace("    garden: {\n      gate.left: 4\n", "    garden: {\n"))
@@ -27,6 +29,11 @@ test "a place in brackets, beside another statement or before a remark stays" {
     // In D2 the names of the first four hold a remark, an arrow, a pattern and an escape. The last one is a remark here too.
     for line in ["a# keep.left: 5", "a--gate.left: 5", "*.left: 5", "a\\.left: 5", "a # keep.left: 5"] { tidied_to(line, line) }
     tidied_to("a: One\na# keep.left: 5\na.left: 2", "a: One\na# keep.left: 5")
+    // Marks count only where a name begins, so here D2 finds the remark too (#146).
+    for line in ["a \"b#c\".left: 5", "a \"b--c\".left: 5"] { tidied_to(line, line) }
+    // Between quotation marks it is a letter of the name (#146).
+    tidied_to("a: One\n\"a # b\": Two\n\"a # b\".left: 5", "a: One\n\"a # b\": Two")
+    tidied_to("a: One\n\"a#b\".left: 5\na# b.left: 5", "a: One\n\"a#b\"\na# b.left: 5")
     // The place in brackets counts again.
     tidied_to("a { left: 5 }\na.left: 9", "a { left: 5 }")
 }
@@ -41,11 +48,23 @@ test "a card that a place made stays, and all cards keep their order" {
 }
 
 test "a line stays when the card it made has no name that could stand alone, and the other places go" {
-    for card in ["title", "direction", "vars", "classes", "scenarios", "steps", "a.label", "\"v1.2\""] {
+    for card in ["title", "direction", "vars", "classes", "scenarios", "steps", "a.label"] {
         tidied_to("${card}.left: 5", "${card}.left: 5")
         tidied_to("${card}.left: 5\nb.top: 1\nc: Can\nc.left: 3", "${card}.left: 5\nb\nc: Can")
     }
     tidied_to("bed: {\n  shape.left: 5\n}", "bed: {\n  shape.left: 5\n}")
+}
+
+test "names 146: a place in another spelling goes, and the card that it made keeps its name as written" {
+    for place in ["a . left: 5", "a .left: 5", "a. left : 5", "a.left\u{a0}: 5", "\"a\".left: 5"] { tidied_to("a: One\n${place}", "a: One") }
+    tidied_to("a . top: 1", "a")
+    tidied_to("  a . top: 1\r\nb: Two", "  a\r\nb: Two")
+    // The line that an edit writes for a card with such a name.
+    tidied_to("\"a: b\": One\n\"a: b\".left: 5", "\"a: b\": One")
+    for card in ["\"a: b\"", "\"v1.2\"", "\"v1.left\"", "a.\"label\"", "shop.\"East; West\""] {
+        tidied_to("${card}.left: 5", card)
+        tidied_to("${card}.left: 5\nb.top: 1\nc: Can\nc.left: 3", "${card}\nb\nc: Can")
+    }
 }
 
 test "each line is judged alone, so a card can keep one side of its place" {

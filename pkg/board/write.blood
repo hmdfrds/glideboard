@@ -1,5 +1,5 @@
 /// Changes one thing of a board as one line of its text: `cards.number.left: 40`. Everything else stays as it was written, so an edit can
-/// be made on whatever the file holds by then. Tests: write_tests.blood and tidy_tests.blood.
+/// be made on whatever the file holds by then. Tests: write_tests.blood, tidy_tests.blood and names_tests.blood.
 namespace board
 
 pub enum Edit {
@@ -22,12 +22,26 @@ pub fn applied(text: str, edits: Vec<Edit>) -> Option<str> {
 /// The same value can be said in many ways, and a later line wins. So no rule here guesses which place counts: each one is tried, and the
 /// text is read again. The first after which the board is the wanted one, and nothing else is different, is taken.
 priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str> {
-    let b = read(text)
+    let notes = Notes {}
+    let b = read_without(text, [], mut notes)
     let want = b.with(scene, id, key, value) ?? return .None
     if same(b, want) { return .Some(text.clone()) }
     let words = quoted(value) ?? return .None
-    for next in tries(text, scene, "${id}.${key}", words) { if same(read(next), want) { return .Some(next.clone()) } }
+    for next in tries(text, scene, id, key, "${addressed(id, notes.marked)}.${key}: ${words}") { if same(read(next), want) { return .Some(next.clone()) } }
     .None
+}
+
+/// The path of a card for a new line, with quotation marks around each name that somebody wrote between them. The id leaves out those that this reader
+/// does not need, but D2 may: `shop."C#"` without them is the card `C` and a remark, and `a."near"` is a setting (v0.12.0, d2parser/parse.go:1380-1398,
+/// d2ast/keywords.go). So no list of such signs and words is kept here. Test: "a line for a card keeps the quotation marks …" (#146).
+priv fn addressed(id: str, marked: Vec<str>) -> str {
+    let all: Vec<str> = []
+    let up = ""
+    for name in names(id) {
+        up = if all.len() == 0 { name.clone() } else { "${up}.${name}" }
+        all.push(if marked.contains(up) && !name.starts_with("\"") { "\"${name}\"" } else { name.clone() })
+    }
+    std.text.join(all, ".")
 }
 
 /// The board as it has to be after an edit. A change for all scenes is seen in each one that does not say the value itself.
@@ -66,14 +80,13 @@ priv fn same(now: Board, want: Board) -> bool {
 
 priv fn Board.unnumbered(b: Board) -> Vec<Scene> { [Scene { nodes: [Node { line: 0, ..n.clone() } for n in s.nodes], ..s.clone() } for s in b.scenes] }
 
-/// The text with this value at each place where it can be written, the best one first. Whether it counts there, only `set` finds out.
+/// The text with `line`, which says the value of `key`, at each place where it can be written, the best one first. Whether it counts there, only `set` finds out.
 /// 1. In the last statement that says it, so that the end of the line stays.
 /// 2. Behind everything of its scene; for all scenes: before the scenes.
 /// 3. On a line of its own right before the bracket of its scene; for all scenes: at the end of the text, where nothing comes later.
-priv fn tries(text: str, scene: str, name: str, value: str) -> Vec<str> {
+priv fn tries(text: str, scene: str, id: str, key: str, line: str) -> Vec<str> {
     let lines = [l.clone() for l in text.split("\n")]
     let ending = if lines.len() > 1 && lines[0].ends_with("\r") { "\r\n" } else { "\n" }
-    let line = "${name}: ${value}"
     let bad: Vec<(u64, str)> = []
     let heads: Vec<str> = []
     // Each as a line, and where in it.
@@ -85,7 +98,7 @@ priv fn tries(text: str, scene: str, name: str, value: str) -> Vec<str> {
     let busy: Option<u64> = .None
     let clean: Option<u64> = .None
     for p in parts(text, mut bad) {
-        let home = if scene == "" { heads.len() == 0 } else { heads.len() == 2 && (heads[0] == "scenarios" || heads[0] == "steps") && heads[1] == scene }
+        let home = if scene == "" { heads.len() == 0 } else { heads.len() == 2 && (heads[0] == "scenarios" || heads[0] == "steps") && called(heads[1]) == scene }
         if p.closes {
             if home && scene != "" { close = .Some((p.line, p.at)) }
             if heads.len() > 0 { heads.truncate(heads.len() - 1) }
@@ -93,7 +106,7 @@ priv fn tries(text: str, scene: str, name: str, value: str) -> Vec<str> {
             continue
         }
         // A block is no line that can be said anew, and a remark must stay.
-        if home && p.head == name { there = if p.opens || p.block.len() > 0 || remarked(lines[p.line][p.from..p.at]) { .None } else { .Some((p.line, p.from, p.at)) } }
+        if home && p.sets(id, key) { there = if p.opens || p.block.len() > 0 || remarked(lines[p.line][p.from..p.at]) { .None } else { .Some((p.line, p.from, p.at)) } }
         if heads.len() == 0 && busy != .Some(p.line) { clean = .Some(p.line) }
         if heads.len() == 0 && scenes is .None && opens_scenes(p) { scenes = .Some((p.line, if clean == .Some(p.line) { 0 } else { p.from })) }
         busy = .Some(p.last)
@@ -141,7 +154,7 @@ priv fn above(lines: Vec<str>, row: u64, line: str, ending: str) -> str {
 /// second one). A `#` right at the beginning belongs to the value when a letter follows, as in `#ff0000`. `read` takes a remark for a part of
 /// the value. Somebody wrote it as a remark all the same, so an edit must not remove it. Test: "a remark behind a value …".
 priv fn remarked(statement: str) -> bool {
-    let colon = statement.find(":") ?? return false
+    let (colon, _) = outside(statement, [":"]) ?? return false
     let value = statement[colon + 1..statement.len].trim().clone()
     let b: [u8] = value
     let quoted = false
@@ -152,6 +165,12 @@ priv fn remarked(statement: str) -> bool {
         if !begins { return true }
     }
     false
+}
+
+/// Whether this statement sets `key` of the card with this id, in whatever spelling its path has.
+priv fn Part.sets(p: Part, id: str, key: str) -> bool {
+    let (card, what) = setting(p.head) ?? return false
+    what == key && path(card) == id
 }
 
 /// The text without the places that a hand gave. A line goes when it is nothing but one place of a card, as the reader sees it; `left` in the
@@ -165,24 +184,26 @@ priv fn tidy(text: str) -> Option<str> {
     let bad: Vec<(u64, str)> = []
     let all = parts(text, mut bad)
     let lines = [l.clone() for l in text.split("\n")]
-    let hands: Vec<u64> = []
-    let was = read_without(text, [], mut hands)
+    let notes = Notes {}
+    let was = read_without(text, [], mut notes)
     let made: Vec<u64> = []
     for s in was.scenes { for n in s.nodes { made.push(n.line) } }
     let gone: Vec<u64> = []
-    for k in hands {
+    for k in notes.hands {
         let line = lines[all[k].line].clone()
-        if !all[k].head.contains(".") || !as_written(line, all[k]) || !alone(all, all[k]) { continue }
+        // `left` in the card's own brackets names no card.
+        let .Some((card, _)) = setting(all[k].head) else { continue }
+        if !alone(all, all[k]) { continue }
         // Behind it may be a remark.
         if other_in_d2(all[k].head) || !ends_after(line, all[k].at) { continue }
-        if made.contains(all[k].line) && !stands(placed_card(all[k])) { continue }
+        if made.contains(all[k].line) && !stands(card) { continue }
         gone.push(k)
     }
     if gone.len() == 0 { return .Some(text.clone()) }
     // The reader takes a mark at the start of the file for a letter of the first name, and other readers do not. Until it knows the mark (#164), a board
     // that it reads proves nothing here: what it takes for a place can be a column.
     if text.starts_with("\u{feff}") { return .None }
-    let none: Vec<u64> = []
+    let none = Notes {}
     let want = read_without(text, gone, mut none)
     // First without all of these lines. Then with a name where one of them made a card.
     for named in [false, true] {
@@ -202,15 +223,15 @@ priv fn tidy(text: str) -> Option<str> {
     .None
 }
 
-/// `  tray.pot.left: 5` as `  tray.pot`.
-priv fn only_named(line: str, p: Part) -> str { "${line[0..p.from]}${indent(line[p.from..p.at])}${placed_card(p)}${line[p.at..line.len]}" }
+/// `  tray.pot.left: 5` as `  tray.pot`, with the quotation marks that somebody wrote.
+priv fn only_named(line: str, p: Part) -> str {
+    let (card, _) = setting(p.head) ?? return line.clone()
+    "${line[0..p.from]}${indent(line[p.from..p.at])}${card}${line[p.at..line.len]}"
+}
 
 /// Whether a sign in this name is no letter for D2 when it stands outside of quotation marks (v0.12.0, d2parser/parse.go): there a remark (1394-1398),
 /// an arrow (1427-1434), a pattern (1439-1451) or an escape (1482-1513) begins. Here all four are letters, so only here the line is a place.
-priv fn other_in_d2(name: str) -> bool {
-    for sign in ["#", "--", "*", "\\"] { if name.contains(sign) { return true } }
-    false
-}
+priv fn other_in_d2(name: str) -> bool { outside(name, ["#", "--", "*", "\\"]) is .Some(_) }
 
 /// Whether only `;` and white stand in this line from here on.
 priv fn ends_after(line: str, from: u64) -> bool {
@@ -219,15 +240,9 @@ priv fn ends_after(line: str, from: u64) -> bool {
     true
 }
 
-/// Whether the name stands in the text as the reader gives it. The reader takes quotation marks off, and `"v1.left": 5` then looks like a place (#146).
-priv fn as_written(line: str, p: Part) -> bool { line[p.from..p.at].trim().starts_with(p.head) }
-
-/// The card that this statement places. The reader has said that it does, so the head ends with one of the two words.
-priv fn placed_card(p: Part) -> str { p.head[0..p.head.len - (if p.head.ends_with(".left") { 5 } else { 4 })].clone() }
-
 /// Whether this path alone makes that card, outside and inside of another one. `title` and `a.label` have a meaning by themselves. No list of such
 /// words here: it is tried.
-priv fn stands(card: str) -> bool { read(card).scenes[0].nodes.any(|n| n.id == card) && read("x: {\n${card}\n}").scenes[0].nodes.any(|n| n.id == "x.${card}") }
+priv fn stands(card: str) -> bool { let id = path(card); read(card).scenes[0].nodes.any(|n| n.id == id) && read("x: {\n${card}\n}").scenes[0].nodes.any(|n| n.id == "x.${id}") }
 
 /// Whether Tidy would change this text. It reads the text up to four times: ask once for each new text, and not for each frame.
 pub fn placed(text: str) -> bool { tidy(text) is .Some(next) && next != text }

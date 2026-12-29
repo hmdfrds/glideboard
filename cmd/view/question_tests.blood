@@ -1,0 +1,488 @@
+namespace glideview
+
+priv fn question_demo() -> str {
+    let s = "glide trial 1\nrows sky(lo m?, hi m) {\n park 38 45\n yard 38 46\n fog _ 45\n}\n"
+    s.push("pick view from sky at park\ndrive ribbon = 41 m in 38..47 m step 1 m\n")
+    s.push("let x = ribbon / 1 m\nclassify reach = view.lo .. view.hi >= ribbon\n")
+    s.push("frame 90 70 fill paper {\n pin = circle (x,28) radius 6 fill coral\n}\n")
+    s.push("say \"Ribbon at {ribbon}.\"")
+    s
+}
+
+priv fn question_state(source: str) -> RowView {
+    let c = glide.sample(source, glide.RowPick {}, .Some(glide.Setting { name: "ribbon", value: 42000 }))
+    assert c.ok()
+    print_view(source, c, "light", .None)
+}
+
+priv fn question_test_table(s: RowView) -> Option<glide.AnswerTable> {
+    let c = s.prints ?? return .None
+    let (table, _) = checked_answer(s, c) ?? return .None
+    .Some(table)
+}
+
+priv fn complete_query(mut s: RowView, goal: glide.Goal) {
+    let token = s.query.generation
+    ask(mut s, goal, token)
+    for _ in 0..10 { continue_question(mut s, false) }
+    assert s.query.pending is .None
+}
+
+test "compare on demand then restore the held value independently of the declared default" {
+    let src = question_demo()
+    let s = question_state(src)
+    let .Some(launch) = arguments(["q.glide", "--sample", "ribbon", "42", "--question", "reach", "change", "--try", "46"]) else {
+        assert false
+        return
+    }
+    assert load_question(mut s, launch)
+    assert question_test_table(s) is .Some(a) && a.nearest == [38000i64, 46000]
+    assert s.query.trial is .Some(t) && t.caption() == "Ribbon at 46 m." && t.pick.key == "park"
+    assert s.o.caption() == "Ribbon at 42 m." && s.notice.contains("Return restores 42 m.")
+    let token = s.query.generation
+    return_to_input(mut s, token)
+    assert s.query.trial is .None && s.o.caption() == "Ribbon at 42 m."
+    assert !try_nearest(mut s, token, 46000)
+    let now = s.query.generation
+    assert !try_nearest(mut s, now, 39000)
+    assert try_nearest(mut s, now, 38000)
+    assert s.query.trial is .Some(b) && b.caption() == "Ribbon at 38 m."
+    model_change(mut s, .Higher)
+    assert s.o.caption() == "Ribbon at 43 m." && s.query.trial is .None && s.query.answer is .None
+    assert !try_nearest(mut s, now, 38000) && s.source == src
+    model_change(mut s, .All)
+    assert s.o.caption() == "Ribbon at 41 m."
+    let invalid: Vec<Vec<str>> = [
+        ["a.glide", "--try", "42"], ["a.glide", "--question", "x"],
+        ["a.glide", "--question", "x", "yes"], ["a.glide", "--question", "x", "all", "--compare"],
+        ["a.glide", "--question", "x", "change", "--try", "3.0001"]
+    ]
+    for flags in invalid { assert arguments(flags) is .None }
+}
+
+test "editing a returned table cannot add a third choice and both ties still return to the sampled input" {
+    let src = question_demo()
+    let s = question_state(src)
+    complete_query(mut s, .Change)
+    let token = s.query.generation
+    let .Some(copy) = question_test_table(s) else { assert false; return }
+    let requested = copy.question.generation
+    assert requested < token
+    assert copy.nearest == [38000i64, 46000] && copy.distance == .Some(4)
+    assert copy.rows.len() == 10 && copy.rows[9].value == 47000
+    assert copy.rows[9].matches && copy.rows[9].distance == 5
+    copy.nearest.push(47000)
+    copy.rows[9].distance = 4
+    assert copy.nearest.contains(47000) && copy.rows[9].distance == 4
+    let notice = s.notice.clone()
+    assert !try_nearest(mut s, token, 47000)
+    assert s.query.generation == token && s.query.trial is .None && s.notice == notice
+    let .Some(clean) = question_test_table(s) else { assert false; return }
+    assert clean.nearest == [38000i64, 46000] && clean.rows[9].distance == 5
+
+    for value in [38000i64, 46000] {
+        let start = s.query.generation
+        assert try_nearest(mut s, start, value)
+        let back = s.query.generation
+        let expected = if value == 38000 { "Ribbon at 38 m." } else { "Ribbon at 46 m." }
+        assert s.query.trial is .Some(t) && t.caption() == expected && t.pick.key == "park"
+        assert s.prints is .Some(c) && c.caption() == "Ribbon at 42 m."
+        assert !try_nearest(mut s, back, value)
+        return_to_input(mut s, back)
+        assert s.query.trial is .None && s.o.caption() == "Ribbon at 42 m." && s.source == src
+        assert !try_nearest(mut s, start, value)
+        let .Some(table) = question_test_table(s) else { assert false; return }
+        assert table.question.generation == requested && table.current == 42000
+        assert table.nearest == [38000i64, 46000] && table.pick.key == "park"
+    }
+}
+
+test "select another question, switch back, or pick a new row without retaining a previous target" {
+    let s = question_state(question_demo())
+    complete_query(mut s, .Change)
+    let old = s.query.generation
+    complete_query(mut s, .All)
+    assert question_test_table(s) is .Some(a) && a.nearest == [38000i64] && a.current == 42000
+    assert !try_nearest(mut s, old, 46000)
+    complete_query(mut s, .Change)
+    let current = s.query.generation
+    let cmds = ui.Cmds.new<Msg>()
+    ui.App.on(mut s, Msg.TryAnswer { generation: old, value: 46000 }, mut cmds)
+    assert s.query.generation == current && s.query.trial is .None
+    assert !try_nearest(mut s, old, 46000)
+    assert try_nearest(mut s, current, 46000)
+    assert visit(mut s, "yard")
+    assert s.query.answer is .None && s.query.trial is .None && s.o.caption() == "Ribbon at 42 m."
+    complete_query(mut s, .None)
+    assert question_test_table(s) is .Some(b) && b.nearest == [47000i64]
+    assert visit(mut s, "fog")
+    complete_query(mut s, .Change)
+    assert s.query.answer is .None && s.query.message.contains("missing")
+}
+
+test "a previous answer for the same source and goal cannot authorize a new action" {
+    let s = question_state(question_demo())
+    complete_query(mut s, .Change)
+    let old = s.query.answer.clone()
+    assert old is .Some(_)
+    complete_query(mut s, .All)
+    complete_query(mut s, .Change)
+    let token = s.query.generation
+    assert question_test_table(s) is .Some(a) && a.nearest == [38000i64, 46000]
+    s.query.answer = old
+    assert question_test_table(s) is .None
+    assert !try_nearest(mut s, token, 46000)
+    assert s.query.answer is .None && s.query.request is .None && s.query.trial is .None
+}
+
+test "invalidate before publishing a changed source and cancel a partial comparison" {
+    let s = question_state(question_demo())
+    ask(mut s, .Change, 1)
+    for _ in 0..9 { continue_question(mut s, false) }
+    assert s.query.pending is .Some(_) && s.query.answer is .None
+    continue_question(mut s, true)
+    assert s.query.pending is .None && s.query.answer is .None && s.notice.contains("interrupted")
+    assert s.query.request is .None
+    let token = s.query.generation
+    ask(mut s, .All, token)
+    continue_question(mut s, false)
+    s.source.push("\n")
+    continue_question(mut s, false)
+    assert s.query.pending is .None && s.query.answer is .None
+    assert s.notice == QUESTION_STALE
+    s = question_state(s.source)
+    complete_query(mut s, .Change)
+    assert s.query.answer is .Some(_)
+    let stale = s.query.generation
+    s.source.push("\n")
+    assert question_test_table(s) is .None && Desktop.announcement(s) == QUESTION_STALE
+    assert !try_nearest(mut s, stale, 38000) && s.query.answer is .None
+    assert s.query.request is .None && s.notice == QUESTION_STALE
+    let broken = question_demo().replace("classify", "let reachX = sqrt(46 - ribbon / 1 m)\nclassify")
+    let b = question_state(broken)
+    complete_query(mut b, .Change)
+    assert b.query.answer is .None && b.query.message.contains("failed at 47 m")
+}
+
+test "a late Escape or Stop from the previous question cannot interrupt the replacement" {
+    let s = question_state(question_demo())
+    let cmds = ui.Cmds.new<Msg>()
+    ask(mut s, .Change, s.query.generation)
+    let past = s.query.generation
+    for _ in 0..9 { continue_question(mut s, false) }
+    ui.App.on(mut s, Msg.EscapeQuestion { generation: past }, mut cmds)
+    assert s.query.pending is .None && s.query.answer is .None && s.notice.contains("interrupted")
+    ask(mut s, .All, s.query.generation)
+    ui.App.on(mut s, Msg.EscapeQuestion { generation: past }, mut cmds)
+    ui.App.on(mut s, Msg.StopQuestion { generation: past }, mut cmds)
+    assert s.query.pending is .Some(_)
+    for _ in 0..10 { continue_question(mut s, false) }
+    assert question_test_table(s) is .Some(a) && a.nearest == [38000i64]
+    assert try_nearest(mut s, s.query.generation, 38000)
+    ui.App.on(mut s, Msg.Theme, mut cmds)
+    assert s.notice.contains("Preview") && s.notice.contains("ribbon = 38 m") && !s.notice.contains("42 m")
+}
+
+test "Escape before or after the last setting leaves the selected row and input intact" {
+    let src = question_demo()
+    for count in [0u64, 9, 10] {
+        let s = question_state(src)
+        assert visit(mut s, "yard")
+        let scene = ui.Scene.new<Msg>(960.0, 1200.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        if count > 0 {
+            ask(mut s, .Change, s.query.generation)
+            for _ in 0..count { continue_question(mut s, false) }
+        }
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        if count == 9 {
+            assert s.query.pending is .Some(_) && s.query.answer is .None
+            row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+            assert s.query.pending is .None && s.query.message.contains("interrupted")
+            assert s.o.pick.key == "yard" && s.o.caption() == "Ribbon at 42 m."
+        } else if count == 10 {
+            assert question_test_table(s) is .Some(a) && a.nearest == [38000i64]
+        }
+        if count > 0 {
+            row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+            assert s.query.answer is .None && s.query.request is .None && s.query.message == ""
+            assert s.query.trial is .None && s.query.pending is .None
+            assert Desktop.announcement(s).starts_with("Comparison closed.")
+            assert s.o.pick.key == "yard" && s.o.caption() == "Ribbon at 42 m."
+        }
+        row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+        assert s.o.pick.key == "park" && s.o.caption() == "Ribbon at 41 m." && s.source == src
+    }
+}
+
+test "the same class can hide changed bounds before, during or after a question" {
+    let src = question_demo()
+    let moved = src.replace("park 38 45", "park 38 46")
+    let s = question_state(src)
+    s.source = moved.clone()
+    complete_query(mut s, .Change)
+    assert s.query.answer is .None && s.notice == QUESTION_STALE
+    assert s.query.request is .None && s.query.pending is .None
+    s = question_state(src)
+    ask(mut s, .Change, s.query.generation)
+    for _ in 0..9 { continue_question(mut s, false) }
+    assert s.query.pending is .Some(_) && s.query.answer is .None
+    s.source = moved.clone()
+    assert Desktop.announcement(s) == QUESTION_STALE
+    continue_question(mut s, false)
+    assert s.query.pending is .None && s.query.answer is .None && s.query.request is .None
+    assert s.notice == QUESTION_STALE && s.query.message == QUESTION_STALE
+    let fresh = question_state(moved)
+    complete_query(mut fresh, .Change)
+    assert question_test_table(fresh) is .Some(a) && a.nearest == [38000i64]
+    let scene = ui.Scene.new<Msg>(960.0, 1200.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    s = question_state(src)
+    complete_query(mut s, .Change)
+    assert try_nearest(mut s, s.query.generation, 46000) && s.notice.contains("46 m")
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert Desktop.can_capture(s, scene)
+    s.source = moved.clone()
+    assert question_test_table(s) is .None
+    assert !Desktop.can_capture(s, scene) && Desktop.announcement(s) == QUESTION_STALE
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    assert s.query.answer is .None && s.query.trial is .None && s.notice == QUESTION_STALE
+    assert s.query.request is .None && s.query.message == QUESTION_STALE
+    let late = s.query.generation
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    assert s.query.generation == late
+}
+
+test "a detached preview with the same class at both settings cannot replace the current picture" {
+    let src = question_demo()
+    let old = question_state(src)
+    complete_query(mut old, .Change)
+    assert try_nearest(mut old, old.query.generation, 38000)
+    let s = question_state(src.replace("park 38 45", "park 38 46"))
+    complete_query(mut s, .Change)
+    assert !try_nearest(mut s, s.query.generation, 46000)
+    assert try_nearest(mut s, s.query.generation, 38000)
+    let scene = ui.Scene.new<Msg>(960.0, 1200.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let hint = ui.key("root").child("start-controls")
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert scene.rect_of(hint) is .Some(_) && Desktop.can_capture(s, scene)
+    // Both starts are Some at 42 m and both previews are All at 38 m.
+    s.query.trial = old.query.trial.clone()
+    scene.invalidate()
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert question_test_table(s) is .None && Desktop.announcement(s) == ""
+    assert scene.rect_of(hint) is .None && !Desktop.can_capture(s, scene)
+}
+
+test "a preview retains the chosen tie, operator, drive declaration and visible selection" {
+    let src = question_demo()
+    let s = question_state(src)
+    complete_query(mut s, .Change)
+    assert try_nearest(mut s, s.query.generation, 46000)
+    let fresh = s.query.trial.clone()
+    let input = glide.Setting { name: "ribbon", value: 46000 }
+    // A radius change alone leaves the class, operands, pick and byte offsets equal.
+    for other in [src.replace(">= ribbon", "== ribbon"), src.replace("41 m in", "40 m in"), src.replace("radius 6", "radius 7")] {
+        let t = glide.sample(other, s.o.pick, .Some(input.clone()))
+        assert t.ok() && t.classification() is .Some(q) && q.result == .None
+        s.query.trial = .Some(t)
+        assert question_test_table(s) is .None
+    }
+    s.query.trial = .Some(glide.sample(src, s.o.pick, .Some(glide.Setting { name: "ribbon", value: 38000 })))
+    assert question_test_table(s) is .None
+    s.query.trial = fresh
+    assert question_test_table(s) is .Some(_)
+    s.o.pick.key = "yard"
+    assert question_test_table(s) is .None
+}
+
+test "a complete grid without a match remains distinct from missing evidence" {
+    let s = question_state(question_demo().replace("park 38 45", "park 37 47"))
+    complete_query(mut s, .Change)
+    assert question_test_table(s) is .Some(a) && a.nearest.len() == 0 && a.rows.len() == 10
+    assert s.query.message == "" && s.notice.contains("No setting matches.")
+    assert !try_nearest(mut s, s.query.generation, 38000)
+    assert visit(mut s, "fog")
+    complete_query(mut s, .Change)
+    assert s.query.answer is .None && s.query.message.contains("missing")
+}
+
+test "keyboard comparison reveals a tied preview and Escape restores the original in one action" {
+    for (width, height) in [(320.0f32, 320.0f32), (320.0, 560.0), (960.0, 1200.0)] {
+        let s = question_state(question_demo())
+        if width < 400.0 { s.theme = "dark" }
+        let scene = ui.Scene.new<Msg>(width, height)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let q = ui.key("root").child("scroll").child("question")
+        let change = q.child("goals ${s.query.generation}").child("change")
+        for _ in 0..16 {
+            if scene.focused() == change { break }
+            row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+        }
+        assert scene.focused() == change && scene.focus_visible() && scene.a11y.speak(change).contains("Change")
+        row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+        assert s.query.pending is .Some(_) && !Desktop.can_capture(s, scene)
+        for _ in 0..10 {
+            Desktop.after_input(mut s, mut scene, .Ordinary)
+            let _ = scene.step(s, mut shell, ui.OutlineText {})
+        }
+        assert question_test_table(s) is .Some(a) && a.nearest == [38000i64, 46000]
+        if height >= 1200.0 { assert Desktop.can_capture(s, scene) }
+        let tries = q.child("nearest")
+        let first = tries.child("try ${s.query.generation} 38000")
+        let last = tries.child("try ${s.query.generation} 46000")
+        let viewport = ui.key("root").child("scroll")
+        let .Some(view) = scene.rect_of(viewport) else { assert false; return }
+        assert scene.control(change) is .None
+        change = q.child("goals ${s.query.generation}").child("change")
+        assert scene.focused() == change
+        for key in [first, last, change] {
+            let .Some(r) = scene.rect_of(key) else { assert false; return }
+            assert scene.control(key) is .Some(_)
+            assert r.x >= 0.0 && r.x + r.w <= width && r.y >= view.y && r.y + r.h <= view.y + view.h
+        }
+        for _ in 0..6 {
+            if scene.focused() == last { break }
+            row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+        }
+        assert scene.focused() == last && scene.a11y.speak(last).contains("46 m")
+        row_event(mut s, mut scene, mut shell, .Key { key: .Space })
+        assert s.query.trial is .Some(t) && t.caption() == "Ribbon at 46 m."
+        assert scene.control(first) is .None && scene.control(last) is .None
+        let back = q.child("return ${s.query.generation}")
+        assert scene.focused() == back && scene.control(back) is .Some(_)
+        let .Some(return_box) = scene.rect_of(back) else { assert false; return }
+        let .Some(scrolled) = scene.rect_of(viewport) else { assert false; return }
+        assert return_box.y >= scrolled.y && return_box.y + return_box.h <= scrolled.y + scrolled.h
+        // Both keys came from one drawn preview. Only the first may restore it.
+        for _ in 0..2 { scene.input(mut s, .Key { key: .Escape }) }
+        Desktop.after_input(mut s, mut scene, .Ordinary)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        assert s.query.trial is .None && s.o.caption() == "Ribbon at 42 m." && s.notice.contains("Returned")
+        change = q.child("goals ${s.query.generation}").child("change")
+        assert scene.focused() == change && scene.control(change) is .Some(_)
+        let other = tries.child("try ${s.query.generation} 38000")
+        for _ in 0..6 {
+            if scene.focused() == other { break }
+            row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+        }
+        assert scene.focused() == other && scene.a11y.speak(other).contains("38 m")
+        row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+        assert s.query.trial is .Some(preview) && preview.caption() == "Ribbon at 38 m."
+        assert scene.focused() == q.child("return ${s.query.generation}")
+        row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+        assert s.query.trial is .None && scene.focused() == q.child("goals ${s.query.generation}").child("change")
+        assert question_test_table(s) is .Some(again) && again.nearest == [38000i64, 46000]
+        assert s.source == question_demo()
+    }
+}
+
+test "Return and Escape restore the sampled start and focus the requested goal" {
+    let src = question_demo()
+    let c = glide.sample(src, glide.RowPick {}, .Some(glide.Setting { name: "ribbon", value: 45000 }))
+    for goal in [glide.Goal.All, glide.Goal.None] {
+        let s = print_view(src, c, "light", .None)
+        complete_query(mut s, goal)
+        let guarantee = goal == glide.Goal.All
+        let request = if guarantee { "Find where all qualify." } else { "Find where none qualify." }
+        assert s.notice.starts_with("Start · ribbon at 45 m · some qualify. $request")
+        let value = if guarantee { 38000i64 } else { 46000i64 }
+        assert try_nearest(mut s, s.query.generation, value)
+        assert s.notice.starts_with("Preview at ${glide.number_text(value)} m.") && s.notice.contains("Return restores 45 m.")
+
+        let scene = ui.Scene.new<Msg>(320.0, 1200.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let hint = ui.key("root").child("start-controls")
+        let .Some(r) = scene.rect_of(hint) else { assert false; return }
+        assert r.x >= 0.0 && r.x + r.w <= 320.0
+        let q = ui.key("root").child("scroll").child("question")
+        let viewport = ui.key("root").child("scroll")
+        let expected = if guarantee { "38m.Allvaluesqualify." } else { "46m.Novaluesqualify." }
+        let sample = if guarantee { "38m·1of10" } else { "46m·9of10" }
+        let caption = if guarantee { "Ribbon at 38 m." } else { "Ribbon at 46 m." }
+        assert question_reading(scene, "original") == "Start·reach·38mto45m·>=45m.Somevaluesqualify."
+        assert question_reading(scene, "preview") == "Preview·reach·38mto45m·>=$expected"
+        assert question_reading(scene, "summary").contains(if guarantee { "Nearest38m·7steps." } else { "Nearest46m·1step." })
+        assert panel_words(scene, viewport.child("caption")) == caption.replace(" ", "")
+        assert panel_words(scene, viewport.child("setting")) == "Preview·Model·ribbon=$sample"
+        let nav = ui.key("root").child("navigation").child("next")
+        assert scene.a11y.speak(nav).contains(caption)
+        let back = q.child("return ${s.query.generation}")
+        for _ in 0..16 {
+            if scene.focused() == back { break }
+            row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+        }
+        assert scene.focused() == back && scene.a11y.speak(back).contains("45 m")
+        if guarantee { row_event(mut s, mut scene, mut shell, .Key { key: .Escape }) }
+        else { row_event(mut s, mut scene, mut shell, .Key { key: .Enter }) }
+        assert scene.focused() == q.child("goals ${s.query.generation}").child(glide.goal_name(goal)) && scene.focus_visible()
+        assert scene.rect_of(hint) is .None && s.query.trial is .None && s.query.goal == .Some(goal)
+        assert s.o.caption() == "Ribbon at 45 m." && s.notice.contains("Some values qualify.") && s.source == src
+        assert question_reading(scene, "preview") == ""
+        assert panel_words(scene, viewport.child("caption")) == "Ribbonat45m."
+        assert panel_words(scene, viewport.child("setting")) == "Model·ribbon=45m·8of10"
+        assert scene.a11y.speak(nav).contains("Ribbon at 45 m.")
+    }
+}
+
+test "a zero step match needs the full grid and cannot outlive its question" {
+    let s = question_state(question_demo())
+    model_change(mut s, .First)
+    let cmds = ui.Cmds.new<Msg>()
+    ask(mut s, .All, s.query.generation)
+    let pending = s.query.generation
+    for _ in 0..9 { continue_question(mut s, false) }
+    assert s.query.pending is .Some(_) && question_test_table(s) is .None
+    assert !try_nearest(mut s, pending, 38000)
+    ui.App.on(mut s, Msg.EscapeQuestion { generation: pending }, mut cmds)
+    assert s.query.pending is .None && s.query.answer is .None && s.query.trial is .None
+    assert s.notice.contains("interrupted") && !s.notice.contains("already satisfied")
+
+    complete_query(mut s, .All)
+    let .Some(a) = question_test_table(s) else { assert false; return }
+    assert a.rows.len() == 10 && a.current == 38000 && a.distance == .Some(0)
+    assert a.nearest == [38000i64] && s.notice.contains("already satisfied")
+    assert try_nearest(mut s, s.query.generation, 38000)
+    return_to_input(mut s, s.query.generation)
+    let old = s.query.generation
+    complete_query(mut s, .Change)
+    let current = s.query.generation
+    ui.App.on(mut s, Msg.EscapeQuestion { generation: old }, mut cmds)
+    ui.App.on(mut s, Msg.TryAnswer { generation: old, value: 38000 }, mut cmds)
+    assert s.query.generation == current && s.query.trial is .None
+    assert question_test_table(s) is .Some(b) && b.nearest == [39000i64] && b.distance == .Some(1)
+    assert !try_nearest(mut s, old, 39000) && try_nearest(mut s, current, 39000)
+}
+
+test "one checked display supplies both the heading and the choices" {
+    let source = question_demo().replace("41 m in", "42 m in")
+    let s = question_state(source)
+    complete_query(mut s, .Change)
+    let .Some(c) = s.prints else { assert false; return }
+    let .Some(a) = s.query.answer else { assert false; return }
+    let .Some(q) = s.query.request else { assert false; return }
+    let .Some((table, heading)) = a.presentation(source, q, c) else { assert false; return }
+    assert table.nearest == [38000i64, 46000] && heading.contains("Nearest 38 m and 46 m · 4 steps.")
+    assert heading == s.notice && a.transcript(source, q, c) is .Some(txt) && txt.starts_with("$heading\n")
+    let authored = glide.compose(source, glide.RowPick {})
+    assert authored.caption() == c.caption() && authored.classification() == c.classification()
+    assert a.presentation(source, q, authored) is .None
+    let .Some(r) = c.classification() else { assert false; return }
+    let other = source.replace("park 38 45", "park 38 46")
+    let moved = question_state(other)
+    assert moved.prints is .Some(pic) && pic.classification() is .Some(next) && next.result == r.result
+    assert a.presentation(other, q, c) is .None
+    let old = s.query.generation
+    complete_query(mut s, .All)
+    assert s.notice.contains("Nearest 38 m ·") && !s.notice.contains("46 m")
+    assert !try_nearest(mut s, old, 46000) && s.query.trial is .None
+    assert question_test_table(s) is .Some(latest) && latest.nearest == [38000i64]
+}
