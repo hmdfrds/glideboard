@@ -126,7 +126,7 @@ An id is the path of the card in one spelling. A name in it has quotation marks 
 - `a.left: null` and `a.style.fill: null` change nothing. `a."left": null` takes away the card `left` in `a`.
 - For `;`, `{`, `}`, `#` and `|` every quotation mark in the line counts, as before. So one `"` inside a name hides those signs behind it: `19" rack: Rack { a }` is one card with the words `Rack { a }`. [#163](https://github.com/hmdfrds/glideboard/issues/163) is about one rule for both.
 - White space around a name is no part of it. This holds for all white space that Unicode knows, such as a no-break space, and also around a dot: `bed . left: 5` places the card `bed`. Between quotation marks it stays. In a line without another arrow the line sign `--` still needs an ordinary space on both sides, so `a--b` is one name. Beside another arrow it needs none: `a--b -> c` has three cards, and `"a--b" -> c` has two. A remark `#` needs an ordinary space before it. The name of a scene or a column is no path, so `1. Sow` keeps its space.
-- An edit is refused when a `"` inside a name leaves a `;`, `{`, `}` or ` #` outside of the marks. An example is the label `a; b` for the card `5" pipe`. It is also refused for a card such as `Bed "A: north"`, whose name holds a `:` outside of the marks that count. Only a block behind it lets such a name stand. A name that begins with a `"` and has no second one takes no value that needs marks, such as the words `Bed: north` for the card `"b`: the first mark of the value would end the name.
+- An edit is refused when a `"` inside a name leaves a `;`, `{`, `}` or ` #` outside of the marks. An example is the label `a; b` for the card `5" pipe`. It is also refused for a card such as `Bed "A: north"`, whose name holds a `:` outside of the marks that count. Only a block behind it lets such a name stand. A name that begins with a `"` and has no second one takes no value with a `"` in it or around it. So the card `"b` cannot get the words `Bed: north`, which need marks: the first of them would end the name.
 - A card needs a name. `"": x`, `.b: x`, `a.: x` and `a -> ""` are reported, as is a name that ends with a dot, such as `Seeds etc.`
 
 **Decision ([#146](https://github.com/hmdfrds/glideboard/issues/146)).** The id of D2 is a path with quotation marks where they are needed too (v0.12.0, `d2graph/d2graph.go`, `objectID`). It writes `style` bare, where this one keeps the marks, because an edit here is a line of text. Taking the marks off would give `"v1.2"` and the card `2` in `v1` the same id. A list of names as id is clear, but it changes a public type for every caller. Taking the marks off the whole line and repairing the names afterwards cannot work: `"a -> b"` and `a -> b` are the same text then. One function finds dots, colons and arrows outside of quotation marks, and one says which value of which card a line sets. The reader, an edit and Tidy all use them, so they agree. To learn whether a name needs marks, the reader reads a line with it, so there is no second list of special signs.
@@ -346,12 +346,20 @@ A change of a value keeps every remark. Tidy takes a line away when it is nothin
 | `a: { style: { "fill": red } }`, `a -> b: { "label": x }` | A colour, the words of the arrow | Reported. D2 refuses both. |
 | `style . x: int` in a table | A column | A style, and no column. Write `"style . x"`. |
 
-**Look through a board that v0.1.2 has edited** when a name in it needs its quotation marks. That version left them out of the lines it added, and both readings are right now, so the reader cannot say which one was meant. For the row with `v1.2.left: 40` choose one:
+**Look through a board that v0.1.2 has edited** when a whole name before a `:` stands between quotation marks and needs them. The lines which that version added for such a card do not have the name as it was written. They make other cards now, and nothing is reported. For the row with `v1.2.left: 40`:
 
-- The name is `v1.2`: put the marks into the added line too, `"v1.2".left: 40`. Then there is one card with its words and its place.
-- The card `2` in `v1` is meant: take the marks off the first line, `v1.2: One`. Then the board has the two cards of v0.1.2.
+- The name is `v1.2`: put it with its marks into the added line, `"v1.2".left: 40`. Then there is one card with its words and its place. This repair fits every such name.
+- The card `2` in `v1` is meant, which only a name with a dot allows: take the marks off the first line, `v1.2: One`. Then the board has the two cards of v0.1.2.
 
-The same holds for `top`, `label` and `style.fill`. A name such as `"Old" and "New"` lost its first and last mark, so there the added line begins with `Old" and "New.left`.
+The same holds for `top`, `label` and `style.fill`. These are the beginnings of such lines for other names:
+
+| Name | Line that v0.1.2 added |
+|---|---|
+| `"East; West"` | `East; West.left` |
+| `"Old" and "New"` | `Old" and "New.left`, without the first and the last mark |
+| `"Bed: north"` | `"Bed.left`, for the name ended at its first `:` |
+
+A path such as `shop."v1.2"` kept its marks and needs no repair.
 
 `Node.words` and `Node.plain` are newer than v0.1.2. A program that keeps ids, for example in links, has to read them again.
 

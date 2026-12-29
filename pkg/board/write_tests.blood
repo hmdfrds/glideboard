@@ -156,11 +156,15 @@ test "what cannot be said without another change is refused, and a batch is made
         ("\"East; West\": Stall", "", "East; West", "label", "New"), ("\"East; West\": Stall\nEast; West", "", "East; West", "label", "New"),
         // The marks of this name would leave the `;` outside.
         ("5\" pipe: Stall", "", "5\" pipe", "label", "a; b"),
+        // The first mark of the words would end this name.
+        ("\"b: Stall", "", "\"b", "label", "Bed: north"), ("\"b: Stall", "", "\"b", "label", "x \"y\""),
         ("a: One", "", "gone", "label", "New"), ("a: One", "", "a", "label", "New\nb: Two"), ("a: One", "", "a", "left", "wide"), ("a: One", "", "a", "shape", "oval"),
         ("a: One\nsteps: { late: { b }; late: { c } }", "late", "a", "left", "7"), ("a: One\nsteps: { late: { a: null } }", "late", "a", "left", "7")
     ] { std.test.assert_eq_str("${id} ${key}", put(text, id, key, value, scene), text) }
     let half: Vec<Edit> = [.Set { scene: "", id: "a", key: "left", value: "7" }, .Set { scene: "", id: "a", key: "top", value: "far" }]
     assert edited("a: One", half) == "a: One" && applied("a: One", half) is .None
+    // Words without a mark can be written for it.
+    std.test.assert_eq_str("one mark", put("\"b: Stall", "\"b", "label", "New"), "\"b: Stall\n\"b.label: New")
     // What is there already is no refusal.
     assert applied("a: One", [.Set { scene: "", id: "a", key: "label", value: "One" }]) == .Some("a: One")
 }
