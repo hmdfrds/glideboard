@@ -193,6 +193,7 @@ impl ui.App<Msg> for State {
 }
 
 impl Desktop for State {
+    fn after_layout(mut _s: State, mut _scene: ui.Scene<Msg>) -> bool { false }
     fn can_capture(_s: State, _scene: ui.Scene<Msg>) -> bool { true }
     fn night(s: State) -> bool { dark(s) }
     fn announcement(s: State) -> str {

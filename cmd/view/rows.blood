@@ -8,6 +8,9 @@ priv enum ReadingScroll { Start, Page { down: bool } }
 priv struct RowView {
     source: str, o: glide.Observations, theme: str, hint: Option<bool>
     notice: str = "", scroll: Option<ReadingScroll> = .None
+    // A completed search can change the height above the focused record.
+    // Reveal that record once, using its new bounds after layout.
+    reveal_record: Option<ui.Id> = .None
     prints: Option<glide.Composition> = .None
     problem: str = "", query: QuestionView = QuestionView {}
 }
@@ -70,7 +73,7 @@ impl ui.App<Msg> for RowView {
     }
     fn on(mut s: RowView, msg: Msg, mut cmds: ui.Cmds<Msg>) {
         let question = ui.key("root").child("scroll").child("question")
-        // Stopping a search clears its goal. Keep the invoking button for focus.
+        // A failed search retains its invoking button until dismissal.
         let selected = if s.query.goal is .Some(g) { glide.goal_name(g) } else { "change" }
         if msg is .Ask { goal, generation } {
             if generation != s.query.generation { return }
@@ -181,7 +184,31 @@ priv fn invalid_answer(s: RowView) -> bool {
     !current_answer(s, c)
 }
 
+priv fn focused_record(s: RowView, focused: ui.Id) -> bool {
+    let records = ui.key("root").child("scroll").child("samples")
+    for row in s.o.table.rows {
+        if focused == records.child("choice ${row.key}").child("select") { return true }
+    }
+    false
+}
+
 impl Desktop for RowView {
+    fn after_layout(mut s: RowView, mut scene: ui.Scene<Msg>) -> bool {
+        let .Some(record) = s.reveal_record.take() else { return false }
+        if scene.focused() != record { return false }
+        let id = ui.key("root").child("scroll")
+        let area = scene.rect_of(id) ?? return false
+        let button = scene.rect_of(record) ?? return false
+        let distance = if button.y < area.y { button.y - area.y }
+            else { std.num.max(0.0f32, button.y + button.h - area.y - area.h) }
+        if distance == 0.0 { return false }
+        let range = scene.scroll_range(area.x + area.w * 0.5, area.y + area.h * 0.5) ?? return false
+        if range.key != id.bits { return false }
+        let now = scene.now_ns
+        if !scene.eph.scroll_by(id, distance, range.most, now) { return false }
+        scene.invalidate()
+        true
+    }
     fn night(s: RowView) -> bool { glide.dark_theme(s.theme, s.hint) ?? false }
     fn announcement(s: RowView) -> str {
         if stale_question(s) { return QUESTION_STALE }
@@ -205,21 +232,25 @@ impl Desktop for RowView {
             let panel = ui.key("root").child("scroll").child("question")
             let prior = panel.child(goal_row(s.query.generation))
             let focused = scene.focused()
+            let starting = s.query.starting
             let stopping = focused == panel.child("cancel ${s.query.generation}")
             let goal = s.query.goal
             // Give the new question a draw before the first candidate.
             // Even an immediate refusal needs a mounted focus target.
-            if s.query.starting && !interrupted { s.query.starting = false }
+            if starting && !interrupted { s.query.starting = false }
             else { continue_question(mut s, interrupted) }
             if s.query.pending is .None {
                 if s.scroll is .Some(.Page { .. }) { s.scroll = .None }
                 let next = panel.child(goal_row(s.query.generation))
                 // Move focus from the expired controls only. A person can
                 // tab to a different question while the search finishes.
-                if stopping && goal is .Some(g) {
+                if (starting || stopping) && goal is .Some(g) {
                     reveal_start(mut s)
                     let _ = scene.eph.focus_to(next.child(glide.goal_name(g)))
                 } else {
+                    if focused_record(s, focused) && scene.control(focused) is .Some(_) {
+                        s.reveal_record = .Some(focused)
+                    }
                     for name in ["change", "all", "none"] {
                         if focused == prior.child(name) {
                             let _ = scene.eph.focus_to(next.child(name))
@@ -260,12 +291,9 @@ impl Desktop for RowView {
                 if scene.eph.focus_to(ui.key("root").child("model").child("higher")) { scene.invalidate() }
                 return
             }
-            for row in s.o.table.rows {
-                if focused == id.child("samples").child("choice ${row.key}").child("select") {
-                    let next = ui.key("root").child("navigation").child("next")
-                    if scene.eph.focus_to(next) { scene.invalidate() }
-                    return
-                }
+            if focused_record(s, focused) {
+                let next = ui.key("root").child("navigation").child("next")
+                if scene.eph.focus_to(next) { scene.invalidate() }
             }
         }
     }

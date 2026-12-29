@@ -98,6 +98,7 @@ priv trait Desktop {
     fn can_capture(s: Self, scene: ui.Scene<Msg>) -> bool
     fn night(s: Self) -> bool
     fn announcement(s: Self) -> str
+    fn after_layout(mut s: Self, mut scene: ui.Scene<Msg>) -> bool
     fn after_input(mut s: Self, mut scene: ui.Scene<Msg>, interrupted: bool)
 }
 
@@ -146,6 +147,9 @@ priv fn display<A: ui.App<Msg> + Desktop>(mut s: A, launch: Launch) -> u8 needs 
             scene.invalidate()
         }
         let kind = scene.step_host(s, mut window)
+        // A result may have displaced a focused record. Apply at most
+        // one scroll correction before presenting or polling again.
+        if Desktop.after_layout(mut s, mut scene) { kind = scene.step_host(s, mut window) }
         let _ = window.present(mut scene, kind, scene.wants_frame())
         let notice = Desktop.announcement(s)
         if notice != last && notice != "" {

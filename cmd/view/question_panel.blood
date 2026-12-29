@@ -8,9 +8,11 @@ priv fn goal_row(generation: u64) -> str { "goals $generation" }
 
 priv fn goal_button(mut v: ui.View<Msg>, key: str, label: str, goal: glide.Goal, q: QuestionView,
                     width: f32, night: bool) {
-    action(mut v, key, label, width, q.goal == .Some(goal), true, night,
+    // A failure remembers its button for focus, without selecting a question.
+    let selected = q.request is .Some(_) && q.goal == .Some(goal)
+    action(mut v, key, label, width, selected, true, night,
         .Ask { generation: q.generation, goal })
-    v.describe(if q.goal == .Some(goal) { ui.SELECTED } else { 0u8 },
+    v.describe(if selected { ui.SELECTED } else { 0u8 },
         "${glide.goal_text(goal)}. Show all nearest settings.")
 }
 
