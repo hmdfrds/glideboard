@@ -142,6 +142,8 @@ def single_frame(run, data, args, report):
     assert ground.get("fill") == PALETTE["light"]["paper"]
     assert group.get("transform") == "translate(0 0)" and fitted(group, 672, 428, 2)
     frame_checks(group, report["frames"][0], "light")
+    saved = Path(__file__).resolve().parents[1] / "docs/design/pictures" / f"loom-station-{args[-1]}.svg"
+    assert saved.read_bytes() == svg.stdout, ("station picture", args[-1])
     return svg.stdout
 
 
@@ -162,6 +164,8 @@ def reverse_one(run, data, key, original, args, name, before):
     assert original["words"][:-3] == changed["words"][:-3]
     _, _, photo, after = pictures(run, fresh, args, changed, backwards, 960, "dark")
     mark, = [m for m in a["marks"] if m["path"] == name]
+    flipped, = [m for m in b["marks"] if m["path"] == name]
+    assert flipped["ink"] == mark["ink"] and (flipped["a"], flipped["b"]) == (mark["b"], mark["a"])
     moved_head(before, after, key[name], rgb(colour(mark["ink"], "dark")))
     return photo
 

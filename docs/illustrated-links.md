@@ -4,6 +4,12 @@ The warp runs lengthwise. A shuttle carries the thread that crosses it. Both rea
 
 Try the [Reed Room](../examples/composition/weave-room.glide). The two stations differ by one setting. Look for the arrow that turns while its tip stays still.
 
+| Station 1 | Station 2 |
+| --- | --- |
+| ![The spool and shuttle feed the high loom. An arrow slopes down to the cloth.](design/pictures/loom-station-1.svg) | ![The two inputs meet the lower loom. The arrow to the same cloth slopes up.](design/pictures/loom-station-2.svg) |
+
+*The spool, shuttle and cloth stay in place. The loom changes height.*
+
 ```sh
 glide inspect examples/composition/weave-room.glide --sample station 1 --text
 glide inspect examples/composition/weave-room.glide --sample station 2 --at 1 feed
