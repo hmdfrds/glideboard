@@ -31,8 +31,14 @@ priv enum Msg {
     Pick { key: str }
     Visit { forward: bool }
     Model(ModelAction)
+    Ask { generation: u64, goal: glide.Goal }
+    TryAnswer { generation: u64, value: i64 }
+    ReturnTo { generation: u64 }
+    StopQuestion { generation: u64 }
+    EscapeQuestion { generation: u64 }
     Theme
     Page { down: bool }
+    PageQuestion { generation: u64, down: bool }
     Step { name: str, up: bool }
     Press { track: glide.Track, y: f64, area: Fit }
     Move { track: glide.Track, y: f64, done: bool }
@@ -109,7 +115,9 @@ priv fn restore(mut s: State) {
 }
 
 priv fn update(mut s: State, move msg: Msg) {
-    if msg is .Pick { .. } || msg is .Visit { .. } || msg is .Model(_) { return }
+    if msg is .Pick { .. } || msg is .Visit { .. } || msg is .Model(_) || msg is .Ask { .. } ||
+       msg is .TryAnswer { .. } || msg is .ReturnTo { .. } || msg is .StopQuestion { .. } ||
+       msg is .EscapeQuestion { .. } || msg is .PageQuestion { .. } { return }
     if msg is .Move { .. } {
         let .Move { track, y, done } = msg else { return }
         if s.drag is .None { return }
@@ -174,7 +182,8 @@ priv fn update(mut s: State, move msg: Msg) {
                 start: start.value, area, input, layout: s.image.clone(), notice: s.notice.clone()
             })
         }
-        .Move { .. } | .Pick { .. } | .Visit { .. } | .Model(_) => {}
+        .Move { .. } | .Pick { .. } | .Visit { .. } | .Model(_) |
+        .Ask { .. } | .TryAnswer { .. } | .ReturnTo { .. } | .StopQuestion { .. } | .EscapeQuestion { .. } | .PageQuestion { .. } => {}
     }
 }
 
@@ -184,13 +193,14 @@ impl ui.App<Msg> for State {
 }
 
 impl Desktop for State {
+    fn after_layout(mut _s: State, mut _scene: ui.Scene<Msg>) -> bool { false }
     fn can_capture(_s: State, _scene: ui.Scene<Msg>) -> bool { true }
     fn night(s: State) -> bool { dark(s) }
     fn announcement(s: State) -> str {
         if s.drag is .Some(_) { "" } else { s.notice.clone() }
     }
-    fn after_input(mut s: State, mut scene: ui.Scene<Msg>, interrupted: bool) {
-        if interrupted { interrupt(mut s, mut scene) }
+    fn after_input(mut s: State, mut scene: ui.Scene<Msg>, turn: InputTurn) {
+        if turn != InputTurn.Ordinary { interrupt(mut s, mut scene) }
         apply_scroll(mut s, mut scene)
     }
 }

@@ -1,0 +1,741 @@
+namespace glideview
+
+test "when Stop disappears only its own focus moves to the active goal" {
+    for stop in [true, false] {
+        let s = question_state(question_demo())
+        let id = s.query.generation
+        ask(mut s, .All, id)
+        for _ in 0..9 { continue_question(mut s, false) }
+        assert s.query.pending is .Some(_)
+        let scene = ui.Scene.new<Msg>(320.0, 960.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let root = ui.key("root")
+        let panel = root.child("scroll").child("question")
+        let cancel = panel.child("cancel ${s.query.generation}")
+        let other = root.child("model").child("higher")
+        let target = if stop { cancel } else { other }
+        assert scene.eph.focus_to(target)
+        assert scene.focused() == target
+        Desktop.after_input(mut s, mut scene, .Ordinary)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        assert question_test_table(s) is .Some(a) && a.nearest == [38000i64]
+        assert scene.control(cancel) is .None
+        assert scene.focused() == (if stop { panel.child("goals ${s.query.generation}").child("all") } else { other })
+    }
+}
+
+test "paging a comparison leaves a keyboard target on screen" {
+    let s = question_state(question_demo())
+    complete_query(mut s, .Change)
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let root = ui.key("root")
+    let scroll = root.child("scroll")
+    let goal = scroll.child("question").child("goals ${s.query.generation}").child("change")
+    let more = root.child("model").child("higher")
+    // complete_query has not yet had the post-input turn that reveals its answer.
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert scene.control(goal) is .Some(_) && scene.eph.focus_to(goal)
+    assert scene.focused() == goal
+    row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+    assert scene.scroll_of(scroll) > 0.0 && scene.control(goal) is .None
+    assert scene.focused() == more && scene.control(more) is .Some(_)
+    row_event(mut s, mut scene, mut shell, .Key { key: .PageUp })
+    assert scene.scroll_of(scroll) == 0.0 && scene.focused() == more
+    assert question_test_table(s) is .Some(a) && a.nearest == [38000i64, 46000]
+}
+
+test "Return and repeated Escape from the same preview restore its start only once" {
+    let src = question_demo()
+    let c = glide.sample(src, glide.RowPick {}, .Some(glide.Setting { name: "ribbon", value: 45000 }))
+    for enter in [true, false] {
+        let s = print_view(src, c, "light", .None)
+        complete_query(mut s, .All)
+        assert try_nearest(mut s, s.query.generation, 38000)
+        let old = s.query.generation
+        let scene = ui.Scene.new<Msg>(320.0, 1200.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let hint = shown_text(scene, ui.key("root").child("start-controls"))
+        assert hint.contains("Preview") && hint.contains("38 m")
+        let panel = ui.key("root").child("scroll").child("question")
+        let back = panel.child("return $old")
+        for _ in 0..16 {
+            if scene.focused() == back { break }
+            row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+        }
+        assert scene.focused() == back
+        if enter { scene.input(mut s, .Key { key: .Enter }) }
+        else { scene.input(mut s, .Key { key: .Escape }) }
+        assert s.query.trial is .None && s.query.generation == old + 1
+        // Still dispatching keys against the preview's buttons and bindings.
+        scene.input(mut s, .Key { key: .Escape })
+        ui.dispatch(mut scene, mut s, .ReturnTo { generation: old })
+        Desktop.after_input(mut s, mut scene, .Ordinary)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        assert scene.focused() == panel.child("goals ${s.query.generation}").child("all") && scene.focus_visible()
+        assert s.query.generation == old + 1 && s.notice.contains("Returned")
+        assert question_test_table(s) is .Some(a) && a.current == 45000 && a.nearest == [38000i64]
+
+        // The same preview can be opened again. Neither the old Return nor
+        // the Escape bound to the result just left may close this one.
+        ui.dispatch(mut scene, mut s, .TryAnswer { generation: old + 1, value: 38000 })
+        ui.dispatch(mut scene, mut s, .ReturnTo { generation: old })
+        scene.input(mut s, .Key { key: .Escape })
+        assert s.query.trial is .Some(t) && t.caption() == "Ribbon at 38 m."
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+        assert s.query.trial is .None && s.query.goal == .Some(glide.Goal.All)
+        row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+        assert s.query.answer is .None && s.query.goal is .None
+        assert s.o.caption() == "Ribbon at 45 m." && s.source == src
+    }
+}
+
+test "idle, search and message each need their own drawn Escape" {
+    let s = question_state(question_demo())
+    assert visit(mut s, "yard")
+    let scene = ui.Scene.new<Msg>(960.0, 1200.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let idle = s.query.generation
+    ui.dispatch(mut scene, mut s, .Ask { generation: idle, goal: .All })
+    scene.input(mut s, .Key { key: .Escape })
+    assert s.query.pending is .Some(_) && s.query.generation == idle + 1
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    for _ in 0..2 { scene.input(mut s, .Key { key: .Escape }) }
+    assert s.query.message.contains("interrupted") && s.query.generation == idle + 2
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    for _ in 0..2 { scene.input(mut s, .Key { key: .Escape }) }
+    assert s.query.message == "" && s.query.generation == idle + 3
+    assert s.o.pick.key == "yard" && s.o.caption() == "Ribbon at 42 m."
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.o.pick.key == "park" && s.o.caption() == "Ribbon at 41 m."
+}
+
+priv fn long_settings() -> str {
+    let src = "glide trial 1\nrows sky(lo min, hi min) {\n park 999990.999 999997.999\n}\n"
+    src.push("pick view from sky at park\ndrive ribbon = 999994.999 min in 999990.999..999999.999 min step 1 min\n")
+    src.push("classify reach = view.lo .. view.hi >= ribbon\nframe 90 70 fill paper {\n")
+    src.push(" pin = circle (42,28) radius 6 fill coral\n}\nsay \"Ribbon at {ribbon}.\"")
+    src
+}
+
+test "the narrow header keeps the preview value beside the starting controls" {
+    let src = long_settings()
+    let c = glide.sample(src, glide.RowPick {}, .None)
+    assert c.ok()
+    let s = print_view(src, c, "dark", .None)
+    complete_query(mut s, .All)
+    assert try_nearest(mut s, s.query.generation, 999990999)
+    let scene = ui.Scene.new<Msg>(320.0, 1200.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let path = ui.key("root").child("start-controls")
+    let hint = shown_text(scene, path)
+    assert hint.contains("Preview") && hint.contains("999990.999")
+    let .Some(r) = scene.rect_of(path) else { assert false; return }
+    assert r.x >= 0.0 && r.w > 0.0 && r.x + r.w <= 320.0
+}
+
+/// A completion can land after a frame was painted and before a queued key.
+test "a stale Stop or Escape cannot discard the finished comparison before redraw" {
+    let s = question_state(question_demo())
+    assert visit(mut s, "yard")
+    ask(mut s, .Change, s.query.generation)
+    for _ in 0..9 { continue_question(mut s, false) }
+    let token = s.query.generation
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let panel = ui.key("root").child("scroll").child("question")
+    let stop = panel.child("cancel $token")
+    assert scene.control(stop) is .Some(_) && s.query.pending is .Some(_)
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    assert s.query.pending is .None && s.query.generation != token
+    ui.dispatch(mut scene, mut s, .StopQuestion { generation: token })
+    scene.input(mut s, .Key { key: .Escape })
+    assert question_test_table(s) is .Some(a) && a.nearest == [38000i64] && a.question.generation == token
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert scene.control(stop) is .None
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.query.answer is .None && s.o.pick.key == "yard" && s.o.caption() == "Ribbon at 42 m."
+    assert Desktop.announcement(s).starts_with("Comparison closed.")
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.o.pick.key == "park" && s.o.caption() == "Ribbon at 41 m."
+}
+
+priv fn question_reading(scene: ui.Scene<Msg>, part: str) -> str {
+    let panel = ui.key("root").child("scroll").child("question")
+    panel_words(scene, panel.child(part))
+}
+
+priv fn panel_words(scene: ui.Scene<Msg>, group: ui.Id) -> str {
+    let value = ""
+    for i in 0..128u64 {
+        let path = group.child("line $i")
+        if scene.slab.v.decl.find(path) is .None { break }
+        value.push(shown_text(scene, path))
+    }
+    // The wrap may consume spaces at different points.
+    value.replace(" ", "")
+}
+
+test "missing evidence and a complete empty result use distinct readings on the panel" {
+    for width in [320.0f32, 960.0] {
+        let s = question_state(question_demo().replace("park 38 45", "park 37 47"))
+        if width < 400.0 { s.theme = "dark" }
+        let scene = ui.Scene.new<Msg>(width, 1200.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        complete_query(mut s, .Change)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        assert question_reading(scene, "summary").contains("Nosettingmatches.")
+        assert question_reading(scene, "issue") == "" && s.query.answer is .Some(_)
+        assert visit(mut s, "fog")
+        complete_query(mut s, .Change)
+        // The test changed the model outside the input handler.
+        scene.invalidate()
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        assert question_reading(scene, "issue").contains("Anendpointismissing.")
+        assert question_reading(scene, "summary") == "" && s.query.answer is .None
+        assert !Desktop.can_capture(s, scene)
+    }
+}
+
+test "both long tied choices fit at 320 points even when stacked" {
+    let src = long_settings()
+    let s = print_view(src, glide.sample(src, glide.RowPick {}, .None), "light", .None)
+    complete_query(mut s, .Change)
+    assert question_test_table(s) is .Some(t) && t.nearest == [999990999i64, 999998999]
+    let scene = ui.Scene.new<Msg>(320.0, 320.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let scroll = ui.key("root").child("scroll")
+    let panel = scroll.child("question")
+    let .Some(view) = scene.rect_of(scroll) else { assert false; return }
+    for value in [999990999i64, 999998999] {
+        let button = panel.child("nearest").child("try ${s.query.generation} $value")
+        let .Some(r) = scene.rect_of(button) else { assert false; return }
+        assert r.y >= view.y && r.y + r.h <= view.y + view.h
+        assert r.x >= view.x && r.x + r.w <= view.x + view.w
+        assert scene.control(button) is .Some(_) && scene.eph.focus_to(button)
+    }
+}
+
+test "a page key from the preview cannot hide the goal after Escape" {
+    for page in 0..3 {
+        let src = question_demo()
+        let c = glide.sample(src, glide.RowPick {}, .Some(glide.Setting { name: "ribbon", value: 45000 }))
+        let s = print_view(src, c, "dark", .None)
+        complete_query(mut s, .All)
+        assert try_nearest(mut s, s.query.generation, 38000)
+        let scene = ui.Scene.new<Msg>(320.0, 560.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let scroll = ui.key("root").child("scroll")
+        if page == 1 { scene.input(mut s, .Key { key: .PageDown }) }
+        scene.input(mut s, .Key { key: .Escape })
+        if page == 2 { scene.input(mut s, .Key { key: .PageDown }) }
+        for _ in 0..2 {
+            Desktop.after_input(mut s, mut scene, .Ordinary)
+            let _ = scene.step(s, mut shell, ui.OutlineText {})
+            let goal = scroll.child("question").child("goals ${s.query.generation}").child("all")
+            assert scene.scroll_of(scroll) == 0.0 && scene.focused() == goal
+        }
+        assert s.query.trial is .None && s.o.caption() == "Ribbon at 45 m."
+        row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+        assert scene.scroll_of(scroll) > 0.0
+    }
+}
+
+test "a goal press on one record cannot start a search on the next record" {
+    let s = question_state(question_demo())
+    assert visit(mut s, "yard")
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let goals = ui.key("root").child("scroll").child("question").child("goals ${s.query.generation}")
+    let .Some(r) = scene.rect_of(goals.child("all")) else { assert false; return }
+    let x = r.x + r.w * 0.5
+    let y = r.y + r.h * 0.5
+    row_event(mut s, mut scene, mut shell, .Down { x, y })
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.o.pick.key == "park" && s.o.caption() == "Ribbon at 41 m."
+    row_event(mut s, mut scene, mut shell, .Up { x, y })
+    assert s.query.goal is .None && s.query.pending is .None && s.query.answer is .None
+    row_event(mut s, mut scene, mut shell, .Down { x, y })
+    row_event(mut s, mut scene, mut shell, .Up { x, y })
+    assert s.query.goal == .Some(glide.Goal.All) && s.query.pending is .Some(_)
+}
+
+test "completing a search preserves keyboard focus but never a held press" {
+    for held in [true, false] {
+        let s = question_state(question_demo())
+        ask(mut s, .All, s.query.generation)
+        for _ in 0..8 { continue_question(mut s, false) }
+        let scene = ui.Scene.new<Msg>(320.0, 560.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let q = ui.key("root").child("scroll").child("question")
+        let other = q.child("goals ${s.query.generation}").child("none")
+        let .Some(r) = scene.rect_of(other) else { assert false; return }
+        let x = r.x + r.w * 0.5
+        let y = r.y + r.h * 0.5
+        if held { scene.input(mut s, .Down { x, y }) }
+        else { assert scene.eph.focus_to(other) }
+        for _ in 0..2 {
+            Desktop.after_input(mut s, mut scene, .Ordinary)
+            let _ = scene.step(s, mut shell, ui.OutlineText {})
+        }
+        assert scene.control(other) is .None
+        if held { row_event(mut s, mut scene, mut shell, .Up { x, y }) }
+        else { assert scene.focused() == q.child("goals ${s.query.generation}").child("none") }
+        assert s.query.goal == .Some(glide.Goal.All) && s.query.pending is .None
+        assert question_test_table(s) is .Some(a) && a.nearest == [38000i64]
+    }
+}
+
+test "the last search turn expires a queued page before moving focus" {
+    let s = question_state(question_demo())
+    ask(mut s, .All, s.query.generation)
+    for _ in 0..8 { continue_question(mut s, false) }
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let scroll = ui.key("root").child("scroll")
+    let q = scroll.child("question")
+    assert scene.eph.focus_to(q.child("goals ${s.query.generation}").child("none"))
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert s.query.pending is .Some(_)
+    scene.input(mut s, .Key { key: .PageDown })
+    assert s.scroll is .Some(.Page { down: true })
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert s.scroll is .None
+    let focused = q.child("goals ${s.query.generation}").child("none")
+    assert s.query.answer is .Some(_) && scene.focused() == focused
+    assert scene.control(focused) is .Some(_) && scene.scroll_of(scroll) == 0.0
+    row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+    assert scene.scroll_of(scroll) > 0.0
+}
+
+test "missing evidence and its dismissal keep the invoking goal in reach" {
+    let s = question_state(question_demo())
+    assert visit(mut s, "fog")
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let q = ui.key("root").child("scroll").child("question")
+    let all = q.child("goals ${s.query.generation}").child("all")
+    for _ in 0..16 {
+        if scene.focused() == all { break }
+        row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+    }
+    assert scene.focused() == all
+    row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+    assert s.query.pending is .Some(_) && scene.control(q.child("cancel ${s.query.generation}")) is .Some(_)
+    for _ in 0..10 {
+        if s.query.pending is .None { break }
+        Desktop.after_input(mut s, mut scene, .Ordinary)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+    }
+    assert s.query.message.contains("missing") && s.query.answer is .None
+    assert scene.focused() == q.child("goals ${s.query.generation}").child("all")
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.query.message == "" && s.o.pick.key == "fog"
+    assert scene.focused() == q.child("goals ${s.query.generation}").child("all")
+}
+
+test "a startup preview takes its first page key without another turn" {
+    let s = question_state(question_demo())
+    let .Some(launch) = arguments(["q.glide", "--sample", "ribbon", "42", "--question", "reach", "change", "--try", "46"]) else {
+        assert false
+        return
+    }
+    assert load_question(mut s, launch)
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let scroll = ui.key("root").child("scroll")
+    row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+    assert scene.scroll_of(scroll) > 0.0
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert scene.scroll_of(scroll) == 0.0 && s.query.trial is .None
+    let change = scroll.child("question").child("goals ${s.query.generation}").child("change")
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert scene.focused() == change && scene.control(change) is .Some(_) && scene.scroll_of(scroll) == 0.0
+    assert question_test_table(s) is .Some(t) && t.current == 42000 && t.nearest == [38000i64, 46000]
+}
+
+test "interruption on the turn of Enter leaves All focused" {
+    let s = question_state(question_demo())
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let q = ui.key("root").child("scroll").child("question")
+    let all = q.child("goals ${s.query.generation}").child("all")
+    for _ in 0..16 {
+        if scene.focused() == all { break }
+        row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+    }
+    assert scene.focused() == all
+    scene.input(mut s, .Key { key: .Enter })
+    assert s.query.pending is .Some(_)
+    Desktop.after_input(mut s, mut scene, .Blur)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let fresh = q.child("goals ${s.query.generation}").child("all")
+    assert s.query.pending is .None && s.query.answer is .None && s.query.trial is .None
+    assert s.query.message.contains("interrupted")
+    assert scene.control(fresh) is .Some(_)
+    assert scene.focused() == fresh
+    assert !scene.a11y.speak(fresh).contains(", selected")
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.query.message == ""
+    assert scene.focused() == q.child("goals ${s.query.generation}").child("all")
+}
+
+test "when an answer pushes a focused record below the window a live control keeps focus" {
+    let source = question_demo().replace(" fog _ 45\n", "").replace("38..47", "38..101").replace("frame 90", "frame 120")
+    let s = question_state(source)
+    let scene = ui.Scene.new<Msg>(320.0, 320.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let root = ui.key("root")
+    let view = root.child("scroll")
+    let change = view.child("question").child("goals ${s.query.generation}").child("change")
+    assert scene.control(change) is .Some(_) && scene.eph.focus_to(change)
+    row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+    let yard = view.child("samples").child("choice yard").child("select")
+    for _ in 0..32 {
+        let before = scene.scroll_of(view)
+        row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+        if before == scene.scroll_of(view) { break }
+    }
+    assert scene.control(yard) is .Some(_)
+    for _ in 0..16 {
+        if scene.focused() == yard { break }
+        row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
+    }
+    assert scene.focused() == yard && scene.control(yard) is .Some(_)
+    assert s.query.pending is .Some(_)
+    for _ in 0..64 {
+        if s.query.pending is .None { break }
+        Desktop.after_input(mut s, mut scene, .Ordinary)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        if Desktop.after_layout(mut s, mut scene) {
+            let _ = scene.step(s, mut shell, ui.OutlineText {})
+        }
+    }
+    assert s.query.answer is .Some(_)
+    assert scene.focused() == yard && scene.control(yard) is .Some(_)
+    let .Some(r) = scene.rect_of(view) else { assert false; return }
+    let .Some(b) = scene.rect_of(yard) else { assert false; return }
+    assert b.y >= r.y && b.y + b.h <= r.y + r.h
+    assert !Desktop.after_layout(mut s, mut scene)
+    row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+    assert s.o.pick.key == "yard" && s.query.answer is .None
+}
+
+test "the first candidate is checked on the turn after showing Stop" {
+    for broken in [false, true] {
+        let src = if broken { question_demo().replace("classify", "let broken = sqrt(ribbon / 1 m - 39)\nclassify") } else { question_demo() }
+        let s = question_state(src)
+        let scene = ui.Scene.new<Msg>(320.0, 560.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let q = ui.key("root").child("scroll").child("question")
+        let all = q.child("goals ${s.query.generation}").child("all")
+        assert scene.eph.focus_to(all)
+        row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+        assert s.query.pending is .Some(_) && s.query.answer is .None && s.query.message == ""
+        let cancel = q.child("cancel ${s.query.generation}")
+        assert scene.control(cancel) is .Some(_)
+        assert scene.a11y.speak(scene.focused()).contains(", selected")
+        if !broken {
+            for _ in 0..9 {
+                Desktop.after_input(mut s, mut scene, .Ordinary)
+                let _ = scene.step(s, mut shell, ui.OutlineText {})
+                assert s.query.pending is .Some(_) && s.query.answer is .None && scene.control(cancel) is .Some(_)
+            }
+        }
+        Desktop.after_input(mut s, mut scene, .Ordinary)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        assert s.query.pending is .None && scene.control(cancel) is .None
+        if broken { assert s.query.answer is .None && s.query.message.contains("38 m") }
+        else { assert question_test_table(s) is .Some(t) && t.nearest == [38000i64] }
+        assert scene.focused() == q.child("goals ${s.query.generation}").child("all")
+        assert scene.a11y.speak(scene.focused()).contains(", selected") == !broken
+    }
+}
+
+test "the eighth and ninth search turns allow paging through the drawing" {
+    let s = question_state(question_demo())
+    ask(mut s, .All, s.query.generation)
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let scroll = ui.key("root").child("scroll")
+    for _ in 0..7 {
+        Desktop.after_input(mut s, mut scene, .Ordinary)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+    }
+    row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+    assert scene.scroll_of(scroll) > 0.0 && s.query.pending is .Some(_)
+    row_event(mut s, mut scene, mut shell, .Key { key: .PageUp })
+    assert scene.scroll_of(scroll) == 0.0 && s.query.pending is .Some(_)
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert s.query.answer is .Some(_) && s.query.pending is .None
+}
+
+test "resizing across the stack threshold preserves the focused long comparison" {
+    for narrow in [true, false] {
+        let src = long_settings()
+        let s = print_view(src, glide.sample(src, glide.RowPick {}, .None), "light", .None)
+        complete_query(mut s, .Change)
+        let scene = ui.Scene.new<Msg>(if narrow { 320.0 } else { 960.0 }, 560.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        Desktop.after_input(mut s, mut scene, .Ordinary)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let panel = ui.key("root").child("scroll").child("question")
+        let before = panel.child("nearest").child("try ${s.query.generation} 999998999")
+        assert scene.control(before) is .Some(_) && scene.eph.focus_to(before)
+        scene.input(mut s, .Resize { width: if narrow { 960.0 } else { 320.0 }, height: 560.0 })
+        Desktop.after_input(mut s, mut scene, .Resize)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        if Desktop.after_layout(mut s, mut scene) { let _ = scene.step(s, mut shell, ui.OutlineText {}) }
+        assert s.query.answer is .Some(_) && s.query.trial is .None
+        assert scene.focused() == before && scene.control(before) is .Some(_)
+        row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+        assert s.query.preview_value == .Some(999998999)
+        row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+        assert s.query.trial is .None && question_test_table(s) is .Some(t) && t.current == 999994999
+    }
+}
+
+test "a completed comparison preserves a focused record after the window becomes shorter" {
+    let s = question_state(question_demo())
+    complete_query(mut s, .Change)
+    let scene = ui.Scene.new<Msg>(320.0, 1600.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let scroll = ui.key("root").child("scroll")
+    let fog = scroll.child("samples").child("choice fog").child("select")
+    assert scene.control(fog) is .Some(_) && scene.eph.focus_to(fog)
+    scene.input(mut s, .Resize { width: 320.0, height: 320.0 })
+    Desktop.after_input(mut s, mut scene, .Resize)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    if Desktop.after_layout(mut s, mut scene) { let _ = scene.step(s, mut shell, ui.OutlineText {}) }
+    assert s.query.answer is .Some(_) && scene.focused() == fog
+    assert scene.control(fog) is .Some(_)
+    let .Some(area) = scene.rect_of(scroll) else { assert false; return }
+    let .Some(button) = scene.rect_of(fog) else { assert false; return }
+    assert button.y >= area.y && button.y + button.h <= area.y + area.h
+    assert !Desktop.after_layout(mut s, mut scene)
+    row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+    assert s.o.pick.key == "fog" && s.query.answer is .None
+}
+
+test "a resize cancels a held choice even if the pointer lands on the same value" {
+    let src = long_settings()
+    let s = print_view(src, glide.sample(src, glide.RowPick {}, .None), "light", .None)
+    complete_query(mut s, .Change)
+    let scene = ui.Scene.new<Msg>(960.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let choices = ui.key("root").child("scroll").child("question").child("nearest")
+    let id = choices.child("try ${s.query.generation} 999990999")
+    let .Some(r) = scene.rect_of(id) else { assert false; return }
+    let x = r.x + 20.0
+    let y = r.y + 20.0
+    row_event(mut s, mut scene, mut shell, .Down { x, y })
+    assert scene.pressed() == id
+    scene.input(mut s, .Resize { width: 320.0, height: 560.0 })
+    Desktop.after_input(mut s, mut scene, .Resize)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    if Desktop.after_layout(mut s, mut scene) { let _ = scene.step(s, mut shell, ui.OutlineText {}) }
+    let .Some(now) = scene.rect_of(id) else { assert false; return }
+    assert x > now.x && x < now.x + now.w && y > now.y && y < now.y + now.h
+    row_event(mut s, mut scene, mut shell, .Up { x, y })
+    assert s.query.answer is .Some(_) && s.query.trial is .None
+    row_event(mut s, mut scene, mut shell, .Down { x, y })
+    row_event(mut s, mut scene, mut shell, .Up { x, y })
+    assert s.query.preview_value == .Some(999990999)
+}
+
+test "leaving the window does not scroll a completed comparison" {
+    let s = question_state(question_demo())
+    complete_query(mut s, .Change)
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let scroll = ui.key("root").child("scroll")
+    let yard = scroll.child("samples").child("choice yard").child("select")
+    let .Some(area) = scene.rect_of(scroll) else { assert false; return }
+    let .Some(row) = scene.rect_of(yard) else { assert false; return }
+    let .Some(range) = scene.scroll_range(area.x + area.w * 0.5, area.y + area.h * 0.5) else { assert false; return }
+    let shift = row.y + row.h * 0.5 - area.y - area.h
+    let now = scene.now_ns
+    assert range.key == scroll.bits && shift > 0.0
+    assert scene.eph.scroll_by(scroll, shift, range.most, now)
+    scene.invalidate()
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let .Some(part) = scene.rect_of(yard) else { assert false; return }
+    assert part.y < area.y + area.h && part.y + part.h > area.y + area.h
+    assert scene.control(yard) is .Some(_) && scene.eph.focus_to(yard)
+    let before = scene.scroll_of(scroll)
+    scene.input(mut s, .Cancel)
+    Desktop.after_input(mut s, mut scene, .Blur)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert scene.focused() == yard && s.query.answer is .Some(_)
+    assert !Desktop.after_layout(mut s, mut scene)
+    assert scene.scroll_of(scroll) == before
+}
+
+test "a partly scrolled comparison keeps the same nearest choice when a row replaces a stack" {
+    let src = long_settings()
+    let s = print_view(src, glide.sample(src, glide.RowPick {}, .None), "light", .None)
+    complete_query(mut s, .Change)
+    let scene = ui.Scene.new<Msg>(320.0, 341.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let scroll = ui.key("root").child("scroll")
+    let panel = scroll.child("question")
+    let button = panel.child("nearest").child("try ${s.query.generation} 999998999")
+    let first = panel.child("nearest").child("try ${s.query.generation} 999990999")
+    let .Some(top) = scene.rect_of(first) else { assert false; return }
+    let .Some(bottom) = scene.rect_of(button) else { assert false; return }
+    assert bottom.y - top.y == 42.0 && bottom.y >= top.y + top.h
+    assert scene.control(button) is .Some(_) && scene.eph.focus_to(button)
+    row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+    let .Some(view) = scene.rect_of(scroll) else { assert false; return }
+    let .Some(r) = scene.rect_of(button) else { assert false; return }
+    assert scene.scroll_of(scroll) == 96.0 && scene.focused() == button
+    assert r.y >= view.y && r.y + r.h <= view.y + view.h
+    scene.input(mut s, .Resize { width: 960.0, height: 341.0 })
+    Desktop.after_input(mut s, mut scene, .Resize)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    if Desktop.after_layout(mut s, mut scene) { let _ = scene.step(s, mut shell, ui.OutlineText {}) }
+    let .Some(after) = scene.rect_of(scroll) else { assert false; return }
+    let .Some(choice) = scene.rect_of(button) else { assert false; return }
+    let .Some(beside) = scene.rect_of(first) else { assert false; return }
+    assert choice.x >= beside.x + beside.w && choice.y == beside.y
+    // A jump to the top would leave it visible but lose the reading position.
+    assert choice.y == after.y && choice.y + choice.h <= after.y + after.h
+    assert scene.scroll_of(scroll) == 56.0
+    assert scene.focused() == button && scene.control(button) is .Some(_)
+    assert !Desktop.after_layout(mut s, mut scene)
+    row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+    assert s.query.preview_value == .Some(999998999)
+    let shown = panel.child("return ${s.query.generation}")
+    assert scene.focused() == shown && scene.control(shown) is .Some(_)
+    assert scene.scroll_of(scroll) == 0.0
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.query.trial is .None && question_test_table(s) is .Some(t) && t.current == 999994999
+}
+
+test "a question partly in view stays in reach under the next answer" {
+    for offset in [48.0f32, 68.0] {
+        let s = question_state(question_demo())
+        ask(mut s, .Change, s.query.generation)
+        let scene = ui.Scene.new<Msg>(320.0, 560.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        for _ in 0..9 {
+            let _ = scene.step(s, mut shell, ui.OutlineText {})
+            Desktop.after_input(mut s, mut scene, .Ordinary)
+        }
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        assert s.query.pending is .Some(_)
+        let scroll = ui.key("root").child("scroll")
+        let panel = scroll.child("question")
+        let previous = panel.child("goals ${s.query.generation}").child("none")
+        assert scene.control(previous) is .Some(_) && scene.eph.focus_to(previous)
+        let .Some(area) = scene.rect_of(scroll) else { assert false; return }
+        let .Some(range) = scene.scroll_range(area.x + area.w * 0.5, area.y + area.h * 0.5) else { assert false; return }
+        let now = scene.now_ns
+        assert range.key == scroll.bits && scene.eph.scroll_by(scroll, offset, range.most, now)
+        scene.invalidate()
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let .Some(part) = scene.rect_of(previous) else { assert false; return }
+        assert part.y < area.y && scene.focused() == previous
+        assert (part.y + part.h > area.y) == (offset == 48.0)
+        Desktop.after_input(mut s, mut scene, .Ordinary)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        if Desktop.after_layout(mut s, mut scene) { let _ = scene.step(s, mut shell, ui.OutlineText {}) }
+        let next = panel.child("goals ${s.query.generation}").child("none")
+        assert s.query.answer is .Some(_) && next != previous
+        if offset == 48.0 {
+            assert scene.focused() == next && scene.control(next) is .Some(_)
+            let .Some(r) = scene.rect_of(next) else { assert false; return }
+            assert r.y == area.y
+        } else { assert scene.scroll_of(scroll) == offset }
+        assert !Desktop.after_layout(mut s, mut scene)
+    }
+}
+
+test "a late Try for the same value preserves the new focus and answer" {
+    let s = question_state(question_demo())
+    complete_query(mut s, .Change)
+    let expired = s.query.generation
+    complete_query(mut s, .All)
+    complete_query(mut s, .Change)
+    let current = s.query.generation
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let panel = ui.key("root").child("scroll").child("question")
+    let goal = panel.child("goals $current").child("all")
+    assert expired != current && scene.control(goal) is .Some(_) && scene.eph.focus_to(goal)
+    let notice = s.notice.clone()
+    ui.dispatch(mut scene, mut s, .TryAnswer { generation: expired, value: 46000 })
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert s.query.generation == current && s.query.trial is .None
+    assert s.notice == notice && scene.focused() == goal
+    assert question_test_table(s) is .Some(a) && a.current == 42000 && a.nearest == [38000i64, 46000]
+    ui.dispatch(mut scene, mut s, .TryAnswer { generation: current, value: 46000 })
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert s.query.preview_value == .Some(46000)
+    assert scene.focused() == panel.child("return ${s.query.generation}")
+}

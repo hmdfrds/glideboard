@@ -7,7 +7,7 @@ priv fn drag_proof_event(mut window: ui.Window, mut scene: ui.Scene<Msg>, mut s:
                       kind: u32, y: f32, t_ns: u64) -> bool needs { ui.WindowHost } {
     let ev = ui.engine.HostEvent { kind, mods: 0u32, a: 2560, b: (16.0 * y).to_i32(), t_ns }
     if !window.route_event(ev, mut scene, mut s) { return false }
-    Desktop.after_input(mut s, mut scene, false)
+    Desktop.after_input(mut s, mut scene, .Ordinary)
     let frame = scene.step_host(s, mut window)
     let _ = window.present(mut scene, frame, scene.wants_frame())
     // Down may be visually neutral. The intermediate frame must reach the surface.
