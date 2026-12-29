@@ -15,7 +15,7 @@ test "the four numbers of a plot follow its scales at both widths and in both th
                 let _ = scene.step(s, mut shell, ui.OutlineText {})
                 let id = ui.key("root").child("scroll").child("figure").child("frame 0")
                 let .Some(r) = scene.rect_of(id) else { assert false; return }
-                let .Some(plot) = glide.plot_axes(o.frames[0], (r.w - 28.0).to_u64(), 352) else { assert false; return }
+                let .Some(plot) = glide.plot_axes(s.o.frames[0], (r.w - 28.0).to_u64(), 352) else { assert false; return }
                 let (left, top) = (r.x + 14.0 + plot.left.to_f32(), r.y + 14.0)
                 let factor = plot.factor.to_f32()
                 let words = ["0 min", "$high min", "0 m", "5 m"]
