@@ -39,8 +39,17 @@ test "compare on demand then restore the held value independently of the declare
     assert question_test_table(s) is .Some(a) && a.nearest == [38000i64, 46000]
     assert s.query.trial is .Some(t) && t.caption() == "Ribbon at 46 m." && t.pick.key == "park"
     assert s.o.caption() == "Ribbon at 42 m." && s.notice.contains("Return restores 42 m.")
+    let scene = ui.Scene.new<Msg>(960.0, 2400.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let art = ui.key("root").child("scroll").child("prints").child("picture 0").child("art")
+    assert image_name(scene, art).starts_with("Preview. Frame 1 of 1. Ribbon at 46 m.")
     let token = s.query.generation
     return_to_input(mut s, token)
+    scene.invalidate()
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert image_name(scene, art).starts_with("Frame 1 of 1. Ribbon at 42 m.")
     assert s.query.trial is .None && s.o.caption() == "Ribbon at 42 m."
     assert !try_nearest(mut s, token, 46000)
     let now = s.query.generation

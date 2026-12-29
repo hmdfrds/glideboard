@@ -27,17 +27,21 @@ priv fn next_key(o: glide.Observations, forward: bool) -> str {
     o.table.rows[n].key.clone()
 }
 
-priv fn current_words(o: glide.Observations) -> str {
+/// The reading of the selected row. For one frame, only its own axes belong to it.
+priv fn current_words(o: glide.Observations, only: Option<u64> = .None) -> str {
     let .Some(i) = o.table.row(o.pick.key) else { return "" }
     let details = glide.row_details(o.table, i) ?? return ""
     let out = "Selected ${o.pick.key}, row ${i + 1} of ${o.table.rows.len()}. $details. ${o.caption()}"
-    for frame in o.frames {
-        if frame.plot is .Some(axes) {
+    for n in 0..o.frames.len() {
+        if only is .Some(own) && own != n { continue }
+        if o.frames[n].plot is .Some(axes) {
             let x = glide.axis_reading(o.table, axes.x, true) ?? return ""
             let y = glide.axis_reading(o.table, axes.y, false) ?? return ""
             out.push(" Plot. $x. $y.")
         }
     }
+    // Only a plot has notices. An illustration beside it must not claim them.
+    if only is .Some(own) && o.frames[own].plot is .None { return out }
     for item in o.notices {
         if item.keys.contains(o.pick.key) { out.push(" ${item.message}.") }
     }
