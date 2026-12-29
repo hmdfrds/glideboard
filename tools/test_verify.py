@@ -22,6 +22,7 @@ RULERS = "PASS  Journey scales, keyed readings, paint origins, contrast and prin
 ATLAS = "PASS  Five atlas edits, both themes, source traces and wrong answers.\n"
 ACCOUNTS = "PASS  340 commands, two accounts, 184 altered prints and the borrowed sky.\n"
 PREVIEWS = "PASS  59 commands, startup previews, printed scale, missing and incomplete questions.\n"
+INDIGO = "PASS  207 commands, two seam drawings, three editions and 112 altered prints.\n"
 QUESTIONS = "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.\n"
 EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 
@@ -43,7 +44,7 @@ REQUIRED = {
     "models": [("check_sampling", CLI), ("check_mechanism", CLI), ("check_sampling_view", VIEW, CLI),
                ("check_conditions", CLI), ("check_branches_view", VIEW, CLI),
                ("check_accounts", VIEW, CLI),
-               ("check_questions", CLI), ("check_question_view", VIEW, CLI)],
+               ("check_questions", CLI), ("check_question_view", VIEW, CLI), ("check_indigo", VIEW, CLI)],
     "store": [("check_store", STORE), ("check_session", STORE, CLI), ("check_recovery", STORE)],
 }
 EXPECTED_PLAN = {name: ["check", *(step[0] for step in steps)] for name, steps in REQUIRED.items()}
@@ -90,7 +91,7 @@ class Verification(unittest.TestCase):
             default = UNIT if name.startswith("test_") else "PASS  fixture\n"
             known = {"check_mechanism": CRANK + LANTERN, "check_cli_parity": EXPORTS,
                      "check_rulers": RULERS, "check_atlas": ATLAS, "check_accounts": ACCOUNTS,
-                     "check_questions": QUESTIONS, "check_question_view": PREVIEWS}
+                     "check_questions": QUESTIONS, "check_question_view": PREVIEWS, "check_indigo": INDIGO}
             text = self.reports.get(name, known.get(name, default))
         else:
             text = self.banner if args == ["blood", "--version"] else self.report if args == ["blood", "test"] else ""
@@ -198,6 +199,11 @@ class Verification(unittest.TestCase):
             ("models", "check_question_view", "PASS  fixture"),
             ("models", "check_question_view", PREVIEWS.replace("59 ", "58 ")),
             ("models", "check_question_view", PREVIEWS * 2),
+            ("models", "check_indigo", ""),
+            ("models", "check_indigo", "PASS  fixture"),
+            ("models", "check_indigo", INDIGO.replace("207 ", "206 ")),
+            ("models", "check_indigo", INDIGO.replace("112 ", "111 ")),
+            ("models", "check_indigo", INDIGO * 2),
             ("models", "check_questions", ""),
             ("models", "check_questions", "PASS  fixture"),
             ("models", "check_questions", QUESTIONS.replace("26 printed", "25 printed")),
@@ -233,6 +239,7 @@ class Verification(unittest.TestCase):
         verify.confirm_client("check_accounts", ACCOUNTS)
         verify.confirm_client("check_questions", QUESTIONS)
         verify.confirm_client("check_question_view", PREVIEWS)
+        verify.confirm_client("check_indigo", INDIGO)
         verify.confirm_client("check_reuse", "same paths\nmore detail\nPASS  fixture\n")
 
     def test_temporary_revision_change_stops_at_the_build(self):

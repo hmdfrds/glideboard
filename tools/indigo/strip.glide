@@ -1,0 +1,58 @@
+glide trial 1
+rows cloth(low cm?, high cm) {
+  full 38 46
+  faded _ 46
+}
+pick record from cloth at full
+drive seam = 42 cm in 38..47 cm step 1 cm
+let x = 36 + 24 * ((seam - 38 cm) / 1 cm)
+classify contact = record.low .. record.high >= seam
+
+swatch indigo = rgb(105,98,194)
+
+part edge() {
+  first = quad (0,0) (20,-7) (40,0) stroke indigo width 3
+  second = quad (40,0) (60,7) (80,0) stroke indigo width 3
+  third = quad (80,0) (100,-7) (120,0) stroke indigo width 3
+  fourth = quad (120,0) (140,7) (160,0) stroke indigo width 3
+  fifth = quad (160,0) (180,-7) (200,0) stroke indigo width 3
+  sixth = quad (200,0) (220,7) (240,0) stroke indigo width 3
+}
+
+part stitch() {
+  eye = circle (0,15) radius 7 fill ink
+  hole = circle (0,15) radius 3 fill paper
+  first = line (0,22) (0,32) stroke ink width 3
+  second = line (0,38) (0,48) stroke ink width 3
+  third = line (0,54) (0,64) stroke ink width 3
+  fourth = line (0,70) (0,80) stroke ink width 3
+  last = line (0,86) (0,96) stroke ink width 3
+  left = line (-6,99) (0,106) stroke ink width 3
+  right = line (6,99) (0,106) stroke ink width 3
+  anchor foot = (0,106)
+}
+
+frame 288 154 fill paper {
+  upper = line (20,36) (268,36) stroke ink width 2
+  lower = line (20,92) (268,92) stroke ink width 2
+  warpLeft = line (24,31) (24,97) stroke ink width 2
+  warpRight = line (264,31) (264,97) stroke ink width 2
+  topBraid = edge() at (24,46)
+  bottomBraid = edge() at (24,82)
+  scale = line (36,115) (252,115) stroke ink width 1
+  tickA = line (36,111) (36,123) stroke ink width 2
+  tickB = line (60,111) (60,119) stroke ink width 2
+  tickC = line (84,111) (84,119) stroke ink width 2
+  tickD = line (108,111) (108,119) stroke ink width 2
+  tickE = line (132,111) (132,123) stroke ink width 2
+  tickF = line (156,111) (156,119) stroke ink width 2
+  tickG = line (180,111) (180,119) stroke ink width 2
+  tickH = line (204,111) (204,119) stroke ink width 2
+  tickI = line (228,111) (228,119) stroke ink width 2
+  tickJ = line (252,111) (252,123) stroke ink width 2
+  needle = stitch() at (x,0)
+  firstMark = text "38" at (36,143) size 15 fill ink
+  plan = text "42" at (132,143) size 15 fill ink
+  finalMark = text "47" at (252,143) size 15 fill ink
+}
+say "Seam {seam}. Indigo reach has lower limit {record.low} and upper limit {record.high}. Touch counts. Follow the dashed stitch. The wavy borders decorate the cloth."
