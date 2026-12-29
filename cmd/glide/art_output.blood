@@ -284,7 +284,7 @@ priv fn write_art_details(mut w: std.json.Writer, source: str, c: glide.Composit
 /// A focused result keeps the document and frame counts, so callers can
 /// distinguish a single returned item from a single-item drawing.
 priv fn art_inspection(source: str, c: glide.Composition, full: bool, frame: u64 = 0, path: str = "",
-                       query: Option<Query> = .None, paints: Vec<PaintUse> = []) -> Option<str> {
+                       query: Option<Query> = .None, paints: PaintTrace = PaintTrace {}) -> Option<str> {
     if !c.matches_source(source) || c.frames.len() > glide.MAX_ART_FRAMES ||
        c.swatches.len() > glide.MAX_SWATCHES || c.words.len() == 0 || c.words.len() > glide.MAX_ITEMS ||
        frame > c.frames.len() || (frame == 0) != (path == "") ||
@@ -324,7 +324,7 @@ priv fn art_inspection(source: str, c: glide.Composition, full: bool, frame: u64
     }
     w.end_array()
     let sites = paint_sites(source, c, frame, path, paints) ?? return .None
-    if sites.len() > 0 { write_paint_scope(mut w, source, frame, path, sites, paints) }
+    if sites.len() > 0 { write_paint_scope(mut w, source, frame, path, sites, paints.marks) }
     w.end_object()
     .Some(w.finish())
 }

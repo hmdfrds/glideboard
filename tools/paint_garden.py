@@ -15,6 +15,11 @@ def _replace(data, old, new):
     return data.replace(old, new)
 
 
+def _themes(sheets):
+    assert set(sheets) == {"light", "dark"}, "missing theme"
+    assert sheets["light"] != sheets["dark"], "duplicate print"
+
+
 def _prints(run, data):
     reader, report = run.open(data)
     sheets = {}
@@ -22,6 +27,7 @@ def _prints(run, data):
         svg = run.render(data, theme)
         page(svg, report, 960, theme)
         sheets[theme] = svg
+    _themes(sheets)
     return reader, report, sheets
 
 
@@ -126,6 +132,9 @@ def prints(run, source, written, supplied, left, strokes):
     assert written == _replace(source, LEFT_STROKE + b"tint", LEFT_STROKE + b"moss")
     assert supplied == _replace(source, b"bloom(10,rose,", b"bloom(10,moss,")
     original = _prints(run, source)
+    light = original[2]["light"]
+    reject("missing theme", _themes, {"light": light})
+    reject("duplicate print", _themes, {"light": light, "dark": light})
     _delta(original, _prints(run, written), left, "moss")
     _delta(original, _prints(run, supplied), strokes, "moss")
 
@@ -134,7 +143,11 @@ def prints(run, source, written, supplied, left, strokes):
     local = _replace(shared, LEFT_STROKE + b"tint", LEFT_STROKE + b"rose")
     fewer = [p for p in strokes if p not in left]
     assert len(fewer) == 50
-    first, changed, after = _rose(run, shared, left, strokes, False)
+    # Remove the equal local override before changing its supplier. Also
+    # try the reverse order below, with the longer word already in place.
+    forwarded = _replace(local, LEFT_STROKE + b"rose", LEFT_STROKE + b"tint")
+    assert forwarded == shared
+    first, changed, after = _rose(run, forwarded, left, strokes, False)
     second, altered, _ = _rose(run, local, left, fewer, True)
     assert first == second
     restored = _replace(altered, LEFT_STROKE + b"rose", LEFT_STROKE + b"tint")

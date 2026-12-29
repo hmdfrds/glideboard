@@ -145,6 +145,38 @@ test "two identical words in one call must still have two argument positions" {
     assert art_inspection(src, bad, true, 1, "both.west", .None, proof) is .None
 }
 
+test "a parent cannot borrow a matching origin while the focused mark stays unchanged" {
+    let src = "glide trial 1\npart lamp(tone paint) {\n dot = circle (0,0) radius 1 fill tone\n}\n"
+    src.push("part pair(a paint,b paint) {\n west = lamp(a) at (3,5)\n east = lamp(b) at (7,5)\n}\n")
+    src.push("frame 10 10 fill paper {\n both = pair(teal,teal)\n}\nsay \"Pair.\"")
+    let c = glide.compose(src, glide.RowPick {})
+    if !c.ok() || c.frames[0].instances.len() != 3 { assert false; return }
+    let path = "both.west.dot"
+    let proof = paint_trace(c, 1, path)
+    let .Some(raw) = art_inspection(src, c, true, 1, path, .None, proof) else { assert false; return }
+    assert art_reading(src, c, 1, path, .None, proof) is .Some(_)
+    let site = std.json.Value.parse(raw)?.get("paint_scope")?.get("sites")?.at(1)?
+    assert site.get("span")?.get("start")?.as_u64() == .Some(src.find("teal,teal")?)
+    assert site.get("readers")?.len() == 1
+    assert art_inspection(src, c, true, 1, "both.east.dot", .None, proof) is .None
+    // Substitute just the two matching origin fields, first at the outer
+    // call and then at the call that forwards a. All local spans stay put.
+    let calls = c.frames[0].instances
+    if calls[0].arguments.len() != 2 || calls[1].arguments.len() != 1 { assert false; return }
+    let other = calls[0].arguments[1].origin
+    for i in 0..2u64 {
+        let bad = c.clone()
+        let .Paint(ink) = calls[i].arguments[0].value else { assert false; return }
+        assert ink.origin != other
+        bad.frames[0].instances[i].arguments[0].origin = other
+        bad.frames[0].instances[i].arguments[0].value = .Paint(glide.ArtInk {
+            span: ink.span, name: ink.name.clone(), rgb: ink.rgb, origin: other
+        })
+        assert art_inspection(src, bad, true, 1, path, .None, proof) is .None
+        assert art_reading(src, bad, 1, path, .None, proof) is .None
+    }
+}
+
 test "an identical paint argument in the unchosen arm stays outside this call" {
     let src = "glide trial 1\ndrive x = 1 in 0..1 step 1\ntest on = x == 1\n"
     src.push("part lamp(tone paint) {\n dot = circle (5,5) radius 2 fill tone\n}\n")
@@ -158,4 +190,25 @@ test "an identical paint argument in the unchosen arm stays outside this call" {
     let bad = c.clone()
     bad.frames[0].instances[0].arguments = other.frames[0].instances[0].arguments.clone()
     assert art_inspection(src, bad, true, 1, "bulb.dot", .None, proof) is .None
+}
+
+test "a full chain of paint parameters keeps the last of eight identical words" {
+    let params = "a paint,b paint,c paint,d paint,e paint,f paint,g paint,h paint"
+    let src = "glide trial 1\npart p1($params) {\n dot = circle (5,5) radius 1 fill h\n}\n"
+    let path = "root"
+    let depth = glide.MAX_ART_DEPTH
+    for n in 2..(depth + 1) {
+        let previous = n - 1
+        src.push("part p$n($params) {\n link = p$previous(a,b,c,d,e,f,g,h)\n}\n")
+        path.push(".link")
+    }
+    path.push(".dot")
+    src.push("frame 10 10 fill paper {\n root = p$depth(teal,teal,teal,teal,teal,teal,teal,teal)\n}\nsay \"Layers.\"")
+    let c = glide.compose(src, glide.RowPick {})
+    assert c.ok()
+    let proof = paint_trace(c, 1, path)
+    assert proof.bindings.len() == depth * glide.MAX_PARAMS
+    let .Some(raw) = art_inspection(src, c, true, 1, path, .None, proof) else { assert false; return }
+    let origin = std.json.Value.parse(raw)?.get("paint_scope")?.get("sites")?.at(1)?
+    assert origin.get("span")?.get("start")?.as_u64() == .Some(src.find("teal)")?)
 }

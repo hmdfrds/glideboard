@@ -42,3 +42,5 @@ The lists omit intermediate arguments and the RGB declaration. A later `ink` mar
 In a copy, try `bloom(10,rose,peach,rose)`. The first `rose` supplies 60 strokes. The second supplies only the halo and eye. Grouping marks by spelling or RGB would combine the two.
 
 A client can scan the full inspection for matching `ink.span` or `ink.origin` ranges. The [paint check](../tools/check_paint_scope.py) uses that approach to check the focused answer. Glide computes the lists only for the requested mark, so a full inspection never repeats one long list on every petal. Revisit that choice if readers need to compare many marks in one request.
+
+The CLI expands the drawing once. Before printing, it checks the mark order, paint ranges and the focused call chain against that expansion. This catches an argument borrowed from a neighbouring call during formatting. An error in the expansion itself needs a different check, such as replacing one word in a copy and inspecting the changed marks.

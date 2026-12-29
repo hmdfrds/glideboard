@@ -62,6 +62,11 @@ def expect_scope(data, full, frame, path, focused):
     assert focused["paint_scope"] == expected["paint_scope"], "wrong readers"
 
 
+def trial_error(reply):
+    assert reply["schema"] == SCHEMA, "wrong error schema"
+    assert set(reply) == {"schema", "ok", "diagnostics"}, "partial paint reply"
+
+
 class PaintClient(Client):
     def __init__(self, cli, folder):
         super().__init__(cli, folder)
@@ -71,6 +76,12 @@ class PaintClient(Client):
         self.at = self.flags["--at"]
         self.paint = self.at["paint_scope"]
         assert self.paint["collection"] in self.at["path_collections"]
+
+    def invoke(self, verb, *args, source=None, error=None):
+        reply = super().invoke(verb, *args, source=source, error=error)
+        if error:
+            trial_error(reply)
+        return reply
 
     def render(self, data, theme):
         flags = self.reader["commands"]["render"]["flags"]
@@ -128,7 +139,9 @@ def garden(run):
     prints(run, data, substitute(data, token, "moss"), substitute(data, origin, "moss"), left, strokes)
     for path in ("flower", "flower.leaf[1].tip"):
         assert "paint_scope" not in run.at_path(data, 2, path)
-    run.at_path(data, 2, "flower.leaf[10].outerLeft", error="unknown_occurrence")
+    missing = run.at_path(data, 2, "flower.leaf[10].outerLeft", error="unknown_occurrence")
+    reject("wrong error schema", trial_error, dict(missing, schema="glide/1"))
+    reject("partial paint reply", trial_error, dict(missing, readers=[]))
     assert run.invoke("inspect", source=data) == original and file.read_bytes() == data
 
 

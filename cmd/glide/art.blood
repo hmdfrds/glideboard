@@ -12,7 +12,7 @@ priv fn has_occurrence(c: glide.Composition, frame: u64, path: str) -> bool {
 }
 
 priv fn art_reading(source: str, c: glide.Composition, frame: u64, path: str,
-                    query: Option<Query> = .None, paints: Vec<PaintUse> = []) -> Option<str> {
+                    query: Option<Query> = .None, paints: PaintTrace = PaintTrace {}) -> Option<str> {
     if !c.matches_source(source) { return .None }
     let out = "Composition  •  ${c.frames.len()} frames\n"
     if c.pick.name != "" {
@@ -73,7 +73,7 @@ priv fn art_reading(source: str, c: glide.Composition, frame: u64, path: str,
         }
     }
     let sites = paint_sites(source, c, frame, path, paints) ?? return .None
-    if sites.len() > 0 { out.push(paint_reading(source, sites, paints)) }
+    if sites.len() > 0 { out.push(paint_reading(source, sites, paints.marks)) }
     .Some(out)
 }
 
