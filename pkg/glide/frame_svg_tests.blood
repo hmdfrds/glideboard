@@ -89,8 +89,9 @@ test "a frame must cover at least one display unit on each axis after fitting" {
 
 test "a single plot keeps its scale, coincident keys and every value without painting a table" {
     let source = lock_data().replace("wait 4", "wait 5").replace("Upper open", "<Open> & clear")
-    // Two lines of 14 with 8 below each take 44 from the box.
-    let box = FrameBox { number: 2, width: 400, height: 280 }
+    // Two lines of 14 with 8 below each take 44 from the height and the
+    // numbers 28. Beside the plot the numbers take 41 and 22.
+    let box = FrameBox { number: 2, width: 389, height: 308 }
     for key in ["wait", "go"] {
         let o = observe(source, follow(key))
         assert o.ok() && o.notices.len() == 1
@@ -98,16 +99,18 @@ test "a single plot keeps its scale, coincident keys and every value without pai
         assert result.ok()
         let page = result.svg
         assert page.contains("id=\"frame-2\"") && page.contains("url(#clip-1)")
-        assert page.contains("translate(45 8)") && page.contains("scale(1)")
+        assert page.contains("translate(49 8)") && page.contains("scale(1)")
         assert page.contains("id=\"mark-1-dot-wait\"") && page.contains("id=\"mark-1-dot-go\"")
         assert std.text.count(page, "id=\"selected-") == 1
         assert page.contains("id=\"selected-1-$key\" transform=\"translate(290 46)\"")
-        assert page.contains("<g id=\"scale-2\" transform=\"translate(0 236)\">")
+        assert page.contains("<g id=\"scale-2\" transform=\"translate(0 264)\">")
         for line in ["time  0 to 5 min  ·  left to right", "level  0 to 5 m  ·  bottom to top"] {
             // Once for the eye and once in the description.
             assert page.contains(">$line</text>") && std.text.count(page, line) == 2
         }
-        assert std.text.count(page, "<text ") == 2 && !page.contains("mark-0-water") && !page.contains("<Open>")
+        assert page.contains("<text x=\"20\" y=\"244\" font-size=\"12\" text-anchor=\"middle\"")
+        for number in ["0 min", "5 min", "0 m", "5 m"] { assert page.contains(">$number</text>") }
+        assert std.text.count(page, "<text ") == 6 && !page.contains("mark-0-water") && !page.contains("<Open>")
         let other = if key == "go" { "wait" } else { "go" }
         assert page.contains("Selected · $key · time = 5 min") && page.contains("$other · time = 5 min")
         assert page.contains("enter · time = 0 min") && page.contains("shut · time = 1 min")
@@ -122,25 +125,31 @@ test "an omitted reading keeps the plot margin and leaves the other drawing at f
     assert boat.ok() && boat.svg.contains("id=\"mark-0-boat\"") && boat.svg.contains("translate(0 29)")
     // The other drawing has no point to omit and none to read.
     assert o.notices.len() == 1 && !boat.svg.contains(o.notices[0].message) && !boat.svg.contains("go · time")
-    let plot = rows_frame_svg(o, false, FrameBox { number: 2, width: 400, height: 280 })
+    let plot = rows_frame_svg(o, false, FrameBox { number: 2, width: 389, height: 308 })
     assert plot.svg.contains(o.notices[0].message)
-    assert plot.ok() && plot.svg.contains("translate(45 8)") && plot.svg.contains("6 min")
+    assert plot.ok() && plot.svg.contains("translate(49 8)") && plot.svg.contains("6 min")
     assert !plot.svg.contains("mark-1-dot-wait") && !plot.svg.contains("id=\"selected-")
 }
 
 test "a plot needs room for its scale, its ring and one point of drawing" {
     let o = observe(lock_data(), follow("go"))
-    let box = FrameBox { number: 2, width: 400, height: 236 }
+    let box = FrameBox { number: 2, width: 400, height: 264 }
     let small = rows_frame_svg(o, false, box)
-    // 192 are left above the scale and 176 of them inside the margins.
-    assert small.ok() && small.svg.contains("translate(76 8)") && small.svg.contains("scale(0.8)")
-    assert small.svg.contains("translate(0 192)")
-    // At 155 wide each line breaks in two. The four take 88 of the height.
-    let narrow = rows_frame_svg(o, false, FrameBox { number: 2, width: 171, height: 214 })
-    assert narrow.ok() && narrow.svg.contains("translate(8 8)") && narrow.svg.contains("scale(0.5)")
-    assert narrow.svg.contains("<g id=\"scale-2\" transform=\"translate(0 126)\">")
+    // 220 are left above the words, 204 inside the margins and 176 above the numbers.
+    assert small.ok() && small.svg.contains("translate(85.5 8)") && small.svg.contains("scale(0.8)")
+    assert small.svg.contains("translate(0 220)")
+    // At 218 wide each line breaks in two. The four take 88 of the height.
+    let narrow = rows_frame_svg(o, false, FrameBox { number: 2, width: 234, height: 242 })
+    assert narrow.ok() && narrow.svg.contains("translate(49 8)") && narrow.svg.contains("scale(0.5)")
+    assert narrow.svg.contains("<g id=\"scale-2\" transform=\"translate(0 154)\">")
     assert narrow.svg.contains("y=\"80\" font-size=\"14\"")
-    // One point of drawing, 8 above and below it and 44 for the scale.
+    // The numbers under the plot need 47 between their centres, 270 apart in
+    // a drawing 220 high. With 38 of height they collide and the words stay.
+    let last = rows_frame_svg(o, false, FrameBox { height: 127, ..box })
+    let words = rows_frame_svg(o, false, FrameBox { height: 126, ..box })
+    assert last.ok() && std.text.count(last.svg, "<text ") == 6
+    assert words.ok() && std.text.count(words.svg, "<text ") == 2 && words.svg.contains("scale(0.3)")
+    // One point of drawing, 8 above and below it and 44 for the words.
     assert rows_frame_svg(o, false, FrameBox { height: 61, ..box }).ok()
     for height in [1u64, 44, 60] {
         expect_frame_error(rows_frame_svg(o, false, FrameBox { height, ..box }), "render_limit")

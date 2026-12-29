@@ -6,7 +6,8 @@ pub const MIN_LABEL_SIZE: u64 = 11
 pub const MAX_LABEL_SIZE: u64 = 128
 pub const MIN_LABEL_CONTRAST: f64 = 4.5
 priv const ART_GAP: u64 = 16
-priv const ART_HEIGHT: u64 = 540
+/// The tallest drawing on a page. A host without a limit of its own uses it too.
+pub const ART_HEIGHT: u64 = 540
 
 @derive(Copy)
 pub struct ArtBox { left: f64, top: f64, width: f64, height: f64 }
@@ -85,6 +86,18 @@ priv fn fit_size(fw: f64, fh: f64, width: u64, height: u64, count: u64) -> Optio
         if projected_w < 1.0 || projected_h < 1.0 { return .None }
         .Some(PrintSize { width: projected_w, height: projected_h, factor })
     }
+}
+
+/// One drawing inside a fixed room, for a frame and for a plot with numbers.
+priv fn projected_size(width: f64, height: f64, room: u64, ceiling: u64) -> Option<PrintSize> {
+    let size = fit_size(width, height, room, ceiling, 1) ?? return .None
+    // Project the exact clip only once. A rounded scale multiplied back
+    // by its input can put the leading edge just outside the box.
+    if size.exact is .Some(q) {
+        size.width = (q.numerator * q.w).to_f64() / q.denominator.to_f64()
+        size.height = (q.numerator * q.h).to_f64() / q.denominator.to_f64()
+    }
+    .Some(size)
 }
 
 /// Look up literals at their declaration. A changed snapshot cannot put

@@ -104,10 +104,9 @@ test "the canvas is passive and a named list choice returns to the drawing" {
         let scroll = ui.key("root").child("scroll")
         let id = scroll.child("figure").child("frame 0")
         let .Some(rect) = scene.rect_of(id) else { assert false; return }
-        let canvas = sample_canvas(s.o.frames[0])
-        let .Some(area) = fit(canvas, rect.w, 380.0) else { assert false; return }
-        let x = rect.x + area.x + 10.0 * area.zoom
-        let y = rect.y + area.y + 74.0 * area.zoom
+        let .Some(axes) = glide.plot_axes(s.o.frames[0], (rect.w - 28.0).to_u64(), 352) else { assert false; return }
+        let x = rect.x + 14.0 + (axes.left + 10.0 * axes.factor).to_f32()
+        let y = rect.y + 14.0 + (74.0 * axes.factor).to_f32()
         row_event(mut s, mut scene, mut shell, .Down { x, y })
         row_event(mut s, mut scene, mut shell, .Up { x, y })
         assert s.o.pick.key == "wait"

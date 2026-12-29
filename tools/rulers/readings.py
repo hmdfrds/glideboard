@@ -3,11 +3,16 @@
 from copy import deepcopy
 from math import isclose
 
-from check_rows_svg import check_readings, check_samples, check_selection, transform
+from check_rows_svg import check_ends, check_readings, check_samples, check_selection, transform
 from check_svg import NS, ROLES, page
 
 from .bars import bar_marks, measure
 from .cells import reference
+
+
+# "24 min" is 51 wide. With the gap of 12 it takes 63 on the left, and half of it 26 on the right.
+PLOT_LEFT = 24 + 63
+PLOT_FACTOR = (272 - 63 - 26) / 240
 
 
 def visible_text(root, theme):
@@ -85,11 +90,11 @@ def axis_text(root, plot):
 
 
 def placement(frame, start):
-    # The stacked 320-wide view has a 24-unit margin, 136 units for the
-    # first drawing and 13 + 12 between the two drawings.
-    assert transform(frame, "translate", 2) == (24, start + 136 + 13 + 12), "plot placement"
+    # The stacked 320-wide view has 136 units for the first drawing and
+    # 13 + 12 between the two drawings.
+    assert transform(frame, "translate", 2) == (PLOT_LEFT, start + 136 + 13 + 12), "plot placement"
     factor, = transform(frame.find(f"{NS}g/{NS}g"), "scale", 1)
-    assert isclose(factor, 272 / 240)
+    assert isclose(factor, PLOT_FACTOR)
 
 
 def source_controls(run, report, omitted):
@@ -171,6 +176,7 @@ def reading(run, data, key, minutes, lengths, omitted=False):
         first, frame = root.findall(NS + "g")
         start = transform(first, "translate", 2)[1]
         placement(frame, start)
+        check_ends(frame, plot, 24, 272)
         check_samples(frame, plot, 1, items, theme)
         check_selection(frame, plot, 1, None if omitted else key, items, theme)
         if omitted:
@@ -181,14 +187,14 @@ def reading(run, data, key, minutes, lengths, omitted=False):
             assert "mark-1-visit-dusk" not in items and message in description
             assert message in "".join(t.text for t in labels if t.get("font-size") == "16")
         else:
-            # The plot is 240 units wide, placed in a 272-unit column. Check
+            # The plot is 240 units wide and the numbers leave 183 to it. Check
             # against the authored scales independently of the inspected dot.
-            centre = ((20 + 200 * minutes / 24) * 272 / 240, 79 * 272 / 240)
+            centre = ((20 + 200 * minutes / 24) * PLOT_FACTOR, 79 * PLOT_FACTOR)
             ring = items[f"selected-1-{key}"]
             check_ring(ring, centre)
             if key == "noon":
                 wrong = deepcopy(ring)
-                wrong.set("transform", f"translate({170 * 272 / 240} {centre[1]})")
+                wrong.set("transform", f"translate({170 * PLOT_FACTOR} {centre[1]})")
                 run.broken(check_ring, "ring centre", wrong, centre)
 
         full = int(root.get("height"))
@@ -223,5 +229,5 @@ def check(run, journey):
         data = high.replace(b"dusk 18 ", f"dusk {value} ".encode())
         reading(run, data, "dusk", value, (value * 4, 48), omitted=value == 25)
     _, short, full = dusk[1][0]
-    assert (short, full) == (162, 1028)
+    assert (short, full) == (162, 1011)
     print(f"Market at 320 wide: full page {full}, proposed summary {short}.")

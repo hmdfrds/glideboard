@@ -8,6 +8,9 @@ from .cells import cell, reference
 
 
 SLOTS = {320: (272, 272), 408: (360, 360), 787: (739, 739), 788: (358, 358), 789: (358, 359), 790: (359, 359)}
+# The numbers beside the plot of the original pair take 89 of the 717 that two drawings share.
+# A split pair has none, since one end of its plot lies outside of the frame.
+NUMBERED = (314, 314)
 
 
 def bar_marks(data, report, key, values, separate=False, unit="min"):
@@ -26,12 +29,12 @@ def bar_marks(data, report, key, values, separate=False, unit="min"):
     return result
 
 
-def measure(root, width, theme, marks, lengths, tall=False):
+def measure(root, width, theme, marks, lengths, tall=False, widths=None):
     assert "transform" not in root.attrib
     frames = [g for g in root.findall(NS + "g") if g.find(NS + "defs") is not None]
     (x, y), (u, v) = [transform(frame, "translate", 2) for frame in frames]
     assert abs(x - 24) < 1e-8
-    widths = (360, 216) if tall else SLOTS[width]
+    widths = widths or ((360, 216) if tall else SLOTS[width])
     heights = (180, 540) if tall else (widths[0] / 2, widths[1] / 2)
     bar_frames = {i for i, _ in marks}
     if 1 in bar_frames:
@@ -77,7 +80,8 @@ def measure(root, width, theme, marks, lengths, tall=False):
 
 
 def check(run, journey):
-    def compare(data, lengths, key="dusk", values=(18, 12), *, separate=True, width=408, unit="min", tall=False):
+    def compare(data, lengths, key="dusk", values=(18, 12), *, separate=True, width=408, unit="min", tall=False,
+                widths=None):
         pick = "--pick", "pair", key
         report = run.inspect(data, *pick)
         assert not report["notices"]
@@ -87,7 +91,7 @@ def check(run, journey):
             assert root.findtext(NS + "title") == f"journeys · pair = {key}"
             lines = root.findall(f"{NS}text[@font-size='18']")
             assert "".join(t.text for t in lines) == report["caption"]
-            groups = measure(root, width, theme, marks, lengths, tall)
+            groups = measure(root, width, theme, marks, lengths, tall, widths)
             if separate and width == 789:
                 # Keep the correct raw rectangle but reuse the previous page's transform.
                 groups["parkBar"].set("transform", f"scale({358 / 240})")
@@ -141,4 +145,4 @@ def check(run, journey):
     for width in (787, 788, 789, 790):
         left, right = SLOTS[width]
         compare(split, (left / 4, right * 17.999 / 72), *close, width=width)
-    compare(journey, (89.5, 358 * 17.999 / 72), *close, separate=False, width=789)
+    compare(journey, (314 / 4, 314 * 17.999 / 72), *close, separate=False, width=789, widths=NUMBERED)
