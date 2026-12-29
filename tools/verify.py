@@ -82,7 +82,7 @@ def native_count(report):
 
 EXACT_REPORTS = {
     "check_cli_parity": "PASS  Three CLI exports matched and the changed lock was rejected.",
-    "check_single_frame": "PASS  72 candidate calls for frame identity, fitting, readings and refusals.",
+    "check_single_frame": "PASS  84 candidate calls for frame identity, fitting, readings and refusals.",
     "check_rulers": "PASS  Journey scales, keyed readings, paint origins, contrast and print legends.",
     "check_atlas": "PASS  Five atlas edits, both themes, source traces and wrong answers.",
     "check_accounts": "PASS  340 commands, two accounts, 184 altered prints and the borrowed sky.",

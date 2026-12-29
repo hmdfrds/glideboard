@@ -24,7 +24,7 @@ For direct length comparisons, use one frame with a common zero, direction, unit
 | Same spans, Park now covers 0–36 min | 90 | 60 | Five units per minute again, with different maxima. |
 | Two stacked frames, second height changed from 120 to 600 | 90 | 36 | The height limit reduces the second frame’s width to 216. |
 
-The second frame also carries the plot. In the split comparison its horizontal scale extends to 30 minutes at coordinate 270, outside the 240-unit frame. This keeps the same point positions as 24 minutes at 220. Use the written axis range for that view. The bars use their own scales. The original common-frame example keeps both plot endpoints inside.
+The second frame also carries the plot. In the split comparison its horizontal scale extends to 30 minutes at coordinate 270, outside the 240-unit frame. This keeps the same point positions as 24 minutes at 220. Use the written axis range for that view. The bars use their own scales. The original common-frame example keeps both plot endpoints inside, so its plot has [numbers at the ends](plot-axes.md) and is narrower.
 
 The [geometry checks](../tools/rulers/bars.py) also compare 50 and 100 with two different maxima. Both can yield 60. Changing the second span or domain restores 60 and 120. Changing Park’s column **and** its scales to centimetres gives a valid drawing but the two lengths no longer compare travel times. Changing only the bar scale gives a unit error.
 
@@ -51,7 +51,7 @@ The [selection check](../tools/rulers/readings.py) goes from dusk to noon and ba
 
 Extend just the bar scale to 30 min. At 24 minutes the River bar takes 96 drawing units. At 25 it takes 100. Park stays at 48. Each length is multiplied by 272/360 on the page. The plot still stops at 24. At 25 the selected dot and ring disappear. The key and reading remain and the notice identifies the River cell. At 24 the point returns.
 
-The CLI prints a complete SVG for the requested width. It takes no height argument. At width 320 the dusk page is 1,028 units high. Its heading and reading would need 162 with both margins. A 161-unit host would lose the bottom margin.
+The CLI prints a complete SVG for the requested width. It takes no height argument. At width 320 the dusk page is 1,011 units high. Its heading and reading would need 162 with both margins. A 161-unit host would lose the bottom margin.
 
 For a **proposed** short host, compare the available height with the full SVG, including axes, notes and all rows. If only the existing title, selected key and caption fit, keep those lines together with their margins. One point below that limit, use the full text reading in a scrollable view. With an omission notice, prefer the full text over a summary that would lose the notice. This choice assumes the job is to read the selected pair. A task that needs the whole table still needs the full view.
 

@@ -10,6 +10,7 @@ import tempfile
 import zlib
 
 sys.dont_write_bytecode = True
+from check_rows_svg import end_numbers, number_bands
 from check_view import png_size
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "observations"
@@ -99,7 +100,35 @@ def small_rim(seam, outside):
     return 1 - seam > .65 and outside > seam + .15
 
 
-def check_pixels(raw, report, dark=False, vacant=None, on_ink=None):
+def number_patch(pixel, x, y, width, paper, ink):
+    """Ink coverage in the 16 pixel line of one centred number."""
+    delta = [i - p for p, i in zip(paper, ink)]
+    norm = sum(d * d for d in delta)
+    left, top = round(x - width / 2), round(y - 8)
+    return [[sum((c - p) * d for c, p, d in zip(pixel(px, py), paper, delta)) / norm
+             for px in range(left, left + width)] for py in range(top, top + 16)]
+
+
+def ink_span(patch):
+    """First and last inked column, then first and last inked line. None for an empty place."""
+    columns = [i for i in range(len(patch[0])) if max(row[i] for row in patch) > .4]
+    lines = [i for i, row in enumerate(patch) if max(row) > .4]
+    return (columns[0], columns[-1], lines[0], lines[-1]) if columns else None
+
+
+def readable_number(patch):
+    """The glyphs fill half of the estimated text or more and stand in the middle of its place."""
+    span = ink_span(patch)
+    if not span:
+        return False
+    left, right, top, bottom = span
+    width = len(patch[0])
+    # The place has one pixel of padding on each side of the estimate.
+    return (right - left + 1 >= (width - 2) / 2 and abs(left + right + 1 - width) <= 4
+            and 6 <= bottom - top <= 9 and abs(top + bottom + 1 - 16) <= 3)
+
+
+def check_pixels(raw, report, dark=False, vacant=None, on_ink=None, patches=None):
     """Project the CLI marks independently onto the viewer's split or stacked canvases."""
     art, plot = report["frames"]
     marks = {m["name"]: m for m in art["marks"]}
@@ -113,16 +142,17 @@ def check_pixels(raw, report, dark=False, vacant=None, on_ink=None):
     )
     left = (24 if width == 960 else 12) + 16 + 14  # outer, figure, frame insets
     room = width - 2 * left
+    west, east = number_bands(plot)
     if width == 960:
         room -= 40  # two frame insets and a 12 px gap
         a, b = art["width"] / art["height"], plot["width"] / plot["height"]
-        split = int(room * a / (a + b))
-        right = left + split + 40
-        u, v = split / art["width"], (room - split) / plot["width"]
-        offset = (u * art["height"] - v * plot["height"]) / 2
+        split = int((room - west - east) * a / (a + b))
+        right = left + split + 40 + west
+        u, v = split / art["width"], (room - split - west - east) / plot["width"]
+        offset = 0
     else:
-        right = left
-        u, v = room / art["width"], room / plot["width"]
+        right = left + west
+        u, v = room / art["width"], (room - west - east) / plot["width"]
         offset = u * art["height"] + 36
 
     rows = []
@@ -148,11 +178,26 @@ def check_pixels(raw, report, dark=False, vacant=None, on_ink=None):
     assert abs(len(stripe) - 2 * u * sun["radius"]) < 2.5, (context, "sun", stripe)
     top = (stripe[0] + stripe[-1] + 1) / 2 - u * sun["centre"]["y"]
     plot_top = top + offset
-    assert 0 <= plot_top < plot_top + v * plot["height"] <= height, (context, "clipped plot")
+    # The numbers under the plot end 28 below it.
+    plot_end = plot_top + v * plot["height"] + 28
+    assert 0 <= plot_top < plot_end <= height, (context, "clipped plot")
     for line in stream:
         rows.append(line)
-        if len(rows) > plot_top + v * plot["height"] + 3:
+        if len(rows) > plot_end + 3:
             break
+
+    spans = []
+    for i, (text, wide, at) in enumerate(end_numbers(plot)):
+        place = (right + v * at, plot_end - 8) if i < 2 else (right - 12 - wide / 2, plot_top + v * at)
+        patch = number_patch(pixel, *place, wide, paper, ink)
+        assert readable_number(patch), (context, text, wide, ink_span(patch), "number at its end")
+        # Neither an empty line nor half of a number may pass.
+        assert not readable_number([[0] * wide for _ in patch])
+        assert not readable_number([[0] * (wide // 2) + row[wide // 2:] for row in patch])
+        spans.append((text, wide, *ink_span(patch)))
+        if patches is not None:
+            patches.append(patch)
+    print("Number ink", context, spans)
 
     def centre(mark):
         point = mark["centre"]
@@ -188,11 +233,13 @@ def check_pixels(raw, report, dark=False, vacant=None, on_ink=None):
             assert 1 - seam > .65, (context, name, "tiny outline", seam)
         if name == on_ink:
             assert name != key and matches(x + radius + 3, y, ink)
-            if radius < 3:
-                assert small_rim(seam, outside), (context, name, "tiny point lost on ink", seam, outside)
+            if radius < 4:
+                # Too few pixels lie inside of such a small edge for the larger measure.
+                seam, outside = small_bands(pixel, x, y, radius, paper, ink)
+                assert small_rim(seam, outside), (context, name, "small point lost on ink", seam, outside)
                 for flat in (paper, ink):
                     assert not small_rim(*small_bands(lambda px, py: flat, x, y, radius, paper, ink))
-                print("Tiny point over ink", context, round(seam, 3), round(outside, 3))
+                print("Small point over ink", context, round(seam, 3), round(outside, 3))
                 continue
             bands = paper_bands(pixel, x, y, radius, paper, ink)
             assert visible_rim(bands), (context, name, "lost edge", bands)
@@ -285,12 +332,21 @@ def check(viewer, cli, folder):
             assert abs(measured - (282 - 180) * scale) < 2, (width, measured)
         check_pixels(capture(lock, width=width, theme="dark"), initial, dark=True)
 
+    # A wider range changes its own number and no other.
+    for width in (960, 320):
+        views = []
+        for data in (lock, lock.replace(b"0..5 min", b"0..6 min")):
+            views.append([])
+            check_pixels(capture(data, width=width), inspect(data), patches=views[-1])
+        assert [a == b for a, b in zip(*views)] == [True, False, True, True], width
+
     each = b"  each row in lock {"
     bed = lock.replace(each, b"  bed = rect (260,20) (305,75) fill ink\n" + each)
     on_ink = inspect(bed, *wait)
     for theme in ("light", "dark"):
         check_pixels(capture(bed, *wait, theme=theme), on_ink, dark=theme == "dark", on_ink="go")
-    for radius in (1, 6):
+    # The plot is 173 wide here. Only a radius of 8 leaves enough pixels inside the edge to measure both sides.
+    for radius in (1, 6, 8):
         variant = bed.replace(b"radius 6 fill ink select", f"radius {radius} fill moss select".encode())
         assert variant != bed
         report = inspect(variant, *wait)
