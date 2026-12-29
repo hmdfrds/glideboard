@@ -114,8 +114,12 @@ test "a pair is divided with the width and height that a single drawing really g
             assert scene.rect_of(pair) is .None
             assert scene.rect_of(figure.child("frame 1").child("axis").index(0)) is .Some(_)
         } else {
-            assert image_name(scene, pair.child("frame 0")).starts_with("Frame 1. Selected wait")
-            assert image_name(scene, pair.child("frame 1")).starts_with("Frame 2. Selected wait")
+            let first = image_name(scene, pair.child("frame 0"))
+            let second = image_name(scene, pair.child("frame 1"))
+            assert first.starts_with("Frame 1. Selected wait") && second.starts_with("Frame 2. Selected wait")
+            // The axes and the shared point belong to the plot, not to the picture beside it.
+            assert !first.contains("Plot. ") && !first.contains("share a point")
+            assert second.contains("Plot. ") && second.contains("share a point")
             assert scene.rect_of(pair.child("frame 1").child("axis").index(0)) is .None
         }
     }

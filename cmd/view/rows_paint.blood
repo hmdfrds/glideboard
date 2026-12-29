@@ -85,7 +85,7 @@ priv fn plot_frame(mut v: ui.View<Msg>, o: glide.Observations, n: u64, axes: gli
             paint_samples(mut c, frame, o.pick.key, area, night)
         }
         // Without input a canvas is in the accessibility tree only as an image.
-        v.describe_image("Frame ${n + 1}. ${current_words(o)}")
+        v.describe_image("Frame ${n + 1}. ${current_words(o, .Some(n))}")
         let style = v.style(ui.Style { font: axis_font(), color: .Some(tone(night, "ink")) })
         for i in 0..axes.ends.len() {
             let end = axes.ends[i]
@@ -119,7 +119,7 @@ priv fn sample_frame(mut v: ui.View<Msg>, o: glide.Observations, n: u64, night: 
         paint_samples(mut c, frame, o.pick.key, area, night)
     }
     // Without input a canvas is in the accessibility tree only as an image.
-    v.describe_image("Frame ${n + 1}. ${current_words(o)}")
+    v.describe_image("Frame ${n + 1}. ${current_words(o, .Some(n))}")
 }
 
 priv fn plot_key(mut v: ui.View<Msg>, o: glide.Observations, axes: glide.SamplePlot, width: f32, night: bool) {
