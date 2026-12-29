@@ -59,7 +59,8 @@ test "one input moves the water, its label and the reading, and four marks stay 
 test "doubled braces draw braces and read nothing" {
     let wanted = "{depth} {{x}}"
     let doubled = wanted.replace("{", "{{").replace("}", "}}")
-    let c = compose(rain_gauge().replace("Rain {depth}", doubled), RowPick {})
+    // Braces are wide. At size 18 these words would leave the frame.
+    let c = compose(rain_gauge().replace("Rain {depth}", doubled).replace("size 18", "size 12"), RowPick {})
     assert c.ok()
     let .Label { words, at, offset, size } = c.frames[0].marks[1].shape else { assert false; return }
     assert words_text(words) == wanted && words.len() == 1 && words[0].term is .None
