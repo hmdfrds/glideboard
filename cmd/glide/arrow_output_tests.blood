@@ -42,7 +42,8 @@ test "the full and focused readings keep the exact two references and arrow betw
     let m = marks.at(0)?
     assert m.get("path")?.as_str() == .Some("feed") && m.get("kind")?.as_str() == .Some("arrow")
     assert m.get("width")?.as_f64() == .Some(3.0)
-    for (field, x, y) in [("a", 30.0, 35.0), ("b", 210.0, 35.0), ("left", 198.0, 29.0), ("right", 198.0, 41.0)] {
+    for (field, x, y) in [("a", 30.0f64, 35.0f64), ("b", 210.0f64, 35.0f64),
+                          ("left", 198.0f64, 29.0f64), ("right", 198.0f64, 41.0f64)] {
         let point = m.get(field)?
         assert point.get("x")?.as_f64() == .Some(x) && point.get("y")?.as_f64() == .Some(y)
     }

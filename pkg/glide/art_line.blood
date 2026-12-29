@@ -151,7 +151,7 @@ priv fn parse_art_arrow(name: Token, tokens: Vec<Token>, mut at: u64, mut errors
     let (ink, width) = take_art_stroke(tokens, mut at, mut errors) ?? return .None
     if !finished(tokens, at, mut errors) { return .None }
     let statement = Span { end: tokens[at - 1].span.end, ..name.span }
-    .Some(ArtLine { name, shape: .Arrow { from, to, arrow_span, ink, width }, statement })
+    .Some(ArtLine { name: name.clone(), shape: .Arrow { from, to, arrow_span, ink, width }, statement })
 }
 
 /// A label is a short reading with a place. Braces mean here what they mean there (docs/label-values.md).

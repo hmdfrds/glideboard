@@ -42,8 +42,8 @@ test "each link adds one word in drawing order and each frame keeps the authored
 test "coincident anchors separate when only the referenced declaration moves" {
     let s = loom_pins().concat(loom_page()).concat("say \"Cloth.\"")
     let moved = s.replace("rim = (0,0)", "rim = (0,20)")
-    for (source, name, y) in [(s.clone(), "top", 35.0), (s.replace("loom.top", "loom.rim"), "rim", 35.0),
-                             (moved.clone(), "top", 35.0), (moved.replace("loom.top", "loom.rim"), "rim", 55.0)] {
+    for (source, name, y) in [(s.clone(), "top", 35.0f64), (s.replace("loom.top", "loom.rim"), "rim", 35.0f64),
+                             (moved.clone(), "top", 35.0f64), (moved.replace("loom.top", "loom.rim"), "rim", 55.0f64)] {
         let c = compose(source, RowPick {})
         assert c.ok() && c.matches_source(source) && c.words.len() == 2
         let m = c.frames[0].marks[0]
