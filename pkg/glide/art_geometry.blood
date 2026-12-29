@@ -87,14 +87,16 @@ priv fn art_geometry(spec: ArtSpec, scope: ArtScope, item: ArtLine, frame: ArtFr
             }
             (Artwork.Disc { centre: position, radius: size }, ink.clone())
         }
-        .Label { text, at, offset, size, ink } => {
+        .Label { runs, quotes, at, offset, size, ink } => {
             let anchor = resolve_art_point(spec, scope, at, frame, mut errors) ?? return .None
             let delta = model_point(spec, offset, mut errors) ?? return .None
             if art_baseline(anchor, delta, frame.width, frame.height) is .None {
                 report(mut errors, at.span, "label_position", "Keep the offset label baseline inside the frame.")
                 return .None
             }
-            (Artwork.Label { text: text.clone(), at: anchor, offset: delta, size: local_units(size) }, ink.clone())
+            let site = ReadingSite { span: quotes, label: true }
+            let words = row_words(spec.table, spec.pick, runs, scope.selected, spec.sample, .Some(site), mut errors) ?? return .None
+            (Artwork.Label { words, at: anchor, offset: delta, size: local_units(size) }, ink.clone())
         }
         _ => return .None
     }

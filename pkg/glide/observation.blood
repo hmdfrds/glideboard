@@ -103,11 +103,13 @@ pub fn Observations.matches_source(o: Observations, source: str) -> bool {
     o.ok() && r.source == source && same_rows(r, o.table, o.pick, o.initial, o.words) &&
         r.frames == o.frames && r.notices == o.notices
 }
-pub fn Observations.caption(o: Observations) -> str {
+/// The text of a reading or of a label, joined from its words.
+pub fn words_text(words: Vec<Words>) -> str {
     let text = ""
-    for word in o.words { text.push(word.text) }
+    for word in words { text.push(word.text) }
     text
 }
+pub fn Observations.caption(o: Observations) -> str { words_text(o.words) }
 
 /// Keep source names and the loop binding apart. The repeated circle, if
 /// present, is the final mark in its frame. A document has just one loop.

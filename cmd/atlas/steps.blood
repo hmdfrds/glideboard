@@ -74,14 +74,14 @@ priv fn step_page(items: Vec<Step>) -> str {
     let caption = if items.len() == 1 { "1 step. " } else { "${items.len()} steps. " }
     for i in 0..items.len() {
         let id = items[i].id
-        let title = quote(items[i].title, false)
+        let title = quote(items[i].title)
         out.push("  number$id = text \"${i + 1}\" at step${id}.centre offset (-28,6) size 16 fill ink\n")
         out.push("  title$id = text $title at step${id}.centre offset (110,6) size 16 fill ink\n")
         if i > 0 { caption.push(", ") }
         caption.push("${i + 1}. ${step_words(items[i].title)}")
     }
     caption.push(".")
-    out.push("}\nsay ${quote(caption, true)}\n")
+    out.push("}\nsay ${quote(caption)}\n")
     out
 }
 

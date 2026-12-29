@@ -1,0 +1,121 @@
+namespace glidecli
+
+priv fn gauge_pair() -> str {
+    let s = "glide trial 1\n# café\nrows tank(left cm, right cm) {\n a 4 4\n b 7 +4.000\n}\npick view from tank at a\n"
+    s.push("drive level = 4 cm in 4..7 cm step 1 cm\npart tag() {\n note = text \"Left {view.left}\" at (0,0) size 14 fill ink\n}\n")
+    s.push("frame 300 120 fill paper {\n west = tag() at (75,40)\n east = tag() at (225,40)\n")
+    s.push(" now = text \"{level}\" at (75,90) size 14 fill ink\n marks = text \"4 cm\" at (225,90) size 14 fill ink\n}\n")
+    s.push("say \"{view.left} and {level}.\"")
+    s
+}
+
+test "inspect names the cell or the term that each label reads" {
+    let src = gauge_pair()
+    let c = glide.compose(src, glide.RowPick { name: "view", key: "b" })
+    let .Some(raw) = art_inspection(src, c, true) else { assert false; return }
+    let marks = std.json.Value.parse(raw)?.get("frames")?.at(0)?.get("marks")?
+    assert marks.len() == 4 && marks.at(0)?.get("path")?.as_str() == .Some("west.note")
+    assert marks.at(0)?.get("text")?.as_str() == .Some("Left 7 cm")
+    let words = marks.at(0)?.get("words")?
+    assert words.len() == 2 && words.at(0)?.get_view("cell") is .None && words.at(0)?.get_view("term") is .None
+    let cell = words.at(1)?.get("cell")?
+    assert cell.get("column")?.as_str() == .Some("left") && cell.get("key")?.as_str() == .Some("b")
+    let span = words.at(1)?.get("span")?
+    let .Some(from) = span.get("start")?.as_u64() else { assert false; return }
+    let .Some(to) = span.get("end")?.as_u64() else { assert false; return }
+    assert src[from..to] == "{view.left}"
+    // Two places of one part read the same words. The path tells them apart.
+    assert marks.at(1)?.get("words")?.encode() == words.encode()
+    let .Some(one) = art_inspection(src, c, true, 1, "east.note", .None, paint_trace(c, 1, "east.note")) else { assert false; return }
+    let focused = std.json.Value.parse(one)?.get("frames")?.at(0)?.get("marks")?
+    assert focused.len() == 1 && focused.at(0)?.encode() == marks.at(1)?.encode()
+    // The same characters without a source: a level that is read, and four that are typed.
+    assert marks.at(2)?.get("text")?.as_str() == .Some("4 cm") && marks.at(3)?.get("text")?.as_str() == .Some("4 cm")
+    assert marks.at(2)?.get("words")?.at(0)?.get("term")?.get("name")?.as_str() == .Some("level")
+    assert marks.at(2)?.get_view("terms") is .None && marks.at(3)?.get_view("words") is .None
+}
+
+test "inspect refuses a label with the words of another place" {
+    let src = gauge_pair()
+    let c = glide.compose(src, glide.RowPick {})
+    assert art_inspection(src, c, true) is .Some(_)
+    // The reading shows the same value from the same cell, but not in this statement.
+    for i in [0u64, 2] {
+        let mixed = c.clone()
+        let .Label { at, offset, size, .. } = c.frames[0].marks[i].shape else { assert false; return }
+        let word = c.words[i].clone()
+        mixed.frames[0].marks[i].shape = glide.Artwork.Label { words: [word], at, offset, size }
+        assert art_inspection(src, mixed, true) is .None
+    }
+}
+
+test "two equal cells look the same and stay two sources" {
+    let src = gauge_pair()
+    let swapped = src.replace("Left {view.left}", "Left {view.right}")
+    let first = glide.compose(src, glide.RowPick {})
+    let second = glide.compose(swapped, glide.RowPick {})
+    let .Some(picture) = glide.art_svg(first, false, 448) else { assert false; return }
+    assert glide.art_svg(second, false, 448) == .Some(picture)
+    for (source, c, column) in [(src, first, "left"), (swapped, second, "right")] {
+        let .Some(raw) = art_inspection(source, c, true) else { assert false; return }
+        let mark = std.json.Value.parse(raw)?.get("frames")?.at(0)?.get("marks")?.at(0)?
+        assert mark.get("text")?.as_str() == .Some("Left 4 cm")
+        let .Some(name) = mark.get("words")?.at(1)?.get("cell")?.get("column")?.as_str() else { assert false; return }
+        assert name == column
+    }
+}
+
+test "inspect refuses a value taken from the other cell with the same number" {
+    let src = gauge_pair()
+    let c = glide.compose(src, glide.RowPick {})
+    let other = glide.compose(src.replace("Left {view.left}", "Left {view.right}"), glide.RowPick {})
+    let .Label { words, at, offset, size } = c.frames[0].marks[0].shape else { assert false; return }
+    let .Label { words: right, .. } = other.frames[0].marks[0].shape else { assert false; return }
+    for swap in [false, true] {
+        let value = words[1].clone()
+        // Text and span stay. Only the address of the cell changes.
+        if swap { value.cell = right[1].cell.clone() }
+        assert value.text == words[1].text && value.span == words[1].span
+        let mixed = c.clone()
+        mixed.frames[0].marks[0].shape = glide.Artwork.Label { words: [words[0].clone(), value], at, offset, size }
+        assert (art_inspection(src, mixed, true) is .None) == swap
+    }
+}
+
+test "inspect tells a missing cell from the same words typed in the table" {
+    let gap = gauge_pair().replace("left cm,", "left cm?,").replace(" a 4 4", " a _ 4")
+    let typed = gauge_pair().replace("left cm,", "left text,").replace(" a 4 4", " a \"not recorded\" 4").replace(" b 7 ", " b \"7\" ")
+    for (source, kind) in [(gap, "missing"), (typed, "text")] {
+        let c = glide.compose(source, glide.RowPick {})
+        assert c.caption() == "not recorded and 4 cm."
+        let .Some(raw) = art_inspection(source, c, true) else { assert false; return }
+        let result = std.json.Value.parse(raw)?
+        let mark = result.get("frames")?.at(0)?.get("marks")?.at(0)?
+        assert mark.get("text")?.as_str() == .Some("Left not recorded")
+        let cell = mark.get("words")?.at(1)?.get("cell")?
+        assert cell.get("key")?.as_str() == .Some("a") && cell.get("column")?.as_str() == .Some("left")
+        let .Some(found) = result.get("table")?.get("rows")?.at(0)?.get("cells")?.at(0)?.get("kind")?.as_str() else { assert false; return }
+        assert found == kind
+    }
+}
+
+test "a cell in the form of a reference is reported as its own text" {
+    let src = gauge_pair().replace("left cm,", "left text,").replace(" a 4 4", " a \"{level}\" 4").replace(" b 7 ", " b \"7\" ")
+    let c = glide.compose(src, glide.RowPick {})
+    let .Some(raw) = art_inspection(src, c, true) else { assert false; return }
+    let result = std.json.Value.parse(raw)?
+    let mark = result.get("frames")?.at(0)?.get("marks")?.at(0)?
+    assert mark.get("text")?.as_str() == .Some("Left {level}") && result.get("caption")?.as_str() == .Some("{level} and 4 cm.")
+    let word = mark.get("words")?.at(1)?
+    assert word.get_view("term") is .None && word.get("cell")?.get("column")?.as_str() == .Some("left")
+}
+
+test "the label example of the catalog draws" {
+    let trial = std.json.Value.parse(schema())?.get("trial")?
+    let .Some(line) = trial.get("label_example")?.as_str() else { assert false; return }
+    let src = "glide trial 1\ndrive depth = 4 cm in 0..7 cm step 1 cm\nframe 240 136 fill paper {\n $line\n}\nsay \"One gauge.\""
+    let c = glide.compose(src, glide.RowPick {})
+    assert c.ok() && glide.art_svg(c, false, 448) is .Some(_)
+    let .Label { words, .. } = c.frames[0].marks[0].shape else { assert false; return }
+    assert glide.words_text(words) == "Rain 4 cm"
+}

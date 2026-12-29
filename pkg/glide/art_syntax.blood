@@ -36,7 +36,8 @@ priv enum ArtShape {
     Line { from: ArtPoint, to: ArtPoint, ink: Token, width: i64 }
     Quad { from: ArtPoint, control: ArtPoint, to: ArtPoint, ink: Token, width: i64 }
     Disc { centre: ArtPoint, radius: i64, ink: Token }
-    Label { text: str, at: ArtPoint, offset: ArtPoint, size: i64, ink: Token }
+    /// The runs are those of a reading. Typed words alone are one run.
+    Label { runs: Vec<Run>, quotes: Span, at: ArtPoint, offset: ArtPoint, size: i64, ink: Token }
     Call(ArtCall)
 }
 priv struct Alternative { name: Token, yes: Span, no: Span, other: Option<ArtCall> }

@@ -43,7 +43,7 @@ flowchart LR
   F --> G["Paint the centre last"]
 ```
 
-The reading here is author text. If you change `8` to `10`, update the sentence too. Use a table when a value should supply both a drawing and its reading.
+The reading here is author text. If you change `8` to `10`, update the sentence too. Use a table when a value should supply a drawing, its [labels](label-values.md) and its reading.
 
 ## Read the file in order
 
@@ -56,7 +56,7 @@ The reading here is author text. If you change `8` to `10`, update the sentence 
 
 A composition can include [optional observations and closed choices](missing.md). Declare which columns permit gaps.
 
-The scanner accepts the [same names and decimal literals](glide.md) as the original language. `#` starts a comment outside quotes. A leading byte order mark, CRLF and missing final newline are all allowed. Literal label text uses the table's quoted text rules. Markup and commands inside a string are data.
+The scanner accepts the [same names and decimal literals](glide.md) as the original language. `#` starts a comment outside quotes. A leading byte order mark, CRLF and missing final newline are all allowed. A label uses the quoted text rules of the reading. A name in braces [shows its value](label-values.md), and a doubled brace is a brace. Markup and commands inside a string are data.
 
 ## Place a part
 
@@ -89,6 +89,7 @@ At 42 cm, `needle = stitch() at (x,0)` places the stitch at x = 132. Dividing by
 | `edge = quad (0,-125) (27,-109) (20,-78) stroke teal width 6` | A quadratic curve with one control point. |
 | `cap = circle (0,0) radius 15 fill gold` | A disc. An unequal final stretch would turn a disc into an ellipse, so the reader rejects it. |
 | `tag = text "Hub" at wheel.centre offset (226,6) size 26 fill ink` | An upright label, centred on its offset baseline. The offset is optional. |
+| `rain = text "Rain {depth}" at (160,63) size 18 fill teal` | A label that [reads a value](label-values.md) by the rules of the reading. |
 
 Strokes have positive widths in the final frame's units. Stretch moves the centreline and control points. It leaves stroke width alone. A circle's radius follows its uniform scale. Text size and offset use frame units. The offset moves the label independently of its reference point. The reading order and paint order require all labels to follow the geometric marks. The reader checks the baseline, and each renderer must still check the text box and ink.
 
@@ -110,7 +111,7 @@ In Night Garden the third frame contains `flower.leaf[1].tip`. The outer call su
 | UTF-8 input and lines | 262,144 bytes, 4,096 lines, 256 tokens per line and 32,768 tokens overall |
 | Definitions | 32 swatches, 32 parts, eight parameters per part, eight frames |
 | Table and text | 64 rows, eight columns, 256 bytes per text cell or label, 2,048 source caption bytes and 4,096 bytes per reading |
-| Source and expansion | 1,024 counted source items. A separate budget of 1,024 calls, anchors and marks across all frames for **each** selection. |
+| Source and expansion | 1,024 counted source items. A separate budget of 1,024 calls, anchors and marks across all frames for **each** selection. A label counts each reference and each piece of text between them. Typed words alone count once. |
 | Calls | Twelve nested calls, 64 iterations per repeat |
 | Numeric bounds | Up to three decimal places. Local stretch factors from 0.001 to 1,000. Composed scales from 0.000001 to 1,000,000. A final coordinate or a turn has magnitude at most 1,000,000. |
 

@@ -44,12 +44,12 @@ priv fn svg_print(mut page: SvgPage, f: ArtFrame, tile: ArtTile, frame: u64, ins
     for label in tile.labels {
         let i = label.index
         let m = f.marks[i]
-        let .Label { text, .. } = m.shape else { return false }
+        let .Label { words, .. } = m.shape else { return false }
         let id = art_id(frame, i, m.path)
         let ink = rgb_hex(tile.colours[i])
         let b = label.bounds
         let p = label.baseline
-        let value = escape_xml(text)
+        let value = escape_xml(words_text(words))
         page.description.push("$value. ")
         page.body.push("<rect x=\"${draw_number(b.left)}\" y=\"${draw_number(b.top)}\" width=\"${draw_number(b.width)}\" height=\"${draw_number(b.height)}\" fill=\"$paper\"/>\n")
         page.body.push("<text $id x=\"${draw_number(p.x)}\" y=\"${draw_number(p.y)}\" font-size=\"${draw_number(label.size)}\" text-anchor=\"middle\" xml:space=\"preserve\" fill=\"$ink\">$value</text>\n")

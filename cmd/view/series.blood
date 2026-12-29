@@ -14,7 +14,7 @@ priv fn print_description(c: glide.Composition, i: u64, preview: bool) -> str {
     if c.sample is .Some(_) { text.push(" ${model_context(c)}") }
     if c.pick.name != "" { text.push(" Selected ${c.pick.key}.") }
     for m in f.marks {
-        if m.shape is .Label { text: words, .. } { text.push(" $words.") }
+        if m.shape is .Label { words, .. } { text.push(" ${glide.words_text(words)}.") }
     }
     text
 }

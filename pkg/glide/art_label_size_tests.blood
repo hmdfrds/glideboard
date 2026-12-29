@@ -71,7 +71,7 @@ test "a forged label one binary step outside either limit gets no rounding allow
     for bad in [std.f64.from_bits(low.to_bits() - 1), std.f64.from_bits(high.to_bits() + 1),
                 std.f64.NAN, std.f64.INFINITY, std.f64.NEG_INFINITY, 0.0, -1.0] {
         let changed = c.clone()
-        changed.frames[0].marks[0].shape = Artwork.Label { text: "H", size: bad,
+        changed.frames[0].marks[0].shape = Artwork.Label { words: [Words { text: "H", span: Span {} }], size: bad,
             at: Position { x: 220.0, y: 220.0 }, offset: Position { x: 0.0, y: 0.0 } }
         assert art_layout(changed, false, 440) is .None && art_svg(changed, false, 488) is .None
     }
@@ -231,7 +231,7 @@ test "a label can use a signed offset without rounding its transformed neighbour
     assert plan.frames[0].labels[0].bounds.left == 0.0
     for x in [38.12399f64, 38.12401] {
         let changed = c.clone()
-        changed.frames[0].marks[0].shape = Artwork.Label { text: "I", at: Position { x, y: 150.0 },
+        changed.frames[0].marks[0].shape = Artwork.Label { words: [Words { text: "I", span: Span {} }], at: Position { x, y: 150.0 },
             offset: Position { x: -8.256, y: 2.0 }, size: 121.6 }
         let result = art_layout(changed, false, 400)
         if x < 38.124 { assert result is .None; continue }

@@ -27,6 +27,27 @@ priv fn check_art_point(spec: ArtSpec, body: Vec<ArtLine>, at: u64,
     false
 }
 
+/// Look up the names of one label. No cell is read here, so a long or blank
+/// cell cannot refuse a part that no frame calls.
+priv fn check_label_names(spec: ArtSpec, runs: Vec<Run>, mut errors: Vec<Diagnostic>) -> bool {
+    for run in runs {
+        if run.fact == "" { continue }
+        if run.fact.contains(".") {
+            if spec.table.rows.len() == 0 {
+                report(mut errors, run.span, "field_scope", "Add a table and pick before referring to a field.")
+                return false
+            }
+            if field_index(spec.table, spec.pick.name, run.fact, run.span, mut errors) is .None { return false }
+        } else if spec.sample is .Some(model) {
+            if sample_word(model, run, mut errors) is .None { return false }
+        } else {
+            report(mut errors, run.span, "unknown_term", "This drawing has no value named '${run.fact}'. Declare it with 'drive' or name a field of the pick.")
+            return false
+        }
+    }
+    true
+}
+
 priv fn check_art_shape(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, i: u64,
                         item: ArtLine, mut errors: Vec<Diagnostic>) -> bool {
     match item.shape {
@@ -39,7 +60,8 @@ priv fn check_art_shape(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, i: u
             check_art_point(spec, body, i, to, mut errors) && art_ink(spec, scope, ink, mut errors) is .Some(_)
         .Disc { centre, ink, .. } =>
             check_art_point(spec, body, i, centre, mut errors) && art_ink(spec, scope, ink, mut errors) is .Some(_)
-        .Label { at, offset, ink, .. } => {
+        .Label { runs, at, offset, ink, .. } => {
+            if !check_label_names(spec, runs, mut errors) { return false }
             if model_point(spec, offset, mut errors) is .None { return false }
             check_art_point(spec, body, i, at, mut errors) && art_ink(spec, scope, ink, mut errors) is .Some(_)
         }

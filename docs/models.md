@@ -51,7 +51,7 @@ Follow with up to 64 `let` declarations, each on its own line. Name an input or 
 
 Multiplication and division bind more tightly than addition and subtraction. Equal precedences associate to the left. Use at most 16 nested groups, signs or calls and 256 expression nodes across the model.
 
-Keep calculations in `let`. Reference names directly in points, label offsets and transforms. A turn accepts degrees or a plain number. Other coordinates require drawing units. For example, `17 * (reach / 1 m)` gives 17 drawing units per metre. Keep [repetition](composition.md#place-a-part) tied to an exact positive count. Put `{angle}` or a term such as `{reach}` in the final reading.
+Keep calculations in `let`. Reference names directly in points, label offsets and transforms. A turn accepts degrees or a plain number. Other coordinates require drawing units. For example, `17 * (reach / 1 m)` gives 17 drawing units per metre. Keep [repetition](composition.md#place-a-part) tied to an exact positive count. Put `{angle}` or a term such as `{reach}` in the final reading or in [a label](label-values.md).
 
 The drive remains exact in integer thousandths. Calculations use binary64. The one-million limit applies to each binary64 result, even if the rounded display would fit. For example, `1.1 * 900000 + 10000` lands just above the limit. Use `11 * 90000 + 10000` to express this boundary exactly. A short reading rounds to thousandths and marks a difference from the value used by geometry with `≈`. Do not reconstruct a coordinate or a comparison from rounded text.
 

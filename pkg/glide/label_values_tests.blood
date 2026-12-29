@@ -1,0 +1,242 @@
+/// A label is a short reading with a place (docs/label-values.md).
+namespace glide
+
+priv fn rain_gauge() -> str {
+    let s = "glide trial 1\n# café\ndrive depth = 4 cm in 0..7 cm step 1 cm\nlet waterY = 112 - 10 * (depth / 1 cm)\n"
+    s.push("frame 240 136 fill paper {\n water = line (38,waterY) (94,waterY) stroke teal width 5\n")
+    s.push(" rain = text \"Rain {depth}\" at (160,63) size 18 fill teal\n")
+    s.push(" marks = text \"4 marks\" at (160,99) size 14 fill ink\n}\nsay \"The gauge holds {depth} of rain.\"")
+    s
+}
+
+/// Two rows. The label is written by the test, and the reading stays short.
+priv fn note_rows(label: str, first: str, second: str) -> str {
+    let s = "glide trial 1\nrows log(depth cm?, note text) {\n a 0 \"$first\"\n b _ \"$second\"\n}\npick view from log at a\n"
+    s.push("frame 400 100 fill paper {\n tag = text $label at (200,50) size 14 fill ink\n}\nsay \"One note.\"")
+    s
+}
+
+priv fn letters(n: u64) -> str {
+    let s = ""
+    for _ in 0..n { s.push("i") }
+    s
+}
+
+priv fn label_refusal(source: str, code: str, bad: str, hint: str) {
+    let c = compose(source, RowPick {})
+    assert !c.ok() && c.frames.len() == 0 && c.errors.len() == 1
+    assert c.errors[0].code == code && c.errors[0].message.contains(hint)
+    expect_span(source, c.errors[0].span, bad)
+    let bytes: [u8] = source
+    let line = 1u64
+    for i in 0..c.errors[0].span.start { if bytes[i] == '\n' { line += 1 } }
+    assert c.errors[0].span.line == line
+}
+
+test "one input moves the water, its label and the reading, and four marks stay four" {
+    let source = "\u{feff}".concat(rain_gauge().replace("\n", "\r\n"))
+    for level in [4i64, 7, 0] {
+        let c = sample(source, RowPick {}, .Some(Setting { name: "depth", value: level * ONE }))
+        assert c.ok() && c.caption() == "The gauge holds $level cm of rain."
+        let marks = c.frames[0].marks
+        let height = 112.0 - 10.0 * level.to_f64()
+        assert marks[0].shape is .Line { a, b, .. } && a.y == height && b.y == height
+        let .Label { words, .. } = marks[1].shape else { assert false; return }
+        assert words_text(words) == "Rain $level cm" && words.len() == 2
+        assert words[0].term is .None && words[0].cell is .None
+        // The use in the label and the use in the reading are different places.
+        let .Some(link) = words[1].term else { assert false; return }
+        assert link.name == "depth" && words[1].text == c.words[1].text && words[1].span != c.words[1].span
+        expect_span(source, words[1].span, "{depth}")
+        expect_span(source, link.span, "depth")
+        assert words[1].span.line == 7
+        // Terms on the mark move it. A shown value does not.
+        assert marks[1].terms.len() == 0
+        assert marks[2].shape is .Label { words: count, .. } && words_text(count) == "4 marks"
+        for dark in [false, true] {
+            let .Some(svg) = art_svg(c, dark, 448) else { assert false; return }
+            assert svg.contains(">Rain $level cm</text>") && svg.contains(">4 marks</text>")
+        }
+    }
+}
+
+test "doubled braces draw braces and read nothing" {
+    let wanted = "{depth} {{x}}"
+    let doubled = wanted.replace("{", "{{").replace("}", "}}")
+    // Braces are wide. At size 18 these words would leave the frame.
+    let c = compose(rain_gauge().replace("Rain {depth}", doubled).replace("size 18", "size 12"), RowPick {})
+    assert c.ok()
+    let .Label { words, .. } = c.frames[0].marks[1].shape else { assert false; return }
+    assert words_text(words) == wanted && words.len() == 1 && words[0].term is .None
+    let .Some(svg) = art_svg(c, false, 448) else { assert false; return }
+    assert svg.contains(">$wanted</text>")
+    let mixed = compose(rain_gauge().replace("Rain {depth}", "{{depth}} is {depth}"), RowPick {})
+    assert mixed.ok()
+    let .Label { words: parts, .. } = mixed.frames[0].marks[1].shape else { assert false; return }
+    assert words_text(parts) == "{depth} is 4 cm"
+}
+
+test "a cell in the form of a reference is text, in the label, the reading and the page" {
+    // The input exists. Reading the cell again would show 4 cm twice.
+    let input = "drive depth = 4 cm in 4..7 cm step 1 cm\nframe 400"
+    for cell in ["{depth}", "{{depth}}", "{view.note}"] {
+        let source = note_rows("\"{view.note} | {depth}\"", cell, "wet").replace("frame 400", input)
+        let c = compose(source.replace("One note.", "{view.note} | {depth}"), RowPick {})
+        assert c.ok() && c.caption() == "$cell | 4 cm"
+        let .Label { words, .. } = c.frames[0].marks[0].shape else { assert false; return }
+        assert words_text(words) == "$cell | 4 cm" && words.len() == 3 && words[0].term is .None
+        let .Some(svg) = art_svg(c, false, 448) else { assert false; return }
+        assert svg.contains(">$cell | 4 cm</text>")
+    }
+}
+
+test "a label shows the selected cell, and a missing value is neither zero nor blank" {
+    let source = note_rows("\"{view.depth} · {view.note}\"", "dry", "not recorded")
+    for key in ["a", "b"] {
+        let c = compose(source, RowPick { name: "view", key: key.clone() })
+        assert c.ok()
+        let .Label { words, .. } = c.frames[0].marks[0].shape else { assert false; return }
+        assert words.len() == 3 && words[0].text == (if key == "a" { "0 cm" } else { "not recorded" })
+        let .Some(cell) = words[0].cell else { assert false; return }
+        assert cell.key == key && cell.column == "depth"
+        assert words[2].cell is .Some(note) && note.column == "note" && note.span != cell.span
+        assert (c.table.rows[if key == "a" { 0u64 } else { 1 }].cells[0].value is .Missing) == (key == "b")
+    }
+}
+
+test "a label that names nothing or something unknown fails at its own words" {
+    let source = rain_gauge()
+    // The place is counted in bytes, also after a wider letter.
+    label_refusal(source.replace("Rain {depth}", "水 {dept}"), "unknown_term", "{dept}", "dept")
+    // A part that is drawn three times still gives one error.
+    let tags = "part tag() {\n note = text \"{depth}\" at (0,0) size 14 fill ink\n}\npart tags() {\n repeat i in 3 {\n  one = tag()\n }\n}\nframe 240"
+    let thrice = source.replace("frame 240", tags).replace(" marks = text", " all = tags() at (120,60)\n marks = text")
+    assert compose(thrice, RowPick {}).ok()
+    label_refusal(thrice.replace("note = text \"{depth}\"", "note = text \"{dept}\""), "unknown_term", "{dept}", "dept")
+    label_refusal(source.replace("Rain {depth}", "Rain }"), "caption_syntax", "}", "Double")
+    label_refusal(source.replace("Rain {depth}", ""), "empty_label", "\"\"", "blank")
+    label_refusal(source.replace("Rain {depth}", " "), "empty_label", "\" \"", "blank")
+    label_refusal(source.replace("Rain {depth}", "Rain {dept}"), "unknown_term", "{dept}", "dept")
+    label_refusal(source.replace("Rain {depth}", "Rain {view.n}"), "field_scope", "{view.n}", "table")
+    label_refusal(source.replace("Rain {depth}", "Rain { depth}"), "caption_reference", "{ depth}", "one name")
+    label_refusal(source.replace("\"Rain {depth}\"", "say"), "cell_text", "say", "quoted")
+    let rows = note_rows("\"{view.note}\"", "dry", "wet")
+    label_refusal(rows.replace("{view.note}", "{view.size}"), "unknown_column", "{view.size}", "size")
+    label_refusal(rows.replace("{view.note}", "{depth}"), "unknown_term", "{depth}", "drive")
+    // A part that is never drawn is checked too. A count or an index is not a value.
+    for name in ["ghost", "n", "i"] {
+        let part = "part leaf() {\n dot = circle (0,0) radius 2 fill ink\n}\npart row(n count) {\n"
+        part.push(" repeat i in n {\n  one = leaf()\n }\n tag = text \"{$name}\" at (0,0) size 14 fill ink\n}\nframe 400")
+        label_refusal(rows.replace("frame 400", part), "unknown_term", "{$name}", name)
+    }
+}
+
+test "a part that is never drawn looks up inputs and fields and shares the item limit" {
+    let spare = "part spare() {\n tag = text \"WORDS\" at (0,0) size 14 fill ink\n}\nframe 240"
+    let gauge = rain_gauge().replace("frame 240", spare)
+    assert compose(gauge.replace("WORDS", "{depth}"), RowPick {}).ok()
+    label_refusal(gauge.replace("WORDS", "{dept}"), "unknown_term", "{dept}", "dept")
+    let log = note_rows("\"ok\"", "dry", "wet").replace("frame 400", spare.replace("frame 240", "frame 400"))
+    assert compose(log.replace("WORDS", "{view.note}"), RowPick {}).ok()
+    label_refusal(log.replace("WORDS", "{view.size}"), "unknown_column", "{view.size}", "size")
+    // 200 references in one label fit. Six such labels pass the limit before anything is drawn.
+    let many = ""
+    for _ in 0..200 { many.push("{depth}") }
+    assert compose(gauge.replace("WORDS", many), RowPick {}).ok()
+    let six = "part spare() {\n"
+    for n in 0..6 { six.push(" t$n = text \"$many\" at (0,0) size 14 fill ink\n") }
+    six.push("}\nframe 240")
+    label_refusal(rain_gauge().replace("frame 240", six), "limit_items", "{depth}", "limit")
+}
+
+test "a label that reads and a label that is typed look the same" {
+    let typed = compose(rain_gauge().replace("Rain {depth}", "Rain 4 cm"), RowPick {})
+    let .Some(picture) = art_svg(typed, false, 448) else { assert false; return }
+    assert art_svg(compose(rain_gauge(), RowPick {}), false, 448) == .Some(picture)
+}
+
+test "every row keeps its label inside 256 bytes, and the error names the row" {
+    let long = letters(MAX_CELL_TEXT)
+    // Exactly the limit passes in both rows.
+    assert compose(note_rows("\"{view.note}\"", "ok", long), RowPick {}).ok()
+    let source = note_rows("\"Note: {view.note}\"", "ok", long)
+    label_refusal(source, "limit_label_text", "\"Note: {view.note}\"", "for row 'b'")
+    // 17 cells pass 4,096 bytes. That is still the label's error, not the reading's.
+    let many = ""
+    for _ in 0..17 { many.push("{view.note}") }
+    label_refusal(note_rows("\"$many\"", "ok", long), "limit_label_text", "\"$many\"", "for row 'b'")
+    let reading = note_rows("\"ok\"", "ok", long).replace("One note.", many)
+    label_refusal(reading, "limit_reading", "{view.note}", "reading")
+    // Names are checked in a part that is never drawn, but no cell is read for it.
+    let spare = "part spare() {\n tag = text \"$many\" at (0,0) size 14 fill ink\n}\nframe 400"
+    assert compose(note_rows("\"ok\"", long, "ok").replace("frame 400", spare), RowPick {}).ok()
+    // A label without a cell does not blame a row.
+    let levels = ""
+    for _ in 0..65 { levels.push("{level}") }
+    let input = note_rows("\"$levels\"", "ok", "ok").replace("frame 400", "drive level = 4 cm in 4..7 cm step 1 cm\nframe 400")
+    let c = compose(input, RowPick {})
+    assert c.errors.len() == 1 && c.errors[0].code == "limit_label_text" && !c.errors[0].message.contains("row")
+    let blank = note_rows("\"{view.note}\"", "ok", " ")
+    label_refusal(blank, "empty_label", "\"{view.note}\"", "for row 'b'")
+    assert compose(blank.replace("\"{view.note}\"", "\"Note {view.note}\""), RowPick {}).ok()
+}
+
+test "a label in a call that a row does not draw is still checked for that row" {
+    // Both calls of an `if` name one part, so its label has the same words in both (rule_art.blood).
+    let part = "test dry = view.depth == 0 cm\npart spare() {\n tag = text \"{view.note}\" at (0,0) size 14 fill ink\n}\nframe 400"
+    let rows = note_rows("\"ok\"", "dry", "wet").replace("frame 400", part)
+    let source = rows.replace("\n}\nsay", "\n more = if dry then spare() at (60,50) else omit\n}\nsay")
+    // Row b omits the call because its depth is missing, then because the answer is no.
+    for depth in ["_", "3"] {
+        let drawn = source.replace(" b _ ", " b $depth ")
+        let c = compose(drawn, RowPick { name: "view", key: "b" })
+        assert c.ok() && c.frames[0].marks.len() == 1
+        label_refusal(drawn.replace("\"wet\"", "\" \""), "empty_label", "\"{view.note}\"", "for row 'b'")
+    }
+}
+
+test "the words of repeated labels count toward the item limit" {
+    let refs = ""
+    for _ in 0..40 { refs.push("{depth}") }
+    let part = "part tag() {\n words = text \"$refs\" at (0,0) size 14 fill ink\n}\n"
+    part.push("part many() {\n repeat i in 24 {\n  one = tag()\n }\n}\nframe 240")
+    let source = rain_gauge().replace("frame 240", part).replace(" marks = text", " all = many() at (120,60)\n marks = text")
+    // 24 calls and 24 labels of 40 words are 984 items. The rest of the drawing has 5.
+    label_refusal(source.replace("in 24 {", "in 25 {"), "limit_items", "words", "limit")
+    // 35 typed labels fill all 1,024 items. One more does not fit.
+    let typed = ""
+    for n in 0..35 { typed.push(" t$n = text \"4\" at (120,60) size 8 fill ink\n") }
+    assert compose(source.replace("}\nsay", typed.concat("}\nsay")), RowPick {}).ok()
+    typed.push(" t35 = text \"4\" at (120,60) size 8 fill ink\n")
+    label_refusal(source.replace("}\nsay", typed.concat("}\nsay")), "limit_items", "t35", "limit")
+}
+
+test "a rounded value looks the same in the label and in the reading" {
+    let source = rain_gauge().replace("frame 240", "let third = depth / 3\nframe 240")
+    let shown = source.replace("Rain {depth}", "{third}").replace("holds {depth}", "holds {third}")
+    for (level, wanted) in [(4i64, "≈1.333 cm"), (3, "1 cm")] {
+        let c = sample(shown, RowPick {}, .Some(Setting { name: "depth", value: level * ONE }))
+        assert c.ok() && c.caption() == "The gauge holds $wanted of rain."
+        let .Label { words, .. } = c.frames[0].marks[1].shape else { assert false; return }
+        assert words_text(words) == wanted
+        let .Some(svg) = art_svg(c, false, 448) else { assert false; return }
+        assert svg.contains(">$wanted</text>")
+    }
+}
+
+test "a calculation shows a number without its unit" {
+    let c = compose(rain_gauge().replace("Rain {depth}", "{waterY} of 112"), RowPick {})
+    assert c.ok()
+    let .Label { words, .. } = c.frames[0].marks[1].shape else { assert false; return }
+    assert words_text(words) == "72 of 112" && words[0].term is .Some(link) && link.name == "waterY"
+}
+
+test "a longer value that leaves the frame is refused, not cut off" {
+    let source = note_rows("\"{view.note}\"", "ok", "a much longer note").replace("at (200,50)", "at (30,50)")
+    for key in ["a", "b"] {
+        let c = compose(source, RowPick { name: "view", key: key.clone() })
+        // The reading stays available either way.
+        assert c.ok() && c.caption() == "One note."
+        assert (art_svg(c, false, 448) is .Some(_)) == (key == "a")
+    }
+}

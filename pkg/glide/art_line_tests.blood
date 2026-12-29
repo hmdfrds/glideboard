@@ -4,7 +4,8 @@ priv fn art_line_example(source: str) -> Option<ArtLine> {
     let input = scan_art(source)
     if input.errors.len() != 0 || input.lines.len() != 1 { assert false; return .None }
     let errors: Vec<Diagnostic> = []
-    let line = parse_art_line(input.lines[0].tokens, mut errors)
+    let left = MAX_ITEMS
+    let line = parse_art_line(input.lines[0].tokens, mut left, mut errors)
     assert errors.len() == 0
     line
 }
@@ -13,12 +14,29 @@ priv fn art_line_problem(source: str, code: str, token: str) {
     let input = scan_art(source)
     if input.errors.len() != 0 || input.lines.len() != 1 { assert false; return }
     let errors: Vec<Diagnostic> = []
-    assert parse_art_line(input.lines[0].tokens, mut errors) is .None
+    let left = MAX_ITEMS
+    assert parse_art_line(input.lines[0].tokens, mut left, mut errors) is .None
     if errors.len() != 1 { assert false; return }
     let span = errors[0].span
     assert errors[0].code == code
     assert source[span.start..span.end] == token
     if token == "" { assert span.start == source.len }
+}
+
+test "a label pays once for each of its words" {
+    // The caller has paid for the first word (art_blocks.blood).
+    for (words, more) in [("4 marks", 0u64), ("Rain {depth}", 1), ("{depth} of {depth}", 2)] {
+        let input = scan_art("tag = text \"$words\" at (0,0) size 14 fill ink")
+        if input.errors.len() != 0 || input.lines.len() != 1 { assert false; return }
+        let errors: Vec<Diagnostic> = []
+        let left = more
+        assert parse_art_line(input.lines[0].tokens, mut left, mut errors) is .Some(_)
+        assert left == 0 && errors.len() == 0
+        if more == 0 { continue }
+        left = more - 1
+        assert parse_art_line(input.lines[0].tokens, mut left, mut errors) is .None
+        assert errors.len() == 1 && errors[0].code == "limit_items"
+    }
 }
 
 test "transform punctuation stays local to art and argument spans use original bytes" {
@@ -58,19 +76,24 @@ test "anchors and stroke endpoints retain literal and referenced points" {
     assert centre.anchor == "tip" && radius == 2500
 }
 
-test "labels keep braces and escaped quotes literal and only accept numeric offsets" {
-    let source = "tag = text \"水 \\\"{row.a}\\\"\" at bud . tip offset (-2,4) size 13 fill ink"
+test "labels keep escaped quotes, read braces and only accept numeric offsets" {
+    let source = "tag = text \"水 \\\"row.a\\\"\" at bud . tip offset (-2,4) size 13 fill ink"
     let .Some(tag) = art_line_example(source) else { assert false; return }
-    let .Label { text, at, offset, size, ink } = tag.shape else { assert false; return }
-    assert text == "水 \"{row.a}\"" && size == 13000 && ink.text == "ink"
+    let .Label { runs, at, offset, size, ink, .. } = tag.shape else { assert false; return }
+    assert runs.len() == 1 && runs[0].fact == "" && runs[0].text == "水 \"row.a\"" && size == 13000 && ink.text == "ink"
     assert source[at.span.start..at.span.end] == "bud . tip"
     assert offset.x == -2000 && offset.y == 4000
     let .Some(plain) = art_line_example("tag = text \"seed\" at (0,0) size 9 fill ink") else { assert false; return }
     let .Label { offset: zero, .. } = plain.shape else { assert false; return }
     assert zero.x == 0 && zero.y == 0 && zero.span == Span {}
+    let .Some(reads) = art_line_example("x = text \"see {a.b} }}\" at (1,2) size 8 fill ink") else { assert false; return }
+    let .Label { runs: parts, .. } = reads.shape else { assert false; return }
+    assert parts.len() == 3 && parts[0].text == "see " && parts[1].fact == "a.b" && parts[2].text == " }"
+    art_line_problem("x = text \"b}\" at (1,2) size 8 fill ink", "caption_syntax", "}")
+    art_line_problem("x = text \"b{\" at (1,2) size 8 fill ink", "caption_unclosed", "{")
     art_line_problem("x = text name at (1,2) size 8 fill ink", "cell_text", "name")
     art_line_problem("x = text", "cell_text", "")
-    art_line_problem("x = text \"a\\n\" at (1,2) size 8 fill ink", "cell_escape", "\\")
+    art_line_problem("x = text \"a\\n\" at (1,2) size 8 fill ink", "caption_escape", "\\")
     art_line_problem("x = text \"a\" at a.b offset c.d size 9 fill ink", "syntax_expected", "c")
     art_line_problem("x = text \"a\" at (0,0) size -1 fill ink", "art_size", "-1")
 }
