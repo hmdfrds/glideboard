@@ -24,6 +24,10 @@ test "a place in brackets, beside another statement or before a remark stays" {
     let text = "a: {\r\n  left: 3\r\n}\r\na.left: 1; a.top: 2\r\na.left: 3; # why\r\na.top: 4 # why\r\nsteps: { late: { a.top: 4 } }\r\n"
     tidied_to(text, text)
     tidied_to("${text}a.top: 6;  \r\na.left: 7\r\n", text)
+    // For D2 a remark begins at each bare `#` in a name, also without a gap before it.
+    tidied_to("a# keep.left: 5", "a# keep.left: 5")
+    tidied_to("a # keep.left: 5", "a # keep.left: 5")
+    tidied_to("a: One\na# keep.left: 5\na.left: 2", "a: One\na# keep.left: 5")
     // The place in brackets counts again.
     tidied_to("a { left: 5 }\na.left: 9", "a { left: 5 }")
 }
@@ -66,6 +70,21 @@ test "Tidy never brings a byte order mark to the start of the text" {
     let text = "a.left: 1\n${table}\na: null"
     assert applied(text, [.Tidy]) is .None && !placed(text)
     std.test.assert_eq_str("refused", edited(text, [.Tidy]), text)
-    // One that was there stays there.
-    tidied_to("\u{feff}a: One\n\u{feff}a.left: 1", "\u{feff}a: One")
+}
+
+test "a text that begins with a byte order mark is not tidied, and the same text without it is" {
+    for (text, want) in [
+        ("a.left: 1\r\n# keep\r\na: One", "# keep\r\na: One"),
+        // With the mark the reader sees two cards here, and the column looks like a place (#164).
+        ("t.shape: sql_table\nt: {\n  c.top: 3\n}\na: One\na.top: 1", "t.shape: sql_table\nt: {\n  c.top: 3\n}\na: One")
+    ] {
+        tidied_to(text, want)
+        let marked = "\u{feff}${text}"
+        assert applied(marked, [.Tidy]) is .None && !placed(marked)
+        std.test.assert_eq_str("refused", edited(marked, [.Tidy]), marked)
+    }
+    // The first line and the mark in it would go, and nothing that the reader sees would be different.
+    for text in ["\u{feff}a.left: 1\r\n# keep\r\n\u{feff}a: One", "\u{feff}a.left: 1\nb: Two\n\u{feff}a: null"] { assert applied(text, [.Tidy]) is .None && !placed(text) }
+    // Without a place there is nothing to refuse.
+    assert applied("\u{feff}a: One", [.Tidy]) == .Some("\u{feff}a: One")
 }

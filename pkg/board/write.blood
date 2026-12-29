@@ -162,6 +162,9 @@ priv fn remarked(statement: str) -> bool {
 priv fn tidy(text: str) -> Option<str> {
     // Most boards have no place at all, and this is asked for each new text.
     if !text.contains("left") && !text.contains("top") { return .Some(text.clone()) }
+    // The reader takes a mark at the start of the file for a letter of the first name, and other readers do not. Until it knows the mark (#164), a board
+    // that it reads proves nothing here: what it takes for a place can be a column.
+    if text.starts_with("\u{feff}") { return .None }
     let bad: Vec<(u64, str)> = []
     let all = parts(text, mut bad)
     let lines = [l.clone() for l in text.split("\n")]
@@ -173,8 +176,8 @@ priv fn tidy(text: str) -> Option<str> {
     for k in hands {
         let line = lines[all[k].line].clone()
         if !all[k].head.contains(".") || !as_written(line, all[k]) || !alone(all, all[k]) { continue }
-        // A remark behind it.
-        if line[all[k].at..line.len].replace(";", "").trim() != "" { continue }
+        // A remark behind it, or one that begins in its name: in D2 each bare `#` there does (v0.12.0, d2parser/parse.go:1376-1384), here only one behind a gap.
+        if all[k].head.contains("#") || line[all[k].at..line.len].replace(";", "").trim() != "" { continue }
         if made.contains(all[k].line) && !stands(placed_card(all[k])) { continue }
         gone.push(k)
     }
@@ -192,8 +195,8 @@ priv fn tidy(text: str) -> Option<str> {
             if ix + 1 == lines.len() && last > 0 && left[last - 1].ends_with("\r") { left[last - 1] = left[last - 1][0..left[last - 1].len - 1].clone() }
         }
         let next = std.text.join(left, "\n")
-        // A U+FEFF at the very start can be taken for the mark of the file. Tidy must not bring one there: a name would lose its first letter (#88).
-        if next.starts_with("\u{feff}") && !text.starts_with("\u{feff}") { continue }
+        // Nor may Tidy bring such a mark to the start: a name would lose its first letter.
+        if next.starts_with("\u{feff}") { continue }
         if same(read(next), want) { return .Some(next) }
     }
     .None
