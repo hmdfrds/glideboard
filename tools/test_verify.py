@@ -23,6 +23,7 @@ ATLAS = "PASS  Five atlas edits, both themes, source traces and wrong answers.\n
 ACCOUNTS = "PASS  340 commands, two accounts, 184 altered prints and the borrowed sky.\n"
 PREVIEWS = "PASS  59 commands, startup previews, printed scale, missing and incomplete questions.\n"
 QUESTIONS = "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.\n"
+FRAMES = "PASS  72 candidate calls for frame identity, fitting, readings and refusals.\n"
 EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 
 # Independent expectation. Each argument names its build entry point, so swapping
@@ -31,8 +32,8 @@ CLI, VIEW = "glidecli.main", "glideview.main"
 STORE = "glidestore.main"
 REQUIRED = {
     "native": [("test_verify",), ("test_record",), ("test_consumer",), ("test_board_headers",), ("test",)],
-    "author": [("smoke", CLI), ("check_agent", CLI), ("check_svg", CLI), ("check_cli_parity", CLI),
-               ("check_view", VIEW), ("check_board_svg", "boardsvg.main")],
+    "author": [("smoke", CLI), ("check_agent", CLI), ("check_svg", CLI), ("check_single_frame", CLI),
+               ("check_cli_parity", CLI), ("check_view", VIEW), ("check_board_svg", "boardsvg.main")],
     "observations": [("check_rows", CLI), ("check_rows_svg", CLI), ("check_rows_view", VIEW, CLI),
                      ("check_choices", CLI), ("check_choices_view", VIEW, CLI), ("check_rulers", CLI)],
     "print": [("check_composition", CLI), ("check_reuse", CLI),
@@ -90,7 +91,8 @@ class Verification(unittest.TestCase):
             default = UNIT if name.startswith("test_") else "PASS  fixture\n"
             known = {"check_mechanism": CRANK + LANTERN, "check_cli_parity": EXPORTS,
                      "check_rulers": RULERS, "check_atlas": ATLAS, "check_accounts": ACCOUNTS,
-                     "check_questions": QUESTIONS, "check_question_view": PREVIEWS}
+                     "check_questions": QUESTIONS, "check_question_view": PREVIEWS,
+                     "check_single_frame": FRAMES}
             text = self.reports.get(name, known.get(name, default))
         else:
             text = self.banner if args == ["blood", "--version"] else self.report if args == ["blood", "test"] else ""
@@ -183,6 +185,10 @@ class Verification(unittest.TestCase):
             ("author", "check_cli_parity", ""),
             ("author", "check_cli_parity", "PASS  fixture"),
             ("author", "check_cli_parity", EXPORTS * 2),
+            ("author", "check_single_frame", ""),
+            ("author", "check_single_frame", "PASS  fixture"),
+            ("author", "check_single_frame", FRAMES.replace("72", "71")),
+            ("author", "check_single_frame", FRAMES * 2),
             ("observations", "check_rulers", ""),
             ("observations", "check_rulers", "PASS  fixture"),
             ("observations", "check_rulers", RULERS * 2),
@@ -228,6 +234,7 @@ class Verification(unittest.TestCase):
         verify.confirm_client("test_board_headers", UNIT + "dark.png changed pixels\n")
         verify.confirm_client("check_mechanism", CRANK + LANTERN)
         verify.confirm_client("check_cli_parity", EXPORTS)
+        verify.confirm_client("check_single_frame", FRAMES)
         verify.confirm_client("check_rulers", RULERS)
         verify.confirm_client("check_atlas", ATLAS)
         verify.confirm_client("check_accounts", ACCOUNTS)

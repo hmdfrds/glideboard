@@ -117,4 +117,4 @@ Seven joins leave ten seats. Five joins leave fourteen. The long arrangement nee
 
 - **Draw** with [Glide 1](docs/glide.md), explore [recorded observations](docs/read-observations.md) or try [illustrations and models](docs/inspect-models.md).
 - **Inspect** a drawing with the [commands for agents](docs/cli.md#discover-commands). See [how the README examples were made](docs/readme-examples.md) and the [visual checks and limits](docs/visual-checks.md#how-the-results-were-checked).
-- **Embed** a `.board` file with the separate [`board` and `boardview` packages](docs/board.md#use-the-released-packages), or [export a scene as SVG](docs/board-svg.md).
+- **Embed** one drawing [at the size of its place on a page](docs/single-frame.md), a `.board` file with the separate [`board` and `boardview` packages](docs/board.md#use-the-released-packages), or [export a scene as SVG](docs/board-svg.md).

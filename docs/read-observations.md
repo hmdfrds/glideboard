@@ -93,4 +93,4 @@ after = inspect(source[:a] + b"3.5" + source[b:])
 assert positions(before) == (180, 46) and positions(after) == (197, 64)
 ```
 
-See the [full CLI checks](../tools/check_rows.py) and [print checks](../tools/check_rows_svg.py). Output is limited to 320–1600 pixels wide, 16384 pixels tall and 4 MiB. A complete table that cannot fit produces a rendering diagnostic. The text reading remains available. Font coverage and physical printing depend on the host. Neither the table nor the plot infers an intermediate observation.
+See the [full CLI checks](../tools/check_rows.py) and [print checks](../tools/check_rows_svg.py). A full page is limited to 320–1600 pixels wide, 16384 pixels tall and 4 MiB. To put one plot into a smaller space, [export a single drawing](single-frame.md). A complete table that cannot fit produces a rendering diagnostic. The text reading remains available. Font coverage and physical printing depend on the host. Neither the table nor the plot infers an intermediate observation.

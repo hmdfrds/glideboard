@@ -7,7 +7,8 @@ import re
 import subprocess
 import sys
 import tempfile
-from xml.etree import ElementTree as ET
+
+from static_svg import static_svg
 
 GUIDE = Path(__file__).resolve().parents[1] / "examples/composition/field-guide.glide"
 TRIAL = "glide-trial/1"
@@ -128,7 +129,7 @@ def check_display(run, args, data, result, details, count=None):
     for width in (320, 960):
         for theme in ("light", "dark"):
             raw = run("render", *args, "--theme", theme, "--width", str(width), data=data)
-            root = ET.fromstring(raw)
+            root = static_svg(raw)
             assert root.tag == SVG + "svg" and root.get("role") == "img" and int(root.get("width")) == width
             for name, attr in (("title", "aria-labelledby"), ("desc", "aria-describedby")):
                 assert root.get(attr) == root.find(SVG + name).get("id") == name

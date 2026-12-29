@@ -52,20 +52,25 @@ priv fn print_ticks(x: f64) -> Option<u64> {
     .Some(ticks.to_u64())
 }
 
-/// Keep the drawing transform for marks. Compare decimal extents before
-/// division so that an exact one-point clip cannot disappear. The largest
-/// product is 540 * 8 * 10^9.
+/// The page slot has its own minimum width and a fixed height limit.
 priv fn print_size(f: ArtFrame, width: u64, count: u64) -> Option<PrintSize> {
-    if !drawing_size(f.width) || !drawing_size(f.height) || width < 272 || width > 1600 ||
+    if width < 272 || width > 1600 ||
        count == 0 || count > MAX_ART_FRAMES || (width + ART_GAP) / count < 288 { return .None }
+    fit_size(f.width, f.height, width, ART_HEIGHT, count)
+}
+
+/// Choose the limiting axis before dividing. The largest product is
+/// 1600 * 8 * 10^9. Preserve the page transform and its one-point rule.
+priv fn fit_size(fw: f64, fh: f64, width: u64, height: u64, count: u64) -> Option<PrintSize> {
+    if !drawing_size(fw) || !drawing_size(fh) { return .None }
     let room = slot_width(width, count)
-    let factor = std.num.min(room / f.width, ART_HEIGHT.to_f64() / f.height)
-    let projected_w = f.width * factor
-    let projected_h = f.height * factor
-    if print_ticks(f.width) is .Some(w) && print_ticks(f.height) is .Some(h) {
+    let factor = std.num.min(room / fw, height.to_f64() / fh)
+    let projected_w = fw * factor
+    let projected_h = fh * factor
+    if print_ticks(fw) is .Some(w) && print_ticks(fh) is .Some(h) {
         let available = width - ART_GAP * (count - 1)
-        let across = available * h <= ART_HEIGHT * count * w
-        let p = if across { available } else { ART_HEIGHT }
+        let across = available * h <= height * count * w
+        let p = if across { available } else { height }
         let d = if across { count * w } else { h }
         let scaled_w = p * w
         let scaled_h = p * h
@@ -149,26 +154,28 @@ priv fn drawable_mark(shape: Artwork) -> bool {
     }
 }
 
-priv fn art_tile(c: Composition, f: ArtFrame, dark: bool, x: f64, y: f64, width: u64, columns: u64) -> Option<ArtTile> {
-    if f.marks.len() == 0 { return .None }
-    let plan = print_size(f, width, columns) ?? return .None
-    let ground = paint_value(c, f.ground, dark) ?? return .None
-    let bounds = ArtBox { left: x + (slot_width(width, columns) - plan.width) * 0.5, top: y,
-        width: plan.width, height: plan.height }
+/// A page can retry a wider slot. A fixed box needs the exact occurrence
+/// that failed, even when several instances share the same source line.
+priv enum TileResult { Ready(ArtTile), BadLabel(u64), Limit }
+
+priv fn art_tile(c: Composition, f: ArtFrame, dark: bool, bounds: ArtBox, plan: PrintSize,
+                 width: u64, columns: u64) -> TileResult {
+    if f.marks.len() == 0 { return .Limit }
+    let ground = paint_value(c, f.ground, dark) ?? return .Limit
     let tile = ArtTile { bounds, factor: plan.factor, ground, strip_width: width, columns }
     let paths: Vec<str> = []
     for i in 0..f.marks.len() {
         let m = f.marks[i]
-        if !art_path(m.path) || paths.contains(m.path) { return .None }
+        if !art_path(m.path) || paths.contains(m.path) { return .Limit }
         paths.push(m.path.clone())
-        let ink = paint_value(c, m.ink, dark) ?? return .None
+        let ink = paint_value(c, m.ink, dark) ?? return .Limit
         if m.shape is .Label { .. } {
-            let label = place_label(f, tile, plan, i, ink, tile.labels.len()) ?? return .None
+            let .Some(label) = place_label(f, tile, plan, i, ink, tile.labels.len()) else { return .BadLabel(i) }
             tile.labels.push(label)
-        } else if tile.labels.len() != 0 || !drawable_mark(m.shape) { return .None }
+        } else if tile.labels.len() != 0 || !drawable_mark(m.shape) { return .Limit }
         tile.colours.push(ink)
     }
-    .Some(tile)
+    .Ready(tile)
 }
 
 /// Try a strip of prints only when each gets at least a narrow page.
@@ -179,14 +186,14 @@ priv fn art_strip(c: Composition, dark: bool, width: u64, columns: u64) -> Optio
     let out = ArtLayout {}
     let bottom = 0.0
     let top = 0.0
-    let balance = MAX_ITEMS
     for i in 0..c.frames.len() {
         let f = c.frames[i]
-        if f.marks.len() > balance { return .None }
-        balance -= f.marks.len()
         let col = i % columns
         if col == 0 && i > 0 { top = bottom + gap }
-        let tile = art_tile(c, f, dark, col.to_f64() * (room + gap), top, width, columns) ?? return .None
+        let plan = print_size(f, width, columns) ?? return .None
+        let bounds = ArtBox { left: col.to_f64() * (room + gap) + (room - plan.width) * 0.5,
+            top, width: plan.width, height: plan.height }
+        let .Ready(tile) = art_tile(c, f, dark, bounds, plan, width, columns) else { return .None }
         bottom = std.num.max(bottom, top + tile.bounds.height)
         out.frames.push(tile)
     }
@@ -194,15 +201,26 @@ priv fn art_strip(c: Composition, dark: bool, width: u64, columns: u64) -> Optio
     .Some(out)
 }
 
-pub fn art_layout(c: Composition, dark: bool, width: u64) -> Option<ArtLayout> {
-    if !c.ok() || width < 272 || width > 1600 || c.frames.len() > MAX_ART_FRAMES ||
-       c.swatches.len() > MAX_SWATCHES { return .None }
+/// Validate the inks and the shared budget of the whole composition before
+/// laying out any subset. A different frame can have a different scale.
+priv fn print_source(c: Composition) -> bool {
+    if !c.ok() || c.frames.len() > MAX_ART_FRAMES || c.swatches.len() > MAX_SWATCHES { return false }
     let names: Vec<str> = []
     for swatch in c.swatches {
         if !valid_name(swatch.name) || art_role(swatch.name) || names.contains(swatch.name) ||
-           swatch.rgb > 0xffffffu32 { return .None }
+           swatch.rgb > 0xffffffu32 { return false }
         names.push(swatch.name.clone())
     }
+    let balance = MAX_ITEMS
+    for f in c.frames {
+        if f.marks.len() > balance { return false }
+        balance -= f.marks.len()
+    }
+    true
+}
+
+pub fn art_layout(c: Composition, dark: bool, width: u64) -> Option<ArtLayout> {
+    if width < 272 || width > 1600 || !print_source(c) { return .None }
     let n = c.frames.len()
     if n > 1 && (width + ART_GAP) / n >= 288 {
         if art_strip(c, dark, width, n) is .Some(plan) { return .Some(plan.clone()) }
