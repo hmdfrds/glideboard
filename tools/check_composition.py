@@ -113,6 +113,28 @@ def trace(report, data):
                         assert paint(arg["value"]) == token and arg["origin"] == arg["value"]["origin"]
 
 
+def paint_fields(data, report, number, path):
+    """Derive the focused mark's paint sites from the full inspection and original bytes."""
+    assert "paint_scope" not in report
+    page, = [frame for frame in report["frames"] if frame["number"] == number]
+    inks = [mark["ink"] for mark in page["marks"] if mark["path"] == path]
+    if not inks:
+        return {}
+    ink, = inks
+    sites = []
+    for role, field in (("token", "span"), ("origin", "origin")):
+        span = ink[field]
+        readers = [{"frame": frame["number"], "path": mark["path"]}
+                   for frame in report["frames"] for mark in frame["marks"]
+                   if mark["ink"][field] == span]
+        if sites and sites[0]["span"] == span:
+            assert sites[0]["readers"] == readers
+            sites[0]["roles"].append(role)
+        else:
+            sites.append(dict(roles=[role], spelling=spelling(data, span), span=dict(span), readers=readers))
+    return {"paint_scope": dict(scope="all_frames_current_pick_and_sample", frame=number, path=path, sites=sites)}
+
+
 def focus(run, data, report, number, path, *flags):
     """An exact selection keeps its ancestors and totals, without siblings or descendants."""
     page = report["frames"][number - 1]
@@ -121,7 +143,8 @@ def focus(run, data, report, number, path, *flags):
         expected[key] = [obj for obj in page[key] if obj["path"] == path or
                          (key == "instances" and path.startswith(obj["path"] + "."))]
     result = run("inspect", "-", "--at", str(number), path, *flags, data=data)
-    assert result == {**report, "frames": [expected]}, (number, path)
+    fields = paint_fields(data, report, number, path)
+    assert result == {**report, "frames": [expected], **fields}, (number, path)
 
 
 def point(actual, cx, cy, angle, x, y):

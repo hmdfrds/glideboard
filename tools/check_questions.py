@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 
 sys.dont_write_bytecode = True
 from check_art_svg import NS, PALETTE, coords, frame_checks
-from check_composition import EXAMPLES, SCHEMA, spelling
+from check_composition import EXAMPLES, SCHEMA, paint_fields, spelling
 from check_conditions import span
 from static_svg import static_svg
 
@@ -151,13 +151,14 @@ def current_class(report):
     return f"coverage · {low} m to {high} m · >= {report['sample']['input']} m. {word} values qualify."
 
 
-def marker_focus(whole, focused):
+def marker_focus(data, whole, focused):
     # A full result has the right answer too. Only the marker's ancestry belongs here.
     page, = whole["frames"]
     dot, = [m for m in page["marks"] if m["path"] == "marker.dot"]
     marker, = [i for i in page["instances"] if i["path"] == "marker"]
     selection = dict(page, marks=[dot], instances=[marker], anchors=[])
-    assert focused == dict(whole, frames=[selection]), "wrong occurrence"
+    fields = paint_fields(data, whole, 1, "marker.dot")
+    assert focused == dict(whole, frames=[selection], **fields), "wrong occurrence"
 
 
 def check_text(transcript, report, heading, lines):
@@ -555,8 +556,11 @@ def verify(cli, folder):
                 reject("wrong comparison table", check_table, earlier_sample, answer)
                 focused = run("inspect", *args, "--at", "1", "marker.dot")
                 check_table(focused, answer)
-                marker_focus(report, focused)
-                reject("wrong occurrence", marker_focus, report, report)
+                marker_focus(data, report, focused)
+                reject("wrong occurrence", marker_focus, data, report, report)
+                reject("wrong occurrence", marker_focus, data, report, dict(focused, frames=report["frames"]))
+                empty_scope = dict(focused["paint_scope"], sites=[])
+                reject("wrong occurrence", marker_focus, data, report, dict(focused, paint_scope=empty_scope))
             if (current, goal) in (("42", "change"), ("42", "none"), ("45", "all"), ("46", "none")):
                 heading, lines, cells = print_key(answer)
                 transcript = run("inspect", *args, "--text")

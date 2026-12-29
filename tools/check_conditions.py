@@ -184,7 +184,9 @@ say if fits then "Fits." else "Too wide."'''
             assert focus["anchors"][0]["position"] == {"x": 20, "y": 10}
         else:
             # The branch itself remains addressable, even without a call or its children.
-            focus = run("inspect", *args, "--at", "1", "badge", data=data)["frames"][0]
+            answer = run("inspect", *args, "--at", "1", "badge", data=data)
+            assert "paint_scope" not in answer
+            focus, = answer["frames"]
             assert focus["branches"] == [branch] and not any(focus[k] for k in ("marks", "instances", "anchors"))
             for path in ("badge.stem", "badge.tip"):
                 run("inspect", *args, "--at", "1", path, data=data, error="unknown_occurrence")

@@ -157,6 +157,16 @@ priv fn describe_flag(mut w: std.json.Writer, verb: str, flag: str, format: str)
             w.field_u64("first_index", 0)
             w.field_str("example", "flower.leaf[1].tip")
             w.field_str("result", "one occurrence with its ancestors and the original frame totals")
+            w.key("paint_scope")
+            w.begin_object()
+            w.field_str("from", "/paint_scope")
+            w.field_str("collection", "marks")
+            w.field_str("token", "/ink/span")
+            w.field_str("origin", "/ink/origin")
+            w.field_str("scope", PAINT_SCOPE)
+            w.field_str("example", "flower.leaf[1].outerLeft")
+            w.field_str("result", "Only for a focused mark. Resolve from on the focused JSON, token and origin on the full mark. Each site gives roles, spelling, span and readers in frame and paint order, including this mark. Check other selections separately.")
+            w.end_object()
         }
         "--frame" => {
             let frames = if format == GLIDE_FORMAT { "/panels" } else { "/frames" }

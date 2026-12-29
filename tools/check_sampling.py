@@ -307,6 +307,11 @@ def verify(cli, folder):
         text, use = marks["rain"]["words"]
         assert text["text"] == "Rain " and "term" not in text and use["term"]["name"] == "depth"
         assert rain[use["span"]["start"]:use["span"]["end"]] == b"{depth}"
+        # One mark on its own has the same words. The water names its teal in another place.
+        focus = run(rain, "inspect", *pick, "--at", "1", "rain")
+        assert [m["words"] for m in focus["frames"][0]["marks"]] == [marks["rain"]["words"]]
+        site, = focus["paint_scope"]["sites"]
+        assert site["spelling"] == "teal" and site["readers"] == [{"frame": 1, "path": "rain"}]
         page_text = run(rain, "render", *pick, "--width", "448")
         assert f">Rain {value} cm</text>".encode() in page_text and b">4 marks</text>" in page_text
 
