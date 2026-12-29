@@ -1,0 +1,99 @@
+glide trial 1
+# One row per observation at the fictional Lantern Hill observatory.
+rows log(question oneof("A blue arc at dusk?","A gold ring at midnight?"), observer oneof("Mira","Ren"), reply oneof("No, I didn't see an arc.","My note says \"a gold ring\".","Yes — a blue arc!")?) {
+  duskMira  "A blue arc at dusk?"      "Mira" "No, I didn't see an arc."
+  duskRen   "A blue arc at dusk?"      "Ren"  "Yes — a blue arc!"
+  nightMira "A gold ring at midnight?" "Mira" "My note says \"a gold ring\"."
+  nightRen  "A gold ring at midnight?" "Ren"  _
+}
+pick plate from log at duskMira
+
+# All the evidence comes from the selected row. A denial makes a log
+# entry without adding a mark to the sky. Absence withholds all three.
+test arc = plate.observer == "Ren" and plate.question == "A blue arc at dusk?" and plate.reply == "Yes — a blue arc!"
+test ring = plate.observer == "Mira" and plate.question == "A gold ring at midnight?" and plate.reply == "My note says \"a gold ring\"."
+test denial = plate.question == "A blue arc at dusk?" and plate.reply == "No, I didn't see an arc."
+
+swatch midnight = rgb(22,31,64)
+swatch glass = rgb(7,19,38)
+swatch slate = rgb(74,93,144)
+swatch ivory = rgb(255,242,205)
+swatch blue = rgb(99,205,255)
+swatch brass = rgb(255,185,74)
+
+part notch() {
+  tick = line (0,-73) (0,-67) stroke ivory width 2
+}
+
+part scope() {
+  rim = circle (0,0) radius 80 fill brass
+  barrel = circle (0,0) radius 76 fill midnight
+  repeat i in 24 {
+    index = notch() turn (15*i)
+  }
+  lip = circle (0,0) radius 63 fill slate
+  lens = circle (0,0) radius 60 fill glass
+}
+
+part star() {
+  vertical = line (0,-6) (0,6) stroke ivory width 1.8
+  horizontal = line (-5,0) (5,0) stroke ivory width 1.8
+  core = circle (0,0) radius 2.4 fill ivory
+}
+
+part tower() {
+  roof = circle (0,-27) radius 35 fill slate
+  slit = line (-10,-61) (-10,-24) stroke glass width 9
+  dome = quad (11,-60) (29,-43) (24,-24) stroke blue width 2
+  tube = line (-9,-37) (35,-71) stroke ivory width 11
+  mount = circle (-9,-37) radius 9 fill glass
+  pivot = circle (-9,-37) radius 4 fill brass
+  shade = line (29,-66.35) (39,-74.1) stroke brass width 17
+  wall = line (-35,-11) (35,-11) stroke glass width 32
+  sill = line (-40,-26) (40,-26) stroke ivory width 4
+  left = line (-20,-16) (-20,-5) stroke brass width 6
+  right = line (20,-16) (20,-5) stroke brass width 6
+  door = line (0,-14) (0,4) stroke slate width 12
+  base = line (-45,5) (45,5) stroke slate width 4
+}
+
+part crescent() {
+  bow = quad (-40,-5) (0,59) (40,-5) stroke blue width 12
+  left = circle (-40,-5) radius 6 fill blue
+  right = circle (40,-5) radius 6 fill blue
+}
+
+part halo() {
+  rim = circle (0,0) radius 34 fill brass
+  centre = circle (0,0) radius 20 fill glass
+}
+
+part entry() {
+  first = line (-21,-10) (18,-10) stroke midnight width 3
+  second = line (-21,0) (21,0) stroke midnight width 8
+  last = line (-21,10) (6,10) stroke midnight width 3
+}
+
+frame 330 228 fill midnight {
+  dial = scope() at (95,96)
+  arch = if arc then crescent() at (95,96) else omit
+  band = if ring then halo() at (95,96) else omit
+
+  first = star() at (204,42)
+  second = star() at (302,77)
+  spark = circle (237,21) radius 2.5 fill blue
+  glint = circle (309,24) radius 2 fill ivory
+  dome = tower() at (251,111)
+
+  cover = line (215,156) (289,156) stroke slate width 46
+  sheet = line (217,154) (285,154) stroke ivory width 42
+  spine = line (222,133) (222,175) stroke brass width 3
+  arcNote = if arc then entry() at (251,155) else omit
+  ringNote = if ring then entry() at (251,155) else omit
+  denialNote = if denial then entry() at (251,155) else omit
+
+  field = text "Reported sky" at (95,208) size 17 fill ivory
+  notes = text "Logbook" at (251,208) size 17 fill ivory
+}
+
+say "{plate.question} {plate.observer} — {plate.reply}"

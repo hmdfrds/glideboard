@@ -1,0 +1,188 @@
+namespace glideview
+
+priv fn account_click(mut s: RowView, mut scene: ui.Scene<Msg>, mut shell: ui.FakeShell, button: ui.Id) {
+    let .Some(r) = scene.rect_of(button) else { assert false; return }
+    let x = r.x + r.w * 0.5
+    let y = r.y + r.h * 0.5
+    row_event(mut s, mut scene, mut shell, .Down { x, y })
+    row_event(mut s, mut scene, mut shell, .Up { x, y })
+}
+
+// Compare the visible fields, independent of the selected caption and row formatter.
+priv fn account_row(scene: ui.Scene<Msg>, back: bool, literal: bool) {
+    let path = ui.key("root").child("scroll").child("reading")
+    let question = if back { "question = \"Ferry on the way back?\"" } else { "question = \"Ferry on the way out?\"" }
+    let lina = if back { "lina = \"No ferry back. We walked.\"" } else { "lina = \"We took the ferry out.\"" }
+    let omar = if !back { "omar = \"No ferry on the way out.\"" }
+        else if literal { "omar = \"not recorded\"" } else { "omar = not recorded" }
+    if scene.slab.v.decl.find(path.child("field 0")) is .Some(_) {
+        assert market_lines(scene, path) == ""
+        assert market_lines(scene, path.child("field 0")) == question
+        assert market_lines(scene, path.child("field 1")) == lina
+        assert market_lines(scene, path.child("field 2")) == omar
+        assert scene.slab.v.decl.find(path.child("field 3")) is .None
+    } else {
+        assert market_lines(scene, path) == "$question  ·  $lina  ·  $omar"
+    }
+}
+
+priv fn account_canvas(d: ui.engine.Decl, path: ui.Id) -> Option<ui.canvas.Rec> {
+    let node = d.find(path) ?? return .None
+    for c in d.canvases { if c.node == node { return .Some(c) } }
+    .None
+}
+
+// The 100 by 80 frame fits the 540 point height at 6.75 points per unit.
+priv fn account_route(line: ui.engine.StrokeInst, back: bool) -> bool {
+    let a = std.simd.f32x4.to_array(line.ctrl)
+    let b = std.simd.f32x4.to_array(line.end_w)
+    let y = if back { 405.0f32 } else { 135.0f32 }
+    std.simd.u32x4.to_array(line.meta)[3] == ui.engine.STROKE_LINE &&
+        a[0] == 67.5 && a[1] == y && b[0] == 607.5 && b[1] == y && b[2] * 2.0 == 20.25
+}
+
+priv fn check_account(s: RowView, scene: ui.Scene<Msg>, leg: str, omar: bool) {
+    let .Some(c) = s.prints else { assert false; return }
+    let .Some(model) = c.sample else { assert false; return }
+    let back = leg == "back"
+    let question = if back { "Ferry on the way back?" } else { "Ferry on the way out?" }
+    let reply = if omar { if back { "not recorded" } else { "No ferry on the way out." } }
+        else if back { "No ferry back. We walked." } else { "We took the ferry out." }
+    let caption = if omar { "$question Omar — $reply" } else { "$question Lina — $reply" }
+    let setting = if omar { "Model · speaker = 1 · 2 of 2" } else { "Model · speaker = 0 · 1 of 2" }
+    let root = ui.key("root")
+    let scroll = root.child("scroll")
+    assert Desktop.can_capture(s, scene) && c.ok() && c.frames.len() == 1
+    assert model.driver.name == "speaker" && model.current == (if omar { 1000i64 } else { 0i64 })
+    assert c.pick.name == "leg" && c.pick.key == leg && s.o.pick == c.pick
+    assert market_lines(scene, scroll.child("series")) == "trip    /    Selected · $leg"
+    assert market_lines(scene, scroll.child("setting")) == setting
+    assert market_lines(scene, scroll.child("caption")) == caption && s.o.caption() == caption && c.caption() == caption
+    account_row(scene, back, false)
+
+    let .Some(row) = c.table.row(leg) else { assert false; return }
+    let speaker = if omar { "omar" } else { "lina" }
+    let .Some(col) = c.table.column(speaker) else { assert false; return }
+    let cell = c.table.rows[row].cells[col]
+    assert c.words.len() == 4 && c.words[0].text == question && c.words[3].text == reply
+    assert c.words[0].cell is .Some(q) && q.key == leg && q.column == "question" && q.span == c.table.rows[row].cells[0].span
+    assert c.words[3].cell is .Some(r) && r.key == leg && r.column == speaker && r.span == cell.span
+    if omar && back { assert cell.value is .Missing }
+    else { assert cell.value is .Words(text) && text == reply }
+
+    let f = c.frames[0]
+    assert f.branches.len() == 2 && f.branches[0].drawn == (!omar && !back) && f.branches[1].drawn == (!omar && back)
+    assert f.marks.len() == (if omar { 1u64 } else { 2u64 }) && f.marks[0].path == "dock"
+    let d = scene.slab.v.decl
+    let path = scroll.child("prints").child("picture 0").child("art")
+    let .Some(art) = account_canvas(d, path) else { assert false; return }
+    // A whole-window count also includes the brand above the picture.
+    assert art.dropped == 0 && art.from < art.to && art.to.to_u64() <= d.strokes.len()
+    let count = (art.to - art.from).to_u64()
+    assert count == 1 + f.marks.len()
+    let first = art.from.to_u64()
+    let night = Desktop.night(s)
+    for i in first..art.to.to_u64() { assert d.canvas_clip[i] == ui.Rect.new(0.0, 0.0, 675.0, 540.0) }
+    assert recorded_ink(d.strokes[first], tone(night, "paper"))
+    let dock = d.strokes[first + 1]
+    assert recorded_ink(dock, tone(night, "ink")) && std.simd.u32x4.to_array(dock.meta)[3] == ui.engine.STROKE_ARC
+    let centre = std.simd.f32x4.to_array(dock.ctrl)
+    let radius = std.simd.f32x4.to_array(dock.end_w)
+    assert centre[0] == 67.5 && centre[1] == 270.0 && radius[0] + radius[2] == 27.0
+    if omar { assert f.instances.len() == 0; return }
+    let route = if back { "footpath" } else { "crossing" }
+    assert f.instances.len() == 1 && f.instances[0].path == route && f.marks[1].path == "${route}.lineA"
+    let line = d.strokes[first + 2]
+    assert recorded_ink(line, tone(night, "teal")) && account_route(line, back)
+    // A stale line from the other leg passes the same count and ink checks.
+    assert !account_route(line, !back)
+}
+
+priv fn account_source(return_cell: str) -> str {
+    let src = "glide trial 1\nrows trip(question oneof(\"Ferry on the way out?\",\"Ferry on the way back?\"), "
+    src.push("lina oneof(\"We took the ferry out.\",\"No ferry back. We walked.\"), omar text?) {\n")
+    src.push(" out \"Ferry on the way out?\" \"We took the ferry out.\" \"No ferry on the way out.\"\n")
+    src.push(" back \"Ferry on the way back?\" \"No ferry back. We walked.\" $return_cell\n}\npick leg from trip at back\n")
+    src.push("drive speaker = 0 in 0..1 step 1\ntest lina = speaker == 0\n")
+    src.push("test ferry = speaker == 0 and leg.question == \"Ferry on the way out?\" and leg.lina == \"We took the ferry out.\"\n")
+    src.push("test walk = speaker == 0 and leg.question == \"Ferry on the way back?\" and leg.lina == \"No ferry back. We walked.\"\n")
+    src.push("part route() {\n lineA = line (10,20) (90,20) stroke teal width 3\n}\n")
+    src.push("frame 100 80 fill paper {\n dock = circle (10,40) radius 4 fill ink\n")
+    src.push(" crossing = if ferry then route() else omit\n footpath = if walk then route() at (0,40) else omit\n}\n")
+    src.push("say \"{leg.question}\"\nsay if lina then \"Lina — {leg.lina}\" else \"Omar — {leg.omar}\"")
+    src
+}
+
+priv fn cancel_switch(mut s: RowView, mut scene: ui.Scene<Msg>, mut shell: ui.FakeShell,
+                      button: ui.Id, leg: str, omar: bool) {
+    let .Some(r) = scene.rect_of(button) else { assert false; return }
+    let x = r.x + r.w * 0.5
+    let y = r.y + r.h * 0.5
+    row_event(mut s, mut scene, mut shell, .Down { x, y })
+    row_event(mut s, mut scene, mut shell, .Cancel)
+    check_account(s, scene, leg, omar)
+    row_event(mut s, mut scene, mut shell, .Up { x, y })
+    check_account(s, scene, leg, omar)
+}
+
+test "one viewer keeps the leg and restores only the route that its speaker reported" {
+    let src = account_source("_")
+    let s = print_state(src, glide.RowPick {})
+    let scene = ui.Scene.new<Msg>(960.0, 980.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let root = ui.key("root")
+    let nav = root.child("navigation")
+    let model = root.child("model")
+    for dark in [false, true] {
+        if dark { account_click(mut s, mut scene, mut shell, root.child("header").child("appearance")) }
+        assert Desktop.night(s) == dark
+        check_account(s, scene, "back", false)
+        account_click(mut s, mut scene, mut shell, nav.child("next"))
+        check_account(s, scene, "out", false)
+        account_click(mut s, mut scene, mut shell, model.child("higher"))
+        check_account(s, scene, "out", true)
+        // Both choices differ from the defaults. A reset would show Lina's walk.
+        cancel_switch(mut s, mut scene, mut shell, model.child("lower"), "out", true)
+        account_click(mut s, mut scene, mut shell, model.child("lower"))
+        check_account(s, scene, "out", false)
+        account_click(mut s, mut scene, mut shell, model.child("higher"))
+        check_account(s, scene, "out", true)
+        account_click(mut s, mut scene, mut shell, nav.child("previous"))
+        check_account(s, scene, "back", true)
+        account_click(mut s, mut scene, mut shell, model.child("lower"))
+        check_account(s, scene, "back", false)
+        cancel_switch(mut s, mut scene, mut shell, model.child("higher"), "back", false)
+        account_click(mut s, mut scene, mut shell, model.child("higher"))
+        check_account(s, scene, "back", true)
+        account_click(mut s, mut scene, mut shell, model.child("lower"))
+        check_account(s, scene, "back", false)
+        assert s.source == src && Desktop.night(s) == dark
+    }
+}
+
+test "the return row distinguishes a gap from a quote when both captions read not recorded" {
+    for width in [320.0f32, 960.0] {
+        for literal in [false, true] {
+            let src = account_source(if literal { "\"not recorded\"" } else { "_" })
+            let s = print_state(src, glide.RowPick {})
+            let scene = ui.Scene.new<Msg>(width, 1500.0)
+            scene.prefer(.Instant)
+            let shell = ui.FakeShell {}
+            let _ = scene.step(s, mut shell, ui.OutlineText {})
+            let root = ui.key("root")
+            let caption = root.child("scroll").child("caption")
+            account_click(mut s, mut scene, mut shell, root.child("model").child("higher"))
+            assert market_lines(scene, caption) == "Ferry on the way back? Omar — not recorded"
+            account_row(scene, true, literal)
+            account_click(mut s, mut scene, mut shell, root.child("navigation").child("next"))
+            assert market_lines(scene, caption) == "Ferry on the way out? Omar — No ferry on the way out."
+            account_row(scene, false, literal)
+            row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+            assert market_lines(scene, caption) == "Ferry on the way back? Lina — No ferry back. We walked."
+            account_row(scene, true, literal)
+            assert s.source == src && Desktop.can_capture(s, scene)
+        }
+    }
+}
