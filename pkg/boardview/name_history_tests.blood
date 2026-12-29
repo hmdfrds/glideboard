@@ -1,0 +1,289 @@
+/// Name is the one field in the bar. Find it as drawn, without relying on how it is keyed.
+namespace boardview
+
+priv fn Trial.choose_card(mut d: Trial, id: str) {
+    let (x, y) = middle_of(mut d, id)
+    d.give(.Down { x, y })
+    d.give(.Up { x, y })
+    assert d.s.s.at == id
+}
+
+fn Trial.name_field(d: Trial) -> ui.Id {
+    assert d.scene.slab.v.fields.len() == 1
+    d.scene.slab.v.fields[0].id
+}
+
+priv fn Trial.focus_name(mut d: Trial) {
+    let id = d.name_field()
+    let r = d.at(id)
+    assert r.w > 0.0 && r.h > 0.0
+    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    d.give(.Down { x, y })
+    d.give(.Up { x, y })
+    d.key(.End)
+    assert d.scene.focused() == id
+}
+
+priv fn Trial.history(mut d: Trial, redo: bool) {
+    assert d.scene.focused() == d.name_field()
+    d.give(.Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true, shift: redo } })
+    assert d.scene.key_handled && d.scene.focused() == d.name_field()
+}
+
+/// Check both what the board shows and what the caller would save.
+priv fn Trial.writes(d: Trial, text: str, count: u64, want: str) needs { std.test.Asserts } {
+    std.test.assert_eq_str("board", d.s.s.text, want)
+    std.test.assert_eq_str("caller", kept(d, text), want)
+    assert d.s.outs.len() == count
+}
+
+priv fn plural(text: str) -> Trial {
+    let d = room(text)
+    d.choose_card("a")
+    d.focus_name()
+    d.give(.Commit { text: "s" })
+    assert d.s.s.at == "a" && d.s.outs.len() == 1 && kept(d, text) == d.s.s.text
+    d
+}
+
+test "undo on a differently named card stays put, and the next letters are its own" {
+    let text = "a: Oak\nb: Pine"
+    let d = plural(text)
+    d.choose_card("b")
+    d.focus_name()
+    d.history(false)
+    d.writes(text, 1, "${text}\na.label: Oaks")
+    d.give(.Commit { text: "s" })
+    d.give(.Commit { text: "!" })
+    d.writes(text, 3, "${text}\na.label: Oaks\nb.label: Pines!")
+}
+
+test "undo and redo follow an inherited name even when the scene gives the card a colour" {
+    let last = "scenarios: { late: { a.style.fill: red } }"
+    let text = "a: Oak\n${last}"
+    let d = plural(text)
+    d.send(.Scene(1))
+    assert d.s.s.scene == 1 && d.s.s.at == "a"
+    d.history(false)
+    d.writes(text, 2, "a: Oak\na.label: Oak\n${last}")
+    d.history(true)
+    d.writes(text, 3, "a: Oak\na.label: Oaks\n${last}")
+}
+
+test "undo cannot carry a change to another card even when the names match" {
+    let text = "a: Oak\nb: Oaks"
+    let d = plural(text)
+    d.choose_card("b")
+    d.focus_name()
+    d.history(false)
+    d.writes(text, 1, "${text}\na.label: Oaks")
+    d.give(.Commit { text: "!" })
+    d.writes(text, 2, "${text}\na.label: Oaks\nb.label: Oaks!")
+    d.history(false)
+    d.writes(text, 3, "${text}\na.label: Oaks\nb.label: Oaks")
+}
+
+test "redo cannot follow an undo to a second card with the same name" {
+    let text = "a: Oak\nb: Oak"
+    let d = plural(text)
+    d.history(false)
+    d.writes(text, 2, "${text}\na.label: Oak")
+    d.choose_card("b")
+    d.focus_name()
+    d.history(true)
+    d.writes(text, 2, "${text}\na.label: Oak")
+}
+
+test "undo cannot change an equal name that the scene says for itself" {
+    let last = "scenarios: { own: { a: Oaks } }"
+    let text = "a: Oak\n${last}"
+    let d = plural(text)
+    d.send(.Scene(1))
+    assert d.s.s.scene == 1 && d.s.s.at == "a"
+    d.focus_name()
+    d.history(false)
+    d.writes(text, 1, "a: Oak\na.label: Oaks\n${last}")
+}
+
+/// The host replaces the file. Further edits must replay against this revision.
+priv fn Trial.replace_file(mut d: Trial, text: str) {
+    d.s.outs.clear()
+    d.s.s.take(text)
+    d.scene.invalidate()
+    d.show()
+}
+
+test "an equal local name arriving from the file ends the inherited edit" {
+    let text = "a: Oak\nscenarios: { own: { a.style.fill: red } }"
+    let d = plural(text)
+    d.send(.Scene(1))
+    assert d.scene.focused() == d.name_field()
+    let next = "a: Oak\na.label: Oaks\nscenarios: { own: { a.style.fill: red; a.label: Oaks } }"
+    d.replace_file(next)
+    assert d.s.s.scene == 1 && d.s.s.at == "a" && d.scene.focused().is_none()
+    d.focus_name()
+    d.history(false)
+    d.writes(next, 0, next)
+}
+
+test "the same local edit survives a change of scene order, but redo stays behind on a switch" {
+    let text = "a: Elm\nscenarios: { early: { a: Oak }; late: { a: Oak } }"
+    let d = room(text)
+    d.send(.Scene(1))
+    pull(mut d, "a", 1.0)
+    d.focus_name()
+    d.give(.Commit { text: "s" })
+    d.writes(text, 1, "a: Elm\nscenarios: { early: { a: Oak; a.label: Oaks }; late: { a: Oak } }")
+    let next = "a: Elm\nscenarios: { late: { a: Oak }; early: { a: Oak; a.label: Oaks } }"
+    d.replace_file(next)
+    assert d.s.s.scene == 2 && d.s.s.at == "a"
+    d.history(false)
+    let restored = "a: Elm\nscenarios: { late: { a: Oak }; early: { a: Oak; a.label: Oak } }"
+    d.writes(next, 1, restored)
+    d.send(.Scene(1))
+    assert d.scene.focused().is_none()
+    d.focus_name()
+    d.history(true)
+    d.writes(next, 1, restored)
+}
+
+test "neither joining nor separating with a slash can identify a label" {
+    // Both flatten to Café/b/c in the first pair, and Cafébc in the second.
+    for (id, other) in [("b/c", "Café/b"), ("bc", "Caféb")] {
+        let text = "scenarios: { Café: { ${id}: Oak }; ${other}: { c: Oaks } }"
+        let d = room(text)
+        assert d.s.s.light(id) && d.s.s.scene == 1
+        d.scene.invalidate()
+        d.show()
+        d.focus_name()
+        d.give(.Commit { text: "s" })
+        let changed = "scenarios: { Café: { ${id}: Oak; ${id}.label: Oaks }; ${other}: { c: Oaks } }"
+        d.writes(text, 1, changed)
+        assert d.s.s.light("c") && d.s.s.scene == 2
+        d.scene.invalidate()
+        d.show()
+        assert d.scene.focused().is_none()
+        d.focus_name()
+        d.history(false)
+        d.writes(text, 1, changed)
+    }
+}
+
+test "an unnamed local scene cannot borrow focus from the base" {
+    let text = "a: Oak\nscenarios: { \"\": { a: Oaks } }"
+    let d = plural(text)
+    d.send(.Scene(1))
+    assert d.s.s.scene == 1 && d.s.s.at == "a" && d.scene.focused().is_none()
+    d.focus_name()
+    d.history(false)
+    d.give(.Commit { text: "!" })
+    d.writes(text, 1, "a: Oak\na.label: Oaks\nscenarios: { \"\": { a: Oaks } }")
+}
+
+test "choosing the same card after closing Name starts a fresh history" {
+    let text = "a: Oak"
+    let d = plural(text)
+    d.send(.Leave)
+    assert d.scene.slab.v.fields.len() == 0 && d.scene.focused().is_none()
+    d.choose_card("a")
+    d.focus_name()
+    d.history(false)
+    d.writes(text, 1, "${text}\na.label: Oaks")
+}
+
+/// A repeated scene name cannot be the destination of an edit. When just the second
+/// scene remains, its field must have no history from the first one.
+priv fn repeated_name(redo: bool, choose_second: bool = true) needs { std.test.Asserts } {
+    let text = "a: Elm\nscenarios: { late: First { a: Oak } }"
+    let d = room(text)
+    d.send(.Scene(1))
+    pull(mut d, "a", 1.0)
+    d.focus_name()
+    d.give(.Commit { text: "s" })
+    if redo { d.history(false) }
+    let word = if redo { "Oak" } else { "Oaks" }
+    d.writes(text, if redo { 2u64 } else { 1u64 }, "a: Elm\nscenarios: { late: First { a: Oak; a.label: ${word} } }")
+    let both = "a: Elm\nscenarios: { late: First { a: ${word} }; late: Second { a: ${word} } }"
+    d.replace_file(both)
+    assert d.scene.focused().is_none()
+    if choose_second { d.send(.Scene(2)) }
+    assert d.s.s.now().label == (if choose_second { "Second" } else { "First" }) && d.s.s.at == "a"
+    d.writes(both, 0, both)
+    let next = "a: Elm\nscenarios: { late: Second { a: ${word} } }"
+    d.replace_file(next)
+    assert d.s.s.now().label == "Second" && d.scene.focused().is_none()
+    d.focus_name()
+    d.history(redo)
+    d.writes(next, 0, next)
+}
+
+test "a repeated scene name breaks undo between two local labels" { repeated_name(false) }
+test "a repeated scene name breaks redo between two local labels" { repeated_name(true) }
+test "one redraw with two local owners ends the first edit without a scene switch" { repeated_name(false, false) }
+
+test "typing a label in either scene with a repeated name cannot change its local value" {
+    let text = "a: Elm\nscenarios: { late: First { a: Oak }; late: Second { a: Oaks } }"
+    let d = room(text)
+    pull(mut d, "a", 1.0)
+    for k in 1..3u64 {
+        d.send(.Scene(k))
+        assert d.s.s.scene == k && d.s.s.at == "a" && d.scene.focused().is_none()
+        d.focus_name()
+        d.give(.Commit { text: "!" })
+        d.writes(text, 0, text)
+    }
+}
+
+test "a repeated scene name keeps undo and redo on an inherited label" {
+    let last = "scenarios: { late: First { a.style.fill: blue }; late: Second { a.style.fill: red } }"
+    let text = "a: Oak\n${last}"
+    let d = plural(text)
+    d.send(.Scene(2))
+    d.history(false)
+    assert d.s.s.scene == 2
+    d.writes(text, 2, "a: Oak\na.label: Oak\n${last}")
+    d.history(true)
+    assert d.s.s.scene == 2
+    d.writes(text, 3, "a: Oak\na.label: Oaks\n${last}")
+}
+
+test "the second letter still goes to the inherited name when the first scene says its own" {
+    let last = "scenarios: { late: First { a: Oaks }; late: Second { a.style.fill: red } }"
+    let text = "a: Oak\n${last}"
+    let d = room(text)
+    d.send(.Scene(2))
+    pull(mut d, "a", 1.0)
+    d.focus_name()
+    d.give(.Commit { text: "s" })
+    d.writes(text, 1, "a: Oak\na.label: Oaks\n${last}")
+    d.give(.Commit { text: "!" })
+    d.writes(text, 2, "a: Oak\na.label: Oaks!\n${last}")
+    assert d.s.s.scene == 2 && d.scene.focused() == d.name_field()
+}
+
+test "a host can keep the selection and distinguish documents with identical IDs and words" {
+    for fresh in [false, true] {
+        let d = plural("a: Oak")
+        let next = "a: Oaks\nb: Elm"
+        if fresh { d.s.doc = "other" }
+        d.replace_file(next)
+        assert d.s.s.at == "a"
+        if fresh {
+            assert d.scene.focused().is_none()
+            d.focus_name()
+        }
+        d.history(false)
+        if fresh { d.writes(next, 0, next) } else { d.writes(next, 1, "${next}\na.label: Oak") }
+    }
+}
+
+test "reparsing a checked edit compares the chosen scene to itself and cancels a pending drag" {
+    let text = "a: Oak\nscenarios: { late: First { a: null; b: Pine }; late: Second { c: Fir } }"
+    let s = State.of(text)
+    assert s.on(.Scene(2)) is .None && s.light("a")
+    assert s.on(.Hold { id: "c", x: 40.0, y: 50.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None
+    assert s.on(.Pull { x: 70.0, y: 60.0 }) is .None && s.hand is .Some(_)
+    assert s.on(.Name { words: "Oaks" }) is .Some(.Write(edits)) && board.edited(text, edits) == s.text
+    assert s.scene == 2 && s.at == "a" && s.fresh.len() == 0
+    assert s.grab is .None && s.hand is .None && s.on(.Drop) is .None
+}
