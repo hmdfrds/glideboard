@@ -52,7 +52,8 @@ def _travel(tile, route):
         _at(tile, x, 135.25, BRICK if ferry else TIDE)
     if not ferry:
         assert tile.ink_count((84, 96), (276, 146), BRICK) == 0, "crossing fragment"
-        _clear(tile, (84, 116), (276, 130), TIDE, "obstructed water")
+        _clear(tile, (84, 110), (276, 130), TIDE, "obstructed water")
+        _clear(tile, (156, 97), (204, 149), TIDE, "obstructed water")
 
     _at(tile, 181, 177, BRICK if walk else SALT)  # Coat
     for dx, dy in ((110, 13), (107, 25), (101, 36), (93, 46), (84, 54),

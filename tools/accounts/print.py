@@ -119,13 +119,18 @@ def _ink(marks, branches, erased):
         assert any(n.startswith(b["path"] + ".") for n in names) == b["drawn"], b["path"]
     if "sun" in marks:
         assert not erased and len(names) == 48 + sum({"crossing": 11, "footpath": 25}[p] for p in drawn)
-        # The water and landings can stay. A lengthened piece of jetty trim
-        # must not bridge the gap, even in an ink unrelated to the ferry.
+        # Each jetty must end on its bank, at any height. Keep the middle
+        # of the bay and the strip between the two landings free of other ink.
         for name in names[names.index("bay") + 1:]:
             if name.startswith(("crossing.", "footpath.")):
                 continue
             x1, y1, x2, y2 = _bounds(marks[name])
-            assert x2 <= 84 or x1 >= 276 or y2 <= 116 or y1 >= 130, "obstructed water"
+            if name.startswith("quay."):
+                assert x2 <= 84, "jetty crosses bank"
+            if name.startswith("pier."):
+                assert x1 >= 276, "jetty crosses bank"
+            assert x2 <= 156 or x1 >= 204, "obstructed water"
+            assert x2 <= 84 or x1 >= 276 or y2 <= 110 or y1 >= 130, "obstructed water"
         if "crossing" in drawn:
             path("crossing.route", "M68 118 Q180 164 292 118", 5, "#AF3620")
         if "footpath" in drawn:
@@ -230,7 +235,7 @@ def reject_print_changes(svg, report, width, theme, fields):
         dot.attrib.update(cx="103", cy="104", r="4", fill=BRASS)
         check("obstructed glass")
     elif report["sample"]["input"] == "1":
-        root.find(f".//*[@data-path='quay.trim']").set("d", "M68 118 L292 118")
+        root.find(f".//*[@data-path='west.crest']").set("d", "M68 118 L292 118")
         check("obstructed water")
     root = ET.fromstring(svg)
     ET.SubElement(root, NS + "rect", x="0", y="0", width=str(width), height=root.get("height"))

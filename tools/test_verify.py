@@ -20,7 +20,7 @@ CRANK = "PASS  361 crank poses, both lengths, positive branch, extrema and impos
 LANTERN = "PASS  Seven lantern cues, guide comparison from the inspected positions\n"
 RULERS = "PASS  Journey scales, keyed readings, paint origins, contrast and print legends.\n"
 ATLAS = "PASS  Five atlas edits, both themes, source traces and wrong answers.\n"
-ACCOUNTS = "PASS  331 commands, two accounts, 184 altered prints and the borrowed sky.\n"
+ACCOUNTS = "PASS  340 commands, two accounts, 184 altered prints and the borrowed sky.\n"
 QUESTIONS = "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.\n"
 EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 
@@ -190,7 +190,7 @@ class Verification(unittest.TestCase):
             ("print", "check_atlas", ATLAS * 2),
             ("models", "check_accounts", ""),
             ("models", "check_accounts", "PASS  104 checks"),
-            ("models", "check_accounts", ACCOUNTS.replace("331", "330")),
+            ("models", "check_accounts", ACCOUNTS.replace("340", "339")),
             ("models", "check_accounts", ACCOUNTS.replace("184", "183")),
             ("models", "check_accounts", ACCOUNTS * 2),
             ("models", "check_questions", ""),

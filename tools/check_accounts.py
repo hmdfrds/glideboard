@@ -14,6 +14,7 @@ from accounts.readings import (ARC, DENIAL, DUSK, FERRY, JOURNEY, LOG, MISSING, 
                                caption_proof, guide, text_reading)
 from check_conditions import span
 from check_print_view import EXAMPLES, Run
+from check_questions import reject
 
 
 VIEWS = [(w, t) for w in (320, 960) for t in ("light", "dark")]
@@ -117,6 +118,21 @@ def routes(run, original):
                             caption_proof(run, data, args, width, theme, png, tile, report, name, quote)
         assert (wrong_answer, wrong_quote) == expected
     assert not matching
+
+
+def false_crossing(run, original):
+    # Extend only the amber trim. Omar still denies the ferry and neither
+    # route is drawn, but now a line joins the landings just above their centres.
+    data = replace(original, b"(32,2) stroke amber", b"(250,2) stroke amber")
+    args = "--pick", "leg", "out", "--sample", "speaker", "1"
+    report = run.inspect(data, *args)
+    fields = trace.journey(data, report, "out", "Omar")
+    assert fields["omar"] == REFUSAL and report["caption"].endswith(f"Omar — {REFUSAL}")
+    assert not any(b["drawn"] for b in report["frames"][0]["branches"])
+    for view in VIEWS:
+        reject("jetty crosses bank", run.render, data, args, report, fields, view)
+        png = run.still(data, args, view)
+        reject("obstructed water", pixels.journey, png, view[0], None)
 
 
 def journey_controls(run, original):
@@ -232,6 +248,7 @@ def check(run):
     trip, log = quay.read_bytes(), hill.read_bytes()
     routes(run, trip)
     journey_controls(run, trip)
+    false_crossing(run, trip)
     observatory(run, log)
     # Each of eight readings has two widths and two themes. The crowded first
     # line applies at 320 in both themes, and the ring occurs in one reading.
@@ -240,7 +257,7 @@ def check(run):
         "clipped words": 16, "obstructed glass": 16, "obstructed water": 8,
         "visible mark": 12, "band.centre": 4,
     }, run.rejections
-    assert run.commands == {"inspect": 53, "text": 37, "render": 73, "png": 167, "check": 1}, run.commands
+    assert run.commands == {"inspect": 54, "text": 37, "render": 77, "png": 171, "check": 1}, run.commands
     assert trip == quay.read_bytes() and log == hill.read_bytes()
     rejected = sum(run.rejections.values())
     print(f"PASS  {run.calls} commands, two accounts, {rejected} altered prints and the borrowed sky.")
