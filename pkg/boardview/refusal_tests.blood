@@ -1,0 +1,183 @@
+/// What a person sees and what stays when a change has no way into the text (#163, #179).
+namespace boardview
+
+/// D2 begins a remark at the `#`, and with the mark in it the name has no other form. So no change of this card can be written.
+priv const STUCK: str = "6\" C#: Pot\nb: Bud"
+priv const ID: str = "6\" C#"
+
+priv fn line_id() -> ui.Id { board_id().child("refused") }
+priv fn told(d: Trial) -> bool { d.at(line_id()).h > 0.0 }
+
+/// The middle of the card with this name, taken from its drawn words. `middle_of` cannot be asked while the line shows: it knows only the bar, and after a
+/// press the camera stands still, so the line moves the cards down by all of its height, more than half of a card.
+priv fn middle_drawn(d: Trial, name: str) -> (f32, f32) {
+    let all = [k for k in 0..d.scene.slab.v.decl.paint_texts.len() if header_text(d, k) == name]
+    assert all.len() == 1
+    let words = d.scene.slab.v.decl.paint_texts[all[0]]
+    let cards = d.at(board_id().child("ground").child("cards"))
+    assert cards.w > 0.0 && words.w > 0.0 && words.h > 0.0
+    (cards.x + words.x + words.w * 0.5, cards.y + words.y + words.h * 0.5)
+}
+
+/// Everything but the line is as it was.
+priv fn still(d: Trial, was: State, outs: u64) {
+    let s = d.s.s.clone()
+    assert s.text == was.text && s.scene == was.scene && s.at == was.at && s.hand is .None && s.grab is .None && d.s.outs.len() == outs
+    assert s.cam.x == was.cam.x && s.cam.y == was.cam.y && s.cam.zoom == was.cam.zoom && s.fit == was.fit
+}
+
+test "a refused name, colour and place are told in a line of their own, and nothing else changes" {
+    for w in [320.0f32, 1000.0] {
+        let d = trial(Room { s: State.of(STUCK), w })
+        d.wait(700)
+        d.choose_card(ID)
+        assert !told(d)
+        for msg in [Msg.Name { words: "New" }, Msg.Paint { color: "blue" }] {
+            let was = d.s.s.clone()
+            d.send(msg.clone())
+            still(d, was, 0)
+            assert told(d) && d.s.s.refused == .Some("Pot")
+            // The next change is another question. The same value again is none that was refused.
+            d.send(.Paint { color: d.s.s.now().nodes[0].color.clone() })
+            assert !told(d)
+        }
+        d.send(.Hold { id: ID.clone(), x: 100.0, y: 100.0, left: 10.0, top: 10.0, cam: d.s.s.cam })
+        d.send(.Pull { x: 140.0, y: 150.0 })
+        assert d.s.s.hand is .Some(_) && !told(d)
+        d.send(.Drop)
+        assert told(d) && d.s.outs.len() == 0 && d.s.s.text == STUCK && d.s.s.hand is .None && d.s.s.now().nodes[0].left is .None
+        // It has its own room under the bar, inside of the window, and the ground begins below it.
+        let (line, ground, board) = (d.at(line_id()), d.at(board_id().child("ground")), d.at(board_id()))
+        assert line.x >= board.x && line.x + line.w <= board.x + w + 0.5 && line.y + line.h <= ground.y + 0.5 && ground.y + ground.h <= board.y + board.h + 0.5
+        for part in ["what", "way"] { let r = d.at(line_id().child(part)); assert r.w > 0.0 && r.x + r.w <= board.x + w }
+    }
+}
+
+test "the advice about a refused change stays whole, and only the name of the card is cut" {
+    // Here a letter is 7 points wide in the row and 7.8 when it is measured. At 400 the first name is cut to `A p…`. The second one has its letters of many
+    // bytes last, so its cut leaves `A pot of her…`, for which there is no room: then the name is not shown.
+    for (name, cut) in [("A pot with a name that is far too long for a narrow window", true), ("A pot of herbs".concat("\u{1f331}".repeat(40)), false)] {
+        let seen: Vec<(ui.Rect, ui.Rect, ui.Rect)> = []
+        for w in [1000.0f32, 400.0, 320.0] {
+            let s = State.of("6\" C#: ${name}\nb: Bud")
+            s.at = ID
+            let d = trial(Room { s, w })
+            d.send(.Paint { color: "blue" })
+            assert told(d) && d.s.s.refused == .Some(name.clone())
+            let (what, way, of) = (d.at(line_id().child("what")), d.at(line_id().child("way")), d.at(line_id().child("of")))
+            let right = d.at(board_id()).x + w - 16.0 + 0.5
+            assert what.w > 0.0 && what.x + what.w < way.x && way.x + way.w <= right && of.x + of.w <= right
+            seen.push((what, way, of))
+        }
+        // As wide and as high as with room to spare: nothing was made narrower, and nothing stands in two lines.
+        for (what, way, _) in seen { assert what.w == seen[0].0.w && what.h == seen[0].0.h && way.w == seen[0].1.w && way.h == seen[0].1.h }
+        assert seen[0].2.w > seen[1].2.w && seen[0].2.h == seen[0].1.h && (seen[1].2.w > 0.0) == cut && seen[2].2.w == 0.0
+    }
+}
+
+test "a press under the line hits the card that is seen there, twice in the same place" {
+    for w in [320.0f32, 1000.0] {
+        let d = trial(Room { s: State.of(STUCK), w })
+        d.wait(700)
+        d.choose_card(ID)
+        d.send(.Paint { color: "blue" })
+        assert told(d)
+        d.wait(700)
+        let (x, y) = middle_drawn(d, "Bud")
+        let high = d.at(board_id().child("ground")).y
+        d.give(.Down { x, y })
+        // The line stays through the press. Else the ground would move under the hand.
+        assert told(d) && d.at(board_id().child("ground")).y == high && d.s.s.grab is .Some(g) && g.id == "b"
+        d.give(.Up { x, y })
+        assert d.s.s.at == "b" && told(d) && d.at(board_id().child("ground")).y == high
+        d.give(.Down { x, y })
+        assert d.s.s.grab is .Some(g) && g.id == "b"
+        d.give(.Up { x, y })
+        // A change that can be written ends it.
+        d.s.s.at = "b"
+        d.send(.Name { words: "Leaf" })
+        assert !told(d) && d.s.s.text.ends_with("\nb.label: Leaf")
+    }
+}
+
+test "the name field keeps its focus and its history through a refused letter" {
+    let text = "6\" C#: Pot\nb: Bud"
+    let d = room(text)
+    d.choose_card(ID)
+    d.focus_name()
+    let field = d.name_field()
+    for letter in ["s", "!"] {
+        d.give(.Commit { text: letter.clone() })
+        assert told(d) && d.name_field() == field && d.scene.focused() == field && d.s.s.text == text
+        std.test.assert_eq_str(letter, d.s.s.now().nodes[0].label, "Pot")
+    }
+    // Nothing was written, so undo has nothing to hand out either, and the line stays.
+    d.history(false)
+    d.writes(text, 0, text)
+    assert told(d)
+    // On the other card each letter counts, and undo takes back only that one.
+    let (x, y) = middle_drawn(d, "Bud")
+    d.give(.Down { x, y })
+    d.give(.Up { x, y })
+    std.test.assert_eq_str("the press on Bud", d.s.s.at, "b")
+    d.focus_name()
+    d.give(.Commit { text: "s" })
+    assert !told(d)
+    d.writes(text, 1, "${text}\nb.label: Buds")
+    d.history(false)
+    d.writes(text, 2, "${text}\nb.label: Bud")
+}
+
+test "another text or scene ends the line about a refused change, and the same text does not" {
+    let text = "6\" C#: Pot\nb: Bud\nsteps: {\n  later: {\n    b.left: 1\n  }\n}"
+    let s = State.of(text)
+    s.at = ID
+    assert s.on(.Paint { color: "blue" }) is .None && s.refused == .Some("Pot")
+    // A host may hand in the file again at any time.
+    s.take(text)
+    assert s.refused == .Some("Pot") && s.at == ID
+    let next = s.clone()
+    next.take("${text}\nc: Cat")
+    assert next.refused is .None && next.at == ID
+    for msg in [Msg.Scene(1), Msg.Leave, Msg.Close, Msg.Escape] { let z = s.clone(); let _ = z.on(msg.clone()); assert z.refused is .None }
+    for msg in [Msg.Fit, Msg.Look(Cam { zoom: 2.0 }), Msg.Ask] { let z = s.clone(); let _ = z.on(msg.clone()); assert z.refused == .Some("Pot") }
+}
+
+test "nobody is told of a refusal when nothing was refused" {
+    // The card went away between the press and the release, and the text with it.
+    let gone = State.of(STUCK)
+    assert gone.on(.Hold { id: ID.clone(), x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None && gone.on(.Pull { x: 30.0, y: 50.0 }) is .None
+    gone.take("b: Bud")
+    assert gone.on(.Drop) is .None && gone.refused is .None
+    // A click only chooses.
+    let click = State.of(STUCK)
+    assert click.on(.Hold { id: ID.clone(), x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None && click.on(.Drop) is .None && click.at == ID && click.refused is .None
+    // The values are there already, also in a scene that no edit can name.
+    for text in ["6\" C#: Pot\n6\" C#.style.fill: red\n6\" C#.left: 30\n6\" C#.top: 50", "a: Oak\nscenarios: { \"\": { a: Oak { style.fill: red; left: 30; top: 50 } } }",
+        // The scene says one side for itself and takes the other over. It ends behind a remark, so it cannot say that one too, and nothing would change.
+        "a: Oak\na.top: 50\nsteps: { later: { a.label: Oak; a.style.fill: red; a.left: 30; b: Bud # keep } }"] {
+        let s = State.of(text)
+        assert s.on(.Scene(s.board.scenes.len() - 1)) is .None
+        let n = s.now().nodes[0].clone()
+        s.at = n.id.clone()
+        assert s.on(.Name { words: n.label.clone() }) is .None && s.refused is .None && s.on(.Paint { color: n.color.clone() }) is .None && s.refused is .None
+        assert s.on(.Hold { id: n.id.clone(), x: 0.0, y: 0.0, left: 20.0, top: 40.0, cam: Cam {} }) is .None && s.on(.Pull { x: 10.0, y: 10.0 }) is .None
+        assert s.on(.Drop) is .None && s.refused is .None && s.text == text
+        assert s.on(.Name { words: "New" }) is .None && s.refused == .Some(n.label.clone())
+    }
+    // The link of a card that takes no change leads away from the line.
+    let away = State.of("a: Oak { link: x.md }\nsteps: { later: { a.label: Oak; b: Bud # keep } }")
+    assert away.on(.Scene(1)) is .None
+    away.at = "a"
+    assert away.on(.Name { words: "New" }) is .None && away.refused == .Some("Oak")
+    assert away.on(.Enter { id: "a" }) is .Some(_) && away.refused is .None
+    // A comparison has nothing that could be changed, also in a scene that no edit can name.
+    let named = "a: Oak\nscenarios: { \"\": { a: Dog } }"
+    let bare = State.both(named, named)
+    assert bare.on(.Scene(1)) is .None
+    bare.at = "a"
+    assert bare.on(.Name { words: "New" }) is .None && bare.refused is .None
+    let both = State.both(STUCK, STUCK)
+    both.at = ID
+    for msg in [Msg.Name { words: "New" }, Msg.Paint { color: "blue" }, Msg.Tidy] { assert both.on(msg.clone()) is .None && both.refused is .None }
+}
