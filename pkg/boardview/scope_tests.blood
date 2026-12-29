@@ -89,11 +89,12 @@ test "only the card and the scene that are meant change" {
 }
 
 test "a change that cannot be said is not handed out, and nothing is seen of it" {
-    let text = "\"East; West\": Stall\nb: Bud"
+    // A new line would fall into the box whose bracket is missing (#156).
+    let text = "a: Stall\nb: {\n  c: Bud"
     let s = State.of(text)
-    s.at = "East; West"
-    assert s.on(.Name { words: "New" }) is .None && s.on(.Paint { color: "blue" }) is .None && s.text == text && s.now().nodes.len() == 2
-    assert s.on(.Hold { id: "East; West", x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None && s.on(.Pull { x: 30.0, y: 50.0 }) is .None
+    s.at = "a"
+    assert s.on(.Name { words: "New" }) is .None && s.on(.Paint { color: "blue" }) is .None && s.text == text && s.now().nodes.len() == 3
+    assert s.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None && s.on(.Pull { x: 30.0, y: 50.0 }) is .None
     assert s.on(.Drop) is .None && s.text == text && s.hand is .None && s.grab is .None
     // A scene without a name cannot be meant.
     let text = "a: Oak\nscenarios: { \"\": { a: Oak } }"
@@ -167,4 +168,40 @@ test "a quotation mark that a name holds already stays while somebody types, and
         std.test.assert_eq_str(seen, each(d.s.s, "label"), seen)
     }
     assert d.s.outs.len() == 2
+}
+
+test "a card lies in another one by its place in the board, not by the text of its name" {
+    let s = State.of("\"v1: Short\n\"v1.2\" -> b: carries").now()
+    assert s.nodes.len() == 3 && s.nodes[0].id == "\"v1" && s.nodes[1].id == "\"v1.2\""
+    assert !belongs(s, 1, "\"v1") && !touches(s, s.edges[0], "\"v1") && touches(s, s.edges[0], "\"v1.2\"") && touches(s, s.edges[0], "b")
+    // The same signs without marks are a card in a card.
+    let s = State.of("v1: { 2: { x } }\nv1.2.x -> b: carries").now()
+    assert belongs(s, 1, "v1") && belongs(s, 2, "v1") && belongs(s, 1, "v1.2") && !belongs(s, 0, "v1.2") && touches(s, s.edges[0], "v1") && !touches(s, s.edges[0], "x")
+}
+
+test "a card with signs in its name can be named, painted and pulled" {
+    let s = State.of("\"East; West\": Stall\nb: Bud")
+    s.at = "\"East; West\""
+    assert s.on(.Name { words: "New" }) is .Some(.Write(_)) && s.on(.Paint { color: "blue" }) is .Some(.Write(_))
+    assert s.on(.Hold { id: s.at.clone(), x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None && s.on(.Pull { x: 30.0, y: 50.0 }) is .None
+    assert s.on(.Drop) is .Some(.Write(_)) && s.now().nodes.len() == 2
+    // A host is asked in words without quotation marks, and gets the id with them.
+    let note = State.of("\"East; West\": |md x|")
+    assert note.light("East; West")
+    match note.on(.Ask) { .Some(.Ask { id, words }) => std.test.assert_eq_str("ask", "$id, $words", "\"East; West\", East; West"), _ => assert false }
+    let n = s.now().nodes[0].clone()
+    assert n.label == "New" && n.color == "blue" && n.left == .Some(30.0) && n.top == .Some(50.0)
+}
+
+/// Else a card in the pulled one would glide after it. That the text of the ids does not decide what lies in it, the test of `belongs` above shows (#146).
+test "what lies in a pulled card is under the hand at once" {
+    let d = room("\"v1.2\": Shop { pot: Pot { icon: star } }\nb: Two\n\"v1.2\".left: 0\n\"v1.2\".top: 0\nb.left: 600\nb.top: 300")
+    d.send(.Hold { id: "\"v1.2\"", x: 100.0, y: 100.0, left: 0.0, top: 0.0, cam: Cam { zoom: 2.0 } })
+    d.send(.Pull { x: 400.0, y: 100.0 })
+    let soon = d.at(icon_of(1))
+    d.wait(1500)
+    d.wait(30)
+    let end = d.at(icon_of(1))
+    assert soon.w > 0.0 && end.x > 300.0
+    assert soon.x > end.x - 1.0 && soon.x < end.x + 1.0
 }

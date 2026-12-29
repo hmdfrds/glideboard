@@ -2,24 +2,23 @@
 /// One line per arrow. Code keeps its own line breaks. Tests in words_tests.blood.
 namespace boardsvg
 
-/// Qualify repeated labels by source ID. A literal label may already contain
-/// that suffix. Number the entire list in that rare case to keep it unique.
+/// Qualify repeated labels by the path of the card, without quotation marks. Two
+/// paths can read the same then, and a literal label may already contain that
+/// suffix. Number the entire list in that rare case to keep it unique.
 priv fn names_of(s: board.Scene) -> Vec<str> {
-    let labels = [plain_name(n) for n in s.nodes]
+    let labels = [n.words() for n in s.nodes]
     let names: Vec<str> = []
     for i in 0..labels.len() {
         let repeated = false
         for k in 0..labels.len() {
             if k != i && labels[k] == labels[i] { repeated = true; break }
         }
-        let name = if repeated { "${labels[i]} (${s.nodes[i].id})" } else { labels[i].clone() }
+        let name = if repeated { "${labels[i]} (${s.nodes[i].plain()})" } else { labels[i].clone() }
         if names.contains(name) { return ["[${k + 1}] ${labels[k]}" for k in 0..labels.len()] }
         names.push(move name)
     }
     names
 }
-
-priv fn plain_name(n: board.Node) -> str { if n.label != "" { n.label.clone() } else { n.id.clone() } }
 
 priv fn sentence(mut words: str) {
     if !words.ends_with(".") && !words.ends_with("?") && !words.ends_with("!") && !words.ends_with("…") {
