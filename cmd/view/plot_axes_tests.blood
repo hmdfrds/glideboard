@@ -88,6 +88,37 @@ test "a wider font or a mark that only the larger plot can show leaves the numbe
     }
 }
 
+test "a pair is divided with the width and height that a single drawing really gets" {
+    // A window of 960 by 720 gives one drawing 852 by 352.
+    for limit in ["width", "height"] {
+        let source = if limit == "width" {
+            // These ends are 16.2 apart at 852 and 15.6 at 824. They need 16.
+            pond_source().replace("frame 100 100", "frame 400 100").replace("90..10", "50..41.8")
+        } else {
+            // These are 14.1 apart at a height of 352 and 21.6 at the 540 of a page.
+            pond_source().replace("90..10", "50..46")
+        }
+        let o = glide.observe(source, glide.RowPick {})
+        assert o.ok()
+        let picture = glide.RowDrawing { width: 200.0, height: 100.0, span: o.frames[0].span }
+        o.frames = [picture, o.frames[0].clone()]
+        let s = RowView { source, o, theme: "light", hint: .None }
+        let scene = ui.Scene.new<Msg>(960.0, 720.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let figure = ui.key("root").child("scroll").child("figure")
+        let pair = figure.child("pair")
+        if limit == "width" {
+            assert scene.rect_of(pair) is .None
+            assert scene.rect_of(figure.child("frame 1").child("axis").index(0)) is .Some(_)
+        } else {
+            assert scene.rect_of(pair.child("frame 1")) is .Some(_)
+            assert scene.rect_of(pair.child("frame 1").child("axis").index(0)) is .None
+        }
+    }
+}
+
 test "a plot whose ends collide keeps its canvas and its words" {
     let source = pond_source().replace("0..5 min to 10..90", "0..5 min to 10..10.001")
     let o = glide.observe(source, glide.RowPick {})

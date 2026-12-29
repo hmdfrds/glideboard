@@ -48,7 +48,7 @@ In the native viewer the numbers are also left out when the font of the computer
 
 Chart tools do the same. [Vega](https://vega.github.io/vega/docs/specification/) describes its `fit` setting as making the plotting region smaller to accommodate axes, legends and titles. Its [axes](https://vega.github.io/vega/docs/axes/) can hide labels that overlap or leave the range with `labelOverlap` and `labelBound`. A scale here has two declared ends and no steps, so its two numbers go together. Both scales share one fallback. Then the layout has one set of bands and each painter one case without numbers. The price is that a collision on one scale also removes the numbers of the other.
 
-`plot_axes` in [the shared layout](../pkg/glide/plot_axes.blood) decides the texts, the bands and the scale once for the SVG and the viewer. It estimates the width of a text without a font, as [labels](label-edges.md) do. [`row_split`](../pkg/glide/rows_display.blood) divides a row between two drawings. It takes the bands off first, so both stay equally tall, and each drawing needs 240 of its own. If the four numbers do not fit into the column and would fit the whole width, the drawings stand below each other. A plot that cannot show them at any width keeps its place beside the drawing. A caller of `row_split` has to place the plot with `plot_axes`.
+`plot_axes` in [the shared layout](../pkg/glide/plot_axes.blood) decides the texts, the bands and the scale once for the SVG and the viewer. It estimates the width of a text without a font, as [labels](label-edges.md) do. [`row_split`](../pkg/glide/rows_display.blood) divides a row between two drawings. It takes the bands off first, so both stay equally tall, and each drawing needs 240 of its own. If the four numbers do not fit into the column and would fit the whole width, the drawings stand below each other. A plot that cannot show them even with the whole width and height of its host keeps its place beside the drawing. A caller of `row_split` has to place the plot with `plot_axes`.
 
 ## Limits
 
@@ -56,7 +56,7 @@ Chart tools do the same. [Vega](https://vega.github.io/vega/docs/specification/)
 - There are no numbers between the ends. Read the value of a point from the table or from the description.
 - At 320 the plot of the basil is 204 wide. A dot covers more than 1 cm there, so read exact heights from the table.
 - A page that shows a picture smaller also shrinks its numbers. The 960 export has numbers below 11 pixels when it is shown less than 880 wide. Export at the final width or [fit one drawing](single-frame.md).
-- A page can be up to 28 higher than without the numbers. A page just below the limit of 16384 is then refused with `render_limit`.
+- The numbers add up to 28 to the height of a page while its drawings keep their places. A pair that has to stand below each other for its numbers adds far more. The lock with its time scale at `100..140` grows by about 785 at 960. A page that was close enough to the limit of 16384 before is then refused with `render_limit`.
 - With a font wider than the estimate, the plot in the viewer fills its bands and stands a little taller than its neighbour.
 - In the viewer the numbers add up to 28 to the height of the plot. In a window lower than about 400 they can start below the edge until you scroll.
 

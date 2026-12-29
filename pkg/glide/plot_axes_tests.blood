@@ -139,4 +139,7 @@ test "a plot that can never have its numbers keeps its old place beside a drawin
     // The ends of 190..181 are 22 apart there. A host with 352 of height gets only 14.4.
     let low = observe(lock_data().replace("190..10", "190..181"), follow("wait"))
     assert low.ok() && row_split(low, 912, 24) is .None && row_split(low, 912, 24, 352) is .Some(523)
+    let turned = low.clone()
+    turned.frames = [low.frames[1].clone(), low.frames[0].clone()]
+    assert row_split(turned, 912, 24) is .None && row_split(turned, 912, 24, 352) is .Some(364)
 }
