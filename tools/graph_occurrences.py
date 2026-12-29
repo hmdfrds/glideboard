@@ -4,7 +4,7 @@ from copy import deepcopy
 from hashlib import sha256
 import json
 
-from check_svg import NS, page
+from check_svg import NS, ROLES, page
 
 
 def member_pairs(pairs):
@@ -112,8 +112,8 @@ def authored_heading(run):
     assert labelled != genuine
 
 
-def drawing(svg, theme):
-    root = page(svg, 960, theme)
+def drawing(root, theme):
+    teal = ROLES[theme][2]
     # The last panel needs separate rows solely because of the duplicate.
     rows, chain, parallel = root.findall(f"{NS}g/{NS}g")
     assert [t.text for t in root.findall(NS + "text")][2:] == [f"Graph · panel {i}" for i in (1, 2, 3)]
@@ -130,9 +130,30 @@ def drawing(svg, theme):
         paths = group.findall(NS + "path")
         assert len(paths) == 2 * len(tips)
         length = 44 if group is chain else 32
-        assert [p.get("d") for p in paths[::2]] == [f"M{x - length} {y}H{x - 7}" for x, y in tips]
-        assert [p.get("d") for p in paths[1::2]] == [f"M{x} {y}l-9 -5v10Z" for x, y in tips]
+        for (x, y), shaft, head in zip(tips, paths[::2], paths[1::2]):
+            line = f"M{x - length} {y}H{x - 7}"
+            tip = f"M{x} {y}l-9 -5v10Z"
+            assert shaft.attrib == {"d": line, "fill": "none", "stroke": teal, "stroke-width": "2"}, "shaft"
+            assert head.attrib == {"d": tip, "fill": teal}, "head"
     assert root.findtext(NS + "desc") == description
+
+
+def visible_links(svg, theme):
+    root = page(svg, 960, theme)
+    drawing(root, theme)
+    # Keep coordinates, labels and descriptions intact. A valid palette permits 'none'.
+    for panel in range(3):
+        for index, attribute, part in ((0, "stroke", "shaft"), (1, "fill", "head")):
+            changed = deepcopy(root)
+            group = changed.findall(f"{NS}g/{NS}g")[panel]
+            group.findall(NS + "path")[index].set(attribute, "none")
+            try:
+                drawing(changed, theme)
+            except AssertionError as error:
+                assert error.args == (part,), error
+            else:
+                raise AssertionError(f"Accepted an invisible {part} in panel {panel + 1}")
+    print(f"Rejected three invisible shafts and three invisible arrowheads in {theme}.")
 
 
 def check_occurrences(run):
@@ -169,6 +190,6 @@ def check_occurrences(run):
         flags = ("--width", "960", "--theme", theme)
         svg = run(crlf, "render", *flags)
         assert svg == run(bom, "render", *flags), "graph changed with source encoding"
-        drawing(svg, theme)
+        visible_links(svg, theme)
         hashes.append(f"{theme}_svg={sha256(svg).hexdigest()}")
     print("Checked seven graph sources, a caption imitation, UTF-16 alias, panel ownership and both SVG layouts.", *hashes)
