@@ -71,7 +71,7 @@ Run the examples from the checkout root. `--list` and `--coverage` never invoke 
 | `author` | Agent and human commands, discovery, SVG, [single drawings](single-frame.md), [CLI comparisons](#compare-the-linux-and-windows-cli), viewer, [board SVG](board-svg.md#check-it) |
 | `observations` | Typed tables, selected cells, missing data, choices and [ruler and paint comparisons](rulers.md#repeat-the-study) |
 | `print` | Composition, [frame and label boundaries](label-edges.md), [four computing diagrams and their program output](design/lesson-drawings.md), [five drawing edits](atlas.md#repeat-the-comparison), repeated artwork, fixed paint and drawing order |
-| `models` | Sampling, moving parts, [nearest settings](compare-settings.md), [temporary previews](preview-question.md), conditions and [two accounts](accounts.md) |
+| `models` | Sampling, moving parts, [nearest settings](compare-settings.md), [temporary previews](preview-question.md), conditions, [two accounts](accounts.md) and [the indigo seam](indigo.md) |
 | `store` | Glide 1 private sessions, conflicts and recovery |
 
 Each run checks the Blood version, fetches locked dependencies, type-checks the workspace and builds only the programs it needs. Groups in one run share temporary binaries. Use `--offline` if all locked dependencies are cached. Include `print` to use `--browser-shell PATH` for [composition prints](inspect-composition.md#recheck-text-in-a-browser), [observation outlines](read-observations.md) and [board pictures](board-svg.md#check-it). With this option the print record requires all three browser checks.
