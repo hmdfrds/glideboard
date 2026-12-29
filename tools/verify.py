@@ -84,7 +84,7 @@ EXACT_REPORTS = {
     "check_cli_parity": "PASS  Three CLI exports matched and the changed lock was rejected.",
     "check_rulers": "PASS  Journey scales, keyed readings, paint origins, contrast and print legends.",
     "check_atlas": "PASS  Five atlas edits, both themes, source traces and wrong answers.",
-    "check_accounts": "PASS  267 commands, two accounts, 144 altered prints and the borrowed sky.",
+    "check_accounts": "PASS  331 commands, two accounts, 176 altered prints and the borrowed sky.",
     "check_questions": "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.",
 }
 

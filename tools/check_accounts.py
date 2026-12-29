@@ -12,6 +12,7 @@ from accounts.borrowed import borrowed
 from accounts.print import printed, reject_print_changes
 from accounts.readings import (ARC, DENIAL, DUSK, FERRY, JOURNEY, LOG, MISSING, REFUSAL, WALK,
                                caption_proof, guide, text_reading)
+from check_conditions import span
 from check_print_view import EXAMPLES, Run
 
 
@@ -29,6 +30,11 @@ class Checks(Run):
         kind = "png" if args[0] == self.viewer else "text" if "--text" in args else args[1]
         self.commands[kind] += 1
         return super().invoke(data, *args)
+
+    def inspect(self, data, *args):
+        report = super().inspect(data, *args)
+        assert report["command"] == "inspect" and report["bytes"] == len(data)
+        return report
 
     def render(self, data, args, report, fields, view, *, challenge=False, erased=False):
         width, theme = view
@@ -61,7 +67,10 @@ def rows(data, keys, reverse, swap=None):
         lines[i] = replace(lines[i], a, b)
         lines[j] = replace(lines[j], b, a)
     if reverse:
-        lines[ids[0]:ids[-1] + 1] = [lines[i] for i in reversed(ids)]
+        # A comment between two rows stays on its own line in either order.
+        ids.sort()
+        for i, row in zip(ids, [lines[j] for j in reversed(ids)]):
+            lines[i] = row
     return b"".join(lines)
 
 
@@ -104,13 +113,17 @@ def routes(run, original):
                                 matching[view] = png
                             else:
                                 pixels.reject_stale_route(matching.pop(view), png, width)
-                        if standard and width == (320 if key == "out" else 960):
+                        if standard:
                             caption_proof(run, data, args, width, theme, png, tile, report, name, quote)
         assert (wrong_answer, wrong_quote) == expected
     assert not matching
 
 
 def journey_controls(run, original):
+    marked = replace(original, b"\n  back ", b"\n  # Keep this comment.\n  back ")
+    reversed_once = rows(marked, JOURNEY, True)
+    assert reversed_once != marked and rows(reversed_once, JOURNEY, True) == marked
+
     # No quotation can support travel when attached to the opposite question.
     for reverse in (False, True):
         questions = [row[0] for row in JOURNEY.values()]
@@ -137,11 +150,30 @@ def journey_controls(run, original):
     assert replies[0] == replies[1] and replies[0].endswith("Omar — not recorded")
 
     line, = [line for line in original.splitlines() if line.strip().startswith(b"out ")]
+    equal = replace(original, line, replace(line, FERRY.encode(), REFUSAL.encode()))
+    answers = []
+    for index, speaker in enumerate(("Lina", "Omar")):
+        args = "--pick", "leg", "out", "--sample", "speaker", str(index)
+        report = run.inspect(equal, *args)
+        fields = trace.journey(equal, report, "out", speaker)
+        assert fields["lina"] == fields["omar"] == REFUSAL
+        assert report["caption"].endswith(f"{speaker} — {REFUSAL}")
+        assert not any(b["drawn"] for b in report["frames"][0]["branches"])
+        text_reading(run, equal, args, report, fields)
+        run.render(equal, args, report, fields, NARROW)
+        pixels.journey(run.still(equal, args, NARROW), 320, None)
+        answers.append(report)
+    trace.reject_equal_denial(equal, *answers)
+
     invalid = replace(original, line, replace(line, b'ferry out."', b'ferry out"'))
     p = run.invoke(invalid, run.cli, "check", run.path)
     assert p.returncode == 1 and not p.stdout
     error = json.loads(p.stderr)
-    assert error["ok"] is False and error["diagnostics"][0]["code"] == "unknown_choice"
+    assert error["schema"] == "glide-trial/1" and error["ok"] is False
+    assert not {"frames", "words", "table", "caption"}.intersection(error)
+    problem = error["diagnostics"][0]
+    assert problem["code"] == "unknown_choice" and problem["message"]
+    assert problem["span"] == span(invalid, '"We took the ferry out"')
 
 
 def observation(run, data, key, expected, views, *, standard=False, erased=False):
@@ -161,13 +193,11 @@ def observation(run, data, key, expected, views, *, standard=False, erased=False
     for view in views:
         width, theme = view
         run.render(data, args, report, fields, view, challenge=standard, erased=erased)
-        if key == "fog" and theme == "light":
-            continue
         png = run.still(data, args, view)
         tile = pixels.observatory(png, width, sky, reply is not None, erased=erased)
         if standard and sky == "band":
             pixels.reject_filled_ring(png, width)
-        if standard and width == (320 if sky is None else 960):
+        if standard:
             caption_proof(run, data, args, width, theme, png, tile, report, speaker, reply)
 
 
@@ -203,10 +233,10 @@ def check(run):
     routes(run, trip)
     journey_controls(run, trip)
     observatory(run, log)
-    assert run.rejections == 144, run.rejections
-    assert run.commands == {"inspect": 51, "text": 35, "render": 71, "png": 109, "check": 1}, run.commands
+    assert run.rejections == 176, run.rejections
+    assert run.commands == {"inspect": 53, "text": 37, "render": 73, "png": 167, "check": 1}, run.commands
     assert trip == quay.read_bytes() and log == hill.read_bytes()
-    print(f"PASS  {run.calls} commands, two accounts, 144 altered prints and the borrowed sky.")
+    print(f"PASS  {run.calls} commands, two accounts, {run.rejections} altered prints and the borrowed sky.")
 
 
 if __name__ == "__main__":

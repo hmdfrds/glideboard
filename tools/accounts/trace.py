@@ -231,6 +231,17 @@ def reject_borrowed_journey(data, report):
     require_mismatch(check, data, bad, "branches")
 
 
+def reject_equal_denial(data, lina, omar):
+    """Two identical quotes still have distinct owners and byte spans."""
+    left, right = (r["words"][-1] for r in (lina, omar))
+    assert left["text"] == right["text"] and left["cell"]["span"] != right["cell"]["span"]
+    check = partial(journey, key="out", speaker="Omar")
+    for field in ("column", "span"):
+        bad = deepcopy(omar)
+        bad["words"][-1]["cell"][field] = left["cell"][field]
+        require_mismatch(check, data, bad, "words")
+
+
 def reject_borrowed_observation(data, report):
     """Borrow only Mira's identical question while keeping Ren's reply and arc."""
     bad = deepcopy(report)

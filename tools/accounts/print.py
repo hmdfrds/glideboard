@@ -15,6 +15,19 @@ LINE = {"x", "y", "font-size", "font-weight", "fill", SPACE}
 GLASS, BRASS, IVORY, MIDNIGHT = "#071326", "#FFB94A", "#FFF2CD", "#161F40"
 
 
+def _advance(c):
+    """Hundredths of an em for the characters in these two examples."""
+    if c in " ·.,ilrtf=":
+        return {" ": 38, "·": 55, "=": 90}.get(c, 42 if c in ".,il" else 55)
+    if not c.isascii():
+        return 125
+    if c.isdigit():
+        return 68
+    if c.isalpha() and c not in "mwMW":
+        return 72 if c.islower() else 88
+    return 115
+
+
 def _reading(root, lines, report, theme, fields, labels):
     table = report["table"]["name"]
     pick = report["pick"]
@@ -47,6 +60,9 @@ def _reading(root, lines, report, theme, fields, labels):
     groups = groupby(lines, lambda t: coords(t, "font-size", "font-weight"))
     actual = [(*pair, "".join(t.text for t in group)) for pair, group in groups]
     assert actual == parts, "visible account"
+    available = (int(root.get("width")) - 48) * 100
+    for line in lines:
+        assert int(line.get("font-size")) * sum(map(_advance, line.text)) <= available, "clipped words"
     return y + 14
 
 
@@ -79,6 +95,18 @@ def _frame(group, width, top, w, h, paper):
     return top + h * scale
 
 
+def _bounds(node):
+    """Outer bounds in drawing units, including the stroke and any control point."""
+    if node.tag == NS + "circle":
+        x, y, r = coords(node, "cx", "cy", "r")
+        return x - r, y - r, x + r, y + r
+    assert node.tag == NS + "path"
+    points = list(map(float, node.get("d")[1:].replace("Q", "").replace("L", "").split()))
+    x, y = points[::2], points[1::2]
+    r = float(node.get("stroke-width")) / 2
+    return min(x) - r, min(y) - r, max(x) + r, max(y) + r
+
+
 def _ink(marks, branches, erased):
     def path(name, d, width, colour):
         mark = marks[name]
@@ -90,6 +118,13 @@ def _ink(marks, branches, erased):
         assert any(n.startswith(b["path"] + ".") for n in names) == b["drawn"], b["path"]
     if "sun" in marks:
         assert not erased and len(names) == 48 + sum({"crossing": 11, "footpath": 25}[p] for p in drawn)
+        # The water and landings can stay. A lengthened piece of jetty trim
+        # must not bridge the gap, even in an ink unrelated to the ferry.
+        for name in names[names.index("bay") + 1:]:
+            if name.startswith(("crossing.", "footpath.")):
+                continue
+            x1, y1, x2, y2 = _bounds(marks[name])
+            assert x2 <= 84 or x1 >= 276 or y2 <= 116 or y1 >= 130, "obstructed water"
         if "crossing" in drawn:
             path("crossing.route", "M68 118 Q180 164 292 118", 5, "#AF3620")
         if "footpath" in drawn:
@@ -98,6 +133,9 @@ def _ink(marks, branches, erased):
 
     lens = marks["dial.lens"]
     assert coords(lens, "cx", "cy", "r") == [95, 96, 60] and lens.get("fill") == GLASS
+    for name in names[names.index("dial.lens") + 1:]:
+        if not name.startswith(("arch.", "band.")):
+            assert _bounds(marks[name])[0] >= 155, "obstructed glass"
     if "arch" in drawn:
         path("arch.bow", "M55 91 Q95 155 135 91", 12, "#63CDFF")
     if "band" in drawn:
@@ -175,6 +213,25 @@ def reject_print_changes(svg, report, width, theme, fields):
     root = ET.fromstring(svg)
     root.find(f"{NS}text[@font-size='18']").set("visibility", "hidden")
     check("visible line")
+    if width == 320:
+        # Keep every character and the same line count but crowd the first line.
+        root = ET.fromstring(svg)
+        lines = root.findall(f"{NS}text[@font-size='18']")
+        words = "".join(line.text for line in lines)
+        assert len(lines) > 1
+        split = len(words) - len(lines) + 1
+        lines[0].text = words[:split]
+        for node, last in zip(lines[1:], words[split:]):
+            node.text = last
+        check("clipped words")
+    root = ET.fromstring(svg)
+    if "lina" not in fields:
+        dot = root.find(f".//*[@data-path='spark']")
+        dot.attrib.update(cx="103", cy="104", r="4", fill=BRASS)
+        check("obstructed glass")
+    elif report["sample"]["input"] == "1":
+        root.find(f".//*[@data-path='quay.trim']").set("d", "M68 118 L292 118")
+        check("obstructed water")
     root = ET.fromstring(svg)
     ET.SubElement(root, NS + "rect", x="0", y="0", width=str(width), height=root.get("height"))
     check("overlay")

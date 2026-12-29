@@ -6,6 +6,8 @@ from pathlib import Path
 from check_print_view import rgb_rows
 from check_questions import reject
 
+from . import pixels
+
 
 FERRY = "We took the ferry out."
 WALK = "No ferry back. We walked."
@@ -71,6 +73,15 @@ def text_reading(run, data, args, report, fields):
     expected.append(report["caption"])
     actual = lines[:len(expected)]
     _match(actual, expected, "text account")
+    actions = []
+    for branch in report["frames"][0]["branches"]:
+        choice = branch["decision"]
+        action = "drawn" if branch["drawn"] else "unavailable" if choice["chosen"] is None else "omitted"
+        actions.append(f"  {branch['path']} — {action} · test {choice['name']}")
+    shown = [line for line in lines if " · test " in line]
+    _match(shown, actions, "text routes")
+    if args[2] == "back" and args[-1] == "1":
+        reject("text routes", _match, [*shown, "  crossing — drawn · test ferry"], actions, "text routes")
     if args[1:3] == ("leg", "out"):
         swapped = lines[1].replace("lina =", "L =").replace("omar =", "lina =").replace("L =", "omar =")
         assert all(quoted(fields[k]) in swapped for k in ("lina", "omar"))
@@ -99,10 +110,16 @@ def caption_proof(run, data, args, width, theme, png, tile, report, speaker, rep
 
     wrong = {"Lina": "Omar", "Omar": "Lina", "Mira": "Miro", "Ren": "Rex"}[speaker]
     words = reply if reply is not None else MISSING
-    altered = words[:-1] + {".": "!", "!": ".", "d": "x"}[words[-1]]
+    # Match the advances in these strings so a line break cannot stand in for visible ink.
+    altered = words[:-1] + {".": ",", "!": "?", "d": "x"}[words[-1]]
     changes = [caption.replace(speaker + " — ", wrong + " — "), caption.replace(words, altered)]
     if missing:
-        changes.append(caption[:-1] + "!")
+        changes.append(caption[:-1] + ",")
+        if width == 320:
+            # At 18 points the last line grows from 260.64 to 273.78 in a
+            # 268-point column. Locate the drawing anew after the extra line.
+            moved = pixels.observatory(render(caption[:-1] + "!"), width, None, False)
+            assert moved.top > tile.top, "longer notice did not move the page"
     for changed in changes:
         assert changed != caption
         rows = list(rgb_rows(render(changed)))

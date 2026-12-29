@@ -42,7 +42,7 @@ glide inspect examples/composition/quay.glide --pick leg back --sample speaker 1
 
 Follow the [trial commands](inspect-composition.md#read-the-contract). Match `pick.key` and `sample.input` to the requested leg and speaker. Join `words[].text` for the caption. Follow the reply’s `cell` to its key, column and UTF-8 byte span in the same source. In the frame’s `branches`, follow each [decision](conditions.md#inspect-and-compare) to see which travel marks the question, speaker and exact reply support.
 
-In a copy, replace Omar’s return cell `_` with `"not recorded"`. The caption stays the same. Look up `back` and column `omar` in `table.rows`. The cell’s `kind` changes from `missing` to `text`. A speaker choice offers no privacy. The row above the drawing can include both accounts.
+In a copy, replace Omar’s return cell `_` with `"not recorded"`. The caption stays the same. Look up `back` and column `omar` in `table.rows`. The cell’s `kind` changes from `missing` to `text`. Look for quotation marks around the literal words in the row above the drawing in the SVG and below it in the viewer. Both accounts can appear there, whichever speaker you choose.
 
 ## Read the logbook
 

@@ -1,6 +1,7 @@
 """Sample the two fixed-ink accounts independently of the reported marks."""
 
 from contextlib import contextmanager
+from math import ceil, floor, sqrt
 
 from check_print_view import Probe, close, png_size, rgb, rgb_rows
 
@@ -31,6 +32,15 @@ def _reject(reason):
         raise AssertionError(("accepted altered picture", reason))
 
 
+def _clear(tile, a, b, ink, reason):
+    """Inspect the intervening space too, including a stroke in another ink."""
+    left, right = (int(tile.left + x * tile.k) for x in (a[0], b[0]))
+    top, bottom = (int(tile.top + y * tile.k) for y in (a[1], b[1]))
+    assert left < right and top < bottom
+    for y in range(top, bottom):
+        assert all(close(tile.pixel(x, y), ink) for x in range(left, right)), reason
+
+
 def _travel(tile, route):
     assert route in ("crossing", "footpath", None)
     ferry, walk = route == "crossing", route == "footpath"
@@ -42,6 +52,7 @@ def _travel(tile, route):
         _at(tile, x, 135.25, BRICK if ferry else TIDE)
     if not ferry:
         assert tile.ink_count((84, 96), (276, 146), BRICK) == 0, "crossing fragment"
+        _clear(tile, (84, 116), (276, 130), TIDE, "obstructed water")
 
     _at(tile, 181, 177, BRICK if walk else SALT)  # Coat
     for dx, dy in ((110, 13), (107, 25), (101, 36), (93, 46), (84, 54),
@@ -50,6 +61,7 @@ def _travel(tile, route):
             _at(tile, x, 118 + dy, BRICK if walk else SALT)
     if not walk:
         assert tile.ink_count((66, 149), (294, 199), BRICK) == 0, "trail fragment"
+        _clear(tile, (80, 166), (280, 185), SALT, "obstructed shore")
 
 
 def journey(png, width, route):
@@ -70,15 +82,16 @@ def _sky(tile, sky):
     # The bow and the bottom of the band share a position but differ in colour.
     for x, y in ((75, 115), (95, 123), (115, 115)):
         _at(tile, x, y, BLUE if sky == "arch" else rim)
-    for x, y in ((95, 96), (83, 96), (107, 96), (95, 84), (95, 108)):
-        _at(tile, x, y, GLASS)
-
-
-def _blank(tile, a, b):
-    # Require ivory across the writing area, including gaps between the strokes.
-    w = int(tile.left + b[0] * tile.k) - int(tile.left + a[0] * tile.k)
-    h = int(tile.top + b[1] * tile.k) - int(tile.top + a[1] * tile.k)
-    assert tile.ink_count(a, b, IVORY) == w * h, ("log fragment", a, b)
+    # The glass has radius 60. The ring's hole and the space inside the bow
+    # both allow a disk of radius 20. Leave two device pixels at the edge.
+    cx = tile.left + 95 * tile.k - 0.5
+    cy = tile.top + 96 * tile.k - 0.5
+    radius = (60 if sky is None else 20) * tile.k - 2
+    assert radius > 0
+    for y in range(ceil(cy - radius), floor(cy + radius) + 1):
+        half = sqrt(max(0, radius ** 2 - (y - cy) ** 2))
+        assert all(close(tile.pixel(x, y), GLASS)
+                   for x in range(ceil(cx - half), floor(cx + half) + 1)), "obstructed glass"
 
 
 def _logbook(tile, recorded):
@@ -88,7 +101,7 @@ def _logbook(tile, recorded):
             count = tile.ink_count((x, y - 3), (x + 4, y + 3), MIDNIGHT)
             assert (count >= 2 if recorded else count == 0), ("entry", y, x)
     if not recorded:
-        _blank(tile, (226, 139), (279, 171))
+        _clear(tile, (226, 139), (279, 171), IVORY, "log fragment")
 
 
 def observatory(png, width, sky, recorded, *, erased=False):
@@ -98,7 +111,7 @@ def observatory(png, width, sky, recorded, *, erased=False):
         assert recorded
         with _reject(("entry", 165, 234)):
             _logbook(tile, True)
-        _blank(tile, (227, 162), (261, 169))
+        _clear(tile, (227, 162), (261, 169), IVORY, "last line")
         _at(tile, 244, 165, IVORY)
     else:
         _logbook(tile, recorded)
@@ -123,6 +136,10 @@ def _patch(dst, x, y, src, u, v):
 def reject_stale_route(crossing_png, clear_png, width):
     crossing = journey(crossing_png, width, "crossing")
     clear = journey(clear_png, width, None)
+    _patch(clear, 136, 118, crossing, 322, 42)
+    with _reject("obstructed water"):
+        _travel(clear, None)
+    clear = journey(clear_png, width, None)
     _patch(clear, 124, 135.25, crossing, 124, 135.25)
     with _reject((124, 135.25, TIDE, crossing.at(124, 135.25))):
         _travel(clear, None)
@@ -131,6 +148,6 @@ def reject_stale_route(crossing_png, clear_png, width):
 def reject_filled_ring(png, width):
     tile = observatory(png, width, "band", True)
     # Keep the true centre clear. Transfer only a speck of brass into the glass.
-    _patch(tile, 107, 96, tile, 95, 69)
-    with _reject((107, 96, GLASS, tile.at(95, 69))):
+    _patch(tile, 103, 104, tile, 95, 69)
+    with _reject("obstructed glass"):
         _sky(tile, "band")
