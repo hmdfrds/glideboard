@@ -1,5 +1,6 @@
 """Read the visible account and its drawing separately from the SVG description."""
 
+from collections import Counter
 from itertools import groupby
 import json
 import re
@@ -193,12 +194,11 @@ def printed(svg, report, width, theme, fields, *, erased=False):
 
 def reject_print_changes(svg, report, width, theme, fields):
     """Leave both quotes, the source and the inspection untouched in every control."""
-    count = 0
+    rejected = Counter()
 
     def check(reason):
-        nonlocal count
         reject(reason, printed, ET.tostring(root), report, width, theme, fields)
-        count += 1
+        rejected[reason] += 1
 
     _, first, second = fields
     swap = {first: second, second: first}
@@ -245,4 +245,4 @@ def reject_print_changes(svg, report, width, theme, fields):
             else:
                 node.set("stroke-opacity", "0")
                 check("visible mark")
-    return count
+    return rejected

@@ -69,7 +69,7 @@ In a copy, add this row inside `rows log` and select it with `--pick plate fog`.
   fog "A blue arc at dusk?" "Ren" _
 ```
 
-An [earlier design](https://github.com/hmdfrds/glideboard/issues/48) matched the dusk question and read a fixed cell, `log.dusk.ren`. That rule would draw Ren’s dusk arc at `fog` beside “not recorded”. Editing the other entry alone could erase the arc.
+An [earlier design](https://github.com/hmdfrds/glideboard/issues/48) matched the dusk question and read a fixed cell, `log.dusk.ren`. In the [comparison](../tools/accounts/borrowed.py), that rule drew Ren’s dusk arc at `fog` beside “not recorded”. Editing only the other entry erased the arc.
 
 Here, `fog` should start with clear glass and a blank page. Change only the unselected `duskRen` reply to `"No, I didn't see an arc."`. Reopen the copy at `fog`. Both glass and page should still be clear. Select `duskRen` to confirm the edit. Expect three lines and no arc.
 
@@ -80,6 +80,7 @@ The quay’s two controls let you hold the question steady. At the observatory, 
 Use the two tables above as independent keys. Compare each question, name and exact reply, including punctuation. Try each change separately in a fresh copy.
 
 - Reverse the rows. Each named choice should keep its answer. Swap Omar’s outbound denial with Lina’s return reply in both row orders. Asking only “Did they take the ferry?” misses two wrong attributions per order, four in all. The return walk loses its supporting quote.
+- Give Lina and Omar the same outbound denial. Switching speakers should change the name and the source cell, even though the quotation and picture stay the same.
 - Swap only the quay questions. Neither route should appear. Removing the final period from Lina’s original outbound reply alone should fail the declared choice check.
 - Compare the complete labelled row in the text reading, visible SVG and SVG description. Swapping just the speaker labels is an error even if both quotes and the final caption survive. A correct quote linked to the wrong speaker or the wrong source span also fails. For example, Ren’s arc must point to Ren’s own dusk question even though Mira’s reads the same.
 

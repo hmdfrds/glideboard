@@ -24,7 +24,7 @@ class Checks(Run):
     def __init__(self, viewer, cli, folder):
         super().__init__(viewer, cli, folder)
         self.commands = Counter()
-        self.rejections = 0
+        self.rejections = Counter()
 
     def invoke(self, data, *args):
         kind = "png" if args[0] == self.viewer else "text" if "--text" in args else args[1]
@@ -42,7 +42,7 @@ class Checks(Run):
         assert p.returncode == 0 and not p.stderr, p.stderr[:300]
         printed(p.stdout, report, width, theme, fields, erased=erased)
         if challenge:
-            self.rejections += reject_print_changes(p.stdout, report, width, theme, fields)
+            self.rejections.update(reject_print_changes(p.stdout, report, width, theme, fields))
 
     def still(self, data, args, view):
         width, theme = view
@@ -233,10 +233,17 @@ def check(run):
     routes(run, trip)
     journey_controls(run, trip)
     observatory(run, log)
-    assert run.rejections == 176, run.rejections
+    # Each of eight readings has two widths and two themes. The crowded first
+    # line applies at 320 in both themes, and the ring occurs in one reading.
+    assert run.rejections == {
+        "visible account": 32, "described account": 32, "visible line": 32, "overlay": 32,
+        "clipped words": 16, "obstructed glass": 16, "obstructed water": 8,
+        "visible mark": 12, "band.centre": 4,
+    }, run.rejections
     assert run.commands == {"inspect": 53, "text": 37, "render": 73, "png": 167, "check": 1}, run.commands
     assert trip == quay.read_bytes() and log == hill.read_bytes()
-    print(f"PASS  {run.calls} commands, two accounts, {run.rejections} altered prints and the borrowed sky.")
+    rejected = sum(run.rejections.values())
+    print(f"PASS  {run.calls} commands, two accounts, {rejected} altered prints and the borrowed sky.")
 
 
 if __name__ == "__main__":
