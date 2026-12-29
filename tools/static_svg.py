@@ -154,11 +154,13 @@ def check_mutations(data: bytes) -> None:
         b'<g id="desc"/>',
         b'<rect width="1e999" height="2"/>',
         b'<g transform="translate(1 -1e999)"/>',
+        b'<path d="M0 0L1e999 1"/>',
         b'<g><rect width="1" height="1"/><g transform="scale(1)"><circle r="9999"/></g></g>',
         b'<?xml-stylesheet href="https://example.invalid/ink.css"?>',
     ):
         reject(insert(fragment), fragment)
     reject(b"<!DOCTYPE svg>" + data, "doctype")
+    reject(data.replace(b'viewBox="0 0 ', b'viewBox="0 0 1e999', 1), "infinite view box")
     for name in (b"title", b"desc"):
         reject(data.replace(b'id="' + name + b'"', b'id="missing"', 1), name)
     # A graph-only page has no clips. Where present, edit a real reference.

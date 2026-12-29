@@ -61,7 +61,7 @@ test "frame numbers skip captions and graphs while marks keep their panel addres
         let page = second.svg
         assert page.contains("viewBox=\"0 0 400 236\"")
         assert page.contains("id=\"frame-2\"") && page.contains("id=\"clip-3\"") && page.contains("url(#clip-3)")
-        assert !page.contains("mark-0-bed") && !page.contains("<text ")
+        assert !page.contains("mark-0-bed") && !page.contains("<text ") && !page.contains("seed to tree")
         assert page.contains("&lt;Gate&gt; &amp; 0 m.") && !page.contains("<Gate>")
         // A ten-unit grip at the bottom right fits exactly at twice the scale.
         assert page.contains("translate(10 10)") && page.contains("scale(2)")

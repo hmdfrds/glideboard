@@ -123,7 +123,9 @@ test "a title repeats the reading up to 96 bytes" {
 test "single prints check fixed inks and overlapping label backings" {
     let box = FrameBox { number: 1, width: 240, height: 160 }
     let c = compose(print_sample(), RowPick {})
-    assert c.ok() && art_frame_svg(c, false, box).ok()
+    let good = art_frame_svg(c, false, box)
+    // The ink is used and its name belongs to the list on a full page.
+    assert c.ok() && good.ok() && good.svg.contains("#000000") && !good.svg.contains("jet")
     let twice = c.clone()
     twice.swatches.push(c.swatches[0].clone())
     expect_frame_error(art_frame_svg(twice, false, box), "render_limit")
