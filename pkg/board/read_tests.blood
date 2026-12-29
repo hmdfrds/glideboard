@@ -412,6 +412,8 @@ test "a line reaches the card that its name means, however often and from wherev
         ("6\" by 8\" or 9\" pot: One\nshed.6\" by 8\" or 9\" pot: Two\nshed: {\n  6\" by 8\" or 9\" pot.top: 3\n}", "6\" by 8\" or 9\" pot=One / shed=shed / shed.6\" by 8\" or 9\" pot=Two"),
         // A name without marks whose id has them.
         ("a.style -> b\na . style -> b: again", "a=a / a.\"style\"=style / b=b / a.\"style\">b= / a.\"style\">b=again"),
+        // A card that is called like a setting. Alone in its statement the word is a name.
+        ("left: One\na -> left", "left=One / a=a / a>left="),
         // Two paths with the same letters (#179). From the outside the marks of the second line pair in another way than in the brackets, so it names
         // no card there is, and `null` takes none away.
         ("5\".\"p { \"a.#.c\" }\n5\".\"p.\"a.#.c\": null", "5\"=5\" / 5\".\"p=\"p / 5\".\"p.\"a.#.c\"=a.#.c"),

@@ -133,6 +133,14 @@ An id is the path of the card in one spelling. A name in it has quotation marks 
 
 That asks only this reader. D2 needs the marks in `shop."C#"` and `a."near"` too, where the ids are `shop.C#` and `a.near`. So an edit writes `shop."C#".left: 5`: a name gets marks in the new line when the text writes the name of this very card between marks somewhere. `x.near` stays as it is when only `y."near"` has them. Compared with this, a list of the signs and words of D2 would have to follow each of its versions, and a new public field would show every caller what only the writer needs. A card that is written only without marks gets none, so D2 reads the new line as it reads the old one.
 
+**Decision ([#186](https://github.com/hmdfrds/glideboard/issues/186)).** The trial that tells whether a name needs marks was made again for every line that names a card, and each function cut the same names again. Three changes keep the results and spare that work:
+
+- The names of a statement are cut once and handed on, and the spelling of each is found once in a lookup.
+- A name without a `"` is first looked for among the ids as it is written. With a `"` that would be wrong. In `5"."p { "a.#.c" }` and then `5"."p."a.#.c": null` the marks pair in another way in the second line, and the card would be lost.
+- The search for a sign outside of quotation marks, and the cut of white space around a name, take a short way when the text needs no more.
+
+Seven combinations were compared by a rule that was written before the first number: the simplest one within 10 % of the fastest, and none that is slower than before on one of 18 boards. On the ten boards with places, a letter typed into a label takes 0.43 of the time before, as the median of the ratios, and 0.46 when the seven ran in the reverse order. On 201 placed cards the median was 8.7 ms and is 3.5 ms, and in the second run 8.2 ms and 3.6 ms, on one core of a PC with Windows x64. [The first run](https://github.com/hmdfrds/glideboard/issues/186#issuecomment-8174909694) and [the second one](https://github.com/hmdfrds/glideboard/issues/186#issuecomment-8174988780) show all seven. A table that keeps the spelling of each name for one reading was slower on a board of names with a single mark in both runs. Without the trial the reader is faster still and wrong: 19 of its 95 tests fail. Each lookup still walks over the ids of all cards ([#7](https://github.com/hmdfrds/glideboard/issues/7)).
+
 ## Where scenes begin
 
 A scene is a changed copy of the board. `scenarios` and `steps` begin scenes only outside of every card. In a card they are names like any other.

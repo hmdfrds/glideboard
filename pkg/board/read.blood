@@ -186,7 +186,9 @@ priv fn no_setting(key: str, p: Part, mut bad: Vec<(u64, str)>) -> bool {
 }
 
 priv fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>, mut notes: Notes) -> Within {
-    let head = tidied(p.head)
+    // The names are cut once here and handed on. Each function that cut them again took a part of the time of every line (#186).
+    let own = names(p.head)
+    let head = std.text.join(own, ".")
     if head.starts_with("style.") { s.style(here, head[6..head.len], p, mut bad); return .Skip }
     if here is .Edge(ix) {
         if !no_setting(head, p, mut bad) && head == "label" { s.edges[ix].label = p.value.clone() }
@@ -218,18 +220,18 @@ priv fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>
         if s.nodes[ix].shape is .Table { s.nodes[ix].columns.push((called(p.head), p.value.clone(), false)); return .Skip }
     } else if head == "direction" { s.way = p.value.clone(); return .Skip
     } else if head == "title" || head == "vars" || head == "classes" { return .Skip }
-    if nameless(head) { bad.push((p.line, "a name is missing before \":\" or beside a \".\"")); return .Skip }
-    let sets = setting(p.head)
+    if gap_in(own) { bad.push((p.line, "a name is missing before \":\" or beside a \".\"")); return .Skip }
+    let sets = setting_at(own)
     // `null` takes a box away, with everything in it: so a scene can say that something is gone. Behind a setting it takes nothing away.
     if p.value == "null" && !p.quoted {
-        if sets is .None { if s.find(here, head) is .Some(ix) { s.drop(ix) } }
+        if sets is .None { if s.find(here, own) is .Some(ix) { s.drop(ix) } }
         return .Skip
     }
-    if sets is .Some((card, key)) {
-        let ix = s.need(here, card, p.line, mut notes)
-        return s.take(.Node(ix), Part { head: key.clone(), ..p.clone() }, mut bad, mut notes)
+    if sets is .Some(at) {
+        let ix = s.need(here, [own[k].clone() for k in 0..at], p.line, mut notes)
+        return s.take(.Node(ix), Part { head: std.text.join([own[k].clone() for k in at..own.len()], "."), ..p.clone() }, mut bad, mut notes)
     }
-    let ix = s.need(here, head, p.line, mut notes)
+    let ix = s.need(here, own, p.line, mut notes)
     if p.tongue != "" {
         s.nodes[ix].lines = p.block.clone()
         s.nodes[ix].tongue = p.tongue.clone()
@@ -244,13 +246,19 @@ priv fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>
 /// an edit and Tidy all ask here. So none of them takes `style.left` or an arrow that ends in `.left` for the place of a card, and `null` never
 /// takes away the card `a."left"` where `a.left` is written (#146). Tests: "a setting without quotation marks …", "a change leaves a line …", "Tidy …".
 priv fn setting(written: str) -> Option<(str, str)> {
-    let head = tidied(written)
-    if arrow_in(written) || head.starts_with("style.") { return .None }
-    if outside(head, [".style."]) is .Some((at, _)) { return .Some((head[0..at].clone(), head[at + 1..head.len].clone())) }
-    for key in ["icon", "shape", "label", "left", "top", "link"] {
-        if head.ends_with(".${key}") { return .Some((head[0..head.len - key.len - 1].clone(), key.clone())) }
-    }
-    .None
+    if arrow_in(written) { return .None }
+    let own = names(written)
+    let at = setting_at(own) ?? return .None
+    .Some((std.text.join([own[k].clone() for k in 0..at], "."), std.text.join([own[k].clone() for k in at..own.len()], ".")))
+}
+
+/// Where the setting begins among the names of a statement that is no arrow. The names stand as they are written, so none between marks is one.
+priv fn setting_at(own: Vec<str>) -> Option<u64> {
+    let last = own.len() - 1
+    // `style.fill` alone speaks about the card around it.
+    if last == 0 || own[0] == "style" { return .None }
+    for k in 1..last { if own[k] == "style" { return .Some(k) } }
+    if ["icon", "shape", "label", "left", "top", "link"].any(|key| key == own[last]) { .Some(last) } else { .None }
 }
 
 /// `a -> b -> c: words { ... }`. The words and what stands in the brackets belong to every arrow of the row; the brackets to the last.
@@ -261,9 +269,9 @@ priv fn Scene.arrow(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)
     let made: Option<u64> = .None
     loop {
         let (at, next) = first_arrow(rest)
-        let name = rest[0..at].clone()
-        if nameless(name) { bad.push((p.line, "an arrow needs a name on both sides")); return .Skip }
-        let ix = s.need(here, name, p.line, mut notes)
+        let own = names(rest[0..at])
+        if gap_in(own) { bad.push((p.line, "an arrow needs a name on both sides")); return .Skip }
+        let ix = s.need(here, own, p.line, mut notes)
         if before is .Some(from) {
             let (a, b) = if sign == "<-" { (ix, from) } else { (from, ix) }
             // The same arrow once more, in a scene: its words change.
@@ -292,6 +300,16 @@ fn arrow_in(head: str) -> bool { outside(head, ["->", "<-", " -- "]) is .Some(_)
 /// quotation marks …" (#146).
 priv fn outside(text: str, signs: Vec<str>) -> Option<(u64, str)> {
     let b: [u8] = text
+    if !text.contains("\"") {
+        // Without a mark every sign counts, and most lines have none (#186). A sign begins with a byte of ASCII, so no cut falls inside of a letter (#144).
+        for at in 0..text.len {
+            for sign in signs {
+                let s: [u8] = sign
+                if b[at] == s[0] && text[at..text.len].starts_with(sign) { return .Some((at, sign.clone())) }
+            }
+        }
+        return .None
+    }
     // Where the name between marks ends that was found last.
     let to = 0u64
     let begins = true
@@ -321,12 +339,11 @@ priv fn names(written: str) -> Vec<str> {
     all
 }
 
-/// The same path without white space around its dots, so `a . left` places the card `a` as `a.left` does.
-priv fn tidied(written: str) -> str { std.text.join(names(written), ".") }
-
 /// Whether a name in this path is empty. The view takes the empty id for the ground, and D2 reports a dot with nothing behind it too (v0.12.0,
 /// d2parser/parse.go, parseKeyPath).
-priv fn nameless(written: str) -> bool { names(written).any(|name| called(name) == "") }
+priv fn nameless(written: str) -> bool { gap_in(names(written)) }
+
+priv fn gap_in(own: Vec<str>) -> bool { own.any(|name| called(name) == "") }
 
 /// Its path as a person reads it, without quotation marks. Two cards can have the same one, as `"v1.2"` and the card `2` in `v1`.
 pub fn Node.plain(n: Node) -> str { std.text.join([called(name) for name in names(n.id)], ".") }
@@ -355,6 +372,9 @@ priv fn path(written: str) -> str { std.text.join([spelled(n) for n in names(wri
 /// Without the white space at both ends, as Unicode counts it. `trim` knows only that of ASCII, and a pasted no-break space would make a second
 /// card that looks the same (#146).
 priv fn trimmed(text: str) -> str {
+    let b: [u8] = text
+    // Most names begin and end with a visible sign of ASCII. Then there is nothing to take off (#186).
+    if text.len > 0 && b[0] > ' ' && b[0] < 127 && b[text.len - 1] > ' ' && b[text.len - 1] < 127 { return text[0..text.len].clone() }
     let from = text.len
     let to = text.len
     let gap = true
@@ -368,18 +388,40 @@ priv fn trimmed(text: str) -> str {
 }
 
 /// The box with this name, seen from where the line stands, or from the outside.
-fn Scene.find(s: Scene, here: Within, name: str) -> Option<u64> {
-    let full = if here is .Node(ix) { "${s.nodes[ix].id}.${path(name)}" } else { path(name) }
+fn Scene.find(s: Scene, here: Within, own: Vec<str>) -> Option<u64> {
+    if s.known(here, own) is .Some(ix) { return .Some(ix) }
+    let full = s.within(here, std.text.join([spelled(n) for n in own], "."))
     s.nodes.find_index(|n| n.id == full)
 }
 
+/// A written path that is an id already needs no other spelling, so most lines are spared the trial in `reads_bare` (#186). Only without a mark: an id
+/// is made of names in their one spelling, and one without marks stays as it is, but marks pair in another way when the same letters are read from
+/// another place. Then `5"."p."a.#.c"` can be an id and not its own path.
+priv fn Scene.known(s: Scene, here: Within, own: Vec<str>) -> Option<u64> {
+    if own.any(|n| n.contains("\"")) { return .None }
+    let full = s.within(here, std.text.join(own, "."))
+    s.nodes.find_index(|n| n.id == full)
+}
+
+/// The id of a path in its one spelling, seen from where the line stands.
+priv fn Scene.within(s: Scene, here: Within, own: str) -> str { if here is .Node(ix) { "${s.nodes[ix].id}.${own}" } else { own.clone() } }
+
 /// The same, made when it is not there yet, together with the boxes around it. Each name that stands between marks here is noted with its whole id, for
 /// `near` in one box can be another thing than `"near"` in the next.
-priv fn Scene.need(mut s: Scene, here: Within, name: str, line: u64, mut notes: Notes) -> u64 {
-    if !name.contains("\"") && s.find(here, name) is .Some(ix) { return ix }
+priv fn Scene.need(mut s: Scene, here: Within, own: Vec<str>, line: u64, mut notes: Notes) -> u64 {
+    if s.known(here, own) is .Some(ix) { return ix }
+    let words = [spelled(n) for n in own]
+    if !own.any(|n| n.contains("\"")) {
+        let whole = std.text.join(words, ".")
+        if whole != std.text.join(own, ".") {
+            let full = s.within(here, whole)
+            if s.nodes.find_index(|n| n.id == full) is .Some(ix) { return ix }
+        }
+    }
     let up: Option<u64> = if here is .Node(ix) { .Some(ix) } else { .None }
-    for written in names(name) {
-        let word = spelled(written)
+    for k in 0..own.len() {
+        let written = own[k].clone()
+        let word = words[k].clone()
         let id = if up is .Some(ix) { "${s.nodes[ix].id}.${word}" } else { word.clone() }
         if called(written) != written { notes.marked.push(id.clone()) }
         let there = s.nodes.find_index(|n| n.id == id)
