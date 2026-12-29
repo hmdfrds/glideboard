@@ -79,7 +79,7 @@ priv fn read_without(text: str, out: Vec<u64>, mut notes: Notes) -> Board {
     read_parts(mut all, bad, out, mut notes)
 }
 
-/// The board of the statements that `parts` cut a text into, and `bad`, what it reported there. For `set`, which compares the statements
+/// The board of the statements that `parts` cut a text into, and `bad`, what it reported there. For `set` and `escaped_label`, which compare the statements
 /// as well: so each text is cut once (#163). The statements get their numbers here and are otherwise left as they are.
 priv fn read_parts(mut all: Vec<Part>, bad: Vec<(u64, str)>, out: Vec<u64>, mut notes: Notes) -> Board {
     let b = Board { scenes: [Scene { name: "", label: "Now" }], bad: bad.clone() }

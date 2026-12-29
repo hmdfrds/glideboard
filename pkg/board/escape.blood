@@ -1,0 +1,138 @@
+/// A line whose words hold `\"`, read as D2 reads it: an offer for a person, and never more than that. `a.label: "6\" Pot; b.label: Bud"` can be one card
+/// for whoever knows D2, and two cards that our own editor wrote. The bytes are the same, so the reader does not guess (docs/board.md, "Words between
+/// bars", #163). Tests: escape_tests.blood.
+namespace board
+
+/// The whole text with this one statement (line counted from 0) as D2 reads it, its words between bars. The original is not touched and nothing is saved:
+/// the caller shows both, compares with the text that it asked about, and keeps the old one for undo.
+/// None: there is no such statement, or no offer that surely changes nothing but labels. Then the original stays, and a person edits the line by hand:
+/// - another escape than `\"` and `\\`, or a `${`, stands in the words, a box opens behind them, or they are no words of a card,
+/// - a bracket would open or close somewhere else, or a block begins in this line,
+/// - something else than a label of a card stands inside of the words today, or a card, an arrow or any other value would change. One card goes: that whose
+///   name holds the last mark of the words, for it is there only because the line was cut inside of them.
+pub fn escaped_label(text: str, line: u64) -> Option<str> {
+    let lines = [l.clone() for l in text.split("\n")]
+    if line >= lines.len() { return .None }
+    let l = lines[line].clone()
+    let bad: Vec<(u64, str)> = []
+    let all = parts(text, mut bad)
+    let notes = Notes {}
+    let was = read_parts(mut all, bad, [], mut notes)
+    if all.any(|p| p.line == line && p.last != line) { return .None }
+    for k in 0..all.len() {
+        let p = all[k].clone()
+        if p.line != line || !p.doubt || p.hidden || p.opens { continue }
+        let raw = if p.quoted { p.value.len + 2 } else { p.value.len }
+        let begin = p.from + l[p.from..p.at].trim_end().len - raw
+        if !l[begin..l.len].starts_with("\"") { continue }
+        let end = string_end(l, begin) ?? continue
+        let words = escaped_words(l[begin + 1..end - 1]) ?? return .None
+        // Without a mark in them they are no words that this reader and D2 see in two ways because of an escape.
+        if !words.contains("\"") { continue }
+        let head = match setting(p.head) {
+            .Some((_, key)) => if key == "label" { p.head.clone() } else { return .None }
+            .None => if arrow_in(p.head) { return .None } else if p.head == "label" { p.head.clone() } else { "${p.head}.label" }
+        }
+        let ways = spellings("label", words)
+        let rest = l[end..l.len].clone()
+        let next = lines.clone()
+        next[line] = "${l[0..p.from]}${indent(l[p.from..p.at])}${head}: ${ways[ways.len() - 1].0}${rest}"
+        let offer = std.text.join(next, "\n")
+        return if only_labels(was, notes, all, k, end, words, rest, offer) { .Some(offer) } else { .None }
+    }
+    .None
+}
+
+/// What D2 has between two marks (v0.12.0, d2parser/parse.go:1596-1677). None: a sign that has no place in one line, or one of which D2 drops the `\`, so
+/// that nobody can say what was meant, or a variable.
+priv fn escaped_words(raw: str) -> Option<str> {
+    if raw.contains("$${") { return .None }
+    let b: [u8] = raw
+    let words = ""
+    // Where the piece begins that is taken as it stands.
+    let from = 0u64
+    let at = 0u64
+    while at < raw.len {
+        if b[at] != '\\' { at += 1; continue }
+        if at + 1 == raw.len || b[at + 1] != '"' && b[at + 1] != '\\' { return .None }
+        words.push(raw[from..at])
+        words.push(raw[at + 1..at + 2])
+        at += 2
+        from = at
+    }
+    words.push(raw[from..raw.len])
+    .Some(words)
+}
+
+/// Whether the offer changes nothing but labels: that of this statement, and those that stand inside of its words today. Every statement of the other lines
+/// stays, and what stood behind the string is read for itself. `k`: the number of the statement. `end`: where its string ends in the line.
+priv fn only_labels(was: Board, notes: Notes, all: Vec<Part>, k: u64, end: u64, words: str, rest: str, offer: str) -> bool {
+    let line = all[k].line
+    let free: Vec<str> = []
+    let torn: Option<str> = .None
+    // What the words swallow. A value that a later line says again would be lost just as well, and nobody would see it.
+    for j in k + 1..all.len() {
+        let p = all[j].clone()
+        if p.line != line || p.from >= end { continue }
+        if notes.labels.find_index(|x| x.0 == j) is .Some(ix) && !p.opens { free.push(notes.labels[ix].1.clone()); continue }
+        if p.closes || p.opens || p.quoted || p.value != "" || p.at < end || arrow_in(p.head) || setting(p.head) is .Some(_) { return false }
+        torn = .Some(path(p.head))
+    }
+    let told: Vec<(u64, str)> = []
+    let now = parts(offer, mut told)
+    let unused: Vec<(u64, str)> = []
+    let behind = parts(rest, mut unused)
+    let after = [p.clone() for p in all if p.line > line]
+    if now.len() != k + 1 + behind.len() + after.len() || now[k].words != .Some(words.clone()) { return false }
+    for n in 0..now.len() {
+        if n == k { continue }
+        let own = if n < k { all[n].clone() } else if n <= k + behind.len() { behind[n - k - 1].clone() } else { after[n - k - 1 - behind.len()].clone() }
+        if !says_as(own, now[n]) { return false }
+    }
+    if turns(all, line) != turns(now, line) { return false }
+    let seen = Notes {}
+    let b = read_parts(mut now, told, [], mut seen)
+    if b.scenes.len() != was.scenes.len() || b.bad.any(|x| !was.bad.any(|y| y.0 == x.0 && y.1 == x.1)) { return false }
+    // Only the reader knows whether it is the label of a card, and of which one.
+    let ix = seen.labels.find_index(|x| x.0 == k) ?? return false
+    let card = seen.labels[ix].1.clone()
+    // The offer makes a label of it in any case, so the original has to be one too. The reader passes over some statements, as `tooltip: …`, and a card can have
+    // that name all the same. So it is asked: with the whole text as its words, longer than any words in it, and with nothing behind it, does the card say that?
+    let first = [all[n].clone() for n in 0..k + 1]
+    first[k].value = offer.clone()
+    first[k].quoted = true
+    let none = Notes {}
+    if !read_parts(mut first, [], [], mut none).scenes.any(|s| s.nodes.any(|n| n.id == card && n.label == offer)) { return false }
+    free.push(card.clone())
+    // The box around the statement: every card that this line names by itself lies in it.
+    let around = if setting(now[k].head) is .Some((own, _)) { let short = path(own); if card == short { "" } else { card[0..card.len - short.len].clone() } } else { "${card}." }
+    let gone: Vec<str> = if torn is .Some(own) { ["${around}${own}"] } else { [] }
+    let come = ["${around}${path(p.head)}" for p in behind if !p.closes && setting(p.head) is .None && !arrow_in(p.head)]
+    for z in 0..b.scenes.len() {
+        let (old, new) = (was.scenes[z].clone(), b.scenes[z].clone())
+        if old.name != new.name || old.label != new.label || old.way != new.way { return false }
+        let left = [n.id.clone() for n in new.nodes if n.line == line && come.contains(n.id) && !old.nodes.any(|o| o.id == n.id)]
+        let lost = [n.id.clone() for n in old.nodes if n.line == line && gone.contains(n.id) && !new.nodes.any(|o| o.id == n.id)]
+        if old.but_labels(lost, free) != new.but_labels(left, free) || old.joins() != new.joins() { return false }
+    }
+    true
+}
+
+/// The brackets of this line in their order: true for one that opens.
+priv fn turns(all: Vec<Part>, line: u64) -> Vec<bool> { [p.opens for p in all if p.line == line && (p.opens || p.closes)] }
+
+/// Its cards in their order without those in `out`, each with the id of its box, for the numbers change when a card goes. The cards in `free` may say other words.
+priv fn Scene.but_labels(s: Scene, out: Vec<str>, free: Vec<str>) -> Vec<(Node, str)> {
+    let all: Vec<(Node, str)> = []
+    for n in s.nodes {
+        if out.contains(n.id) { continue }
+        let up = if n.up is .Some(ix) { s.nodes[ix].id.clone() } else { "" }
+        let own = Node { up: .None, ..n.clone() }
+        if free.contains(n.id) { own.label = ""; own.said |= LABEL }
+        all.push((own, up))
+    }
+    all
+}
+
+/// Its arrows, with the ids of the cards that they join.
+priv fn Scene.joins(s: Scene) -> Vec<(Edge, str, str)> { [(Edge { from: 0, to: 0, ..e.clone() }, s.nodes[e.from].id.clone(), s.nodes[e.to].id.clone()) for e in s.edges] }

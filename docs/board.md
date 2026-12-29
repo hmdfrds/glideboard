@@ -212,6 +212,14 @@ The last one also finds ordinary text with a bar in it, so read its lines. No se
 
 No edit and no Tidy changes such a line. An edit adds a line behind it, and the next edit changes that one. To end the report, write the words between bars or put the second statement on a line of its own.
 
+**An offer for `\"`.** `pipe: "6\" Pot; long"; can` has the words `6" Pot; long` in D2. `board.escaped_label(text, line)` gives the whole text with that one statement written so, and every other byte as it was. Lines count from 0, as in `Board.bad`:
+
+```text
+pipe.label: |glideboard 6" Pot; long |; can
+```
+
+It saves nothing. The same signs can also be two cards that an earlier version of the editor wrote, as in `a.label: "6\" Pot; b.label: Bud"`. So show a person the original, the difference and a preview. Compare the text again before you save it, and keep the old one for undo. Labels that stand inside of the words today go with the offer, here that of `b`. Nothing else changes: no place, colour, arrow or other card. The one card that goes is there only because this reader cut the line inside of the words, here `long"; can`. There is no offer when another setting stands inside of the words, when what follows them would change another card, when a bracket would move, for a `\` before another sign, for a variable `${…}`, for a statement that is no label of a card, and in a remark of D2. `None` means that there is no safe automatic offer, not that D2 cannot read the line. Keep the original, show the report of the line, and let the person edit it by hand. A reason as a typed value is a matter of [#97](https://github.com/hmdfrds/glideboard/issues/97).
+
 **What stands behind a remark of D2** is protected in the same way, but not reported. In `a: Oak # keep; b.label: Bud` this reader sees `b`, and for D2 all of it from the `#` on is a remark. The board reads as it did ([#180](https://github.com/hmdfrds/glideboard/issues/180)). An edit of `b` adds `b.label: …` below, and words between bars do not count there. A line with a `#` in words between apostrophes, as `a: 'x # y'; b: Bud`, is left alone too, though D2 has no remark there. The new line below says the value, and the old one stays byte for byte. The same holds behind a web address with a `#`, as in `a.link: https://x.example/y#z; b: Bud`. In the link of a card that `#` is a letter for D2, but below `vars` or in `classes` it begins a remark, and which of them is open can hang on every line above. So write such an address between quotation marks, or in a line of its own, and what stands beside it can be changed in its place.
 
 The scene of such a line can end on it, as in `later: { a: Oak # keep }` or `later: { a.link: https://x.example/y#z; a: Oak }`. Then no place is left for a new line, and the edit is refused.

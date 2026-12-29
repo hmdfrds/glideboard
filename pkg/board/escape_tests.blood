@@ -1,0 +1,101 @@
+/// The offer for a line whose words hold `\"`. It has to be exact, or there is none (#163).
+namespace board
+
+/// The offer changes this one line, and the reader finds these cards in it.
+priv fn offered(before: str, line: str, after: str, want: str, says: str) needs { std.test.Asserts } {
+    let text = "${before}${line}${after}"
+    let was = listed(read(text).scenes[0])
+    let row = [true for l in before.split("\n")].len() - 1
+    let .Some(offer) = escaped_label(text, row) else { std.test.assert_eq_str(text, "no offer", want); return }
+    std.test.assert_eq_str(text, offer, "${before}${want}${after}")
+    std.test.assert_eq_str(text, listed(read(offer).scenes[0]), says)
+    // Asked again there is nothing left to choose, and asking has not changed how the original reads.
+    assert escaped_label(offer, row) is .None && read(offer).bad.len() == 0
+    std.test.assert_eq_str("original", listed(read(text).scenes[0]), was)
+}
+
+test "words with an escaped quotation mark are offered as D2 reads them, and every other byte stays" {
+    // The board of the issue: one card with these words, the card `can`, and no other one.
+    offered("", "pipe: \"6\\\" Pot; long\"; can", "", "pipe.label: |glideboard 6\" Pot; long |; can", "pipe=6\" Pot; long / can=can")
+    // The end of each line, a missing last one, a remark and white space stay.
+    offered("# Shed\r\nz: End\r\n", "  pipe: \"6\\\" Pot; long\"; can", "\r\n\r\nz -> pipe  # keep\r\n", "  pipe.label: |glideboard 6\" Pot; long |; can", "z=End / pipe=6\" Pot; long / can=can / z>pipe=")
+    offered("", "a.label: \"6\\\" Pot; x\" # note", "", "a.label: |glideboard 6\" Pot; x | # note", "a=6\" Pot; x")
+    // Alone in its line, and with a `\` and a bar in the words.
+    offered("", "a.label: \"6\\\" Pot\"", "\nb", "a.label: |glideboard 6\" Pot |", "a=6\" Pot / b=b")
+    offered("", "a: \"C:\\\\ 6\\\" | x\"", "", "a.label: ||glideboard C:\\ 6\" | x ||", "a=C:\\ 6\" | x")
+    // In the brackets of a card, and behind the end of a block.
+    offered("a: {\n", "  label: \"6\\\" Pot; x\"", "\n}\nb", "  label: |glideboard 6\" Pot; x |", "a=6\" Pot; x / b=b")
+    offered("c: |md\n  N\n", "|; a: \"6\\\" Pot; x\"", "", "|; a.label: |glideboard 6\" Pot; x |", "c= / a=6\" Pot; x")
+}
+
+test "the offer shows what a card loses, and the original keeps it until somebody chooses" {
+    // Our own editor wrote this for two cards. As D2 reads it, the words of b are words of a.
+    let text = "b: Cat\na: Oak\na.label: \"6\\\" Pot; b.label: Bud\""
+    std.test.assert_eq_str("original", listed(read(text).scenes[0]), "b=Bud\" / a=\"6\\\" Pot")
+    offered("b: Cat\na: Oak\n", "a.label: \"6\\\" Pot; b.label: Bud\"", "", "a.label: |glideboard 6\" Pot; b.label: Bud |", "b=Cat / a=6\" Pot; b.label: Bud")
+    // A later line for the same card still wins.
+    offered("", "a.label: \"6\\\" Pot; x\"", "\na.label: Late", "a.label: |glideboard 6\" Pot; x |", "a=Late")
+    offered("", "a: \"6\\\" Pot; x\"", "\na: Late", "a.label: |glideboard 6\" Pot; x |", "a=Late")
+    // In a scene only its own card changes.
+    let text = "a: Oak\nsteps: {\n  late: {\n    a.label: \"6\\\" Pot; x\"\n  }\n}"
+    let .Some(offer) = escaped_label(text, 3) else { assert false; return }
+    let b = read(offer)
+    std.test.assert_eq_str("scenes", std.text.join([listed(z) for z in b.scenes], " | "), "a=Oak | a=6\" Pot; x")
+}
+
+test "only the card whose whole path holds the last mark goes, and none that shares a name with it" {
+    // In its own box. The card of the same name in another box, in front and behind, stays with its words.
+    offered("q.y\": One\nk: {\n", "  a.label: \"6\\\" x; y\"", "\n}\nr.y\": Two", "  a.label: |glideboard 6\" x; y |", "q=q / q.y\"=One / k=k / k.a=6\" x; y / r=r / r.y\"=Two")
+    // Its box is named before, so it stays.
+    offered("q\n", "a.label: \"6\\\" x; q.y\"", "", "a.label: |glideboard 6\" x; q.y |", "q=q / a=6\" x; q.y")
+}
+
+test "the offer is for the first words of this line that hold an escaped mark" {
+    for (text, line, want) in [
+        ("a: \"6\\\" x; y\"\nb: \"6\\\" z; w\"", 1u64, "a: \"6\\\" x; y\"\nb.label: |glideboard 6\" z; w |"), ("a: \"C:\\dir\"; b: \"6\\\" Pot; x\"", 0, "a: \"C:\\dir\"; b.label: |glideboard 6\" Pot; x |"),
+        // The mark at their end is one of the words too, and what follows stays.
+        ("a: \"6\\\" x \\\"\"; }", 0, "a.label: |glideboard 6\" x \" |; }"), ("a: \"6\\\" \\\"\"; can", 0, "a.label: |glideboard 6\" \" |; can"),
+        // A block without its end in another line stays as it is.
+        ("a: \"6\\\" x; y\"\nb: Bud\nb.label: |md", 0, "a.label: |glideboard 6\" x; y |\nb: Bud\nb.label: |md")
+    ] { std.test.assert_eq_str(text, escaped_label(text, line) ?? "no offer", want) }
+}
+
+test "there is no offer when it would take or move something else" {
+    for (text, line) in [
+        // Another value than a label, also when the card stays, and when a later line says the value again so that nobody would see the loss.
+        ("b: Cat\na.label: \"6\\\" Pot; b.left: 40; y\"", 1u64), ("b: Cat\na.label: \"6\\\" Pot; b.style.fill: red; y\"", 1), ("b: Cat\na.label: \"6\\\" Pot; b.left: 40; y\"\nb.left: 10", 1),
+        ("b: Cat\na.label: \"6\\\" Pot; b.left: 40\"", 1), ("b: Cat\na.label: \"6\\\" Pot; b.shape: person; y\"", 1),
+        // A card that stays may still be named in the words. No statement but a label is given up.
+        ("p.y\nq\na.label: \"6\\\" x; p.y; q.y\"", 2), ("a.label: \"6\\\" x; q.y\"", 0), ("b\na.label: \"6\\\" x; b: Bud; y\"", 1),
+        // A card inside of a box that stays, though the one that holds the last mark has the same name.
+        ("k\na: \"6\\\" x; k.box; box.long\"", 1),
+        // The words of a title and the picture of a card are no labels, also when a card has that name.
+        ("title.left: 5\ntitle: \"6\\\" x; y\"", 1), ("a: {\n  \"icon\"\n  icon: \"6\\\" x; y\"\n}", 2),
+        // The reader passes over these, so the board shows nothing of them, before and after. A later title hides that this one is lost.
+        ("a.tooltip: Hint\na: {\n  tooltip: \"6\\\" Pot; long\"\n}", 2), ("a.near: Hint\na: {\n  near: \"6\\\" Pot; long\"\n}", 2), ("title.left: 5\ntitle: \"6\\\" x; y\"\ntitle: Shed", 1),
+        // What stands behind the words would become a change of another card.
+        ("b: Cat\na.label: \"6\\\" x; y\"; b.left: 5", 1), ("b: Cat\na.label: \"6\\\" x; y\"; a -> b", 1),
+        // Card b is only in this line and would be gone, or an arrow.
+        ("a.label: \"6\\\" Pot; b.label: Bud\"", 0), ("a\nb\na.label: \"6\\\" x; a -> b; y\"", 2),
+        // A bracket would open or close in another place, or a box opens behind the words.
+        ("k: {\n  a: \"6\\\" x }\"\nb", 1), ("a: \"6\\\" x; y\" { b }", 0), ("a: \"6\\\" x; b {\"\nc\n}", 0),
+        // Another escape: a line break has no place in one line, and D2 drops the `\` in `\d`. A variable has no words yet.
+        ("a: \"6\\\" x;\\n y\"", 0), ("a: \"C:\\dir 6\\\" x; y\"", 0), ("a: \"6\\\" $${size}; y\"", 0),
+        // No words of a card: an arrow, a column, a title, a colour, a link.
+        ("a -> b: \"6\\\" x; y\"", 0), ("t: {\n  shape: sql_table\n  id: \"6\\\" x; y\"\n}", 2), ("title: \"6\\\" x; y\"\na", 0), ("a.style.fill: \"6\\\" x; y\"", 0), ("a.link: \"6\\\" x; y\"", 0),
+        // A remark of D2, before the words or in the name.
+        ("b: Oak # keep; a: \"6\\\" x; y\"", 0), ("C#: \"6\\\" x; y\"", 0),
+        // The words are plain, another mark leaves them open, no such line, or the string has no end.
+        ("a: \"x; y\"", 0), ("a: 6\" Pot; b", 0), ("a: 'x; y'", 0), ("a", 7), ("", 0), ("a: \"6\\\" x; y", 0),
+        // The words only look like one string of D2, or another string of the line holds what nobody can read.
+        ("a: '6\\\"  \"\" '; c", 0), ("a: \"6\\\" \\d \\\" x\"; b: \"6\\\" y; z\"", 0), ("a: \"6\\\" \\\"$${size}\"", 0), ("6\" p: \"6\\\" \\\\\"", 0),
+        // What this reader sees in the words is more than a name, and what stands behind them would be another box, bracket or value.
+        ("a: \"6\\\" u; v\"; c: 6\" x", 0), ("a -> b\"\na: \"6\\\" x; a -> b\"", 1), ("b\na: \"6\\\" x; b.style.fill\"", 1), ("k: {\n  label: \"6\\\" y\"; }", 1), ("a: \"6\\\" x\"; k.c", 0),
+        // A block that is only begun.
+        ("a.label: |md", 0), ("a.label: |", 0), ("a: \"6\\\" x; y\"; c: |md", 0), ("a: \"6\\\" x; y\"; c: |", 0),
+        // A block begins in the line.
+        ("a: \"6\\\" x; y\"; c: |md\n  N\n|", 0)
+    ] {
+        if escaped_label(text, line) is .Some(offer) { std.test.assert_eq_str(text, offer, "no offer") }
+    }
+}
