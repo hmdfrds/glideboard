@@ -32,7 +32,7 @@ A label reads values by the same rules as the reading at the end of the file.
 - The count or the index of a part is not a value here.
 - A value is filled in once. If a cell holds the text `{depth}`, the label shows {depth}, also when an input has that name.
 
-Every row is checked, also the ones you did not pick. The text can have 256 bytes. An error names the row whose words are too long or blank. In a part that is never drawn, the names are checked, but not the length or a blank value.
+Every row is checked, also the ones you did not pick. The text can have 256 bytes. An error names the row whose words are too long or blank. That includes both alternatives of an `if`. In a part that no frame calls, the names are checked, but not the length or a blank value.
 
 A longer value can need more room than the one you see. The [placement check](inspect-composition.md#compare-the-printed-result) refuses a label that does not fit instead of cutting it off. That happens in `render` and in the viewer. `check` and `inspect` still accept the file. Try the longest value.
 
@@ -45,7 +45,7 @@ Double it. Labels drew single braces as typed before they could read values, so 
 | `text "{depth}"` | `text "{{depth}}"` | {depth} |
 | `text "{{x}}"` | `text "{{{{x}}}}"` | {{x}} |
 
-An unchanged `{depth}` shows the value if there is one with this name. Otherwise the reader points at it. None of the 184 labels in this repository's trial files has a brace. The [atlas](../examples/atlas) doubles the braces of a typed title by itself.
+An unchanged `{depth}` shows the value if there is one with this name. Otherwise the reader points at it. Before this change none of the 184 labels in this repository's trial files had a brace. The [atlas](../examples/atlas) doubles the braces of a typed title by itself.
 
 ## What can still be wrong
 
@@ -53,13 +53,13 @@ The label and the reading show the same evaluated value. A shape follows it only
 
 ## Follow it
 
-In `glide inspect` a label that reads values has `words`, in the same form as the reading. Each word has its `span` in the source. A value also has a `term` with its declaration, or a `cell` with its key, column and place in the table. Look up the cell under `table` to tell a missing value from the typed words “not recorded”. `terms` on the mark still lists what moves the label. The output for typed labels did not change.
+In the JSON of `glide inspect` a label that reads values has `words`, in the same form as the reading. `--text` lists only its path, colour and line. Each word has its `span` in the source. A value also has a `term` with its declaration, or a `cell` with its key, column and place in the table. Look up the cell under `table` to tell a missing value from the typed words “not recorded”. `terms` on the mark still lists what moves the label. A label of typed words has no `words`.
 
 ## Why this form
 
 | Option | Result on the rain gauge | Decision |
 |---|---|---|
-| Warn about digits in a typed label | Flags “4 marks”, which is right, and links nothing. In the 24 trial files of this repository 80 of 184 labels have a digit | No |
+| Warn about digits in a typed label | Flags “4 marks”, which is right, and links nothing. Before this change 80 of the 184 labels in this repository's 24 trial files had a digit | No |
 | `text {depth}` | One value alone. “Rain 7 cm” needs a second label beside it | No |
 | `text "Rain " {depth}` | Works. It is a second way to mix words and values beside the one of the reading | No |
 | `text ("Rain {depth}")` | Works. Parentheses hold positions everywhere else, and they look optional | No |

@@ -26,7 +26,7 @@ test "inspect names the cell or the term that each label reads" {
     assert src[from..to] == "{view.left}"
     // Two places of one part read the same words. The path tells them apart.
     assert marks.at(1)?.get("words")?.encode() == words.encode()
-    let .Some(one) = art_inspection(src, c, true, 1, "east.note") else { assert false; return }
+    let .Some(one) = art_inspection(src, c, true, 1, "east.note", .None, paint_trace(c, 1, "east.note")) else { assert false; return }
     let focused = std.json.Value.parse(one)?.get("frames")?.at(0)?.get("marks")?
     assert focused.len() == 1 && focused.at(0)?.encode() == marks.at(1)?.encode()
     // The same characters without a source: a level that is read, and four that are typed.
@@ -87,6 +87,7 @@ test "inspect tells a missing cell from the same words typed in the table" {
     let typed = gauge_pair().replace("left cm,", "left text,").replace(" a 4 4", " a \"not recorded\" 4").replace(" b 7 ", " b \"7\" ")
     for (source, kind) in [(gap, "missing"), (typed, "text")] {
         let c = glide.compose(source, glide.RowPick {})
+        assert c.caption() == "not recorded and 4 cm."
         let .Some(raw) = art_inspection(source, c, true) else { assert false; return }
         let result = std.json.Value.parse(raw)?
         let mark = result.get("frames")?.at(0)?.get("marks")?.at(0)?

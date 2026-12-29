@@ -23,6 +23,22 @@ priv fn art_line_problem(source: str, code: str, token: str) {
     if token == "" { assert span.start == source.len }
 }
 
+test "a label pays once for each of its words" {
+    // The caller has paid for the first word (art_blocks.blood).
+    for (words, more) in [("4 marks", 0u64), ("Rain {depth}", 1), ("{depth} of {depth}", 2)] {
+        let input = scan_art("tag = text \"$words\" at (0,0) size 14 fill ink")
+        if input.errors.len() != 0 || input.lines.len() != 1 { assert false; return }
+        let errors: Vec<Diagnostic> = []
+        let left = more
+        assert parse_art_line(input.lines[0].tokens, mut left, mut errors) is .Some(_)
+        assert left == 0 && errors.len() == 0
+        if more == 0 { continue }
+        left = more - 1
+        assert parse_art_line(input.lines[0].tokens, mut left, mut errors) is .None
+        assert errors.len() == 1 && errors[0].code == "limit_items"
+    }
+}
+
 test "transform punctuation stays local to art and argument spans use original bytes" {
     for expression in ["360*i", "6/n"] {
         assert scan(expression).errors.len() == 1

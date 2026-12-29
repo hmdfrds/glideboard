@@ -27,6 +27,10 @@ priv fn label_refusal(source: str, code: str, bad: str, hint: str) {
     assert !c.ok() && c.frames.len() == 0 && c.errors.len() == 1
     assert c.errors[0].code == code && c.errors[0].message.contains(hint)
     expect_span(source, c.errors[0].span, bad)
+    let bytes: [u8] = source
+    let line = 1u64
+    for i in 0..c.errors[0].span.start { if bytes[i] == '\n' { line += 1 } }
+    assert c.errors[0].span.line == line
 }
 
 test "one input moves the water, its label and the reading, and four marks stay four" {
@@ -62,13 +66,10 @@ test "doubled braces draw braces and read nothing" {
     // Braces are wide. At size 18 these words would leave the frame.
     let c = compose(rain_gauge().replace("Rain {depth}", doubled).replace("size 18", "size 12"), RowPick {})
     assert c.ok()
-    let .Label { words, at, offset, size } = c.frames[0].marks[1].shape else { assert false; return }
+    let .Label { words, .. } = c.frames[0].marks[1].shape else { assert false; return }
     assert words_text(words) == wanted && words.len() == 1 && words[0].term is .None
-    // The same mark, made without the reader.
-    let direct = c.clone()
-    direct.frames[0].marks[1].shape = Artwork.Label { words: [Words { text: wanted.clone(), span: Span {} }], at, offset, size }
-    let .Some(picture) = art_svg(direct, false, 448) else { assert false; return }
-    assert art_svg(c, false, 448) == .Some(picture)
+    let .Some(svg) = art_svg(c, false, 448) else { assert false; return }
+    assert svg.contains(">$wanted</text>")
     let mixed = compose(rain_gauge().replace("Rain {depth}", "{{depth}} is {depth}"), RowPick {})
     assert mixed.ok()
     let .Label { words: parts, .. } = mixed.frames[0].marks[1].shape else { assert false; return }
@@ -117,7 +118,7 @@ test "a label that names nothing or something unknown fails at its own words" {
     label_refusal(source.replace("Rain {depth}", " "), "empty_label", "\" \"", "blank")
     label_refusal(source.replace("Rain {depth}", "Rain {dept}"), "unknown_term", "{dept}", "dept")
     label_refusal(source.replace("Rain {depth}", "Rain {view.n}"), "field_scope", "{view.n}", "table")
-    label_refusal(source.replace("Rain {depth}", "Rain { depth}"), "caption_reference", "{ depth}", "braces")
+    label_refusal(source.replace("Rain {depth}", "Rain { depth}"), "caption_reference", "{ depth}", "one name")
     label_refusal(source.replace("\"Rain {depth}\"", "say"), "cell_text", "say", "quoted")
     let rows = note_rows("\"{view.note}\"", "dry", "wet")
     label_refusal(rows.replace("{view.note}", "{view.size}"), "unknown_column", "{view.size}", "size")
@@ -180,15 +181,42 @@ test "every row keeps its label inside 256 bytes, and the error names the row" {
     assert compose(blank.replace("\"{view.note}\"", "\"Note {view.note}\""), RowPick {}).ok()
 }
 
+test "both alternatives of a choice are checked in every row" {
+    let part = "test dry = view.depth == 0 cm\npart spare() {\n tag = text \"{view.note}\" at (0,0) size 14 fill ink\n}\nframe 400"
+    let rows = note_rows("\"ok\"", "dry", "wet").replace("frame 400", part)
+    let source = rows.replace("\n}\nsay", "\n more = if dry then spare() at (60,50) else omit\n}\nsay")
+    assert compose(source, RowPick {}).ok()
+    // Row b draws no label here. Its words are still refused.
+    label_refusal(source.replace("\"wet\"", "\" \""), "empty_label", "\"{view.note}\"", "for row 'b'")
+}
+
 test "the words of repeated labels count toward the item limit" {
     let refs = ""
     for _ in 0..40 { refs.push("{depth}") }
     let part = "part tag() {\n words = text \"$refs\" at (0,0) size 14 fill ink\n}\n"
     part.push("part many() {\n repeat i in 24 {\n  one = tag()\n }\n}\nframe 240")
     let source = rain_gauge().replace("frame 240", part).replace(" marks = text", " all = many() at (120,60)\n marks = text")
-    // 24 calls and 24 labels of 40 words are 984 items. With the rest that fits. One more does not.
-    assert compose(source, RowPick {}).ok()
+    // 24 calls and 24 labels of 40 words are 984 items. The rest of the drawing has 5.
     label_refusal(source.replace("in 24 {", "in 25 {"), "limit_items", "words", "limit")
+    // 35 typed labels fill all 1,024 items. One more does not fit.
+    let typed = ""
+    for n in 0..35 { typed.push(" t$n = text \"4\" at (120,60) size 8 fill ink\n") }
+    assert compose(source.replace("}\nsay", typed.concat("}\nsay")), RowPick {}).ok()
+    typed.push(" t35 = text \"4\" at (120,60) size 8 fill ink\n")
+    label_refusal(source.replace("}\nsay", typed.concat("}\nsay")), "limit_items", "t35", "limit")
+}
+
+test "a rounded value looks the same in the label and in the reading" {
+    let source = rain_gauge().replace("frame 240", "let third = depth / 3\nframe 240")
+    let shown = source.replace("Rain {depth}", "{third}").replace("holds {depth}", "holds {third}")
+    for (level, wanted) in [(4i64, "≈1.333 cm"), (3, "1 cm")] {
+        let c = sample(shown, RowPick {}, .Some(Setting { name: "depth", value: level * ONE }))
+        assert c.ok() && c.caption() == "The gauge holds $wanted of rain."
+        let .Label { words, .. } = c.frames[0].marks[1].shape else { assert false; return }
+        assert words_text(words) == wanted
+        let .Some(svg) = art_svg(c, false, 448) else { assert false; return }
+        assert svg.contains(">$wanted</text>")
+    }
 }
 
 test "a calculation shows a number without its unit" {

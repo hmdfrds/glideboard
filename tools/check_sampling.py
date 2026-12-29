@@ -304,6 +304,7 @@ def verify(cli, folder):
         assert marks["water"]["a"]["y"] == marks["water"]["b"]["y"] == y
         assert picture["caption"] == f"The gauge holds {value} cm of rain."
         assert marks["marks"]["text"] == "4 marks" and "words" not in marks["marks"]
+        assert marks["rain"]["text"] == f"Rain {value} cm"
         text, use = marks["rain"]["words"]
         assert text["text"] == "Rain " and "term" not in text and use["term"]["name"] == "depth"
         assert rain[use["span"]["start"]:use["span"]["end"]] == b"{depth}"

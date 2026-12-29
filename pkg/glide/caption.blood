@@ -99,7 +99,9 @@ priv fn parse_caption_mode(token: Token, fields: bool, mut left: u64, mut errors
                     return []
                 }
                 if dot == name.len || !valid_name(name[0..dot]) || !valid_name(name[dot + 1..name.len]) {
-                    report(mut errors, span, "caption_reference", "Put two names and a dot between the braces, as in {now.time}.")
+                    let hint = if terms { "Put one name, or two names and a dot, between the braces, as in {depth} or {now.time}." }
+                        else { "Put two names and a dot between the braces, as in {now.time}." }
+                    report(mut errors, span, "caption_reference", hint)
                     return []
                 }
             } else if name.len > MAX_NAME {

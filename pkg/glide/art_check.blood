@@ -28,7 +28,7 @@ priv fn check_art_point(spec: ArtSpec, body: Vec<ArtLine>, at: u64,
 }
 
 /// Look up the names of one label. No cell is read here, so a long or blank
-/// cell cannot refuse a part that is never drawn.
+/// cell cannot refuse a part that no frame calls.
 priv fn check_label_names(spec: ArtSpec, runs: Vec<Run>, mut errors: Vec<Diagnostic>) -> bool {
     for run in runs {
         if run.fact == "" { continue }
