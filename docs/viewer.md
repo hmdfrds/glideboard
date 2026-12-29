@@ -33,6 +33,8 @@ Use `glideview --help` for the flags. The default window is 960 × 720. The init
 
 While you [drag a gauge](gauge-drag.md), the header shows the current number. The entire active drawing updates. A different grip can replace a previous trial in that drawing. Captions, controls and other panels keep their values from the start of the drag. Release to update them and let the text wrap.
 
+In the accessibility tree a drawing with a ring to drag is a described group. Every other drawing is one image with its description as the name. A pinned drawing is always such an image and is described as the pinned source.
+
 Tab and Shift+Tab move among visible controls. Enter or Space activates a button. On a step control, use the Left and Right arrows. Page Up and Page Down scroll to controls outside the viewport. Escape during a drag restores the value from before the press. Otherwise Escape clears the trial. A cancelled pointer, lost focus or resize interrupts an active drag.
 
 ![A pinned source beside a trial. Only east changes from 5 m to 4 m.](design/pictures/gauges-compare.png)
@@ -52,7 +54,7 @@ The [canal lock](../examples/observations/lock.glide) has two rows at the same w
 
 Use the list below the drawing to choose by key. Activate **Previous** or **Next** to move in source order. The two buttons wrap at the ends. When either button has focus, Left or Up selects the previous row and Right or Down selects the next. **Reset** or Escape returns to the key declared in the file, even after opening with `--pick`. Page Up and Page Down scroll the reading. Choosing a row brings the drawing back into view.
 
-The [numbers at the ends of the plot](plot-axes.md) give the range of time and level. The ring identifies the chosen point. A shared position can mean exactly equal measurements or different values rounded to the same position. The viewer distinguishes these in words and keeps every key. A point beyond the domain or too close to a frame edge is omitted, with its reading and reason still available. The canvas accepts no input. The accessibility tree has it as one image, and the reading is its name. Buttons carry the key, units, fields and any notice. A long key can appear beside a numbered button. A narrow row can show only the numbers until selected.
+The [numbers at the ends of the plot](plot-axes.md) give the range of time and level. The ring identifies the chosen point. A shared position can mean exactly equal measurements or different values rounded to the same position. The viewer distinguishes these in words and keeps every key. A point beyond the domain or too close to a frame edge is omitted, with its reading and reason still available. The canvas accepts no input. Each drawing is one image in the accessibility tree, named by its frame number and the reading. Buttons carry the key, units, fields and any notice. A long key can appear beside a numbered button. A narrow row can show only the numbers until selected.
 
 The [observation format](observations.md) accepts `--pick`, theme and display options. A scene, comparison or value preview is invalid. Use [the CLI](read-observations.md) for a complete text reading or the underlying source spans.
 

@@ -48,6 +48,30 @@ priv fn body_id(w: f32) -> ui.Id {
     if w >= 740.0 { scroll.child("columns") } else { scroll }
 }
 
+test "a drawing is an image unless its ring can be dragged" {
+    for scheme in ["light", "dark"] {
+        for ring in [true, false] {
+            let source = if ring { DIAL } else { DIAL.replace("pull = handle east along y at x=64\n", "") }
+            let .Some(s) = open_view(glide.read(source), glide.Selection {}, scheme, .None) else { assert false; return }
+            update(mut s, .Compare)
+            let scene = ui.Scene.new<Msg>(960.0, 960.0)
+            scene.prefer(.Instant)
+            let shell = ui.FakeShell {}
+            show(s, mut scene, mut shell)
+            let both = body_id(960.0).child("compare")
+            let pinned = both.child("reference").child("panel").index(0).child("art")
+            let live = both.child("live").child("panel").index(0).child("art")
+            assert image_name(scene, pinned).starts_with("Frame. Pinned source. a east. b west. ")
+            if ring {
+                // An image has no action. A canvas with input keeps its role and its words.
+                assert scene.a11y.speak(live).starts_with("group, Frame. a east. b west. ") && image_count(scene) == 1
+            } else {
+                assert image_name(scene, live) == "Frame. a east. b west. " && image_count(scene) == 2
+            }
+        }
+    }
+}
+
 test "native keyboard focus reaches the step control and Escape resets, at both widths and in both themes" {
     for w in [320.0f32, 960.0] {
         for scheme in ["light", "dark"] {

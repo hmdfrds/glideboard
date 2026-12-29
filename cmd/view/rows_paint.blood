@@ -84,6 +84,7 @@ priv fn plot_frame(mut v: ui.View<Msg>, o: glide.Observations, n: u64, axes: gli
         v.canvas("plot", ui.Size { w: width, h }) { mut c, _ =>
             paint_samples(mut c, frame, o.pick.key, area, night)
         }
+        // Without input a canvas is in the accessibility tree only as an image.
         v.describe_image("Frame ${n + 1}. ${current_words(o)}")
         let style = v.style(ui.Style { font: axis_font(), color: .Some(tone(night, "ink")) })
         for i in 0..axes.ends.len() {

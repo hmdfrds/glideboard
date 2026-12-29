@@ -82,6 +82,7 @@ test "an unbound series fits in one row or scrolls, with no fabricated navigatio
         assert (r.x - 24.0).abs() <= 1.0 && (width - r.x - r.w - 24.0).abs() <= 1.0
         if width == 320.0 {
             assert r.h > 1000.0
+            assert image_name(scene, scroll.child("prints").child("picture 1").child("art")) == "Frame 2 of 3. Three prints."
             row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
             assert scene.scroll_of(scroll) > 0.0
         } else {

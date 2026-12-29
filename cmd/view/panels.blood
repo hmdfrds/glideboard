@@ -49,7 +49,8 @@ priv fn frame_view(mut v: ui.View<Msg>, s: State, i: u64, frame: glide.Canvas, w
         lines(mut v, "limit", "This frame exceeds the desktop limits. Use the SVG export or inspect its values.", width, 15.0, true, tone(night, "coral"))
         return
     }
-    let words = "Frame. "
+    // Beside a trial the same drawing is in the tree twice. Tell them apart.
+    let words = if live { "Frame. " } else { "Frame. Pinned source. " }
     let held = ""
     let frozen = false
     if live && s.drag is .Some(d) {
@@ -82,8 +83,11 @@ priv fn frame_view(mut v: ui.View<Msg>, s: State, i: u64, frame: glide.Canvas, w
     v.canvas("art", ui.Size { w: width, h: area.height + 28.0 }) { mut c, _ =>
         paint(mut c, frame, area, night)
     }
-    v.describe(if frozen { ui.READ_ONLY } else { 0u8 }, words)
-    if live && grips {
+    if !(live && grips) {
+        // Without input a canvas is in the accessibility tree only as an image.
+        v.describe_image(words)
+    } else {
+        v.describe(if frozen { ui.READ_ONLY } else { 0u8 }, words)
         let scene = s.selection.scene.clone()
         // Keep the frame in the semantic tree even while another owns capture.
         v.on_input() { move e => if frozen { .Pass } else { pointer(scene, i, held, frame, area, e) } }
