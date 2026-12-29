@@ -52,7 +52,8 @@ def check_arrows(photo, frame, expected, width, theme):
         paint = colour(mark["ink"], theme)
         if mark["kind"] == "text":
             x, y = (mark["at"][d] + mark["offset"][d] for d in "xy")
-            assert tile.ink_count((x - 20, y - 14), (x + 20, y), rgb(paint)) > 4, mark["text"]
+            count = tile.ink_count((x - 20, y - 14), (x + 20, y), rgb(paint))
+            assert count > 4, (mark["text"], width, theme, x, y, count, paint)
         if mark["kind"] != "arrow":
             continue
         name = mark["path"]

@@ -6,7 +6,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.dont_write_bytecode = True
-from arrow_probes import check_arrows, wings
+from arrow_probes import check_arrows, painted, wings
 from check_arrows import point
 from check_art_svg import PALETTE, checked_page, coords, frame_checks, near
 from check_choices import check_table as check_records
@@ -161,7 +161,7 @@ def check_ruler(data, marks, calls, anchors, river):
     assert axis["kind"] == "line" and axis["width"] == 2
     assert (point(axis, "a"), point(axis, "b")) == ends, "wrong ruler ends"
     label = marks["unit"]
-    assert label["kind"] == "text" and label["text"] == unit and label["size"] == 17, "wrong ruler unit"
+    assert label["kind"] == "text" and label["text"] == unit and label["size"] == 20, "wrong ruler unit"
     assert point(label, "at") == location and point(label, "offset") == (0, 0) and not label["links"]
     assert [p for p in calls if p.startswith("tick")] == [f"tick{n}" for n in ticks]
     assert [p for p in marks if p.startswith("label")] == [f"label{n}" for n in ticks]
@@ -219,6 +219,13 @@ def check_picture(data, report, item, river, value, marker):
     pointer = statement(data, "  pointer")
     op = span(data, "->", pointer["start"])
     assert arrow["statement"] == pointer and arrow["arrow_span"] == op
+    assert arrow["parent"] == "" and arrow["span"] == span(data, "pointer", pointer["start"]), "wrong pointer name"
+    hue = "pine" if river else "ink"
+    site = span(data, hue, op["end"])
+    expected_ink = dict(name=hue, span=site, origin=site)
+    if river:
+        expected_ink["hex"] = "#0C3637"
+    assert site["end"] <= pointer["end"] and arrow["ink"] == expected_ink, "wrong pointer paint"
     assert arrow["links"] == [dict(path=start[0], span=span(data, start[0], pointer["start"])),
                               dict(path=end[0], span=span(data, end[0], op["end"]))], "wrong pointer references"
     check_anchor(data, anchors[start[0]], calls[guide], source, (9, 0), start[1])
@@ -275,6 +282,20 @@ def altered_picture(data, report, item, river, value, marker):
     marks["marker"]["terms"][0]["declaration"] = marks[upper]["terms"][0]["declaration"]
     refused("wrong term uses on marker", bad)
     bad, marks = changed()
+    arrow = marks["pointer"]
+    arrow["span"] = arrow["arrow_span"]
+    refused("wrong pointer name", bad)
+    bad, marks = changed()
+    marks["pointer"]["parent"] = upper
+    refused("wrong pointer name", bad)
+    bad, marks = changed()
+    ink = marks["pointer"]["ink"]
+    prior = span(data, "stroke " + ink["name"])
+    site = span(data, ink["name"], prior["start"])
+    assert site["end"] < ink["span"]["start"]
+    ink["span"] = ink["origin"] = site
+    refused("wrong pointer paint", bad)
+    bad, marks = changed()
     marks["pointer"]["links"].reverse()
     refused("wrong pointer references", bad)
     bad, _ = changed()
@@ -319,6 +340,7 @@ def compare(run, data, args, river, item):
 def river_pixels(tile):
     # Read the same pixels regardless of which trip was selected.
     return dict(
+        tip={x: painted(tile, x, 182, (12, 54, 55)) for x in (242, 272)},
         lower=(tile.at(32, 200), tile.at(39, 200)),
         gap=tile.at(260, 200),
         square={x: tile.at(x + 5, 200) for x in (242, 272)},
@@ -329,6 +351,7 @@ def river_pixels(tile):
 def check_river(pixels, upper, span):
     # These authored swatches have the same value in either theme.
     canvas, pine = (255, 248, 226), (12, 54, 55)
+    assert pixels["tip"] == {x: x == upper for x in (242, 272)}, "wrong river tip"
     hole, rim = pixels["lower"]
     assert close(hole, canvas, 32) and close(rim, pine, 42), "wrong open end"
     assert close(pixels["gap"], (21, 102, 88) if upper == 272 else canvas, 32), "wrong interval"
@@ -384,10 +407,64 @@ def check_panels(group, frame):
         protected.append((x, y, x + w, y + h))
 
 
+def visible_words(root, report, theme):
+    """Read the printed lines. The accessible description can still be correct after a bad edit."""
+    group, = root.findall(NS + "g")
+    lines = iter(list(root)[3:list(root).index(group)])
+    ink = PALETTE[theme]["ink"]
+    top = 16
+
+    def block(expected, size, weight, colour=ink):
+        nonlocal top
+        text = ""
+        while len(text) < len(expected):
+            node = next(lines, None)
+            assert node is not None and node.tag == NS + "text" and node.text and not len(node), "lost page text"
+            assert node.attrib == {"x": "24", "y": str(top + size), "font-size": str(size),
+                                   "font-weight": str(weight), "fill": colour, SPACE: "preserve"}, "hidden page text"
+            top += size + 8
+            text += node.text
+            assert expected.startswith(text), "wrong page text"
+
+    q, sample, pick = report["classification"], report["sample"], report["pick"]
+    unit, value = sample["unit"], sample["input"]
+    table, left, right, start, total = (("trip", "low", "high", 38, 10) if unit == "m" else
+                                        ("pots", "minimum", "maximum", 8, 9))
+    low, high = q["low"]["value"], q["high"]["value"]
+    answer = {"all": "All", "some": "Some", "none": "No"}[q["result"]]
+    block("Illustration · " + theme.title(), 14, 600, PALETTE[theme]["teal"])
+    block(f"{table} · {pick['name']} = {pick['key']}", 20, 600)
+    block(f"{left} = {low} {unit}  ·  {right} = {high} {unit}", 15, 400)
+    model = f"Model · {sample['name']} = {value} {unit} · {int(value) - start + 1} of {total}"
+    assert sample["reading"] == model
+    block(model, 15, 600)
+    block(report["caption"], 18, 400)
+    block(f"{q['name']} · {low} {unit} to {high} {unit} · >= {value} {unit}. {answer} values qualify.", 16, 600)
+    assert next(lines, None) is None and group.get("transform").endswith(f" {top + 14})")
+
+
+def challenge_words(root, report, theme):
+    visible_words(root, report, theme)
+    key = report["pick"]["key"]
+    high = report["classification"]["high"]["value"]
+    # Leave the description, drawing, inks and every y-coordinate intact.
+    for size, token, replacement in (("20", key, "equal"), ("18", high, str(int(high) + 1))):
+        wrong = deepcopy(root)
+        candidates = [t for t in wrong.findall(NS + "text") if t.get("font-size") == size and token in t.text]
+        assert candidates and token != replacement
+        candidates[0].text = candidates[0].text.replace(token, replacement, 1)
+        reject("wrong page text", visible_words, wrong, report, theme)
+    wrong = deepcopy(root)
+    next(t for t in wrong.findall(NS + "text") if t.get("font-weight") == "600" and
+         t.get("font-size") == "15").set("font-size", "0")
+    reject("hidden page text", visible_words, wrong, report, theme)
+
+
 def check_print(svg, report, width, theme):
     root = static_svg(svg)
     assert len(svg) <= 4 * 1024 * 1024 and root.find(".//" + NS + "line") is None
     checked_page(root, report, width, theme)
+    challenge_words(root, report, theme)
     group, = root.findall(NS + "g")
     frame, = report["frames"]
     check_ink(group[2][0])
@@ -428,20 +505,41 @@ def pairs(run, data, args, report, key, item, width, height, theme, span):
         pixels = river_pixels(tile)
         check_river(pixels, item[4], span)
     else:
-        pixels = garden_pixels(tile)
+        pixels = garden_pixels(tile, theme)
         check_garden(pixels, item, span, theme)
     return svg, png, pixels
 
 
-def river_swaps(bank, ridge, trial):
+class Refusals:
+    """Count only changes rejected by the expected assertion."""
+
+    def __init__(self):
+        self.cells = self.pixels = 0
+
+    def pixel(self, reason, check, *args):
+        reject(reason, check, *args)
+        self.pixels += 1
+
+    def address(self, *args):
+        reject("wrong measured cell", assert_uses, *args)
+        self.cells += 1
+
+
+def river_swaps(count, bank, ridge, trial):
     for actual, donor, upper in ((bank, ridge, 242), (ridge, bank, 272)):
-        reject("wrong interval", check_river, dict(actual, gap=donor["gap"]), upper, 152)
-        reject("wrong closed end", check_river, dict(actual, square=donor["square"]), upper, 152)
-    reject("wrong span", check_river, dict(trial, trial=bank["trial"]), 242, 272)
+        count.pixel("wrong interval", check_river, dict(actual, gap=donor["gap"]), upper, 152)
+        count.pixel("wrong closed end", check_river, dict(actual, square=donor["square"]), upper, 152)
+        # Leave both squares intact. Erase one tip or add just the stale one.
+        for x in (242, 272):
+            tips = {**actual["tip"], x: donor["tip"][x]}
+            count.pixel("wrong river tip", check_river, dict(actual, tip=tips), upper, 152)
+    count.pixel("wrong span", check_river, dict(trial, trial=bank["trial"]), 242, 272)
 
 
-def garden_pixels(p):
-    return dict(gap=p.at(198, 251),
+def garden_pixels(p, theme):
+    ink = rgb(PALETTE[theme]["ink"])
+    return dict(tip={y: painted(p, 198, y - 18, ink) for y in (86, 116)},
+                gap=p.at(198, 251),
                 foot={y: (p.at(198, y), p.at(205, y)) for y in (236, 266)},
                 crown={y: p.at(203, y) for y in (86, 116)},
                 goal={y: (p.at(283, y), p.at(289, y)) for y in (86, 176)})
@@ -451,6 +549,7 @@ def check_garden(pixels, item, marker, theme):
     colours = PALETTE[theme]
     ink, paper = rgb(colours["ink"]), rgb(colours["paper"])
     bottom, top = item[3:5]
+    assert pixels["tip"] == {y: y == top for y in (86, 116)}, "wrong garden tip"
     # At y = 236 the longer interval is solid teal and the shorter one has a hollow foot.
     teal = rgb(colours["teal"])
     assert close(pixels["gap"], teal if bottom == 266 else paper, 32), "wrong lower interval"
@@ -459,6 +558,8 @@ def check_garden(pixels, item, marker, theme):
     assert close(foot[bottom][0], paper, 32) and close(foot[bottom][1], ink, 42), "wrong lower ring"
     for y in (86, 116):
         assert close(pixels["crown"][y], ink if y == top else paper, 32), "wrong upper square"
+    if bottom == 236:
+        assert all(close(p, paper, 32) for p in foot[266]), "stale lower ring"
     # The goal has a paper centre. Its coral flank must leave the previous setting clear.
     for y in (86, 176):
         centre, flank = pixels["goal"][y]
@@ -466,13 +567,19 @@ def check_garden(pixels, item, marker, theme):
         assert close(flank, rgb(colours["coral"]) if y == marker else paper, 42), "wrong goal"
 
 
-def swaps(basil, thyme, sage, trial, theme):
+def swaps(count, basil, thyme, sage, trial, theme):
     # Substitute only the sampled region. Both sides must first pass in their own right.
     for actual, donor, item in ((basil, sage, GARDEN[0]), (sage, basil, GARDEN[2])):
-        reject("wrong lower interval", check_garden, dict(actual, gap=donor["gap"]), item, 176, theme)
-        reject("wrong lower ring", check_garden, dict(actual, foot=donor["foot"]), item, 176, theme)
-    reject("wrong upper square", check_garden, dict(sage, crown=thyme["crown"]), GARDEN[2], 176, theme)
-    reject("wrong goal", check_garden, dict(trial, goal=basil["goal"]), GARDEN[0], 86, theme)
+        count.pixel("wrong lower interval", check_garden, dict(actual, gap=donor["gap"]), item, 176, theme)
+        count.pixel("wrong lower ring", check_garden, dict(actual, foot=donor["foot"]), item, 176, theme)
+    foot = {**sage["foot"], 266: basil["foot"][266]}
+    count.pixel("stale lower ring", check_garden, dict(sage, foot=foot), GARDEN[2], 176, theme)
+    for actual, donor, item in ((basil, thyme, GARDEN[0]), (thyme, basil, GARDEN[1])):
+        for y in (86, 116):
+            tips = {**actual["tip"], y: donor["tip"][y]}
+            count.pixel("wrong garden tip", check_garden, dict(actual, tip=tips), item, 176, theme)
+    count.pixel("wrong upper square", check_garden, dict(sage, crown=thyme["crown"]), GARDEN[2], 176, theme)
+    count.pixel("wrong goal", check_garden, dict(trial, goal=basil["goal"]), GARDEN[0], 86, theme)
 
 
 def replace_once(data, before, after):
@@ -589,7 +696,7 @@ def check_focus(data, report, focused):
     assert focused == {**report, **paint_fields(data, report, 1, "seed")}, "wrong focused seed"
 
 
-def altered_uses(data, calc, report, focused, right, high):
+def altered_uses(count, data, calc, report, focused, right, high):
     def changed():
         copy = deepcopy(report)
         return copy, read(copy, calc["terms_from"])[1]
@@ -600,7 +707,7 @@ def altered_uses(data, calc, report, focused, right, high):
     # A token from the other row can have the very same spelling.
     bad, term = changed()
     read(term["cells"][0], calc["cell_from_operand"])["span"] = span(data, "+45.000")
-    refused("wrong measured cell", bad)
+    count.address(data, calc, bad, right, high)
     bad, term = changed()
     term["cells"][1]["span"] = term["cells"][0]["span"]
     refused("wrong measured use", bad)
@@ -661,7 +768,7 @@ def check_export(svg, result, theme):
     reject("wrong seed fit", frame_export, wrong, result, theme)
 
 
-def catalog(cli):
+def catalog(cli, count):
     with TemporaryDirectory(prefix="measurement-stdin-") as dest:
         client = Client(cli, Path(dest))
         data = (EXAMPLES / "reach.glide").read_bytes()
@@ -681,7 +788,7 @@ def catalog(cli):
                 assert_uses(data, calc, result, right, high)
                 assert_uses(data, calc, focused, right, high)
                 check_focus(data, result, focused)
-                altered_uses(data, calc, result, focused, right, high)
+                altered_uses(count, data, calc, result, focused, right, high)
                 # Keep both renders of the same measurement in one explicit theme.
                 theme = "light" if high == "+45.000" else "dark"
                 svg = client.exchange("render", *args, "--theme", theme, "--frame", "1", "400", "320", source=data)
@@ -697,7 +804,8 @@ def catalog(cli):
 
 def verify(run):
     captures = {}
-    stdin_calls = catalog(run.cli)
+    count = Refusals()
+    stdin_calls = catalog(run.cli, count)
     focused_arrows = 0
     for river, keys, file in [(True, RIVER, "reach"), (False, GARDEN, "sprout")]:
         path = EXAMPLES / f"{file}.glide"
@@ -750,16 +858,17 @@ def verify(run):
         assert len(samples) == 4
         for (_, theme), pixels in samples.items():
             if river:
-                river_swaps(**pixels)
+                river_swaps(count, **pixels)
             else:
-                swaps(theme=theme, **pixels)
+                swaps(count, theme=theme, **pixels)
         if river:
             change_one(run, data, captures)
         assert data == path.read_bytes()
     assert len(captures) == 5
     assert (stdin_calls, run.calls, focused_arrows) == (22, 100, 6), (stdin_calls, run.calls, focused_arrows)
+    assert (count.cells, count.pixels) == (4, 80), (count.cells, count.pixels)
     print(f"PASS  {stdin_calls + run.calls} calls, {focused_arrows} focused arrows, 29 SVG/PNG pairs, 14 comparisons, 6 refusals on a hidden "
-          "record, 4 frame exports, 4 false cell addresses and 44 pixel substitutions rejected.")
+          f"record, 4 frame exports, {count.cells} false cell addresses and {count.pixels} pixel substitutions rejected.")
     return captures
 
 

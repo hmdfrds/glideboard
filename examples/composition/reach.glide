@@ -138,7 +138,7 @@ frame 352 328 fill canvas {
   label45 = text "45" at tick45.centre offset (0,30) size 16 fill pine
   label46 = text "46" at tick46.centre offset (0,30) size 16 fill pine
   label47 = text "47" at tick47.centre offset (0,30) size 16 fill pine
-  unit = text "m" at (333,251) size 17 fill pine
+  unit = text "m" at (333,251) size 20 fill pine
   spanLabel = text "Span" at marker.label size 17 fill poppy
 }
 say "Cedar Bend. The rope could reach from {view.low} to {view.high}. The square marks the upper bound. River span {span}."

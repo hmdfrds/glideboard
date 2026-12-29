@@ -107,7 +107,7 @@ frame 360 344 fill paper {
   plantLabel = text "Seedling" at (81,326) size 17 fill ink
   highLabel = text "High" at key.caption size 17 fill ink
   lowLabel = text "Low" at foot.caption size 17 fill ink
-  unit = text "cm" at (252,27) size 17 fill ink
+  unit = text "cm" at (252,27) size 20 fill ink
   label16 = text "16" at tick16.centre offset (30,6) size 16 fill ink
   label15 = text "15" at tick15.centre offset (30,6) size 16 fill ink
   label14 = text "14" at tick14.centre offset (30,6) size 16 fill ink
