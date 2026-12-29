@@ -61,7 +61,7 @@ enum Within { Root, Node(u64), Edge(u64), Style, Scenes, Skip }
 /// What a change of the text has to know beside the board, and no caller of the package. `hands`: the number of each statement that gives a card a
 /// place (#88). `marked`: the ids of the cards whose own name stands between quotation marks somewhere. `Node.id` leaves out marks that this reader
 /// does not need, but D2 may need them (#146).
-struct Notes { hands: Vec<u64> = [], marked: Vec<str> = [] }
+priv struct Notes { hands: Vec<u64> = [], marked: Vec<str> = [] }
 
 pub fn read(text: str) -> Board {
     let notes = Notes {}
@@ -70,7 +70,7 @@ pub fn read(text: str) -> Board {
 
 /// The same, with its notes. A statement that is in `out` is read as if it only named its card. So Tidy knows the board that it has to reach, and
 /// what a place is stays with the reader: `a.left: 5` can also be a column or an arrow's words (#88).
-fn read_without(text: str, out: Vec<u64>, mut notes: Notes) -> Board {
+priv fn read_without(text: str, out: Vec<u64>, mut notes: Notes) -> Board {
     let b = Board { scenes: [Scene { name: "", label: "Now" }] }
     let stack: Vec<Within> = [.Root]
     // Where a scene ends: how deep the stack was when it began.
@@ -163,9 +163,9 @@ priv fn scenes_last(all: Vec<Part>) -> Vec<Part> {
     first
 }
 
-fn Scene.style(mut s: Scene, of: Within, key: str, p: Part, mut bad: Vec<(u64, str)>) {
+priv fn Scene.style(mut s: Scene, of: Within, key: str, p: Part, mut bad: Vec<(u64, str)>) {
     let value = p.value.clone()
-    if key.starts_with("\"") { bad.push((p.line, MARKED_SETTING.clone())); return }
+    if no_setting(key, p, mut bad) { return }
     match of {
         .Node(ix) => if key == "fill" || key == "stroke" { s.nodes[ix].color = value.clone(); s.nodes[ix].said |= COLOR }
         .Edge(ix) => {
@@ -178,14 +178,18 @@ fn Scene.style(mut s: Scene, of: Within, key: str, p: Part, mut bad: Vec<(u64, s
 }
 
 /// In a style and in the brackets of an arrow nothing can have a name of its own. So a word between marks there would go without a trace. D2 refuses
-/// it too (v0.12.0, d2compiler/compile.go:1649 and 1905).
-priv const MARKED_SETTING: str = "a setting stands without quotation marks here"
+/// it too (v0.12.0, d2compiler/compile.go:1649 and 1905), but not with `null`, which sets nothing.
+priv fn no_setting(key: str, p: Part, mut bad: Vec<(u64, str)>) -> bool {
+    if !key.starts_with("\"") { return false }
+    if p.value != "null" || p.quoted { bad.push((p.line, "a setting stands without quotation marks here")) }
+    true
+}
 
-fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>, mut notes: Notes) -> Within {
+priv fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>, mut notes: Notes) -> Within {
     let head = tidied(p.head)
     if head.starts_with("style.") { s.style(here, head[6..head.len], p, mut bad); return .Skip }
     if here is .Edge(ix) {
-        if head == "label" { s.edges[ix].label = p.value.clone() } else if head.starts_with("\"") { bad.push((p.line, MARKED_SETTING.clone())) }
+        if !no_setting(head, p, mut bad) && head == "label" { s.edges[ix].label = p.value.clone() }
         return .Skip
     }
     // As it is written, for ` -- ` needs its spaces also beside a dot.
@@ -250,7 +254,7 @@ priv fn setting(written: str) -> Option<(str, str)> {
 }
 
 /// `a -> b -> c: words { ... }`. The words and what stands in the brackets belong to every arrow of the row; the brackets to the last.
-fn Scene.arrow(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>, mut notes: Notes) -> Within {
+priv fn Scene.arrow(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>, mut notes: Notes) -> Within {
     let rest = p.head.clone()
     let before: Option<u64> = .None
     let sign = ""
@@ -333,10 +337,10 @@ pub fn Node.words(n: Node) -> str { if n.label != "" { n.label.clone() } else { 
 priv fn last_name(written: str) -> str { let all = names(written); called(all[all.len() - 1]) }
 
 /// One spelling for each name, so that `Seed bed` and `"Seed bed"` are one card: without marks, unless the name would then be read as something
-/// else. An edit writes `id.left: 5`, so that is what is tried.
+/// else. An edit writes `id.left: 5`, so that is what is tried. A name that holds a mark gets none: nobody could tell them from its own (#163).
 priv fn spelled(written: str) -> str {
     let name = called(written)
-    if name == "style" || !reads_bare(name) { "\"${name}\"" } else { name }
+    if !name.contains("\"") && (name == "style" || !reads_bare(name)) { "\"${name}\"" } else { name }
 }
 
 priv fn reads_bare(name: str) -> bool {
@@ -371,7 +375,7 @@ fn Scene.find(s: Scene, here: Within, name: str) -> Option<u64> {
 
 /// The same, made when it is not there yet, together with the boxes around it. Each name that stands between marks here is noted with its whole id, for
 /// `near` in one box can be another thing than `"near"` in the next.
-fn Scene.need(mut s: Scene, here: Within, name: str, line: u64, mut notes: Notes) -> u64 {
+priv fn Scene.need(mut s: Scene, here: Within, name: str, line: u64, mut notes: Notes) -> u64 {
     if !name.contains("\"") && s.find(here, name) is .Some(ix) { return ix }
     let up: Option<u64> = if here is .Node(ix) { .Some(ix) } else { .None }
     for written in names(name) {

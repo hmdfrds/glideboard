@@ -193,7 +193,7 @@ test "a card with signs in its name can be named, painted and pulled" {
     assert n.label == "New" && n.color == "blue" && n.left == .Some(30.0) && n.top == .Some(50.0)
 }
 
-/// Without this, a card in the pulled one would glide after it. Its box has marks in its id, so the text of the ids could not tell what lies in it.
+/// Else a card in the pulled one would glide after it. That the text of the ids does not decide what lies in it, the test of `belongs` above shows (#146).
 test "what lies in a pulled card is under the hand at once" {
     let d = room("\"v1.2\": Shop { pot: Pot { icon: star } }\nb: Two\n\"v1.2\".left: 0\n\"v1.2\".top: 0\nb.left: 600\nb.top: 300")
     d.send(.Hold { id: "\"v1.2\"", x: 100.0, y: 100.0, left: 0.0, top: 0.0, cam: Cam { zoom: 2.0 } })
