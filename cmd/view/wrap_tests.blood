@@ -14,6 +14,23 @@ priv fn shown_text(scene: ui.Scene<Msg>, path: ui.Id) -> str {
     std.text.from_utf8_lossy(d.bytes.view_of()[start..start + d.text_len[i].to_u64()])
 }
 
+/// The name of an image in the accessibility tree, or "" for any other node or none.
+/// Access.speak writes "?" for every byte outside ASCII, so it cannot show the whole name.
+priv fn image_name(scene: ui.Scene<Msg>, path: ui.Id) -> str {
+    let .Some(node) = scene.a11y.node(path) else { return "" }
+    if node.role != ui.engine.Role.Image { return "" }
+    let start = node.label_at.to_u64()
+    std.text.from_utf8_lossy(scene.a11y.curr.name_bytes()[start..start + node.label_len.to_u64()])
+}
+
+priv fn image_count(scene: ui.Scene<Msg>) -> u64 {
+    let n: u64 = 0
+    for id in scene.slab.v.decl.id {
+        if scene.a11y.node(id) is .Some(node) && node.role == ui.engine.Role.Image { n += 1 }
+    }
+    n
+}
+
 // The last stroke in these examples is the live grip's centre disc.
 priv fn ring_y(scene: ui.Scene<Msg>) -> f32 {
     let n = scene.slab.v.decl.strokes.len()

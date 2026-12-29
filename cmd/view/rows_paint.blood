@@ -81,11 +81,10 @@ priv fn plot_frame(mut v: ui.View<Msg>, o: glide.Observations, n: u64, axes: gli
     let h = area.height + 28.0 + glide.AXIS_BAND.to_f32()
     let paper = v.style(ui.Style { clip_children: true, bg: .Some(tone(night, "paper")) })
     v.stack("frame $n", ui.Box { w: .Fixed(width), h: .Fixed(h), style: paper }) { mut v =>
-        // A canvas without input has no place in the accessibility tree. The group has one.
-        v.describe(0u8, "Frame ${n + 1}. ${current_words(o)}")
         v.canvas("plot", ui.Size { w: width, h }) { mut c, _ =>
             paint_samples(mut c, frame, o.pick.key, area, night)
         }
+        v.describe_image("Frame ${n + 1}. ${current_words(o)}")
         let style = v.style(ui.Style { font: axis_font(), color: .Some(tone(night, "ink")) })
         for i in 0..axes.ends.len() {
             let end = axes.ends[i]
@@ -118,7 +117,8 @@ priv fn sample_frame(mut v: ui.View<Msg>, o: glide.Observations, n: u64, night: 
     v.canvas("frame $n", ui.Size { w: width, h: area.height + 28.0 }) { mut c, _ =>
         paint_samples(mut c, frame, o.pick.key, area, night)
     }
-    v.describe(0u8, "Frame ${n + 1}. ${current_words(o)}")
+    // Without input a canvas is in the accessibility tree only as an image.
+    v.describe_image("Frame ${n + 1}. ${current_words(o)}")
 }
 
 priv fn plot_key(mut v: ui.View<Msg>, o: glide.Observations, axes: glide.SamplePlot, width: f32, night: bool) {

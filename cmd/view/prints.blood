@@ -111,7 +111,8 @@ priv fn print_tile(mut v: ui.View<Msg>, id: str, f: glide.ArtFrame, tile: glide.
     let clip = v.style(ui.Style { clip_children: true, bg: .Some(ui.Color.from_rgb(tile.ground, 1.0)) })
     v.stack(id, ui.Box { w: .Fixed(w), h: .Fixed(h), style: clip }) { mut v =>
         v.canvas("art", ui.Size { w, h }) { mut c, _ => print_shapes(mut c, f, tile) }
-        v.describe(0u8, reading)
+        // Without input a canvas is in the accessibility tree only as an image.
+        v.describe_image(reading)
         for label in tile.labels {
             let .Label { text, .. } = f.marks[label.index].shape else { continue }
             let ink = ui.Color.from_rgb(tile.colours[label.index], 1.0)
@@ -119,6 +120,8 @@ priv fn print_tile(mut v: ui.View<Msg>, id: str, f: glide.ArtFrame, tile: glide.
             // A spacer's baseline is its bottom. Align to it using the
             // native face's ascent, including when a fallback face is used.
             v.row_at("label", label.index, ui.Box { w: .Fill, h: .Hug, align: .Baseline }) { mut v =>
+                // The name of the image has the words of every label.
+                v.decorative()
                 v.spacer("origin", .Fixed(label.bounds.left.to_f32()), .Fixed(label.baseline.y.to_f32()))
                 v.text_box("text", text, .Fixed(label.bounds.width.to_f32()), .Hug, style)
             }

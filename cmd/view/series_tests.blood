@@ -27,6 +27,7 @@ test "a table drives a passive print and retains the named choice through theme 
         let next = root.child("navigation").child("next")
         assert scene.a11y.speak(next).contains("Hall") && scene.a11y.speak(next).contains("4 blades")
         let art = root.child("scroll").child("prints").child("picture 0").child("art")
+        assert image_name(scene, art) == "Frame 1 of 1. Hall · 4 blades. Selected first." && image_count(scene) == 1
         let .Some(rect) = scene.rect_of(art) else { assert false; return }
         let x = rect.x + rect.w * 0.5
         let y = rect.y + rect.h * 0.3
@@ -53,6 +54,7 @@ test "a table drives a passive print and retains the named choice through theme 
         row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
         assert s.o.pick.key == "other" && s.o.caption() == "Pier · 4 blades."
         assert s.source == source && scene.a11y.speak(next).contains("Pier")
+        assert image_name(scene, art) == "Frame 1 of 1. Pier · 4 blades. Selected other."
         let choice = root.child("scroll").child("samples").child("choice first").child("select")
         assert scene.a11y.speak(choice).contains("Hall")
         row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
@@ -82,8 +84,29 @@ test "an unbound series fits in one row or scrolls, with no fabricated navigatio
             assert r.h > 1000.0
             row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
             assert scene.scroll_of(scroll) > 0.0
-        } else { assert r.h < 400.0 }
+        } else {
+            assert r.h < 400.0 && image_count(scene) == 3
+            let last = scroll.child("prints").child("slot 2").child("picture").child("art")
+            assert image_name(scene, last) == "Frame 3 of 3. Three prints."
+        }
         assert !visit(mut s, "fake") && s.source == source
+    }
+}
+
+test "a print is one image and its name has the words of its label" {
+    for theme in ["light", "dark"] {
+        let c = print_fixture()
+        assert c.ok()
+        let s = RowView { source: "", o: print_reading(c), theme: theme.clone(), hint: .None, prints: .Some(c) }
+        let scene = ui.Scene.new<Msg>(320.0, 720.0)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let tile = ui.key("root").child("scroll").child("prints").child("picture 0")
+        assert image_name(scene, tile.child("art")) == "Frame 1 of 1. One bud. Bud." && image_count(scene) == 1
+        // The label is painted as text, but it must not be read a second time.
+        let words = tile.child("label").index(3).child("text")
+        assert shown_text(scene, words) == "Bud" && scene.a11y.speak(words) == ""
+        assert scene.control(tile.child("art")) is .None
     }
 }
 
