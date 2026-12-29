@@ -46,6 +46,8 @@ test "the offer shows what a card loses, and the original keeps it until somebod
 test "only the card whose whole path holds the last mark goes, and none that shares a name with it" {
     // In its own box. The card of the same name in another box, in front and behind, stays with its words.
     offered("q.y\": One\nk: {\n", "  a.label: \"6\\\" x; y\"", "\n}\nr.y\": Two", "  a.label: |glideboard 6\" x; y |", "q=q / q.y\"=One / k=k / k.a=6\" x; y / r=r / r.y\"=Two")
+    // A card behind the words is one of the same box.
+    offered("k: {\n", "  a.label: \"6\\\" x; y\"; c", "\n}", "  a.label: |glideboard 6\" x; y |; c", "k=k / k.a=6\" x; y / k.c=c")
     // Its box is named before, so it stays.
     offered("q\n", "a.label: \"6\\\" x; q.y\"", "", "a.label: |glideboard 6\" x; q.y |", "q=q / a=6\" x; q.y")
 }
@@ -55,6 +57,8 @@ test "the offer is for the first words of this line that hold an escaped mark" {
         ("a: \"6\\\" x; y\"\nb: \"6\\\" z; w\"", 1u64, "a: \"6\\\" x; y\"\nb.label: |glideboard 6\" z; w |"), ("a: \"C:\\dir\"; b: \"6\\\" Pot; x\"", 0, "a: \"C:\\dir\"; b.label: |glideboard 6\" Pot; x |"),
         // The mark at their end is one of the words too, and what follows stays.
         ("a: \"6\\\" x \\\"\"; }", 0, "a.label: |glideboard 6\" x \" |; }"), ("a: \"6\\\" \\\"\"; can", 0, "a.label: |glideboard 6\" \" |; can"),
+        // First comes another value that is in doubt: one with a box behind it, or one that holds no mark itself.
+        ("a: \"6\\\" k {\\\"\"; b: \"6\\\" x\"", 0, "a: \"6\\\" k {\\\"\"; b.label: |glideboard 6\" x |"), ("19\" r: \"Oak\"; k: 6\"; a: \"6\\\" x\"", 0, "19\" r: \"Oak\"; k: 6\"; a.label: |glideboard 6\" x |"),
         // A block without its end in another line stays as it is.
         ("a: \"6\\\" x; y\"\nb: Bud\nb.label: |md", 0, "a.label: |glideboard 6\" x; y |\nb: Bud\nb.label: |md")
     ] { std.test.assert_eq_str(text, escaped_label(text, line) ?? "no offer", want) }
@@ -77,8 +81,18 @@ test "there is no offer when it would take or move something else" {
         ("b: Cat\na.label: \"6\\\" x; y\"; b.left: 5", 1), ("b: Cat\na.label: \"6\\\" x; y\"; a -> b", 1),
         // Card b is only in this line and would be gone, or an arrow.
         ("a.label: \"6\\\" Pot; b.label: Bud\"", 0), ("a\nb\na.label: \"6\\\" x; a -> b; y\"", 2),
+        // Nor may one get its first line somewhere else, or go with what follows, when that takes it away. And one with empty words says so itself.
+        ("a: \"6\\\" Pot; b.label: Bud\"\nb", 0), ("b\na: \"6\\\" x; b: |md y\"; b: null", 1), ("b\na: \"6\\\" x\"; b: y\"; b: null", 1), ("a.label: \"6\\\" x; \"; y\": \"\"", 0),
+        // Behind the words an arrow, the name of the scene or a new report would come.
+        ("b\na: \"6\\\" x\"; a -> b", 1), ("a: \"6\\\" x\"; title: T", 0), ("b\na: \"6\\\" Pot; b.label: Bud\"; b.left: 6\"", 1),
+        // The bars of the offer would end the block before it.
+        ("vars: |md x |; a: \"6\\\" x; y\"", 0),
         // A bracket would open or close in another place, or a box opens behind the words.
-        ("k: {\n  a: \"6\\\" x }\"\nb", 1), ("a: \"6\\\" x; y\" { b }", 0), ("a: \"6\\\" x; b {\"\nc\n}", 0),
+        ("k: {\n  a: \"6\\\" x }\"\nb", 1), ("a: \"6\\\" x; y\" { b }", 0), ("a: \"6\\\" x; b {\"\nc\n}", 0), ("k { a: \"6\\\"\" }", 0),
+        // One bracket goes with the words and another one comes, so their number says nothing. The same with one that closes.
+        ("b\na: \"6\\\" x; b.label: z { y\"; c {\nleft: 5\n}", 1), ("k: {\n  a: \"6\\\" x }; y\"; c }\nb", 1),
+        // The bars of the offer hide less than the marks did: another statement or another scene would come.
+        ("a: \"6\\\"\" { \"; {", 0), ("scenarios { { a: \"6\\\"\" }\" }", 0),
         // Another escape: a line break has no place in one line, and D2 drops the `\` in `\d`. A variable has no words yet.
         ("a: \"6\\\" x;\\n y\"", 0), ("a: \"C:\\dir 6\\\" x; y\"", 0), ("a: \"6\\\" $${size}; y\"", 0),
         // No words of a card: an arrow, a column, a title, a colour, a link.
@@ -94,7 +108,7 @@ test "there is no offer when it would take or move something else" {
         // A block that is only begun.
         ("a.label: |md", 0), ("a.label: |", 0), ("a: \"6\\\" x; y\"; c: |md", 0), ("a: \"6\\\" x; y\"; c: |", 0),
         // A block begins in the line.
-        ("a: \"6\\\" x; y\"; c: |md\n  N\n|", 0)
+        ("a: \"6\\\" x; y\"; c: |md\n  N\n|", 0), ("a: \"6\\\" x; b: |md\"\n# n; y\"", 0)
     ] {
         if escaped_label(text, line) is .Some(offer) { std.test.assert_eq_str(text, offer, "no offer") }
     }

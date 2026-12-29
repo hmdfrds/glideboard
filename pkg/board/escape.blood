@@ -21,7 +21,7 @@ pub fn escaped_label(text: str, line: u64) -> Option<str> {
     if all.any(|p| p.line == line && p.last != line) { return .None }
     for k in 0..all.len() {
         let p = all[k].clone()
-        if p.line != line || !p.doubt || p.hidden || p.opens { continue }
+        if p.line != line || !p.doubt || p.opens { continue }
         let raw = if p.quoted { p.value.len + 2 } else { p.value.len }
         let begin = p.from + l[p.from..p.at].trim_end().len - raw
         if !l[begin..l.len].starts_with("\"") { continue }
@@ -29,10 +29,8 @@ pub fn escaped_label(text: str, line: u64) -> Option<str> {
         let words = escaped_words(l[begin + 1..end - 1]) ?? return .None
         // Without a mark in them they are no words that this reader and D2 see in two ways because of an escape.
         if !words.contains("\"") { continue }
-        let head = match setting(p.head) {
-            .Some((_, key)) => if key == "label" { p.head.clone() } else { return .None }
-            .None => if arrow_in(p.head) { return .None } else if p.head == "label" { p.head.clone() } else { "${p.head}.label" }
-        }
+        // Whether it is a label at all, only the reader knows. `only_labels` asks it.
+        let head = if p.head == "label" || setting(p.head) is .Some(_) { p.head.clone() } else { "${p.head}.label" }
         let ways = spellings("label", words)
         let rest = l[end..l.len].clone()
         let next = lines.clone()
@@ -64,8 +62,8 @@ priv fn escaped_words(raw: str) -> Option<str> {
     .Some(words)
 }
 
-/// Whether the offer changes nothing but labels: that of this statement, and those that stand inside of its words today. Every statement of the other lines
-/// stays, and what stood behind the string is read for itself. `k`: the number of the statement. `end`: where its string ends in the line.
+/// Whether the offer changes nothing but labels: that of this statement, and those that stand inside of its words today. What stood behind the string is
+/// read for itself. `k`: the number of the statement. `end`: where its string ends in the line.
 priv fn only_labels(was: Board, notes: Notes, all: Vec<Part>, k: u64, end: u64, words: str, rest: str, offer: str) -> bool {
     let line = all[k].line
     let free: Vec<str> = []
@@ -74,21 +72,18 @@ priv fn only_labels(was: Board, notes: Notes, all: Vec<Part>, k: u64, end: u64, 
     for j in k + 1..all.len() {
         let p = all[j].clone()
         if p.line != line || p.from >= end { continue }
-        if notes.labels.find_index(|x| x.0 == j) is .Some(ix) && !p.opens { free.push(notes.labels[ix].1.clone()); continue }
-        if p.closes || p.opens || p.quoted || p.value != "" || p.at < end || arrow_in(p.head) || setting(p.head) is .Some(_) { return false }
+        // Its bracket would go with the words, and one that the last mark hides today could take its place.
+        if p.opens { return false }
+        if notes.labels.find_index(|x| x.0 == j) is .Some(ix) { free.push(notes.labels[ix].1.clone()); continue }
+        if p.quoted || p.value != "" || p.at < end || arrow_in(p.head) || setting(p.head) is .Some(_) { return false }
         torn = .Some(path(p.head))
     }
     let told: Vec<(u64, str)> = []
     let now = parts(offer, mut told)
     let unused: Vec<(u64, str)> = []
     let behind = parts(rest, mut unused)
-    let after = [p.clone() for p in all if p.line > line]
-    if now.len() != k + 1 + behind.len() + after.len() || now[k].words != .Some(words.clone()) { return false }
-    for n in 0..now.len() {
-        if n == k { continue }
-        let own = if n < k { all[n].clone() } else if n <= k + behind.len() { behind[n - k - 1].clone() } else { after[n - k - 1 - behind.len()].clone() }
-        if !says_as(own, now[n]) { return false }
-    }
+    // The bars of the new block can end a block that begins further left in the line. Then the statements between are gone.
+    if now.len() != k + 1 + behind.len() + [true for p in all if p.line > line].len() || now[k].words != .Some(words.clone()) { return false }
     if turns(all, line) != turns(now, line) { return false }
     let seen = Notes {}
     let b = read_parts(mut now, told, [], mut seen)
@@ -107,12 +102,12 @@ priv fn only_labels(was: Board, notes: Notes, all: Vec<Part>, k: u64, end: u64, 
     // The box around the statement: every card that this line names by itself lies in it.
     let around = if setting(now[k].head) is .Some((own, _)) { let short = path(own); if card == short { "" } else { card[0..card.len - short.len].clone() } } else { "${card}." }
     let gone: Vec<str> = if torn is .Some(own) { ["${around}${own}"] } else { [] }
-    let come = ["${around}${path(p.head)}" for p in behind if !p.closes && setting(p.head) is .None && !arrow_in(p.head)]
-    for z in 0..b.scenes.len() {
+    let come = ["${around}${path(p.head)}" for p in behind]
+    for z in 0..was.scenes.len() {
         let (old, new) = (was.scenes[z].clone(), b.scenes[z].clone())
         if old.name != new.name || old.label != new.label || old.way != new.way { return false }
         let left = [n.id.clone() for n in new.nodes if n.line == line && come.contains(n.id) && !old.nodes.any(|o| o.id == n.id)]
-        let lost = [n.id.clone() for n in old.nodes if n.line == line && gone.contains(n.id) && !new.nodes.any(|o| o.id == n.id)]
+        let lost = [n.id.clone() for n in old.nodes if n.line == line && gone.contains(n.id)]
         if old.but_labels(lost, free) != new.but_labels(left, free) || old.joins() != new.joins() { return false }
     }
     true
