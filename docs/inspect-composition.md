@@ -72,6 +72,7 @@ A composition can have a [drive](inspect-models.md) as well as a named row. Use 
 | `arguments[]` | Parameter name, supplied argument and its origin, including a cell reference for a count taken from a table. |
 | `index`, `count`, `repeat_span` | Which expansion produced this call, the number of copies and the written count token. |
 | `uses[]`, `links[]` | Direct count cells and references to other anchors. Follow each anchor in the same frame with the same pick. An indirect dependency may appear on a parent call. |
+| [Arrow](illustrated-links.md) | Follow `links[0]` from the tail and `links[1]` from the tip. The two references have their own spans. `arrow_span` covers the operator between them. |
 | `words[]` | Join the text in order to reproduce `caption`. Trace a substituted observation through its cell. A mark has its own `words[]` if its [label reads a value](label-values.md). |
 | `swatches[]`, `ink` | The exact opaque hexadecimal colour where supplied, or a role resolved at render time. The declaration and the name used at a site can have different spans. |
 
@@ -107,3 +108,5 @@ python tools/check_print_browser.py PATH_TO_GLIDE PATH_TO_HEADLESS_SHELL
 The [browser probe](../tools/check_print_browser.py) uses a temporary profile. It tries image decoding and inline SVG for both themes at 320, 960 and 1,600 pixels, three more named choices, and a label containing markup characters. It checks each line against the page and each art label against its backing. The estimates allow for the ascent of Segoe UI and the width of a plain capital I. A different font can change these measurements.
 
 The same probe [checks a covered dot](paint-scope.md) before and after changing its paint. The two images must match with the opaque disc in place. Removing the disc or leaving just its outline must reveal the changed centre in both themes.
+
+It also covers the shaft and each wing of one arrow in turn. Each cover must be detected in both themes.

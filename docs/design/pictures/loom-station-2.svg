@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="672" height="428" viewBox="0 0 672 428" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">Illustration · Model · station = 2 · 2 of 2 · Frame 1 · Light</title>
+<desc id="desc">Reed Room, station 2. The loom centre is 118 units below the top. The warp runs lengthwise. The shuttle carries the crosswise thread. feed from warp.end to loom.top. pass from shuttle.nose to loom.side. draw from loom.exit to cloth.edge. Model · station = 2 · 2 of 2 Frame 1. Warp. Shuttle. Loom. Cloth. </desc>
+<rect width="672" height="428" fill="#FAF9F4"/>
+<g id="frame-1" transform="translate(0 0)">
+<defs><clipPath id="clip-1"><rect width="672" height="428"/></clipPath></defs>
+<rect width="672" height="428" fill="#FAF9F4"/>
+<g clip-path="url(#clip-1)">
+<g transform="scale(2)" stroke-linecap="butt" fill="none">
+<path id="mark-1-0" data-path="warp.axle" d="M50 16 L50 76" stroke="#152F38" stroke-width="10"/>
+<path id="mark-1-1" data-path="warp.top" d="M26 23 L74 23" stroke="#152F38" stroke-width="6"/>
+<path id="mark-1-2" data-path="warp.base" d="M26 69 L74 69" stroke="#152F38" stroke-width="6"/>
+<path id="mark-1-3" data-path="warp.yarn" d="M31 46 L69 46" stroke="#A13F31" stroke-width="36"/>
+<path id="mark-1-4" data-path="warp.a" d="M31 34 Q50 40 69 34" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-5" data-path="warp.b" d="M31 41 Q50 47 69 41" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-6" data-path="warp.c" d="M31 48 Q50 54 69 48" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-7" data-path="warp.d" d="M31 55 Q50 61 69 55" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-8" data-path="warp.tail" d="M63 37 Q74 34 78 44" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-9" data-path="shuttle.upper" d="M16 154 Q50 124 84 154" stroke="#152F38" stroke-width="4"/>
+<path id="mark-1-10" data-path="shuttle.lower" d="M16 154 Q50 184 84 154" stroke="#152F38" stroke-width="4"/>
+<circle id="mark-1-11" data-path="shuttle.stern" cx="16" cy="154" r="2" fill="#152F38"/>
+<circle id="mark-1-12" data-path="shuttle.bow" cx="84" cy="154" r="2" fill="#152F38"/>
+<path id="mark-1-13" data-path="shuttle.rod" d="M25 154 L75 154" stroke="#8C590A" stroke-width="3"/>
+<path id="mark-1-14" data-path="shuttle.weft" d="M36 154 L64 154" stroke="#006967" stroke-width="15"/>
+<path id="mark-1-15" data-path="shuttle.a" d="M41 146.5 L41 161.5" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-16" data-path="shuttle.b" d="M47 146.5 L47 161.5" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-17" data-path="shuttle.c" d="M53 146.5 L53 161.5" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-18" data-path="shuttle.d" d="M59 146.5 L59 161.5" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-19" data-path="loom.left" d="M138 78 L138 159" stroke="#152F38" stroke-width="6"/>
+<path id="mark-1-20" data-path="loom.right" d="M198 78 L198 159" stroke="#152F38" stroke-width="6"/>
+<path id="mark-1-21" data-path="loom.a" d="M148 86 L148 150" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-22" data-path="loom.b" d="M158 86 L158 150" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-23" data-path="loom.c" d="M168 86 L168 150" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-24" data-path="loom.d" d="M178 86 L178 150" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-25" data-path="loom.e" d="M188 86 L188 150" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-26" data-path="loom.reed" d="M143 106 L193 106" stroke="#8C590A" stroke-width="5"/>
+<path id="mark-1-27" data-path="loom.first" d="M145 123 L191 123" stroke="#006967" stroke-width="4"/>
+<path id="mark-1-28" data-path="loom.second" d="M145 130 L191 130" stroke="#006967" stroke-width="4"/>
+<path id="mark-1-29" data-path="loom.third" d="M145 137 L191 137" stroke="#006967" stroke-width="4"/>
+<path id="mark-1-30" data-path="loom.fourth" d="M145 144 L191 144" stroke="#006967" stroke-width="4"/>
+<path id="mark-1-31" data-path="loom.overLeft" d="M158 119 L158 127" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-32" data-path="loom.overRight" d="M178 119 L178 127" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-33" data-path="loom.overCentre" d="M168 126 L168 134" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-34" data-path="loom.beam" d="M133 85 L203 85" stroke="#152F38" stroke-width="7"/>
+<path id="mark-1-35" data-path="loom.roller" d="M133 151 L203 151" stroke="#152F38" stroke-width="7"/>
+<circle id="mark-1-36" data-path="loom.pegL" cx="138" cy="85" r="2" fill="#FAF9F4"/>
+<circle id="mark-1-37" data-path="loom.pegR" cx="198" cy="85" r="2" fill="#FAF9F4"/>
+<path id="mark-1-38" data-path="cloth.a" d="M265 131 L265 142" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-39" data-path="cloth.b" d="M272 131 L272 142" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-40" data-path="cloth.c" d="M279 131 L279 142" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-41" data-path="cloth.d" d="M286 131 L286 142" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-42" data-path="cloth.e" d="M293 131 L293 142" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-43" data-path="cloth.f" d="M300 131 L300 142" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-44" data-path="cloth.g" d="M307 131 L307 142" stroke="#A13F31" stroke-width="3"/>
+<path id="mark-1-45" data-path="cloth.fabric" d="M262 104 L310 104" stroke="#006967" stroke-width="60"/>
+<path id="mark-1-46" data-path="cloth.upper" d="M262 85 L310 85" stroke="#FAF9F4" stroke-width="3"/>
+<path id="mark-1-47" data-path="cloth.lower" d="M262 123 L310 123" stroke="#FAF9F4" stroke-width="3"/>
+<path id="mark-1-48" data-path="cloth.diamond" d="M279 97 L293 111" stroke="#FAF9F4" stroke-width="19.799"/>
+<path id="mark-1-49" data-path="cloth.jewel" d="M282 100 L290 108" stroke="#A13F31" stroke-width="11.314"/>
+<path id="mark-1-50" data-path="cloth.selvedge" d="M262 130 L310 130" stroke="#FAF9F4" stroke-width="2"/>
+<g id="mark-1-51" data-path="feed" stroke-linecap="round">
+<path d="M84 46 L128 96 M124.57674636283224 83.02767042757479 L128 96 M115.56818415975917 90.95520516627907 L128 96" stroke="#FAF9F4" stroke-width="9"/>
+<path d="M84 46 L128 96 M124.57674636283224 83.02767042757479 L128 96 M115.56818415975917 90.95520516627907 L128 96" stroke="#152F38" stroke-width="3"/>
+</g>
+<g id="mark-1-52" data-path="pass" stroke-linecap="round">
+<path d="M92 154 L128 140 M114.64126637457477 138.7573271046116 L128 140 M118.99062150843415 149.94138316310716 L128 140" stroke="#FAF9F4" stroke-width="9"/>
+<path d="M92 154 L128 140 M114.64126637457477 138.7573271046116 L128 140 M118.99062150843415 149.94138316310716 L128 140" stroke="#152F38" stroke-width="3"/>
+</g>
+<g id="mark-1-53" data-path="draw" stroke-linecap="round">
+<path d="M208 118 L254 106 M240.87406134835587 103.22335913138298 L254 106 M243.9031241141199 114.8347664001451 L254 106" stroke="#FAF9F4" stroke-width="9"/>
+<path d="M208 118 L254 106 M240.87406134835587 103.22335913138298 L254 106 M243.9031241141199 114.8347664001451 L254 106" stroke="#152F38" stroke-width="3"/>
+</g>
+</g>
+<rect x="41.48" y="164.68" width="117.04" height="53.48" fill="#FAF9F4"/>
+<text id="mark-1-54" data-path="yarnLabel" x="100" y="206" font-size="36" text-anchor="middle" xml:space="preserve" fill="#152F38">Warp</text>
+<rect x="15.92" y="354.68" width="168.16000000000003" height="53.48" fill="#FAF9F4"/>
+<text id="mark-1-55" data-path="boatLabel" x="100" y="396" font-size="36" text-anchor="middle" xml:space="preserve" fill="#152F38">Shuttle</text>
+<rect x="271.54" y="330.68" width="128.91999999999996" height="53.48" fill="#FAF9F4"/>
+<text id="mark-1-56" data-path="loomLabel" x="336" y="372" font-size="36" text-anchor="middle" xml:space="preserve" fill="#152F38">Loom</text>
+<rect x="510.78" y="296.68" width="122.44" height="53.48" fill="#FAF9F4"/>
+<text id="mark-1-57" data-path="rugLabel" x="572" y="338" font-size="36" text-anchor="middle" xml:space="preserve" fill="#152F38">Cloth</text>
+</g></g>
+</svg>

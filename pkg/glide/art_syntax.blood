@@ -8,6 +8,7 @@ pub const MAX_SWATCHES: u64 = 32
 pub const MAX_REPEAT: u64 = 64
 pub const MAX_ART_DEPTH: u64 = 12
 pub const MAX_ART_FRAMES: u64 = 8
+pub const MAX_ART_ARROWS: u64 = 32
 
 /// Parse a number once. The span retains its exact spelling or the whole
 /// field reference, including any spaces around the dot.
@@ -34,6 +35,7 @@ priv struct ArtCall {
 priv enum ArtShape {
     Anchor(ArtPoint)
     Line { from: ArtPoint, to: ArtPoint, ink: Token, width: i64 }
+    Arrow { from: ArtPoint, to: ArtPoint, arrow_span: Span, ink: Token, width: i64 }
     Quad { from: ArtPoint, control: ArtPoint, to: ArtPoint, ink: Token, width: i64 }
     Disc { centre: ArtPoint, radius: i64, ink: Token }
     /// The runs are those of a reading. Typed words alone are one run.
@@ -48,6 +50,7 @@ priv struct ArtLine {
 priv struct Part { name: Token, params: Vec<ArtParam> = [], body: Vec<ArtLine> = [] }
 priv struct ArtPage { width: i64, height: i64, ground: Token, span: Span, body: Vec<ArtLine> = [] }
 
+@derive(Eq)
 pub struct Swatch { name: str, rgb: u32, span: Span, value: Span }
 priv struct ArtSpec {
     range_rule: Option<RangeRule> = .None

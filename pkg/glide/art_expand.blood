@@ -2,8 +2,13 @@
 /// expansion never publishes a partial picture or a partial list of paths.
 namespace glide
 
+// A conditional call expands in a fresh frame. Pass the layer separately
+// so both arms respect all earlier marks, including an earlier arrow.
+@derive(Copy, Eq)
+priv enum ArtLayer { Shapes, Arrows, Labels }
+
 priv fn expand_call(spec: ArtSpec, scope: ArtScope, item: ArtLine, call: ArtCall,
-                    mut frame: ArtFrame, mut labelled: bool, mut left: u64, mut errors: Vec<Diagnostic>) -> bool {
+                    mut frame: ArtFrame, mut layer: ArtLayer, mut left: u64, mut errors: Vec<Diagnostic>) -> bool {
     if scope.depth >= MAX_ART_DEPTH {
         report(mut errors, call.part.span, "limit_depth", "Nest at most $MAX_ART_DEPTH part calls.")
         return false
@@ -42,18 +47,18 @@ priv fn expand_call(spec: ArtSpec, scope: ArtScope, item: ArtLine, call: ArtCall
         })
         let child = ArtScope { before: target, selected: scope.selected, args: args.clone(),
             path, depth: scope.depth + 1, matrix }
-        if !expand_block(spec, child, part.body, mut frame, mut labelled, mut left, mut errors) { return false }
+        if !expand_block(spec, child, part.body, mut frame, mut layer, mut left, mut errors) { return false }
     }
     true
 }
 
 priv fn expand_block(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>,
-                     mut frame: ArtFrame, mut labelled: bool, mut left: u64, mut errors: Vec<Diagnostic>, decisions: Vec<Decision> = []) -> bool {
+                     mut frame: ArtFrame, mut layer: ArtLayer, mut left: u64, mut errors: Vec<Diagnostic>, decisions: Vec<Decision> = []) -> bool {
     for item in body {
         if item.shape is .Call(call) {
             if item.branch is .Some(branch) {
-                if !expand_branch(spec, scope, item, call, branch, decisions, mut frame, mut labelled, mut left, mut errors) { return false }
-            } else if !expand_call(spec, scope, item, call, mut frame, mut labelled, mut left, mut errors) { return false }
+                if !expand_branch(spec, scope, item, call, branch, decisions, mut frame, mut layer, mut left, mut errors) { return false }
+            } else if !expand_call(spec, scope, item, call, mut frame, mut layer, mut left, mut errors) { return false }
             continue
         }
         // Typed words alone are one run. Without this charge 1,024 labels could store 200,000 words.
@@ -67,9 +72,14 @@ priv fn expand_block(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>,
         }
         let .Some(mark) = art_geometry(spec, scope, item, frame, mut errors) else { return false }
         if mark.shape is .Label { .. } {
-            labelled = true
-        } else if labelled {
+            layer = .Labels
+        } else if layer == .Labels {
             report(mut errors, mark.span, "label_order", "Keep the labels after all shapes in this frame.")
+            return false
+        } else if mark.shape is .Arrow { .. } {
+            layer = .Arrows
+        } else if layer == .Arrows {
+            report(mut errors, mark.span, "arrow_order", "Place the artwork before the arrows and the labels after them.")
             return false
         }
         frame.marks.push(mark)
@@ -84,8 +94,8 @@ priv fn art_frames(spec: ArtSpec, selected: u64, decisions: Vec<Decision>, mut e
     for page in spec.pages {
         let ground = art_ink(spec, scope, page.ground, mut errors) ?? return .None
         let frame = ArtFrame { ground, span: page.span, width: local_units(page.width), height: local_units(page.height) }
-        let labelled = false
-        if !expand_block(spec, scope, page.body, mut frame, mut labelled, mut left, mut errors, decisions) { return .None }
+        let layer = ArtLayer.Shapes
+        if !expand_block(spec, scope, page.body, mut frame, mut layer, mut left, mut errors, decisions) { return .None }
         if frame.marks.len() == 0 {
             report(mut errors, page.span, "empty_frame", "Add at least one visible mark or label to each frame.")
             return .None
@@ -117,8 +127,12 @@ priv fn art_result(source: str, spec: ArtSpec, selection: RowPick, mut errors: V
         let main = ReadingSite { span: spec.reading }
         let words = row_words(spec.table, spec.pick, spec.runs, row, spec.sample, .Some(main), mut errors) ?? return .None
         let frames = art_frames(spec, row, decisions, mut errors) ?? return .None
-        if !add_sentences(spec, row, decisions, frames, mut words, mut errors) { return .None }
+        let shared = add_sentences(spec, row, decisions, frames, mut words, mut errors) ?? return .None
         if row == index {
+            if shared < words.len() {
+                out.directed = .Some(DirectedPrint { shared, frames: frames.clone(), inks: spec.paints.clone(),
+                                                     decisions: decisions.clone() })
+            }
             out.frames = frames
             out.words = words
             out.decisions = decisions

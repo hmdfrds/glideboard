@@ -181,6 +181,15 @@ priv fn write_art_shape(mut w: std.json.Writer, source: str, c: glide.Compositio
             w.field_str("kind", "line")
             w.field_f64("width", width)
         }
+        .Arrow { a, b, left, right, width, arrow_span } => {
+            if m.links.len() != 2 || m.links[0].span.end > arrow_span.start || arrow_span.end > m.links[1].span.start ||
+               !trace_span(source, arrow_span) || source[arrow_span.start..arrow_span.end] != "->" ||
+               !art_size(width) || !art_position(mut w, "a", a) || !art_position(mut w, "b", b) ||
+               !art_position(mut w, "left", left) || !art_position(mut w, "right", right) { return false }
+            w.field_str("kind", "arrow")
+            w.field_f64("width", width)
+            write_span(mut w, arrow_span, "arrow_span")
+        }
         .Quad { a, control, b, width } => {
             if !art_size(width) || !art_position(mut w, "a", a) || !art_position(mut w, "control", control) ||
                !art_position(mut w, "b", b) { return false }

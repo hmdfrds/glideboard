@@ -1,0 +1,196 @@
+namespace glide
+
+test "a six-width arrow can touch all four edges with its round caps" {
+    let start = Position { x: 1.0, y: 5.0 }
+    let end = Position { x: 13.0, y: 5.0 }
+    let token = Span { start: 8, end: 10, column: 9 }
+    let .Some(shape) = arrow_shape(start, end, 2.0, 14.0, 10.0, token) else { assert false; return }
+    let .Arrow { a, b, width, left, right, arrow_span } = shape else { assert false; return }
+    assert a == start && b == end && width == 2.0 && arrow_span == token
+    assert left.x == 5.0 && left.y == 1.0 && right.x == 5.0 && right.y == 9.0
+    let .Some(back) = arrow_shape(end, start, 2.0, 14.0, 10.0, token) else { assert false; return }
+    let .Arrow { left: lower, right: upper, .. } = back else { assert false; return }
+    assert lower.x == 9.0 && lower.y == 9.0 && upper.x == 9.0 && upper.y == 1.0
+    assert arrow_shape(Position { x: 0.999, y: 5.0 }, end, 2.0, 14.0, 10.0, token) is .None
+    assert arrow_shape(start, end, 2.0, 13.999, 10.0, token) is .None
+    assert arrow_shape(start, Position { x: 12.999, y: 5.0 }, 2.0, 14.0, 10.0, token) is .None
+    for shift in [4.999f64, 5.001] {
+        let first = Position { x: 1.0, y: shift }
+        let last = Position { x: 13.0, y: shift }
+        assert arrow_shape(first, last, 2.0, 14.0, 10.0, token) is .None
+        let top = Position { x: shift, y: 1.0 }
+        let bottom = Position { x: shift, y: 13.0 }
+        assert arrow_shape(top, bottom, 2.0, 10.0, 14.0, token) is .None
+    }
+}
+
+test "a decimal diagonal just touches one wing while the start touches another edge" {
+    let a = Position { x: 0.09, y: 0.05 }
+    let b = Position { x: 0.45, y: 0.53 }
+    let .Some(shape) = arrow_shape(a, b, 0.1, 1.0, 1.0, Span {}) else { assert false; return }
+    let .Arrow { left, right, .. } = shape else { assert false; return }
+    art_matrix_expect(left, 0.37, 0.09)
+    art_matrix_expect(right, 0.05, 0.33)
+    assert right.x >= 0.05
+    let shifted = Position { x: 0.089, y: 0.05 }
+    assert arrow_shape(shifted, Position { x: 0.449, y: 0.53 }, 0.1, 1.0, 1.0, Span {}) is .None
+}
+
+test "length is compared before a large squared distance can round up" {
+    let a = Position { x: 100000.0, y: 500000.0 }
+    // 450090005^2 + 30003^2 = (6 * 75015001)^2 - 2 in squared ticks.
+    let short = Position { x: 550090.005, y: 500030.003 }
+    let longer = Position { x: 550090.005, y: 500030.004 }
+    assert arrow_shape(a, short, 75015.001, 1000000.0, 1000000.0, Span {}) is .None
+    assert arrow_shape(a, longer, 75015.001, 1000000.0, 1000000.0, Span {}) is .Some(_)
+    let centre = Position { x: 500000.0, y: 500000.0 }
+    assert arrow_shape(centre, centre, 1000000.0, 1000000.0, 1000000.0, Span {}) is .None
+    let near = Position { x: 100000.0, y: 100000.0 }
+    let far = Position { x: 900000.0, y: 900000.0 }
+    assert arrow_shape(near, far, 180000.0, 1000000.0, 1000000.0, Span {}) is .Some(_)
+}
+
+test "one tick along a nearly vertical shaft can move the wing just outside" {
+    // With x displacement 1 and y displacement n, the doubled left
+    // margin is m = 300000005. The wing needs m*sqrt(n^2+1) to reach
+    // m*n + (600000008 - n). The extra clearance is between 0 and 1.
+    let a = Position { x: 187500.002, y: 100000.0 }
+    let outside = Position { x: 187500.003, y: 700000.007 }
+    let inside = Position { x: 187500.003, y: 700000.008 }
+    assert arrow_shape(a, outside, 75000.001, 1000000.0, 1000000.0, Span {}) is .None
+    assert arrow_shape(a, inside, 75000.001, 1000000.0, 1000000.0, Span {}) is .Some(_)
+}
+
+test "nested placement keeps the same decimal origin for an anchor and a stroke" {
+    let offset = Position { x: 3.0, y: 0.02 }
+    let parent = ArtMatrix { xx: 0.3 }
+    let .Some(child) = matrix_nest(parent, 1.0, 1.0, 0.0, offset) else { assert false; return }
+    assert child.tx == 0.9
+    let start = matrix_at(child, Position { x: -2.99, y: 0.0 })
+    let end = Position { x: 0.039, y: 0.02 }
+    assert start.x == 0.003 && start.y == 0.02
+    assert arrow_shape(start, end, 0.006, 0.05, 0.05, Span {}) is .Some(_)
+    for shift in [-0.001f64, 0.001] {
+        let moved = ArtMatrix { xx: 0.3, tx: shift }
+        let .Some(nested) = matrix_nest(moved, 1.0, 1.0, 0.0, offset) else { assert false; return }
+        let p = matrix_at(nested, Position { x: -2.99, y: 0.0 })
+        // One direction clips the starting cap. The other shortens the shaft.
+        assert arrow_shape(p, end, 0.006, 0.05, 0.05, Span {}) is .None
+    }
+    let m = ArtMatrix { xx: 0.1, xy: -0.2, tx: 0.02, yx: 0.2, yy: 0.1, ty: -0.03 }
+    let point = matrix_at(m, Position { x: 0.1, y: 0.1 })
+    assert point.x == 0.01 && point.y == 0.0
+    let mixed = ArtMatrix { xx: 0.3, tx: 0.9, ty: 0.5005 }
+    assert matrix_at(mixed, Position { x: -2.99, y: 0.0005 }).x == 0.003
+}
+
+test "a transformed wing keeps contact even after subtracting a large offset" {
+    for offset in [-0.895f64, -0.896] {
+        let m = ArtMatrix { yy: 0.3, ty: offset }
+        let a = matrix_at(m, Position { x: 0.003, y: 3.0 })
+        let b = matrix_at(m, Position { x: 0.016, y: 3.0 })
+        let shape = arrow_shape(a, b, 0.002, 0.02, 0.02, Span {})
+        if offset == -0.895 { assert a.y == 0.005 && shape is .Some(_) }
+        else { assert a.y == 0.004 && shape is .None }
+    }
+    let origin = Position { x: 16.0, y: 5.0 }
+    assert arrow_shape(origin, Position { x: 17.2, y: 5.0 }, 0.2, 20.0, 10.0, Span {}) is .Some(_)
+    assert arrow_shape(origin, Position { x: 17.199, y: 5.0 }, 0.2, 20.0, 10.0, Span {}) is .None
+    let scaled = ArtMatrix { xx: 1.1, tx: -4505.5 }
+    let start = matrix_at(scaled, Position { x: 4096.0, y: 0.5 })
+    assert start.x == 0.1
+    assert arrow_shape(start, Position { x: 1.3, y: 0.5 }, 0.2, 2.0, 1.0, Span {}) is .Some(_)
+}
+
+test "a shared off-grid ordinate keeps the other displacement exact in either direction" {
+    let pin = Position { x: 0.0, y: 0.001 }
+    let a = matrix_at(ArtMatrix { yy: 0.5, tx: 16.0, ty: 0.5 }, pin)
+    assert a.y == 0.5005
+    for x in [17.199f64, 17.2, 17.201] {
+        let b = matrix_at(ArtMatrix { yy: 0.5, tx: x, ty: 0.5 }, pin)
+        assert b.y == a.y
+        let horizontal = arrow_shape(a, b, 0.2, 20.0, 10.0, Span {})
+        let top = Position { x: a.y, y: a.x }
+        let bottom = Position { x: b.y, y: b.x }
+        let vertical = arrow_shape(top, bottom, 0.2, 10.0, 20.0, Span {})
+        if x == 17.199 { assert horizontal is .None && vertical is .None }
+        else { assert horizontal is .Some(_) && vertical is .Some(_) }
+    }
+}
+
+test "a half-tick offset on the other axis preserves exact tip clearance" {
+    let a = Position { x: 0.2, y: 1.0005 }
+    for x in [0.899f64, 0.9, 0.901] {
+        let b = Position { x, y: a.y }
+        // All three shafts are too short at width 0.2. Halving the width
+        // and moving the edge isolates contact at the same tip coordinate.
+        assert arrow_shape(a, b, 0.2, 1.0, 2.0, Span {}) is .None
+        let narrower = arrow_shape(a, b, 0.1, 0.95, 2.0, Span {})
+        if x == 0.901 { assert narrower is .None }
+        else { assert narrower is .Some(_) }
+    }
+    for x in [1.799f64, 1.8, 1.801] {
+        let b = Position { x, y: a.y }
+        let horizontal = arrow_shape(a, b, 0.2, 1.9, 2.0, Span {})
+        let top = Position { x: a.y, y: a.x }
+        let bottom = Position { x: b.y, y: b.x }
+        let vertical = arrow_shape(top, bottom, 0.2, 2.0, 1.9, Span {})
+        if x == 1.801 { assert horizontal is .None && vertical is .None }
+        else { assert horizontal is .Some(_) && vertical is .Some(_) }
+    }
+}
+
+test "nested stretches preserve the direct basis and grid-aligned wing tips" {
+    let origin = Position { x: 0.0, y: 0.5 }
+    let zero = Position { x: 0.0, y: 0.0 }
+    let .Some(parent) = matrix_nest(ArtMatrix {}, 0.1, 1.0, 0.0, origin) else { assert false; return }
+    let .Some(child) = matrix_nest(parent, 0.2, 1.0, 0.0, zero) else { assert false; return }
+    let .Some(turned) = matrix_nest(parent, 1.0, 0.2, 90.0, zero) else { assert false; return }
+    assert child.xx == 0.02 && turned.xy == -0.02
+    let pin = Position { x: 5.0, y: 0.0 }
+    let a = matrix_at(child, pin)
+    assert a.x == 0.1 && a.y == 0.5
+    assert matrix_at(ArtMatrix { xx: 0.02, ty: 0.5 }, pin) == a
+    assert matrix_at(turned, Position { x: 0.0, y: -5.0 }) == a
+    let b = Position { x: 1.3, y: 0.5 }
+    let .Some(horizontal) = arrow_shape(a, b, 0.2, 2.0, 1.0, Span {}) else { assert false; return }
+    let .Arrow { left, right, .. } = horizontal else { assert false; return }
+    assert left.x == 0.5 && left.y == 0.1 && right.x == 0.5 && right.y == 0.9
+    let bottom = Position { x: 0.5, y: 1.3 }
+    let top = Position { x: 0.5, y: 0.1 }
+    let .Some(vertical) = arrow_shape(bottom, top, 0.2, 1.0, 2.0, Span {}) else { assert false; return }
+    let .Arrow { left: west, right: east, .. } = vertical else { assert false; return }
+    assert west.x == 0.1 && west.y == 0.9 && east.x == 0.9 && east.y == 0.9
+    let .Some(finer) = matrix_nest(parent, 0.200001, 1.0, 0.0, zero) else { assert false; return }
+    assert finer.xx > 0.02
+}
+
+test "a general turn uses the final direction and the unscaled stroke width" {
+    let a = Position { x: 30.0, y: 30.0 }
+    let .Some(m) = matrix_nest(ArtMatrix {}, 2.0, 0.5, 45.0, a) else { assert false; return }
+    let b = matrix_at(m, Position { x: 8.0, y: 0.0 })
+    let .Some(shape) = arrow_shape(a, b, 2.0, 60.0, 60.0, Span {}) else { assert false; return }
+    let .Arrow { left, right, .. } = shape else { assert false; return }
+    art_matrix_expect(left, 38.48528137423857, 32.82842712474619)
+    art_matrix_expect(right, 32.82842712474619, 38.48528137423857)
+    assert arrow_shape(a, b, 2.667, 60.0, 60.0, Span {}) is .None
+}
+
+test "off-grid wing and length misses of one binary step stay outside" {
+    let y = 0.3125f64
+    let x = 0.875f64
+    let a = Position { x: 0.125, y }
+    let b = Position { x, y }
+    assert arrow_shape(a, b, 0.125, 1.0, 1.0, Span {}) is .Some(_)
+    let above = std.f64.from_bits(y.to_bits() - 1)
+    let moved = matrix_at(ArtMatrix {}, Position { x: 0.125, y: above })
+    assert moved.y == above
+    assert arrow_shape(moved, Position { x, y: above }, 0.125, 1.0, 1.0, Span {}) is .None
+    let short = Position { x: std.f64.from_bits(x.to_bits() - 1), y }
+    assert arrow_shape(a, short, 0.125, 1.0, 1.0, Span {}) is .None
+    for bad in [std.f64.NAN, std.f64.INFINITY, std.f64.NEG_INFINITY, 0.0, -1.0] {
+        assert arrow_shape(a, b, bad, 1.0, 1.0, Span {}) is .None
+        assert arrow_shape(a, b, 0.125, bad, 1.0, Span {}) is .None
+        assert arrow_shape(a, Position { x, y: bad }, 0.125, 1.0, 1.0, Span {}) is .None
+    }
+}

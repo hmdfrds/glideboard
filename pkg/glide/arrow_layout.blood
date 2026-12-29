@@ -1,0 +1,191 @@
+/// The painter puts a strip of paper under each shaft and both wings.
+/// Resolve the same overlay limits for a page, a single box and the viewer.
+namespace glide
+
+pub const MIN_ARROW_STROKE: f64 = 1.25
+
+/// The arrow, each endpoint and its owning call have already been found.
+/// Each occupies one path across all kinds. A conditional site reserves
+/// its path even when it supplies no instance in the selected drawing.
+priv fn single_arrow_path(f: ArtFrame, path: str) -> bool {
+    for branch in f.branches { if branch.path == path { return false } }
+    let count = 0u64
+    for mark in f.marks { if mark.path == path { count += 1 } }
+    for call in f.instances { if call.path == path { count += 1 } }
+    for point in f.anchors { if point.path == path { count += 1 } }
+    count == 1
+}
+
+/// A detached frame still needs one actual exposed point on one earlier
+/// unconditional call. Equal coordinates alone do not identify the call.
+priv fn arrow_endpoint(f: ArtFrame, link: ArtLink, expected: Position, before: u64) -> bool {
+    let target = link.path
+    if target.len > 2 * MAX_NAME + 1 || link.span.start >= link.span.end ||
+       link.span.end - link.span.start < target.len { return false }
+    let i = f.anchors.find_index(|p| p.path == target) ?? return false
+    let point = f.anchors[i]
+    if point.position != expected || !valid_name(point.parent) { return false }
+    let prefix = "${point.parent}."
+    if !target.starts_with(prefix) || !valid_name(target[prefix.len..target.len]) { return false }
+    let owner = point.parent
+    let k = f.instances.find_index(|item| item.path == owner) ?? return false
+    let call = f.instances[k]
+    if call.parent != "" || call.index is .Some(_) || call.repeat_span is .Some(_) ||
+       call.count != 1 || call.statement.start >= call.statement.end || call.statement.end > before { return false }
+    single_arrow_path(f, owner) && single_arrow_path(f, target)
+}
+
+/// Each arrow has one frame-local name. The links can include spaces
+/// around dots, so use their original ranges for the order check.
+priv fn arrow_sites(f: ArtFrame, i: u64, token: Span) -> bool {
+    let m = f.marks[i]
+    if m.parent != "" || !valid_name(m.path) || m.links.len() != 2 ||
+       m.span.start >= m.span.end || m.span.end - m.span.start != m.path.len ||
+       token.start >= token.end || token.end - token.start != 2 ||
+       m.statement.start != m.span.start || m.span.end > m.links[0].span.start ||
+       m.links[0].span.end > token.start || token.end > m.links[1].span.start ||
+       m.links[1].span.end > m.statement.end { return false }
+    single_arrow_path(f, m.path)
+}
+
+/// Fixed paint can appear on either host. All roles on a detached tile
+/// must come from the same theme, even when the ground is fixed.
+priv fn overlay_ink(ink: ArtInk, colour: u32, dark: bool, mut fixed: Vec<ArtInk>) -> bool {
+    if colour > 0xffffffu32 || !valid_name(ink.name) { return false }
+    let .Some(value) = ink.rgb else { return rgb(dark, ink.name) == .Some(colour) }
+    if value != colour || art_role(ink.name) { return false }
+    // Different names can share a colour. Each fixed name has one value,
+    // even when one use is the ground and another comes through a part.
+    for prior in fixed { if prior.name == ink.name { return prior.rgb == ink.rgb } }
+    if fixed.len() >= MAX_SWATCHES { return false }
+    fixed.push(ink.clone())
+    true
+}
+
+priv fn overlay_palette(f: ArtFrame, tile: ArtTile, dark: bool) -> bool {
+    let fixed: Vec<ArtInk> = []
+    if !overlay_ink(f.ground, tile.ground, dark, mut fixed) { return false }
+    for i in 0..f.marks.len() {
+        if !overlay_ink(f.marks[i].ink, tile.colours[i], dark, mut fixed) { return false }
+    }
+    true
+}
+
+/// Clip a segment to the label backing expanded by its stroke radius
+/// plus half a display point for rounding. A diagonal may miss a box
+/// even when both of its projected intervals overlap the box.
+priv fn crosses_backing(a: Position, b: Position, factor: f64, pad: f64, box: ArtBox) -> bool {
+    let (start, end) = (0.0f64, 1.0f64)
+    for (u, v, origin, size) in [(a.x, b.x, box.left, box.width), (a.y, b.y, box.top, box.height)] {
+        let p = u * factor
+        let delta = (v - u) * factor
+        let low = origin - pad
+        let high = origin + size + pad
+        if delta == 0.0 {
+            if p < low || p > high { return false }
+        } else {
+            let first = (low - p) / delta
+            let last = (high - p) / delta
+            start = std.num.max(start, std.num.min(first, last))
+            end = std.num.min(end, std.num.max(first, last))
+            if start > end { return false }
+        }
+    }
+    true
+}
+
+/// Test the nearer cap or the perpendicular foot. Compare
+/// 4 * cross² <= twice² * length² without dividing at the foot.
+priv fn near_segment(line: ArrowVector, offset: ArrowVector, squared: std.bigint.BigInt,
+                     cross: std.bigint.BigInt, limit: std.bigint.BigInt) -> bool {
+    let dot = arrow_dot(line, offset)
+    if !dot.is_pos() { return !(arrow_dot(offset, offset).shl(2).cmp(limit) is .Greater) }
+    if !(dot.cmp(squared) is .Less) {
+        let end = arrow_difference(offset, line)
+        return !(arrow_dot(end, end).shl(2).cmp(limit) is .Greater)
+    }
+    !(cross.mul(cross).shl(2).cmp(limit.mul(squared)) is .Greater)
+}
+
+/// Report straddling and proximity separately. Crossing segments can
+/// meet even when neither endpoint is close to the other segment.
+priv fn segment_sides(a: ArrowVector, b: ArrowVector, c: ArrowVector, d: ArrowVector,
+                      limit: std.bigint.BigInt) -> (bool, bool) {
+    let line = arrow_difference(b, a)
+    let squared = arrow_dot(line, line)
+    let u = arrow_difference(c, a)
+    let v = arrow_difference(d, a)
+    let p = arrow_cross(line, u)
+    let q = arrow_cross(line, v)
+    let straddles = (p.is_pos() && q.is_neg()) || (p.is_neg() && q.is_pos())
+    (straddles, near_segment(line, u, squared, p, limit) || near_segment(line, v, squared, q, limit))
+}
+
+priv fn meets_segment(a: Position, b: Position, c: Position, d: Position, twice: i64) -> bool {
+    // Skip clearly separate boxes before forming wide products. Use
+    // twice the required gap (at least 0.004) so rounding this early
+    // check cannot hide contact anywhere inside the million-unit frame.
+    let pad = local_units(twice)
+    if std.num.max(a.x, b.x) + pad < std.num.min(c.x, d.x) ||
+       std.num.max(c.x, d.x) + pad < std.num.min(a.x, b.x) ||
+       std.num.max(a.y, b.y) + pad < std.num.min(c.y, d.y) ||
+       std.num.max(c.y, d.y) + pad < std.num.min(a.y, b.y) { return false }
+    let reach = arrow_ticks(twice * (POSITION_TICKS / ONE))
+    let limit = reach.mul(reach)
+    let (p, q) = (arrow_point(a), arrow_point(b))
+    let (u, v) = (arrow_point(c), arrow_point(d))
+    let (cuts, near) = segment_sides(p, q, u, v, limit)
+    if near { return true }
+    let (other_cuts, other_near) = segment_sides(u, v, p, q, limit)
+    other_near || (cuts && other_cuts)
+}
+
+/// The caller has already checked the colour count and label suffix.
+priv fn overlays_fit(f: ArtFrame, tile: ArtTile, plan: PrintSize) -> bool {
+    let arrows = 0u64
+    for i in 0..(f.marks.len() - tile.labels.len()) {
+        let m = f.marks[i]
+        let .Arrow { a, b, left, right, width, arrow_span } = m.shape else {
+            if arrows > 0 { return false }
+            continue
+        }
+        if arrows == 0 {
+            if f.marks.len() > MAX_ITEMS || f.anchors.len() > MAX_ITEMS ||
+               f.instances.len() > MAX_ITEMS || f.branches.len() > MAX_ITEMS { return false }
+            if !overlay_palette(f, tile, false) && !overlay_palette(f, tile, true) { return false }
+        }
+        arrows += 1
+        if arrows > MAX_ART_ARROWS || !arrow_sites(f, i, arrow_span) ||
+           !label_contrast(tile.colours[i], tile.ground) { return false }
+        let shape = arrow_shape(a, b, width, f.width, f.height, arrow_span) ?? return false
+        if m.shape != shape || !arrow_endpoint(f, m.links[0], a, m.statement.start) ||
+           !arrow_endpoint(f, m.links[1], b, m.statement.start) { return false }
+
+        // 2.55 * (400 / 816) rounds below 1.25. Multiply integer ticks
+        // first. Adjacent fractions differ from the limit by at least
+        // 1 / (4 * 8 * 10^9), much more than a binary step at 1.25.
+        let .Some(q) = plan.exact else { return false }
+        let ticks = print_ticks(width) ?? return false
+        let stroke = (q.numerator * ticks).to_f64() / q.denominator.to_f64()
+        if stroke < MIN_ARROW_STROKE { return false }
+        for j in (i + 1 - arrows)..i {
+            let .Arrow { a: tail, b: tip, left: up, right: down, width: weight, .. } = f.marks[j].shape else { return false }
+            // Three widths of paper under each stroke. Either order
+            // must leave the other arrow's ink untouched.
+            let prior = print_ticks(weight) ?? return false
+            let twice = (2 * std.num.max(prior, ticks) + prior + ticks).to_i64()
+            for p in [a, left, right] {
+                for r in [tail, up, down] {
+                    if meets_segment(p, b, r, tip, twice) { return false }
+                }
+            }
+        }
+        let pad = (stroke + 1.0) * 0.5
+        for label in tile.labels {
+            for p in [a, left, right] {
+                if crosses_backing(p, b, tile.factor, pad, label.bounds) { return false }
+            }
+        }
+    }
+    arrows == tile.arrows
+}

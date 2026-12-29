@@ -1,0 +1,147 @@
+namespace glide
+
+priv fn loom_pins() -> str {
+    let s = "glide trial 1\npart pin() {\n anchor end = (0,0)\n"
+    s.push(" anchor top = (0,0)\n anchor rim = (0,0)\n anchor foot = (0,50)\n}\n")
+    s
+}
+
+priv fn loom_page() -> str {
+    let page = "frame 240 144 fill paper {\n warp = pin() at (30,35)\n loom = pin() at (210,35)\n"
+    page.push(" feed = warp.end -> loom.top stroke ink width 3\n}\n")
+    page
+}
+
+test "each link adds one word in drawing order and each frame keeps the authored reading" {
+    let first = loom_page().replace("\n}\n", "\n draw = loom.foot -> warp.foot stroke ink width 3\n}\n")
+    let second = loom_page().replace("warp.end -> loom.top", "loom.rim -> warp.end")
+    let plain = loom_page().replace("warp.end -> loom.top", "line warp.end loom.top")
+    // This apparent direction is part of the author's sentence in every frame.
+    let common = "Cloth. Frame 2. feed from loom.top to warp.end."
+    let s = loom_pins().concat(first).concat(second).concat(plain).concat("say \"$common\"")
+    let c = compose(s, RowPick {})
+    assert c.ok() && c.matches_source(s) && c.words.len() == 4
+    let feed = " feed from warp.end to loom.top."
+    let draw = " draw from loom.foot to warp.foot."
+    let back = " feed from loom.rim to warp.end."
+    assert c.caption() == "$common Frame 1.$feed$draw Frame 2.$back"
+    assert c.words[1] == Words { text: " Frame 1.$feed", span: c.frames[0].marks[0].statement }
+    assert c.words[2] == Words { text: draw.clone(), span: c.frames[0].marks[1].statement }
+    assert c.words[3] == Words { text: " Frame 2.$back", span: c.frames[1].marks[0].statement }
+    assert c.frame_caption(1) == .Some("$common$feed$draw")
+    assert c.frame_caption(2) == .Some("$common$back")
+    assert c.frame_caption(3) == .Some(common.clone())
+    for n in [0u64, 4, std.u64.MAX] { assert c.frame_caption(n) is .None }
+    let box = FrameBox { number: 2, width: 400, height: 236 }
+    for dark in [false, true] {
+        let r = art_frame_svg(c, dark, box)
+        assert r.ok() && r.svg.contains("$common$back") && !r.svg.contains(draw) && !r.svg.contains(feed)
+    }
+}
+
+test "coincident anchors separate when only the referenced declaration moves" {
+    let s = loom_pins().concat(loom_page()).concat("say \"Cloth.\"")
+    let moved = s.replace("rim = (0,0)", "rim = (0,20)")
+    for (source, name, y) in [(s.clone(), "top", 35.0f64), (s.replace("loom.top", "loom.rim"), "rim", 35.0f64),
+                             (moved.clone(), "top", 35.0f64), (moved.replace("loom.top", "loom.rim"), "rim", 55.0f64)] {
+        let c = compose(source, RowPick {})
+        assert c.ok() && c.matches_source(source) && c.words.len() == 2
+        let m = c.frames[0].marks[0]
+        assert m.shape is .Arrow { b, .. } && b.x == 210.0 && b.y == y
+        assert m.links.len() == 2 && m.links[1].path == "loom.$name"
+        expect_span(source, m.links[1].span, "loom.$name")
+        assert c.caption() == "Cloth. feed from warp.end to loom.$name."
+        assert c.frame_caption(1) == .Some(c.caption())
+        assert art_svg(c, false, 448) is .Some(_)
+    }
+}
+
+/// A request for the first frame must also notice a stale second frame.
+priv fn stale_loom(source: str, c: Composition) {
+    assert !c.matches_source(source) && !print_source(c) && c.frame_caption(1) is .None
+    assert art_layout(c, false, 800) is .None && art_svg(c, true, 848) is .None
+    expect_frame_error(art_frame_svg(c, false, FrameBox { number: 1, width: 400, height: 236 }), "render_limit")
+}
+
+test "replacing the only arrow with a line invalidates its saved direction" {
+    let s = loom_pins().concat(loom_page()).concat("say \"Cloth.\"")
+    let c = compose(s, RowPick {})
+    let fresh = compose(s.replace("warp.end -> loom.top", "line warp.end loom.top"), RowPick {})
+    assert c.matches_source(s) && c.caption() == "Cloth. feed from warp.end to loom.top."
+    assert fresh.frame_caption(1) == .Some("Cloth.") && art_svg(fresh, false, 448) is .Some(_)
+    let stale = c.clone()
+    stale.frames[0].marks[0].shape = fresh.frames[0].marks[0].shape.clone()
+    assert !has_directions(stale.frames) && stale.words == c.words
+    stale_loom(s, stale)
+}
+
+test "a link retains both attachment owners and its slot even when the ink and words agree" {
+    let page = loom_page().replace(" feed =", " dot = circle (20,110) radius 3 fill ink\n feed =")
+    let s = loom_pins().concat(page).concat(page).concat("say \"Cloth.\"")
+    let c = compose(s, RowPick {})
+    assert c.matches_source(s) && print_source(c) && art_svg(c, true, 848) is .Some(_)
+    assert art_frame_svg(c, false, FrameBox { number: 1, width: 400, height: 236 }).ok()
+    let f = c.frames[1]
+    let .Some(top) = f.anchors.find_index(|a| a.path == "loom.top") else { assert false; return }
+    let .Some(rim) = f.anchors.find_index(|a| a.path == "loom.rim") else { assert false; return }
+    let bad = c.clone()
+    bad.frames[1].anchors[top].span = f.anchors[rim].span
+    stale_loom(s, bad)
+    bad = c.clone()
+    bad.frames[1].anchors[top].parent = "warp"
+    stale_loom(s, bad)
+    bad = c.clone()
+    bad.frames[1].instances[1].call = f.instances[0].call
+    stale_loom(s, bad)
+    bad = c.clone()
+    bad.frames[1].marks = [f.marks[1].clone()]
+    stale_loom(s, bad)
+    bad = c.clone()
+    bad.frames[1].marks[1].links[0].span.end += 1
+    stale_loom(s, bad)
+    bad = c.clone()
+    bad.words[2].span = c.words[1].span
+    stale_loom(s, bad)
+    stale_loom(s, Composition { frames: c.frames.clone(), words: c.words.clone() })
+}
+
+test "a complete frame from another setting still has the same names and reading" {
+    let model = "drive station = 1 in 1..2 step 1\nlet rail = 25 + 10 * station\npart pin"
+    let s = loom_pins().replace("part pin", model).concat(loom_page().replace("210,35", "210,rail")).concat("say \"Cloth.\"")
+    let c = compose(s, RowPick {})
+    let next = sample(s, RowPick {}, .Some(Setting { name: "station", value: 2 * ONE }))
+    assert c.matches_source(s) && next.matches_source(s) && c.words == next.words
+    assert c.frames[0].marks[0].shape is .Arrow { b, .. } && b.y == 35.0
+    assert next.frames[0].marks[0].shape is .Arrow { b, .. } && b.y == 45.0
+    let mixed = c.clone()
+    mixed.frames[0] = next.frames[0].clone()
+    stale_loom(s, mixed)
+}
+
+test "a divided stretch and its decimal put the same cap on the left edge" {
+    let s = "glide trial 1\npart pin() {\n anchor p = (1,0)\n}\nframe 2 2 fill paper {\n"
+    s.push(" a = pin() stretch (0.3/3,1) at (0,1)\n b = pin() at (0.5,1)\n")
+    s.push(" thread = a.p -> b.p stroke ink width 0.2\n}\nsay \"Thread.\"")
+    for value in ["0.1", "0.3/3", "0.303/3"] {
+        let c = compose(s.replace("0.3/3", value), RowPick {})
+        assert c.ok()
+        let point = c.frames[0].anchors[0].position
+        let expected = if value == "0.303/3" { 0.101 } else { 0.1 }
+        assert point.x == expected && point.y == 1.0
+    }
+    model_refusal(s.replace("0.3/3", "0.297/3"), .None, "arrow_geometry", "thread")
+}
+
+test "the unchosen longer reading must leave room for the direction including its space" {
+    let model = "drive n = 1 in 0..1 step 1\ntest full = n == 1\npart pin"
+    let main = "é".repeat(MAX_CAPTION / 2)
+    let tail = " feed from warp.end to loom.top."
+    let alt = "a".repeat(MAX_READING - main.len - 1 - tail.len)
+    let s = loom_pins().replace("part pin", model).concat(loom_page())
+    s.push("say \"$main\"\nsay if full then \"Here\" else \"$alt\"")
+    let c = compose(s, RowPick {})
+    assert c.ok() && c.caption() == "$main Here$tail"
+    let other = sample(s, RowPick {}, .Some(Setting { name: "n", value: 0 }))
+    assert other.ok() && other.caption().len == MAX_READING && other.caption().ends_with(tail)
+    model_refusal(s.replace("else \"", "else \"a"), .None, "limit_reading", "feed = warp.end -> loom.top stroke ink width 3")
+}

@@ -123,6 +123,37 @@ priv fn take_art_size(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnosti
     .Some(n)
 }
 
+priv fn take_art_stroke(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<(Token, i64)> {
+    if !expect_token(tokens, mut at, "stroke", mut errors) { return .None }
+    let ink = take_name(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "width", mut errors) { return .None }
+    let width = take_art_size(tokens, mut at, mut errors) ?? return .None
+    .Some((ink, width))
+}
+
+priv fn parse_art_arrow(name: Token, tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<ArtLine> {
+    let from = take_art_point(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "->", mut errors) { return .None }
+    let arrow_span = tokens[at - 1].span
+    if at >= tokens.len() || (tokens[at].kind != .Name && tokens[at].text != "(") {
+        report(mut errors, cursor_span(tokens, at), "syntax_name", "Expected a destination such as loom.top.")
+        return .None
+    }
+    let to = take_art_point(tokens, mut at, mut errors) ?? return .None
+    if to.object == "" {
+        report(mut errors, to.span, "arrow_anchor", "Use a named anchor for the arrow's destination.")
+        return .None
+    }
+    if at < tokens.len() && tokens[at].text == "->" {
+        report(mut errors, tokens[at].span, "syntax_expected", "Give each link a separate mark. Expected 'stroke' after the destination.")
+        return .None
+    }
+    let (ink, width) = take_art_stroke(tokens, mut at, mut errors) ?? return .None
+    if !finished(tokens, at, mut errors) { return .None }
+    let statement = Span { end: tokens[at - 1].span.end, ..name.span }
+    .Some(ArtLine { name: name.clone(), shape: .Arrow { from, to, arrow_span, ink, width }, statement })
+}
+
 /// A label is a short reading with a place. Braces mean here what they mean there (docs/label-values.md).
 priv fn label_runs(tokens: Vec<Token>, mut at: u64, mut left: u64, mut errors: Vec<Diagnostic>) -> Option<Vec<Run>> {
     if at >= tokens.len() || tokens[at].kind != Kind.Quoted {
@@ -156,6 +187,10 @@ priv fn parse_art_line(tokens: Vec<Token>, mut left: u64, mut errors: Vec<Diagno
         return .Some(ArtLine { name: key, shape: .Anchor(point), statement })
     }
     if !expect_token(tokens, mut at, "=", mut errors) { return .None }
+    // A call named if, line or text can expose an anchor too.
+    if at + 1 < tokens.len() && tokens[at].kind == .Name && tokens[at + 1].text == "." {
+        return parse_art_arrow(name, tokens, mut at, mut errors)
+    }
     let kind = take_name(tokens, mut at, mut errors) ?? return .None
     if kind.text == "if" && at < tokens.len() && tokens[at].text != "(" {
         return parse_alternative(name, tokens, mut at, mut errors)
@@ -166,10 +201,7 @@ priv fn parse_art_line(tokens: Vec<Token>, mut left: u64, mut errors: Vec<Diagno
             take_art_point(tokens, mut at, mut errors) ?? return .None
         } else { ArtPoint {} }
         let to = take_art_point(tokens, mut at, mut errors) ?? return .None
-        if !expect_token(tokens, mut at, "stroke", mut errors) { return .None }
-        let ink = take_name(tokens, mut at, mut errors) ?? return .None
-        if !expect_token(tokens, mut at, "width", mut errors) { return .None }
-        let width = take_art_size(tokens, mut at, mut errors) ?? return .None
+        let (ink, width) = take_art_stroke(tokens, mut at, mut errors) ?? return .None
         if kind.text == "quad" { ArtShape.Quad { from, control, to, ink, width } }
         else { ArtShape.Line { from, to, ink, width } }
     } else if kind.text == "circle" {

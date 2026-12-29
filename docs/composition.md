@@ -86,6 +86,7 @@ At 42 cm, `needle = stitch() at (x,0)` places the stitch at x = 132. Dividing by
 | Example statement | Interpretation |
 |---|---|
 | `spar = line (0,0) (0,-125) stroke ink width 2` | A straight segment. |
+| `feed = warp.end -> loom.top stroke ink width 3` | An [arrow between exposed points](illustrated-links.md). Place it directly in a frame after the artwork and before labels. |
 | `edge = quad (0,-125) (27,-109) (20,-78) stroke teal width 6` | A quadratic curve with one control point. |
 | `cap = circle (0,0) radius 15 fill gold` | A disc. An unequal final stretch would turn a disc into an ellipse, so the reader rejects it. |
 | `tag = text "Hub" at wheel.centre offset (226,6) size 26 fill ink` | An upright label, centred on its offset baseline. The offset is optional. |

@@ -20,6 +20,7 @@ priv fn anchor_links(scope: ArtScope, points: Vec<ArtPoint>) -> Vec<ArtLink> {
 priv fn mark_points(item: ArtLine) -> Vec<ArtPoint> {
     match item.shape {
         .Line { from, to, .. } => [from.clone(), to.clone()]
+        .Arrow { from, to, .. } => [from.clone(), to.clone()]
         .Quad { from, control, to, .. } => [from.clone(), control.clone(), to.clone()]
         .Disc { centre, .. } => [centre.clone()]
         .Label { at, offset, .. } => [at.clone(), offset.clone()]
@@ -67,6 +68,15 @@ priv fn art_geometry(spec: ArtSpec, scope: ArtScope, item: ArtLine, frame: ArtFr
             let a = resolve_art_point(spec, scope, from, frame, mut errors) ?? return .None
             let b = resolve_art_point(spec, scope, to, frame, mut errors) ?? return .None
             (Artwork.Line { a, b, width: local_units(width) }, ink.clone())
+        }
+        .Arrow { from, to, arrow_span, ink, width } => {
+            let a = resolve_art_point(spec, scope, from, frame, mut errors) ?? return .None
+            let b = resolve_art_point(spec, scope, to, frame, mut errors) ?? return .None
+            let .Some(arrow) = arrow_shape(a, b, local_units(width), frame.width, frame.height, arrow_span) else {
+                report(mut errors, item.name.span, "arrow_geometry", "Leave at least six stroke widths between the points. Keep both ends and the whole head inside the frame.")
+                return .None
+            }
+            (arrow, ink.clone())
         }
         .Quad { from, control, to, ink, width } => {
             let a = resolve_art_point(spec, scope, from, frame, mut errors) ?? return .None

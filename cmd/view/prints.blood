@@ -16,8 +16,8 @@ priv fn print_segment(a: glide.Position, b: glide.Position, factor: f64) -> bool
         ((a.x == b.x && a.y == b.y) || print_point(a, factor) != print_point(b, factor))
 }
 
-/// Count all strokes before culling. The ground costs one and each label
-/// replaces its mark with one opaque backing in the same stream.
+/// Count before culling. Each label costs one backing, each arrow costs
+/// three strokes in the ground colour followed by three in ink.
 priv fn print_room(f: glide.ArtFrame, tile: glide.ArtTile) -> bool {
     let n = f.marks.len()
     let k = tile.factor
@@ -27,11 +27,17 @@ priv fn print_room(f: glide.ArtFrame, tile: glide.ArtTile) -> bool {
        r.width < 1.0 || r.height < 1.0 ||
        r.width > 262144.0 || r.height > 262144.0 { return false }
     let first = n - tile.labels.len()
+    let strokes = 1u64 // Tile ground.
     for i in 0..n {
-        if tile.colours[i] > 0xffffffu32 { return false }
+        strokes += if f.marks[i].shape is .Arrow { .. } { 6u64 } else { 1u64 }
+        if strokes > ui.canvas.CTX_STROKES || tile.colours[i] > 0xffffffu32 { return false }
         match f.marks[i].shape {
             .Line { a, b, width } => {
                 if i >= first || !paint_size(width) || width * k > 262144.0 || !print_segment(a, b, k) { return false }
+            }
+            .Arrow { a, b, left, right, width, .. } => {
+                if i >= first || !paint_size(width) || 3.0 * width * k > 262144.0 ||
+                   !print_segment(a, b, k) || !print_segment(left, b, k) || !print_segment(right, b, k) { return false }
             }
             .Quad { a, control, b, width } => {
                 if i >= first || !paint_size(width) || width * k > 262144.0 ||
@@ -43,9 +49,8 @@ priv fn print_room(f: glide.ArtFrame, tile: glide.ArtTile) -> bool {
             .Label { .. } => if i < first { return false }
         }
     }
-    // The shared check recomputes the strip scale and both bounds,
-    // including a decimal extent of exactly one display point.
-    glide.art_labels_match(f, tile)
+    // The shared layout checks the strip scale, arrow geometry and label clearance.
+    glide.art_overlays_match(f, tile)
 }
 
 priv fn print_font(label: glide.ArtLabel) -> ui.Font {
@@ -79,6 +84,13 @@ priv fn print_shapes(mut c: ui.canvas.Ctx, f: glide.ArtFrame, tile: glide.ArtTil
                 let start = print_point(a, k)
                 let end = print_point(b, k)
                 if start != end { c.line(start, end, ui.canvas.StrokeStyle { ink, width: (width * k).to_f32() }) }
+            }
+            .Arrow { a, b, left, right, width, .. } => {
+                let tip = print_point(b, k)
+                for (colour, size) in [(paper, 3.0 * width), (ink, width)] {
+                    let style = ui.canvas.StrokeStyle { ink: colour, width: (size * k).to_f32(), caps: ui.CAP_ROUND }
+                    for p in [a, left, right] { c.line(print_point(p, k), tip, style) }
+                }
             }
             .Quad { a, control, b, width } => {
                 let start = print_point(a, k)

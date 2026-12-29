@@ -14,7 +14,7 @@ priv fn check_label_edge(width: u64, frame: str, point: str, size: str, expected
             assert label.size == px
             if width == 448 && px == 128.0 { assert label.bounds.top == 2237.0 / 175.0 }
             assert (label.bounds.top - (label.baseline.y - (px * 1.12 + 1.0))).abs() < 0.000000000001
-            assert art_labels_match(c.frames[0], layout.frames[0])
+            assert art_overlays_match(c.frames[0], layout.frames[0])
             let printed = draw_number(px)
             assert page is .Some(svg) && svg.contains("font-size=\"$printed\" text-anchor=\"middle\"")
         } else {
@@ -93,7 +93,7 @@ priv fn check_backing_contact(height: str, letter: str, inside: str, touch: str,
         let .Some(layout) = plan else { assert false; return }
         let f = c.frames[0]
         let tile = layout.frames[0]
-        assert art_labels_match(f, tile) && art_svg(c, false, 448) is .Some(_)
+        assert art_overlays_match(f, tile) && art_svg(c, false, 448) is .Some(_)
         let last = tile.labels.len() - 1
         let label = tile.labels[last]
         let .Label { at, .. } = f.marks[last].shape else { assert false; return }
@@ -140,7 +140,7 @@ priv fn check_ordered_labels(order: str, x: str, fits: bool) {
         if !fits { assert plan is .None && page is .None; continue }
         let .Some(layout) = plan else { assert false; return }
         let tile = layout.frames[0]
-        assert art_labels_match(c.frames[0], tile)
+        assert art_overlays_match(c.frames[0], tile)
         assert tile.labels.len() == order.len && page is .Some(_)
     }
 }
@@ -174,7 +174,7 @@ priv fn check_stacked_edge(size: str, fits: bool) {
         if !fits { assert plan is .None && art_svg(c, dark, 959) is .None; continue }
         let .Some(stack) = plan else { assert false; return }
         let last = stack.frames[2]
-        assert last.bounds.top > 0.0 && art_labels_match(c.frames[2], last)
+        assert last.bounds.top > 0.0 && art_overlays_match(c.frames[2], last)
         assert (last.labels[1].size == 128.0) == (size == "457.6")
         assert art_svg(c, dark, 959) is .Some(_)
     }
@@ -252,7 +252,7 @@ priv fn check_stretched_top(size: str, ys: Vec<str>, px: f64, delta: str = "") {
             let .Some(layout) = plan else { assert false; return }
             let label = layout.frames[0].labels[0]
             assert label.size == px && (label.bounds.top == 0.0) == (y == ys[1])
-            assert art_labels_match(c.frames[0], layout.frames[0]) && art_svg(c, dark, 448) is .Some(_)
+            assert art_overlays_match(c.frames[0], layout.frames[0]) && art_svg(c, dark, 448) is .Some(_)
         }
     }
 }
@@ -269,12 +269,12 @@ test "a detached width off the grid is invalid even when height alone controls t
     let c = compose(source, RowPick {})
     let .Some(plan) = art_layout(c, false, 272) else { assert false; return }
     let tile = plan.frames[0]
-    assert art_labels_match(c.frames[0], tile)
+    assert art_overlays_match(c.frames[0], tile)
     let frame = c.frames[0].clone()
     frame.width = std.f64.from_bits(frame.width.to_bits() + 1)
     let edited = tile.clone()
     edited.bounds.width = frame.width * edited.factor
-    assert !art_labels_match(frame, edited)
+    assert !art_overlays_match(frame, edited)
 }
 
 test "a stretched label can meet another at y 32 in either order" {
@@ -298,7 +298,7 @@ test "a stretched label can meet another at y 32 in either order" {
             let b = tile.labels[1 - i].bounds
             assert a.top + a.height == 32.0
             assert (b.top == 32.0) == (y == "8.549")
-            assert art_labels_match(c.frames[0], tile)
+            assert art_overlays_match(c.frames[0], tile)
         }
     }
 }

@@ -137,7 +137,7 @@ priv fn art_frame_svg(c: Composition, dark: bool, box: FrameBox) -> FrameExport 
     let f = c.frames[box.number - 1]
     let .Some(plan) = frame_size(box, f.width, f.height, 0) else { return frame_limit() }
     let page = SvgPage { dark, inner: box.width }
-    let .Some(caption) = print_caption(c) else { return frame_limit() }
+    let .Some(caption) = c.frame_caption(box.number) else { return frame_limit() }
     if !svg_note(mut page, caption) { return frame_limit() }
     let title = if caption.len <= 96 { caption.clone() } else { "Illustration" }
     if c.pick.name != "" {

@@ -6,17 +6,18 @@ priv fn print_reading(c: glide.Composition) -> glide.Observations {
     glide.Observations { table: c.table.clone(), pick: c.pick.clone(), initial: c.initial.clone(), words: c.words.clone() }
 }
 
-priv fn print_description(c: glide.Composition, i: u64, preview: bool) -> str {
+priv fn print_description(c: glide.Composition, i: u64, preview: bool) -> Option<str> {
+    let caption = c.frame_caption(i + 1) ?? return .None
     let f = c.frames[i]
     // The lines above the print say that it is a preview. The image has to say it by itself.
     let text = if preview { "Preview. " } else { "" }
-    text.push("Frame ${i + 1} of ${c.frames.len()}. ${c.caption()}")
+    text.push("Frame ${i + 1} of ${c.frames.len()}. $caption")
     if c.sample is .Some(_) { text.push(" ${model_context(c)}") }
     if c.pick.name != "" { text.push(" Selected ${c.pick.key}.") }
     for m in f.marks {
         if m.shape is .Label { words, .. } { text.push(" ${glide.words_text(words)}.") }
     }
-    text
+    .Some(text)
 }
 
 priv fn print_plan(mut v: ui.View<Msg>, c: glide.Composition, night: bool, width: f32) -> Option<glide.ArtLayout> {
@@ -29,24 +30,33 @@ priv fn print_plan(mut v: ui.View<Msg>, c: glide.Composition, night: bool, width
 
 /// Shared layout chooses either a strip of tiles or one tile per row.
 /// Leave the host in charge of snapping the outer slots to its pixels.
-priv fn print_series(mut v: ui.View<Msg>, c: glide.Composition, plan: glide.ArtLayout, width: f32, preview: bool) {
+priv fn print_series(mut v: ui.View<Msg>, c: glide.Composition, layout: Option<glide.ArtLayout>, width: f32, preview: bool) -> bool {
+    let plan = layout ?? return false
     let count = plan.frames.len()
+    // The page keeps the full reading. Give each image only its own directions.
+    // Resolve all names before opening the first canvas.
+    let names: Vec<str> = []
+    for i in 0..count {
+        let name = print_description(c, i, preview) ?? return false
+        names.push(name)
+    }
     if count > 1 && plan.frames[1].bounds.top == 0.0 {
         let cell = (width + 16.0) / count.to_f32() - 16.0
         v.row("prints", ui.Box { w: .Fixed(width), h: .Hug, gap: 16.0 }) { mut v =>
             for i in 0..count {
                 v.col("slot $i", ui.Box { w: .Fixed(cell), h: .Hug, align: .Center }) { mut v =>
-                    print_tile(mut v, "picture", c.frames[i], plan.frames[i], print_description(c, i, preview))
+                    print_tile(mut v, "picture", c.frames[i], plan.frames[i], names[i])
                 }
             }
         }
     } else {
         v.col("prints", ui.Box { w: .Fixed(width), h: .Hug, gap: 16.0, align: .Center }) { mut v =>
             for i in 0..count {
-                print_tile(mut v, "picture $i", c.frames[i], plan.frames[i], print_description(c, i, preview))
+                print_tile(mut v, "picture $i", c.frames[i], plan.frames[i], names[i])
             }
         }
     }
+    true
 }
 
 priv fn print_key(mut v: ui.View<Msg>, swatches: Vec<glide.Swatch>, night: bool, width: f32) {
@@ -137,9 +147,7 @@ priv fn draw_prints(s: RowView, c: glide.Composition, mut v: ui.View<Msg>) {
                 observed_lines(mut v, "setting", setting, width, 15, true, tone(night, "teal"))
             }
             observed_lines(mut v, "caption", displayed.caption(), width, 18, true, tone(night, "ink"))
-            if plan is .Some(layout) {
-                print_series(mut v, displayed, layout, width, preview)
-            } else {
+            if !print_series(mut v, displayed, plan, width, preview) {
                 observed_lines(mut v, "problem", "Cannot show the complete drawing here. Check the frame size, ink contrast and label placement or use the text reading.", width, 16, true, tone(night, "coral"))
             }
             if table { data_key(mut v, s.o, width, night) }
