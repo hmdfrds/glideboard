@@ -22,8 +22,9 @@ RULERS = "PASS  Journey scales, keyed readings, paint origins, contrast and prin
 ATLAS = "PASS  Five atlas edits, both themes, source traces and wrong answers.\n"
 ACCOUNTS = "PASS  340 commands, two accounts, 184 altered prints and the borrowed sky.\n"
 PREVIEWS = "PASS  59 commands, startup previews, printed scale, missing and incomplete questions.\n"
+INDIGO = "PASS  220 commands, two seam drawings, three editions and 368 altered prints.\n"
 QUESTIONS = "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.\n"
-FRAMES = "PASS  72 candidate calls for frame identity, fitting, readings and refusals.\n"
+FRAMES = "PASS  84 candidate calls for frame identity, fitting, readings and refusals.\n"
 EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 
 # Independent expectation. Each argument names its build entry point, so swapping
@@ -44,7 +45,7 @@ REQUIRED = {
     "models": [("check_sampling", CLI), ("check_mechanism", CLI), ("check_sampling_view", VIEW, CLI),
                ("check_conditions", CLI), ("check_branches_view", VIEW, CLI),
                ("check_accounts", VIEW, CLI),
-               ("check_questions", CLI), ("check_question_view", VIEW, CLI)],
+               ("check_questions", CLI), ("check_question_view", VIEW, CLI), ("check_indigo", VIEW, CLI)],
     "store": [("check_store", STORE), ("check_session", STORE, CLI), ("check_recovery", STORE)],
 }
 EXPECTED_PLAN = {name: ["check", *(step[0] for step in steps)] for name, steps in REQUIRED.items()}
@@ -92,6 +93,7 @@ class Verification(unittest.TestCase):
             known = {"check_mechanism": CRANK + LANTERN, "check_cli_parity": EXPORTS,
                      "check_rulers": RULERS, "check_atlas": ATLAS, "check_accounts": ACCOUNTS,
                      "check_questions": QUESTIONS, "check_question_view": PREVIEWS,
+                     "check_indigo": INDIGO,
                      "check_single_frame": FRAMES}
             text = self.reports.get(name, known.get(name, default))
         else:
@@ -187,7 +189,7 @@ class Verification(unittest.TestCase):
             ("author", "check_cli_parity", EXPORTS * 2),
             ("author", "check_single_frame", ""),
             ("author", "check_single_frame", "PASS  fixture"),
-            ("author", "check_single_frame", FRAMES.replace("72", "71")),
+            ("author", "check_single_frame", FRAMES.replace("84", "83")),
             ("author", "check_single_frame", FRAMES * 2),
             ("observations", "check_rulers", ""),
             ("observations", "check_rulers", "PASS  fixture"),
@@ -204,6 +206,11 @@ class Verification(unittest.TestCase):
             ("models", "check_question_view", "PASS  fixture"),
             ("models", "check_question_view", PREVIEWS.replace("59 ", "58 ")),
             ("models", "check_question_view", PREVIEWS * 2),
+            ("models", "check_indigo", ""),
+            ("models", "check_indigo", "PASS  fixture"),
+            ("models", "check_indigo", INDIGO.replace("220 ", "219 ")),
+            ("models", "check_indigo", INDIGO.replace("368 ", "367 ")),
+            ("models", "check_indigo", INDIGO * 2),
             ("models", "check_questions", ""),
             ("models", "check_questions", "PASS  fixture"),
             ("models", "check_questions", QUESTIONS.replace("26 printed", "25 printed")),
@@ -240,6 +247,7 @@ class Verification(unittest.TestCase):
         verify.confirm_client("check_accounts", ACCOUNTS)
         verify.confirm_client("check_questions", QUESTIONS)
         verify.confirm_client("check_question_view", PREVIEWS)
+        verify.confirm_client("check_indigo", INDIGO)
         verify.confirm_client("check_reuse", "same paths\nmore detail\nPASS  fixture\n")
 
     def test_temporary_revision_change_stops_at_the_build(self):

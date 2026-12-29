@@ -1,0 +1,156 @@
+namespace glideview
+
+priv fn id_of_words(axis: str) -> ui.Id {
+    ui.key("root").child("scroll").child("figure").child("axes").child(axis).child("line 0")
+}
+
+test "the four numbers of a plot follow its scales at both widths and in both themes" {
+    for theme in ["light", "dark"] {
+        for width in [320.0f32, 960.0] {
+            for high in ["5", "6"] {
+                let source = pond_source().replace("0..5 min to 10..90", "0..$high min to 90..10")
+                let o = glide.observe(source, glide.RowPick {})
+                assert o.ok()
+                let s = RowView { source, o, theme: theme.clone(), hint: .None }
+                let scene = ui.Scene.new<Msg>(width, 720.0)
+                scene.prefer(.Instant)
+                let shell = ui.FakeShell {}
+                let _ = scene.step(s, mut shell, ui.OutlineText {})
+                let id = ui.key("root").child("scroll").child("figure").child("frame 0")
+                let .Some(r) = scene.rect_of(id) else { assert false; return }
+                let .Some(plot) = glide.plot_axes(s.o.frames[0], (r.w - 28.0).to_u64(), 352) else { assert false; return }
+                let (left, top) = (r.x + 14.0 + plot.left.to_f32(), r.y + 14.0)
+                let factor = plot.factor.to_f32()
+                // The group carries the reading. Four lone numbers would only repeat its words.
+                // The canvas has no place in that tree, so a reading given to it is lost.
+                assert scene.a11y.speak(id).contains("Frame 1. ") && scene.a11y.speak(id).contains("4 m")
+                assert scene.a11y.speak(id.child("plot")) == ""
+                assert shown_text(scene, id_of_words("horizontal")).contains("0 to $high min")
+                assert shown_text(scene, id_of_words("vertical")).contains("0 to 5 m")
+                let words = ["0 min", "$high min", "0 m", "5 m"]
+                for i in 0..4u64 {
+                    let tag = id.child("axis").index(i).child("value")
+                    assert shown_text(scene, tag) == words[i] && scene.a11y.speak(tag) == ""
+                    let .Some(box) = scene.rect_of(tag) else { assert false; return }
+                    assert box.x > r.x && box.y > r.y && box.x + box.w < r.x + r.w && box.y + box.h < r.y + r.h
+                    // The scales run from 10 to 90. Time is reversed here, and
+                    // level has its low end at the bottom.
+                    let end = (if i % 2 == 0 { 90.0f32 } else { 10.0 }) * factor
+                    if i < 2 {
+                        assert (box.x + box.w * 0.5 - left - end).abs() < 1.0
+                        assert box.y > top + plot.height.to_f32() + 7.5
+                    } else {
+                        assert box.x + box.w < left - 7.5
+                        assert (box.y + box.h * 0.5 - top - end).abs() < 5.0
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "a number wider than its estimate or without a measure does not fit" {
+    assert end_fits(43.0, 43) && !end_fits(43.1, 43)
+    assert !end_fits(0.0, 43) && !end_fits(std.f32.NAN, 43)
+}
+
+test "a wider font or a mark that only the larger plot can show leaves the numbers out" {
+    for fault in ["", "font", "mark"] {
+        let source = pond_source()
+        let o = glide.observe(source, glide.RowPick {})
+        assert o.ok()
+        if fault == "mark" {
+            // Without bands the two ends are one step of f32 apart. The smaller plot
+            // starts at x = 55, where the steps are 4 times as long, and both ends meet.
+            let a = glide.Position { x: 0.4, y: 50.0 }
+            let b = glide.Position { x: 0.4000007, y: 50.0 }
+            let span = o.frames[0].span
+            o.frames[0].marks.push(glide.Occurrence { name: "hair", span, geometry: .Line { a, b, ink: "ink", width: 1.0 } })
+        }
+        if fault == "font" {
+            // A scene without a window measures 0.6 em for every letter. The estimate
+            // has 0.46 for a capital I, so this unit is wider than its place.
+            let .Some(plot) = o.frames[0].plot.clone() else { assert false; return }
+            plot.x.scale.domain.unit = "IIIIIIII"
+            o.frames[0].plot = .Some(plot)
+        }
+        // The layout alone has room for the numbers in all three cases.
+        assert glide.plot_axes(o.frames[0], 236, 352) is .Some(_)
+        let s = RowView { source, o, theme: "light", hint: .None }
+        let scene = ui.Scene.new<Msg>(320.0, 720.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let frame = ui.key("root").child("scroll").child("figure").child("frame 0")
+        // A refused drawing has no "frame 0". The plot must stay in all three cases.
+        assert scene.rect_of(frame) is .Some(_)
+        assert (scene.rect_of(frame.child("axis").index(0)) is .Some(_)) == (fault == "")
+    }
+}
+
+test "a pair is divided with the width and height that a single drawing really gets" {
+    // A window of 960 by 720 gives one drawing 852 by 352.
+    for limit in ["width", "height"] {
+        let source = if limit == "width" {
+            // These ends are 16.2 apart at 852 and 15.6 at 824. They need 16.
+            pond_source().replace("frame 100 100", "frame 400 100").replace("90..10", "50..41.8")
+        } else {
+            // These are 15.5 apart at 352, 16.7 at 380 with the insets and 23.8 at the 540 of a page.
+            pond_source().replace("90..10", "50..45.6")
+        }
+        let o = glide.observe(source, glide.RowPick {})
+        assert o.ok()
+        let picture = glide.RowDrawing { width: 200.0, height: 100.0, span: o.frames[0].span }
+        o.frames = [picture, o.frames[0].clone()]
+        let s = RowView { source, o, theme: "light", hint: .None }
+        let scene = ui.Scene.new<Msg>(960.0, 720.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let figure = ui.key("root").child("scroll").child("figure")
+        let pair = figure.child("pair")
+        if limit == "width" {
+            assert scene.rect_of(pair) is .None
+            assert scene.rect_of(figure.child("frame 1").child("axis").index(0)) is .Some(_)
+        } else {
+            assert scene.rect_of(pair.child("frame 1")) is .Some(_)
+            assert scene.rect_of(pair.child("frame 1").child("axis").index(0)) is .None
+        }
+    }
+}
+
+test "two drawings stand side by side from a window of 848" {
+    // The figure leaves 740 for one drawing there, the same least width as on a page.
+    for width in [847.0f32, 848.0] {
+        let source = pond_source()
+        let o = glide.observe(source, glide.RowPick {})
+        assert o.ok()
+        let picture = glide.RowDrawing { width: 100.0, height: 100.0, span: o.frames[0].span }
+        o.frames = [picture, o.frames[0].clone()]
+        let s = RowView { source, o, theme: "light", hint: .None }
+        let scene = ui.Scene.new<Msg>(width, 720.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let figure = ui.key("root").child("scroll").child("figure")
+        let paired = scene.rect_of(figure.child("pair")) is .Some(_)
+        assert paired == (width == 848.0)
+        let parent = if paired { figure.child("pair") } else { figure }
+        assert scene.rect_of(parent.child("frame 1").child("axis").index(0)) is .Some(_)
+    }
+}
+
+test "a plot whose ends collide keeps its canvas and its words" {
+    let source = pond_source().replace("0..5 min to 10..90", "0..5 min to 10..10.001")
+    let o = glide.observe(source, glide.RowPick {})
+    assert o.ok()
+    let s = RowView { source, o, theme: "light", hint: .None }
+    let scene = ui.Scene.new<Msg>(320.0, 720.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let figure = ui.key("root").child("scroll").child("figure")
+    assert scene.rect_of(figure.child("frame 0")) is .Some(_)
+    assert scene.rect_of(figure.child("frame 0").child("axis").index(0)) is .None
+    assert scene.rect_of(figure.child("axes")) is .Some(_)
+}

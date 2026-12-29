@@ -48,15 +48,27 @@ pub fn row_details(t: Table, index: u64) -> Option<str> {
 
 /// Prefer equal-height drawings side by side when both would be readable.
 /// The return value is the first width. The caller owns the inter-frame gap.
-pub fn row_split(o: Observations, width: u64, gap: u64) -> Option<u64> {
+/// The numbers beside a plot take their bands first. If they fit the full
+/// width and not the column, stack the drawings. `ceiling` is the height that
+/// the host gives to a drawing. Place the plot in its column with `plot_axes`,
+/// or it stands too tall.
+pub fn row_split(o: Observations, width: u64, gap: u64, ceiling: u64 = ART_HEIGHT) -> Option<u64> {
     if width < 740 || width > 1600 || gap > 64 || o.frames.len() != 2 { return .None }
     for frame in o.frames { if !drawing_size(frame.width) || !drawing_size(frame.height) { return .None } }
     let a = o.frames[0].width / o.frames[0].height
     let b = o.frames[1].width / o.frames[1].height
+    let first = bands_width(o.frames[0], width, ceiling)
+    let second = bands_width(o.frames[1], width, ceiling)
+    let spare = first + second
     let room = width - gap
-    let height = room.to_f64() / (a + b)
-    let left = (height * a).to_u64()
-    if left < 240 || left > room - 240 || height < 120.0 { return .None }
+    if spare + 240 > room { return .None }
+    let drawn = room - spare
+    let height = drawn.to_f64() / (a + b)
+    let across = (height * a).to_u64()
+    if across < 240 || across > drawn - 240 || height < 120.0 { return .None }
+    let left = across + first
+    if first > 0 && plot_axes(o.frames[0], left, ceiling) is .None { return .None }
+    if second > 0 && plot_axes(o.frames[1], room - left, ceiling) is .None { return .None }
     .Some(left)
 }
 

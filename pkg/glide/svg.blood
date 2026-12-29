@@ -110,12 +110,14 @@ priv fn svg_words(mut page: SvgPage, text: str, size: u64, weight: u64, paint: s
 priv struct SvgBox { factor: f64, height: u64 }
 
 priv fn svg_open(mut page: SvgPage, width: f64, height: f64, index: u64, left: f64,
-                 target: Option<FrameBox>, margin: u64) -> Option<SvgBox> {
-    let size = if target is .Some(box) {
+                 target: Option<FrameBox>, margin: u64, axes: Option<PlotAxes> = .None) -> Option<SvgBox> {
+    let size = if axes is .Some(plot) {
+        PrintSize { width: plot.width, height: plot.height, factor: plot.factor }
+    } else if target is .Some(box) {
         frame_size(box, width, height, margin) ?? return .None
     } else {
         if !drawing_size(width) || !drawing_size(height) { return .None }
-        let factor = std.num.min(page.inner.to_f64() / width, 540.0 / height)
+        let factor = std.num.min(page.inner.to_f64() / width, ART_HEIGHT.to_f64() / height)
         if width * factor < 1.0 || height * factor < 1.0 { return .None }
         PrintSize { width: width * factor, height: height * factor, factor }
     }
@@ -128,9 +130,14 @@ priv fn svg_open(mut page: SvgPage, width: f64, height: f64, index: u64, left: f
     let border = "width=\"${draw_number(w)}\" height=\"${draw_number(h)}\""
     if target is .Some(box) {
         let r = frame_bounds(box, size)
+        if axes is .Some(plot) {
+            r.left = margin.to_f64() + plot.left
+            r.top -= AXIS_BAND.to_f64() * 0.5
+        }
         page.body.push("<g id=\"frame-${box.number}\" transform=\"translate(${draw_number(r.left)} ${draw_number(r.top)})\">\n")
     } else {
-        let inset = draw_number(left + (page.inner.to_f64() - w) / 2.0)
+        let start = if axes is .Some(plot) { plot.left } else { (page.inner.to_f64() - w) / 2.0 }
+        let inset = draw_number(left + start)
         page.y += 12
         page.body.push("<g transform=\"translate($inset ${page.y})\">\n")
     }
@@ -138,7 +145,8 @@ priv fn svg_open(mut page: SvgPage, width: f64, height: f64, index: u64, left: f
     page.body.push("<rect $border fill=\"$paper\" stroke=\"$outline\" stroke-opacity=\"0.25\"/>\n")
     page.body.push("<g clip-path=\"url(#$clip)\"><g transform=\"scale(${draw_number(factor)})\" stroke-linecap=\"butt\">\n")
     page.description.push("Drawing. ")
-    .Some(SvgBox { factor, height: h.to_u64() })
+    let band = if axes is .Some(_) { AXIS_BAND } else { 0u64 }
+    .Some(SvgBox { factor, height: h.to_u64() + band })
 }
 
 priv fn svg_mark(mut page: SvgPage, id: str, geometry: Geometry) -> bool {

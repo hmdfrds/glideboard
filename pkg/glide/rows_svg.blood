@@ -63,6 +63,15 @@ priv fn sample_fits(at: f64, radius: f64, edge: f64) -> bool {
     at + slack >= radius && at + radius <= edge + slack
 }
 
+/// A page gives the drawing its width and the usual ceiling. A fixed box
+/// gives what its margins and the words leave.
+priv fn svg_plot_axes(frame: RowDrawing, inner: u64, room: Option<FrameBox>, margin: u64) -> Option<PlotAxes> {
+    let .Some(box) = room else { return plot_axes(frame, inner, ART_HEIGHT) }
+    let pad = 2 * margin
+    if box.width <= pad || box.height <= pad + AXIS_BAND { return .None }
+    plot_axes(frame, box.width - pad, box.height - pad - AXIS_BAND)
+}
+
 priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left: f64,
                            target: Option<FrameBox> = .None) -> bool {
     let frame = o.frames[index]
@@ -81,9 +90,17 @@ priv fn svg_observed_frame(mut page: SvgPage, o: Observations, index: u64, left:
     // Keep the same plot scale when the pick moves or a sample is omitted.
     // The selected outline reaches 5 + 5/2 display points past a tangent.
     let margin = if frame.plot is .Some(_) { 8u64 } else { 0u64 }
-    let .Some(box) = svg_open(mut page, frame.width, frame.height, index, left, room, margin) else { return false }
+    let axes = svg_plot_axes(frame, page.inner, room, margin)
+    let .Some(box) = svg_open(mut page, frame.width, frame.height, index, left, room, margin, axes) else { return false }
     let paper = ink_hex(page.dark, "paper")
     let overlay = ""
+    if axes is .Some(numbers) {
+        for end in numbers.ends {
+            let x = draw_number(end.baseline.x)
+            let y = draw_number(end.baseline.y)
+            overlay.push("<text x=\"$x\" y=\"$y\" font-size=\"$AXIS_FONT\" text-anchor=\"middle\" fill=\"$ink\">${escape_xml(end.text)}</text>\n")
+        }
+    }
     // Convert page widths to frame units once. An embedded export can
     // then resize the point, both outlines and the selection together.
     let outside = draw_number(3.0 / box.factor)

@@ -73,6 +73,14 @@ An expression in a stretch or turn consists of a decimal, an optional multiplica
 
 Use `anchor hub = (0,-178)` inside `stand` to expose a named location. A point may be a coordinate pair or an earlier single call's anchor, such as `tower.hub`. Referencing an entire repeat as if it had just one tip is ambiguous. Use paths with indices in the resulting inspection. A part can expose one of its own child's points under a new local name.
 
+Use plain numbers for drawing coordinates. If a [model](models.md#write-the-model) gives the seam in centimetres, convert it before placing the stitch. In the [strip](../tools/indigo/strip.glide), 38 cm starts at x = 36 and each centimetre adds 24 drawing units.
+
+```text
+let x = 36 + 24 * ((seam - 38 cm) / 1 cm)
+```
+
+At 42 cm, `needle = stitch() at (x,0)` places the stitch at x = 132. Dividing by `1 cm` cancels the unit. Use `{seam}` in the caption so the reader still sees 42 cm. The [indigo example](indigo.md) puts the same measurement on a different scale.
+
 ## Draw and label
 
 | Example statement | Interpretation |
