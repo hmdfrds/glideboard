@@ -67,12 +67,20 @@ test "a wider font or a mark that only the larger plot can show leaves the numbe
             let span = o.frames[0].span
             o.frames[0].marks.push(glide.Occurrence { name: "hair", span, geometry: .Line { a, b, ink: "ink", width: 1.0 } })
         }
-        let text = if fault == "font" { ui.OutlineText { advance: 14.0 } } else { ui.OutlineText {} }
+        if fault == "font" {
+            // A scene without a window measures 0.6 em for every letter. The estimate
+            // has 0.46 for a capital I, so this unit is wider than its place.
+            let .Some(plot) = o.frames[0].plot.clone() else { assert false; return }
+            plot.x.scale.domain.unit = "IIIIIIII"
+            o.frames[0].plot = .Some(plot)
+        }
+        // The layout alone has room for the numbers in all three cases.
+        assert glide.plot_axes(o.frames[0], 236, 352) is .Some(_)
         let s = RowView { source, o, theme: "light", hint: .None }
         let scene = ui.Scene.new<Msg>(320.0, 720.0)
         scene.prefer(.Instant)
         let shell = ui.FakeShell {}
-        let _ = scene.step(s, mut shell, text)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
         let frame = ui.key("root").child("scroll").child("figure").child("frame 0")
         // A refused drawing has no "frame 0". The plot must stay in all three cases.
         assert scene.rect_of(frame) is .Some(_)
