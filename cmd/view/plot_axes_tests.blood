@@ -23,7 +23,6 @@ test "the four numbers of a plot follow its scales at both widths and in both th
                 let factor = plot.factor.to_f32()
                 // The plot is one image with the reading as its name. Four lone numbers would only repeat it.
                 assert image_name(scene, id.child("plot")) == "Frame 1. ${current_words(s.o)}"
-                assert image_name(scene, id.child("plot")).contains("Selected wait, row 2 of 4. ")
                 assert image_count(scene) == 1 && scene.a11y.speak(id) == "group"
                 assert scene.control(id.child("plot")) is .None
                 assert shown_text(scene, id_of_words("horizontal")).contains("0 to $high min")
@@ -116,10 +115,11 @@ test "a pair is divided with the width and height that a single drawing really g
         } else {
             let first = image_name(scene, pair.child("frame 0"))
             let second = image_name(scene, pair.child("frame 1"))
-            assert first.starts_with("Frame 1. Selected wait") && second.starts_with("Frame 2. Selected wait")
+            let row = "Selected wait, row 2 of 4. time = 4 min  ·  level = 4 m  ·  gate = \"Closed\". 4 m. Closed."
             // The axes and the shared point belong to the plot, not to the picture beside it.
-            assert !first.contains("Plot. ") && !first.contains("share a point")
-            assert second.contains("Plot. ") && second.contains("share a point")
+            assert first == "Frame 1. $row"
+            let axes = "Plot. time  0 to 5 min  ·  left to right. level  0 to 5 m  ·  bottom to top."
+            assert second == "Frame 2. $row $axes 2 observations share a point · wait, go."
             assert scene.rect_of(pair.child("frame 1").child("axis").index(0)) is .None
         }
     }

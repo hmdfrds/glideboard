@@ -62,6 +62,8 @@ test "a drawing is an image unless its ring can be dragged" {
             let pinned = both.child("reference").child("panel").index(0).child("art")
             let live = both.child("live").child("panel").index(0).child("art")
             assert image_name(scene, pinned).starts_with("Frame. Pinned source. a east. b west. ")
+            // Only the ring takes input. An image is no new stop.
+            assert scene.control(pinned) is .None && (scene.control(live) is .None || ring)
             if ring {
                 // An image has no action. A canvas with input keeps its role and its words.
                 assert scene.a11y.speak(live).starts_with("group, Frame. a east. b west. ") && image_count(scene) == 1
