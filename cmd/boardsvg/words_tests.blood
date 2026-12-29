@@ -14,9 +14,17 @@ test "the description names every box, what it lies in, and the way of every arr
     assert reading_of(s, []).xml == escape_xml(std.text.join(want, "\n"))
 }
 
+test "a note is called by its path without quotation marks" {
+    let s = first("\"East; West\": |md\n  Water early.\n|\nshop: Shop {\n  \"v1.2\": |md\n    Mist.\n  |\n}\n\"East; West\" -> shop")
+    assert reading_of(s, []).xml == "Note East; West: Water early.\nGroup Shop.\nNote shop.v1.2 in Shop: Mist.\nArrow from &quot;East; West&quot; to &quot;Shop&quot;."
+}
+
 test "two boxes with the same words are told apart by their names in the source" {
     let s = first("a: Till\nb: Till\na -> b")
     assert reading_of(s, []).xml == "Box Till (a).\nBox Till (b).\nArrow from &quot;Till (a)&quot; to &quot;Till (b)&quot;."
+    // Nobody reads quotation marks here. When two paths are the same without them, all boxes have a number.
+    assert reading_of(first("\"East; West\": Till\nb: Till"), []).xml == "Box Till (East; West).\nBox Till (b)."
+    assert reading_of(first("\"v1.2\": Till\nv1: Shop\nv1.2: Till"), []).xml == "Box [1] Till.\nGroup [2] Shop.\nBox [3] Till in [2] Shop."
 }
 
 test "what the picture leaves out is said, without a file name or an address" {

@@ -1,0 +1,260 @@
+namespace board
+
+// Independent witness for #146: names between quotation marks. The expected values follow the published rule, not a draft of the change.
+// Two tests are controls that pass before the change too. Their names begin with "control".
+
+/// Every card as `id = words`, then every arrow as `from > to : words`. So a dot, a space or a mark in a name stays visible.
+priv fn card_list(s: Scene) -> str { "${std.text.join(["${n.id} = ${n.label}" for n in s.nodes], " | ")} || ${std.text.join(["${s.nodes[e.from].id} > ${s.nodes[e.to].id} : ${e.label}" for e in s.edges], " | ")}" }
+
+/// The first view of a board, from its text.
+priv fn first_list(text: str) -> str { let b = read(text); card_list(b.scenes[0]) }
+
+/// Every card that lies in another one, with the name of that one.
+priv fn card_homes(s: Scene) -> str { std.text.join(["${n.id} in ${if n.up is .Some(up) { s.nodes[up].id.clone() } else { "" }}" for n in s.nodes if n.up is .Some(_)], " | ") }
+
+/// Whether two scenes show the same cards and arrows in the same order, with the same words, places and colours.
+priv fn looks_alike(a: Scene, b: Scene) -> bool {
+    if a.nodes.len() != b.nodes.len() || a.edges.len() != b.edges.len() { return false }
+    for k in 0..a.nodes.len() {
+        if a.nodes[k].id != b.nodes[k].id || a.nodes[k].up != b.nodes[k].up || a.nodes[k].label != b.nodes[k].label { return false }
+        if a.nodes[k].left != b.nodes[k].left || a.nodes[k].top != b.nodes[k].top || a.nodes[k].color != b.nodes[k].color { return false }
+    }
+    for k in 0..a.edges.len() {
+        if a.edges[k].from != b.edges[k].from || a.edges[k].to != b.edges[k].to || a.edges[k].label != b.edges[k].label { return false }
+    }
+    true
+}
+
+/// Changes each card of one scene by its `id`, one value at a time from the same text, and names the first change that did anything else
+/// than asked. Empty when all were right. The text of an edit is never looked at, only what it reads as.
+priv fn strays(text: str, ix: u64) -> str {
+    let before = read(text)
+    for k in 0..before.scenes[ix].nodes.len() {
+        let id = before.scenes[ix].nodes[k].id.clone()
+        for key in ["left", "top", "label", "style.fill"] {
+            let value = match key { "left" => "41", "top" => "17", "label" => "Changed", _ => "teal" }
+            // The name of the scene goes back as the reader gave it, for the rule does not say how it is spelled.
+            let after = read(edited(text, [.Set { scene: before.scenes[ix].name.clone(), id: id.clone(), key: key.clone(), value: value.clone() }]))
+            let want = before.scenes[ix].clone()
+            if key == "left" { want.nodes[k].left = .Some(41.0) }
+            if key == "top" { want.nodes[k].top = .Some(17.0) }
+            if key == "label" { want.nodes[k].label = "Changed" }
+            if key == "style.fill" { want.nodes[k].color = "teal" }
+            if after.bad.len() != before.bad.len() || after.scenes.len() != before.scenes.len() { return "${key} of ${id}: other scenes or reports" }
+            if !looks_alike(after.scenes[ix], want) { return "${key} of ${id}: ${card_list(after.scenes[ix])}" }
+            for o in 0..before.scenes.len() {
+                // A change of the first view reaches the scenes too. There only a new or lost card is wrong.
+                if ix == 0 && after.scenes[o].nodes.len() != before.scenes[o].nodes.len() { return "${key} of ${id}: another card in a scene" }
+                if ix != 0 && o != ix && !looks_alike(after.scenes[o], before.scenes[o]) { return "${key} of ${id}: another scene changed" }
+            }
+        }
+    }
+    ""
+}
+
+test "names 146: a path may mix names with and without marks, and marks that are not needed make no other card" {
+    for (text, says, lying) in [
+        ("Seed bed: Beans\n\"Seed bed\" -> \"Water can\": needs", "Seed bed = Beans | Water can = Water can || Seed bed > Water can : needs", ""),
+        ("\"Größe\": Maß\nGröße -> \"水\"", "Größe = Maß | 水 = 水 || Größe > 水 : ", ""),
+        ("shed.\"Water can\": Full\n\"shed\".Water can: Empty\n\"shed\".\"Water can\" -> shed.hose", "shed = shed | shed.Water can = Empty | shed.hose = hose || shed.Water can > shed.hose : ", "shed.Water can in shed | shed.hose in shed"),
+        ("shop.\"East; West\": Door", "shop = shop | shop.\"East; West\" = Door || ", "shop.\"East; West\" in shop"),
+        ("\"a.b\".c.\"d: e\": Deep", "\"a.b\" = a.b | \"a.b\".c = c | \"a.b\".c.\"d: e\" = Deep || ", "\"a.b\".c in \"a.b\" | \"a.b\".c.\"d: e\" in \"a.b\".c"),
+        ("shop: {\n  \"v1.2\": { 3: Three }\n}\nshop.\"v1.2\".3 -> shop", "shop = shop | shop.\"v1.2\" = v1.2 | shop.\"v1.2\".3 = Three || shop.\"v1.2\".3 > shop : ", "shop.\"v1.2\" in shop | shop.\"v1.2\".3 in shop.\"v1.2\""),
+        ("a . b: Bee\na.b -> \"c.d\" . e", "a = a | a.b = Bee | \"c.d\" = c.d | \"c.d\".e = e || a.b > \"c.d\".e : ", "a.b in a | \"c.d\".e in \"c.d\"")
+    ] {
+        let b = read(text)
+        std.test.assert_eq_str(text, card_list(b.scenes[0]), says)
+        std.test.assert_eq_str(text, card_homes(b.scenes[0]), lying)
+        assert b.bad.len() == 0
+        std.test.assert_eq_str(text, strays(text, 0), "")
+    }
+    // The names of the table in the design, and after that a place for every card, one edit upon the other.
+    let text = "\"Seed bed\"\n\"v1.2\"\nv1.2\nshop.\"East; West\"\n\"style\""
+    let says = "Seed bed = Seed bed | \"v1.2\" = v1.2 | v1 = v1 | v1.2 = 2 | shop = shop | shop.\"East; West\" = East; West | \"style\" = style || "
+    std.test.assert_eq_str("table", first_list(text), says)
+    let all = text.clone()
+    let table = read(text)
+    for n in table.scenes[0].nodes { all = edited(all, [.Set { scene: "", id: n.id.clone(), key: "left", value: "8" }, .Set { scene: "", id: n.id.clone(), key: "top", value: "9" }]) }
+    let b = read(all)
+    std.test.assert_eq_str("table after the edits", card_list(b.scenes[0]), says)
+    for n in b.scenes[0].nodes { assert n.left == .Some(8.0) && n.top == .Some(9.0) && n.color == "" }
+}
+
+test "names 146: a name that needs its marks has them in its id, never in its words" {
+    for name in ["v1.2", ".x", "Größe. Töpfe", "Bed: north", "水:1", "East; West", "a{b", "a}b", "{x}", "Pot #1", "#1", "a -> b", "a->b", "a <- b", "a <-> b", "a -- b", " Ast", "Ast ", " "] {
+        let alone = "\"${name}\"\nleaf: Leaf"
+        std.test.assert_eq_str(name, first_list(alone), "\"${name}\" = ${name} | leaf = Leaf || ")
+        let text = "leaf: Leaf\n\"${name}\": Hay"
+        let b = read(text)
+        std.test.assert_eq_str(name, card_list(b.scenes[0]), "leaf = Leaf | \"${name}\" = Hay || ")
+        assert b.bad.len() == 0 && b.scenes.len() == 1 && b.scenes[0].nodes[1].up is .None
+        std.test.assert_eq_str(name, strays(text, 0), "")
+    }
+    // The rule leaves open whether these names need their marks, so only the words and the edits are looked at, not the id.
+    for name in ["a | b", "|md", "a--b", "Pot#1"] {
+        let b = read("\"${name}\"\nleaf: Leaf")
+        assert b.scenes[0].nodes.len() == 2 && b.bad.len() == 0
+        std.test.assert_eq_str(name, b.scenes[0].nodes[0].label, name)
+        std.test.assert_eq_str(name, strays("\"${name}\": Hay\nleaf: Leaf", 0), "")
+    }
+    // A block below such a name, over some lines and in one.
+    let b = read("\"v1.2\": |md\n Seeds\n|\n\"Bed: north\": |md Beans |")
+    std.test.assert_eq_str("blocks", card_list(b.scenes[0]), "\"v1.2\" =  | \"Bed: north\" =  || ")
+    assert b.bad.len() == 0 && b.scenes[0].nodes[0].lines == ["Seeds"] && b.scenes[0].nodes[1].lines == ["Beans"]
+}
+
+test "names 146: a word with a meaning is a plain card between marks, outside of cards and in one" {
+    // Outside. `"steps"` opens no scenes here, and `"title"` does not name the board.
+    let text = "\"title\": Shed\n\"left\": 3\n\"steps\": { late: Two }\n\"scenarios\"\n\"style\": { fill: red }\n\"direction\": Up\n\"vars\": V\n\"classes\": K\n\"left\" -> \"style\": x"
+    let b = read(text)
+    std.test.assert_eq_str("outside", card_list(b.scenes[0]), "title = Shed | left = 3 | steps = steps | steps.late = Two | scenarios = scenarios | \"style\" = style | \"style\".fill = red | direction = Up | vars = V | classes = K || left > \"style\" : x")
+    assert b.scenes.len() == 1 && b.bad.len() == 0 && b.scenes[0].label == "Now" && b.scenes[0].way == ""
+    std.test.assert_eq_str("edits outside", strays(text, 0), "")
+    // In a card. None of them says anything about the card itself.
+    let text = "pot: {\n  \"left\": 3\n  \"top\": high\n  \"label\": Tag\n  \"shape\": Round\n  \"icon\": Sun\n  \"width\": wide\n  \"style\": { fill: red }\n  \"title\": T\n  \"near\": N\n}\npot.\"link\": L"
+    let b = read(text)
+    std.test.assert_eq_str("in a card", card_list(b.scenes[0]), "pot = pot | pot.left = 3 | pot.top = high | pot.label = Tag | pot.shape = Round | pot.icon = Sun | pot.width = wide | pot.\"style\" = style | pot.\"style\".fill = red | pot.title = T | pot.near = N | pot.link = L || ")
+    assert b.bad.len() == 0 && b.scenes[0].nodes[0].left is .None && b.scenes[0].nodes[0].icon == "" && b.scenes[0].nodes[0].link == "" && b.scenes[0].nodes[0].color == ""
+    std.test.assert_eq_str("edits in a card", strays(text, 0), "")
+    // A value has the same rule: only without marks does `null` take the card away.
+    std.test.assert_eq_str("null", first_list("a: \"null\"\nb: Two\nb: null"), "a = null || ")
+}
+
+test "names 146: a column of a table may have any such name between marks" {
+    let b = read("t: Beds {\n  shape: sql_table\n  \"left\": int\n  \"label\": text\n  \"style\": word\n  \"steps\": date\n  \"title\": line\n  \"v1.2\": char\n  \"Bed: north\": bool\n  \"a -> b\": pair\n  plain: byte\n  left: 7\n}")
+    assert b.scenes[0].nodes.len() == 1 && b.scenes[0].edges.len() == 0 && b.bad.len() == 0
+    std.test.assert_eq_str("columns", std.text.join(["${c.0}=${c.1}" for c in b.scenes[0].nodes[0].columns], ", "), "left=int, label=text, style=word, steps=date, title=line, v1.2=char, Bed: north=bool, a -> b=pair, plain=byte")
+    // The last line has no marks, so it still places the table.
+    assert b.scenes[0].nodes[0].label == "Beds" && b.scenes[0].nodes[0].left == .Some(7.0) && b.scenes[0].nodes[0].color == ""
+}
+
+test "names 146: an arrow goes from name to name, whatever stands between the marks" {
+    for (text, says) in [
+        ("\"Bed: north\" -> \"a -- b\": needs water", "\"Bed: north\" = Bed: north | \"a -- b\" = a -- b || \"Bed: north\" > \"a -- b\" : needs water"),
+        ("\"a -> b\" <- can: \"to: north\"", "\"a -> b\" = a -> b | can = can || can > \"a -> b\" : to: north"),
+        ("\"v1.2\"->\"Größe; Maß\" -- 水: eins", "\"v1.2\" = v1.2 | \"Größe; Maß\" = Größe; Maß | 水 = 水 || \"v1.2\" > \"Größe; Maß\" : eins | \"Größe; Maß\" > 水 : eins"),
+        ("shop: { \"East; West\" -> \"till\": in }\nshop.till -> shop.\"East; West\": out", "shop = shop | shop.\"East; West\" = East; West | shop.till = till || shop.\"East; West\" > shop.till : in | shop.till > shop.\"East; West\" : out"),
+        ("pot -> \"#1\": a -> b", "pot = pot | \"#1\" = #1 || pot > \"#1\" : a -> b"),
+        ("Seed bed -> can: asks\n\"Seed bed\" -> \"can\": null", "Seed bed = Seed bed | can = can || ")
+    ] {
+        let b = read(text)
+        std.test.assert_eq_str(text, card_list(b.scenes[0]), says)
+        assert b.bad.len() == 0
+        std.test.assert_eq_str(text, strays(text, 0), "")
+    }
+}
+
+test "names 146: a setting between marks is part of the name and sets nothing" {
+    let text = "a: One\n\"a.style.fill\": red\n\"b.left\": 7\nb.\"c.left\": 5\na.\"style\".fill: blue\n\"a\".style.fill: green\nb.\"c.left\".left: 9\n\"b\".top: 4"
+    let b = read(text)
+    std.test.assert_eq_str("cards", card_list(b.scenes[0]), "a = One | \"a.style.fill\" = red | \"b.left\" = 7 | b = b | b.\"c.left\" = 5 | a.\"style\" = style | a.\"style\".fill = blue || ")
+    assert b.bad.len() == 0
+    for n in b.scenes[0].nodes {
+        std.test.assert_eq_str(n.id, n.color, if n.id == "a" { "green" } else { "" })
+        let left: Option<f32> = if n.id == "b.\"c.left\"" { .Some(9.0) } else { .None }
+        let top: Option<f32> = if n.id == "b" { .Some(4.0) } else { .None }
+        assert n.left == left && n.top == top
+    }
+    std.test.assert_eq_str("edits", strays(text, 0), "")
+}
+
+test "names 146: control, a mark inside a name is a letter" {
+    for (text, says) in [
+        ("5\" pipe -> can", "5\" pipe = 5\" pipe | can = can || 5\" pipe > can : "),
+        ("can -> 5\" pipe\nleaf: Leaf", "can = can | 5\" pipe = 5\" pipe | leaf = Leaf || can > 5\" pipe : "),
+        ("pipe 5\": Long\nleaf: Leaf", "pipe 5\" = Long | leaf = Leaf || "),
+        ("the \"old\" shed -> Größe: path", "the \"old\" shed = the \"old\" shed | Größe = Größe || the \"old\" shed > Größe : path")
+    ] {
+        let b = read(text)
+        std.test.assert_eq_str(text, card_list(b.scenes[0]), says)
+        assert b.bad.len() == 0
+        std.test.assert_eq_str(text, strays(text, 0), "")
+    }
+}
+
+test "names 146: every white space of Unicode ends a name without marks, and stays between marks" {
+    // Beside an arrow, a colon and the beginning of a line. With an ordinary space or a tab this part is right before the change too.
+    for white in [" ", "\t", "\u{85}", "\u{a0}", "\u{1680}", "\u{2003}", "\u{2028}", "\u{202f}", "\u{205f}", "\u{3000}"] {
+        let text = "pot: Pot\n${white}pot${white}-> ${white}can${white}: fits\ncan${white}: Can"
+        std.test.assert_eq_str(text, first_list(text), "pot = Pot | can = Can || pot > can : fits")
+    }
+    for white in [" ", "\u{a0}", "\u{3000}"] {
+        std.test.assert_eq_str("beside a dot", first_list("shed${white}.${white}hose: Long"), "shed = shed | shed.hose = Long || ")
+        let text = "pot: Pot\n\"pot${white}\": Kept\n\"${white}pot\" -> pot"
+        let b = read(text)
+        std.test.assert_eq_str(text, card_list(b.scenes[0]), "pot = Pot | \"pot${white}\" = Kept | \"${white}pot\" = ${white}pot || \"${white}pot\" > pot : ")
+        assert b.bad.len() == 0
+        std.test.assert_eq_str(text, strays(text, 0), "")
+    }
+}
+
+test "names 146: scenes and the cards in them may have such names" {
+    let text = "\"Bed: north\": Beans\ncan: Can\nv1.2: Two\n\"v1.2\": Old\nscenarios: {\n  \"dry; hot\": {\n    \"Bed: north\": Peas\n    \"a.b\" -> can: pours\n  }\n  \"Day: two\": Zwei {\n    \"Bed: north\": null\n    v1: null\n    \"steps\": Check\n  }\n  \"title\": {\n    \"v1.2\": null\n    can: \"null\"\n  }\n}"
+    let b = read(text)
+    assert b.scenes.len() == 4 && b.bad.len() == 0
+    std.test.assert_eq_str("words", std.text.join([z.label.clone() for z in b.scenes], " | "), "Now | dry; hot | Zwei | title")
+    std.test.assert_eq_str("first view", card_list(b.scenes[0]), "\"Bed: north\" = Beans | can = Can | v1 = v1 | v1.2 = Two | \"v1.2\" = Old || ")
+    std.test.assert_eq_str("dry", card_list(b.scenes[1]), "\"Bed: north\" = Peas | can = Can | v1 = v1 | v1.2 = Two | \"v1.2\" = Old | \"a.b\" = a.b || \"a.b\" > can : pours")
+    // `v1` goes with the card `2` in it. The card `"v1.2"` lies in no other one and stays.
+    std.test.assert_eq_str("two", card_list(b.scenes[2]), "can = Can | \"v1.2\" = Old | steps = Check || ")
+    std.test.assert_eq_str("title", card_list(b.scenes[3]), "\"Bed: north\" = Beans | can = null | v1 = v1 | v1.2 = Two || ")
+    for ix in 0..b.scenes.len() { std.test.assert_eq_str(b.scenes[ix].label, strays(text, ix), "") }
+}
+
+test "names 146: the search takes whole ids first, then last names without their marks, then words" {
+    let b = read("\"v1.2\": Old\nv1: { 2: New }\nshop.\"East; West\": Door\n\"Bed: north\"\n\"style\": Sort\nscenarios: { late: { shop.\"Größe. Maß\": Rule } }")
+    for (name, scene, id) in [
+        ("v1.2", 0u64, "v1.2"), ("\"v1.2\"", 0, "\"v1.2\""), ("2", 0, "v1.2"), ("Old", 0, "\"v1.2\""), ("east; west", 0, "shop.\"East; West\""), ("SHOP.\"East; West\"", 0, "shop.\"East; West\""),
+        ("bed: north", 0, "\"Bed: north\""), ("Style", 0, "\"style\""), ("größe. maß", 1, "shop.\"Größe. Maß\""), ("rule", 1, "shop.\"Größe. Maß\"")
+    ] {
+        let found = b.find(name)
+        assert found is .Some(_)
+        if found is .Some(got) {
+            std.test.assert_eq_str(name, got.1, id)
+            assert got.0 == scene
+        }
+    }
+    // Without a card `2` in `v1` the same words find the card with the marks. A piece of its name finds nothing.
+    let b = read("\"v1.2\": Old")
+    let found = b.find("v1.2")
+    assert found is .Some(_)
+    if found is .Some(got) { std.test.assert_eq_str("alone", got.1, "\"v1.2\"") }
+    for name in ["2", "2\"", "\"v1", "v1"] { assert b.find(name) is .None }
+}
+
+test "names 146: Tidy takes places away, and leaves cards whose name only ends like one" {
+    let text = "\"v1.left\": 4\n\"v1.left\".left: 30\n\"v1.left\".top: 8\nv1: Old\nv1.left: 12\nbed: {\n  \"left\": 4\n  \"seed.top\": 3\n}\nbed.\"top\": 5\nscenarios: {\n  late: {\n    \"v1.left\": 9\n    \"v1.left\".left: 3\n  }\n}"
+    let before = "\"v1.left\" = 4 | v1 = Old | bed = bed | bed.left = 4 | bed.\"seed.top\" = 3 | bed.top = 5 || "
+    std.test.assert_eq_str("before", first_list(text), before)
+    assert read(text).scenes[0].nodes[0].left == .Some(30.0) && read(text).scenes[1].nodes[0].left == .Some(3.0)
+    let b = read(edited(text, [.Tidy]))
+    assert b.scenes.len() == 2 && b.bad.len() == 0
+    std.test.assert_eq_str("after", card_list(b.scenes[0]), before)
+    std.test.assert_eq_str("late", card_list(b.scenes[1]), before.replace("\"v1.left\" = 4", "\"v1.left\" = 9"))
+    for z in b.scenes { for n in z.nodes { assert n.left is .None && n.top is .None } }
+}
+
+test "names 146: control, names without these signs read, move and tidy as before" {
+    for (text, says) in [
+        ("Seed bed: Beans\n\"Seed bed\": Peas", "Seed bed = Peas || "),
+        ("v1.2: Two\nGröße.Süß-sauer: Obst", "v1 = v1 | v1.2 = Two | Größe = Größe | Größe.Süß-sauer = Obst || "),
+        ("steps.left: 5\nleft -> right: on", "steps = steps | left = left | right = right || left > right : on"),
+        ("pot: { leftover: 4 }\npot.title: Big\npot.steps: Two", "pot = pot | pot.leftover = 4 | pot.title = Big | pot.steps = Two || "),
+        // Neither of the two is white space at the end of a name: one stands inside, and U+200B is none in Unicode.
+        ("Seed bed: One\nSeed\u{a0}bed: Two\npot: Pot\npot\u{200b}: Other", "Seed bed = One | Seed\u{a0}bed = Two | pot = Pot | pot\u{200b} = Other || ")
+    ] {
+        let b = read(text)
+        std.test.assert_eq_str(text, card_list(b.scenes[0]), says)
+        assert b.bad.len() == 0 && b.scenes.len() == 1
+        std.test.assert_eq_str(text, strays(text, 0), "")
+    }
+    assert read("steps.left: 5").scenes[0].nodes[0].left == .Some(5.0)
+    // The words of the scenes, the title and the settings keep their meaning without marks.
+    let text = "title: Shed\npot: Pot { style.fill: red; left: 3 }\npot.top: 6\nscenarios: {\n  \"dry season\": {\n    pot: Dry\n  }\n  \"v1.2\": Second {\n    can\n  }\n}"
+    let b = read(text)
+    assert b.scenes.len() == 3 && b.bad.len() == 0 && b.scenes[0].nodes[0].color == "red" && b.scenes[0].nodes[0].left == .Some(3.0)
+    std.test.assert_eq_str("words", std.text.join([z.label.clone() for z in b.scenes], " | "), "Shed | dry season | Second")
+    std.test.assert_eq_str("name", b.scenes[1].name, "dry season")
+    for ix in 1..b.scenes.len() { std.test.assert_eq_str(b.scenes[ix].label, strays(text, ix), "") }
+    assert read(edited(text, [.Tidy])).scenes[2].nodes[0].top is .None
+}
