@@ -51,18 +51,27 @@ pub struct Board { scenes: Vec<Scene> = [], bad: Vec<(u64, str)> = [] }
 /// One statement: `head: value`, and whether a `{` opens behind it. `from`, `at`: where in its line it begins and ends. `block`: the lines between two `|`.
 /// `last`: the line it ends in, another than `line` only for a block. `quoted`: the value stood between quotation marks. Then it is always
 /// words, also when they are none or `null`, as in D2 (v0.12.0, d2parser/parse.go, parseValue).
-struct Part { head: str, value: str, opens: bool, closes: bool, line: u64, last: u64, from: u64, at: u64, block: Vec<str>, tongue: str, quoted: bool = false }
+/// `nth`: its number in the text. `bare`: it is read as if it only named its card (`read_without`).
+struct Part { head: str, value: str, opens: bool, closes: bool, line: u64, last: u64, from: u64, at: u64, block: Vec<str>, tongue: str, quoted: bool = false, nth: u64 = 0, bare: bool = false }
 
 /// What the lines inside of a `{` belong to.
 enum Within { Root, Node(u64), Edge(u64), Style, Scenes, Skip }
 
 pub fn read(text: str) -> Board {
+    let hands: Vec<u64> = []
+    read_without(text, [], mut hands)
+}
+
+/// The same. `hands` gets the number of each statement that gives a card a place. One that is in `out` is read as if it only named its card.
+/// So Tidy knows the board that it has to reach, and what a place is stays with the reader: `a.left: 5` can also be a column or an arrow's words (#88).
+fn read_without(text: str, out: Vec<u64>, mut hands: Vec<u64>) -> Board {
     let b = Board { scenes: [Scene { name: "", label: "Now" }] }
     let stack: Vec<Within> = [.Root]
     // Where a scene ends: how deep the stack was when it began.
     let deep = 0u64
     let title = ""
     let all = parts(text, mut b.bad)
+    for k in 0..all.len() { all[k].nth = k; all[k].bare = out.contains(k) }
     brackets(all, mut b.bad)
     for p in scenes_last(all) {
         if p.closes {
@@ -85,7 +94,7 @@ pub fn read(text: str) -> Board {
             // d2compiler/nested_board_names_test.go). Scenes there would leave the number of the open card behind and could stop the program (#147).
             _ => if here is .Root && (p.head == "scenarios" || p.head == "steps") {
                 if deep == 0 { Within.Scenes } else { if p.opens { b.bad.push((p.line, "a scene cannot hold \"${p.head}\"")) }; Within.Skip }
-            } else if p.head == "style" { Within.Style } else { b.scenes[now].take(here, p, mut b.bad) }
+            } else if p.head == "style" { Within.Style } else { b.scenes[now].take(here, p, mut b.bad, mut hands) }
         }
         if here is .Root && p.head == "title" && deep == 0 { title = p.value.clone() }
         if p.opens { stack.push(next) }
@@ -161,7 +170,7 @@ fn Scene.style(mut s: Scene, of: Within, key: str, value: str) {
     }
 }
 
-fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>) -> Within {
+fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>, mut hands: Vec<u64>) -> Within {
     let head = p.head
     if head.starts_with("style.") { s.style(here, head[6..head.len], p.value); return .Skip }
     if here is .Edge(ix) { if head == "label" { s.edges[ix].label = p.value.clone() }; return .Skip }
@@ -176,8 +185,12 @@ fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>) -> 
             "label" => { s.nodes[ix].label = p.value.clone(); s.nodes[ix].said |= LABEL; return .Skip }
             "icon" => { s.nodes[ix].icon = p.value.clone(); return .Skip }
             "link" => { s.nodes[ix].link = p.value.clone(); return .Skip }
-            "left" => { s.nodes[ix].left = p.as_number(mut bad); s.nodes[ix].said |= LEFT; return .Skip }
-            "top" => { s.nodes[ix].top = p.as_number(mut bad); s.nodes[ix].said |= TOP; return .Skip }
+            "left" | "top" => {
+                if number(p.value) is .Some(_) { hands.push(p.nth) }
+                if p.bare { return .Skip }
+                if head == "left" { s.nodes[ix].left = p.as_number(mut bad); s.nodes[ix].said |= LEFT } else { s.nodes[ix].top = p.as_number(mut bad); s.nodes[ix].said |= TOP }
+                return .Skip
+            }
             "width" => { s.nodes[ix].wide = p.as_number(mut bad) ?? 0.0; return .Skip }
             "direction" => { s.nodes[ix].way = p.value.clone(); return .Skip }
             "height" | "near" | "tooltip" | "class" | "constraint" => return .Skip
@@ -199,7 +212,7 @@ fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>) -> 
     for key in ["icon", "shape", "label", "left", "top", "link"] {
         if head.ends_with(".${key}") {
             let ix = s.need(here, head[0..head.len - key.len - 1].clone(), p.line)
-            return s.take(.Node(ix), Part { head: key.clone(), ..p.clone() }, mut bad)
+            return s.take(.Node(ix), Part { head: key.clone(), ..p.clone() }, mut bad, mut hands)
         }
     }
     let ix = s.need(here, head, p.line)
