@@ -259,7 +259,7 @@ test "names in quotation marks are names of any signs, and marks that nothing ne
     }
     for (text, why) in [("\"\": x", "a name is missing before \":\" or beside a \".\""), ("\"\".b: x", "a name is missing before \":\" or beside a \".\""), (".b: x", "a name is missing before \":\" or beside a \".\""), ("a.\"\": x", "a name is missing before \":\" or beside a \".\""), ("a..left: 5", "a name is missing before \":\" or beside a \".\""), ("a -> b.", "an arrow needs a name on both sides"), ("a -> \"\"", "an arrow needs a name on both sides"), ("Seeds etc. -- pot: needs", "an arrow needs a name on both sides"), ("a -- .b", "an arrow needs a name on both sides")] {
         let b = read(text)
-        assert b.bad.len() == 1 && !b.scenes[0].nodes.any(|n| nameless(n.id))
+        assert b.bad.len() == 1 && !b.scenes[0].nodes.any(|n| gap_in(names(n.id)))
         std.test.assert_eq_str(text, b.bad[0].1, why)
     }
     assert read("\u{a0}\na").bad.len() == 0
@@ -398,4 +398,34 @@ test "a setting between quotation marks is reported where no card can have its n
     let b = read("a -> b: { label: carries; style.stroke: red }\na: { style: { fill: red }; \"label\": Tag }")
     assert b.bad.len() == 0 && b.scenes[0].edges[0].label == "carries" && b.scenes[0].edges[0].color == "red" && b.scenes[0].nodes[0].color == "red"
     std.test.assert_eq_str("cards", listed(b.scenes[0]), "a=a / b=b / a.label=Tag / a>b=carries")
+}
+
+test "a line reaches the card that its name means, however often and from wherever it is written" {
+    for (text, says) in [
+        // The same name in two boxes and outside of them, and one card written from both sides of its bracket.
+        ("x: Root\na: { x: In }\nb: { x: Too }\na.x -> b.x", "x=Root / a=a / a.x=In / b=b / b.x=Too / a.x>b.x="),
+        ("shop: { stall: One }\nshop.stall: Two\nshop: { stall.left: 5 }\nshop . stall -> x", "shop=shop / shop.stall=Two / x=x / shop.stall>x="),
+        // A card that `null` takes away and that comes again, alone and with its box.
+        ("a: One\nb\na: null\na: Two", "b=b / a=Two"), ("shop.a: One\nshop: null\nshop.a: Two", "shop=shop / shop.a=Two"),
+        // One mark and three in a name: alone, as a box and in one. The words in the brackets are those of the card in the box, not of the one outside.
+        ("6\" pot: One\n6\" pot.lid: Two\n6\" pot.left: 5\nshed.6\" pot\nshed: {\n  6\" pot: Three\n}", "6\" pot=One / 6\" pot.lid=Two / shed=shed / shed.6\" pot=Three"),
+        ("6\" by 8\" or 9\" pot: One\nshed.6\" by 8\" or 9\" pot\nshed: {\n  6\" by 8\" or 9\" pot: Two\n}\n6\" by 8\" or 9\" pot.lid: Three\nshed.6\" by 8\" or 9\" pot.lid: Four",
+            "6\" by 8\" or 9\" pot=One / shed=shed / shed.6\" by 8\" or 9\" pot=Two / 6\" by 8\" or 9\" pot.lid=Three / shed.6\" by 8\" or 9\" pot.lid=Four"),
+        // A name without marks whose id has them.
+        ("a.style -> b\na . style -> b: again", "a=a / a.\"style\"=style / b=b / a.\"style\">b= / a.\"style\">b=again"),
+        // A card that is called like a setting. Alone in its statement the word is a name, and at the end of a path `style` is one.
+        ("a -> left\nleft: One", "a=a / left=One / a>left="), ("a.style: Mint\na.style: null", "a=a"),
+        // Two paths with the same letters (#179). From the outside the marks of the second line pair in another way than in the brackets, so it names
+        // no card there is, and `null` takes none away.
+        ("5\".\"p { \"a.#.c\" }\n5\".\"p.\"a.#.c\": null", "5\"=5\" / 5\".\"p=\"p / 5\".\"p.\"a.#.c\"=a.#.c"),
+        // Here the letters of the path in the brackets are those of a card outside. The arrow goes on beginning there, and no card `b` is made.
+        ("5\".\"x.b.\"style\": One\n5\".\"x { b.style -> c }", "5\"=5\" / 5\".\"x.b.\"style\"=One / 5\".\"x=\"x / 5\".\"x.c=c / 5\".\"x.b.\"style\">5\".\"x.c=")
+    ] {
+        let b = read(text)
+        assert b.bad.len() == 0
+        std.test.assert_eq_str(text, listed(b.scenes[0]), says)
+    }
+    let b = read("a: One\nb\nscenarios: { late: { a: null; a: Again; a.left: 5 } }")
+    std.test.assert_eq_str("scenes", std.text.join([listed(z) for z in b.scenes], " | "), "a=One / b=b | b=b / a=Again")
+    assert b.scenes[1].nodes[1].left == .Some(5.0) && b.scenes[0].nodes[0].left is .None
 }
