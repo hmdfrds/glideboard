@@ -9,6 +9,13 @@ priv struct RowView {
     problem: str = "", query: QuestionView = QuestionView {}
 }
 
+/// A page request belongs to the view in which the key was pressed.
+/// Discard it when a new result takes focus. A later page key still works.
+priv fn reveal_start(mut s: RowView) {
+    s.page_down = .None
+    s.show_art = true
+}
+
 priv fn next_key(o: glide.Observations, forward: bool) -> str {
     let .Some(i) = o.table.row(o.pick.key) else { return "" }
     let count = o.table.rows.len()
@@ -51,8 +58,7 @@ priv fn visit(mut s: RowView, key: str) -> bool {
     s.problem = ""
     s.notice = current_words(s.o)
     if s.prints is .Some(art) && art.sample is .Some(_) { s.notice.push(" ${model_context(art)}") }
-    s.show_art = true
-    s.page_down = .None
+    reveal_start(mut s)
     true
 }
 
@@ -65,7 +71,11 @@ impl ui.App<Msg> for RowView {
         // Stopping a search clears its goal. Keep the invoking button for focus.
         let selected = if s.query.goal is .Some(g) { glide.goal_name(g) } else { "change" }
         if msg is .Ask { goal, generation } {
+            if generation != s.query.generation { return }
             ask(mut s, goal, generation)
+            if s.query.generation != generation {
+                cmds.focus(question.child(goal_row(s.query.generation)).child(glide.goal_name(goal)))
+            }
             return
         }
         if msg is .TryAnswer { generation, value } {
@@ -77,15 +87,15 @@ impl ui.App<Msg> for RowView {
         if msg is .ReturnTo { generation } {
             if generation == s.query.generation && s.query.trial is .Some(_) {
                 return_to_input(mut s, generation)
-                cmds.focus(question.child("goals").child(selected))
+                cmds.focus(question.child(goal_row(s.query.generation)).child(selected))
             }
             return
         }
         if msg is .StopQuestion { generation } {
             if generation == s.query.generation && s.query.pending is .Some(_) {
-                s.show_art = true
+                reveal_start(mut s)
                 continue_question(mut s, true)
-                cmds.focus(question.child("goals").child(selected))
+                cmds.focus(question.child(goal_row(s.query.generation)).child(selected))
             }
             return
         }
@@ -101,10 +111,8 @@ impl ui.App<Msg> for RowView {
             } else if s.query.pending is .Some(_) {
                 continue_question(mut s, true)
             } else if s.query.answer is .Some(_) || s.query.message != "" {
-                let message = s.query.message != ""
                 dismiss(mut s)
                 s.notice = "Comparison closed. ${model_context(c)} Escape resets the record and input."
-                if message { return }
             } else {
                 // At exhaustion, a previous Return can share this last ID.
                 if generation == std.u64.MAX { return }
@@ -112,8 +120,8 @@ impl ui.App<Msg> for RowView {
                 cmds.focus(ui.key("root").child("model").child("higher"))
                 return
             }
-            s.show_art = true
-            cmds.focus(question.child("goals").child(selected))
+            reveal_start(mut s)
+            cmds.focus(question.child(goal_row(s.query.generation)).child(selected))
             return
         }
         if msg is .Model(action) { model_change(mut s, action); return }
@@ -184,13 +192,26 @@ impl Desktop for RowView {
         }
         if s.query.pending is .Some(_) {
             let panel = ui.key("root").child("scroll").child("question")
-            let stopping = scene.focused() == panel.child("cancel ${s.query.generation}")
+            let prior = panel.child(goal_row(s.query.generation))
+            let focused = scene.focused()
+            let stopping = focused == panel.child("cancel ${s.query.generation}")
             let goal = s.query.goal
             continue_question(mut s, interrupted)
-            // Stop disappears at completion. Leave other focused controls alone.
-            if stopping && s.query.pending is .None && goal is .Some(g) {
-                s.show_art = true
-                let _ = scene.eph.focus_to(panel.child("goals").child(glide.goal_name(g)))
+            if s.query.pending is .None {
+                let next = panel.child(goal_row(s.query.generation))
+                // Move focus from the expired controls only. A person can
+                // tab to a different question while the search finishes.
+                if stopping && goal is .Some(g) {
+                    reveal_start(mut s)
+                    let _ = scene.eph.focus_to(next.child(glide.goal_name(g)))
+                } else {
+                    for name in ["change", "all", "none"] {
+                        if focused == prior.child(name) {
+                            let _ = scene.eph.focus_to(next.child(name))
+                            break
+                        }
+                    }
+                }
             }
             scene.invalidate()
         } else if invalid_answer(s) {

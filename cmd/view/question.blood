@@ -116,7 +116,7 @@ priv fn ask(mut s: RowView, goal: glide.Goal, generation: u64) {
     s.problem = ""
     s.query.goal = .Some(goal)
     s.query.request = .Some(q.clone())
-    s.show_art = true
+    reveal_start(mut s)
     s.query.pending = .Some(glide.GridSearch.start(s.source, q))
     s.notice = "Checking each setting. ${glide.goal_text(goal)}."
 }
@@ -180,10 +180,9 @@ priv fn try_nearest(mut s: RowView, generation: u64, value: i64) -> bool {
     let unit = if a.driver.initial.unit == "" { "" } else { " ${a.driver.initial.unit}" }
     s.notice = "Preview at ${glide.number_text(value)}$unit. ${glide.class_reading(q)} Return restores ${glide.number_text(a.current)}$unit."
     s.query.preview_value = .Some(value)
-    s.show_art = true
+    reveal_start(mut s)
     s.query.trial = .Some(next)
     s.query.generation = s.query.next()
-    s.page_down = .None
     true
 }
 
@@ -192,7 +191,7 @@ priv fn return_to_input(mut s: RowView, generation: u64) {
     let .Some(c) = s.prints else { dismiss(mut s); return }
     if stale_question(s) { invalidate_question(mut s); return }
     if !current_answer(s, c) { dismiss(mut s); return }
-    s.show_art = true
+    reveal_start(mut s)
     s.query.preview_value = .None
     s.query.trial = .None
     s.query.generation = s.query.next()

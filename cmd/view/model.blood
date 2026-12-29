@@ -38,8 +38,7 @@ priv fn model_change(mut s: RowView, action: ModelAction) {
     }
     let reset = action == ModelAction.Initial || action == ModelAction.All
     let pick = if action == ModelAction.All { glide.RowPick {} } else { c.pick.clone() }
-    s.show_art = true
-    s.page_down = .None
+    reveal_start(mut s)
     if !reset && value == m.current {
         s.problem = ""
         s.notice = "At the limit. ${model_context(c)}"
@@ -73,13 +72,13 @@ priv fn model_keys(mut v: ui.View<Msg>) {
     v.on_key(.End, ui.Mods {}, .Model(.Last))
 }
 
-priv fn model_nav(mut v: ui.View<Msg>, c: glide.Composition, width: f32, night: bool, wide: bool) {
+priv fn model_nav(mut v: ui.View<Msg>, c: glide.Composition, width: f32, night: bool, wide: bool, preview: bool) {
     let .Some(m) = c.sample else { return }
     let .Some(g) = m.driver.grid else { return }
     let suffix = if g.step.unit == "" { "" } else { " ${g.step.unit}" }
     let value = "${glide.number_text(m.current)}$suffix"
     let step = "${glide.number_text(g.step.value)}$suffix"
-    let label_text = model_context(c)
+    let label_text = if preview { "Adjust the start and end the preview. ${model_context(c)}" } else { model_context(c) }
     let now = "${m.driver.name} = $value"
     if v.measure_text(now, font_of(17.0, true)) > width - 380.0 { now = "Input · $value" }
     let short = if v.measure_text(value, font_of(14.0, true)) > width - 210.0 { glide.number_text(m.current) } else { value.clone() }

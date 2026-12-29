@@ -103,7 +103,7 @@ A [model](models.md) names one input and its exact step. Each action evaluates o
 | Home or End with either step button focused | Request the first or last value. |
 | Reset input | Restore the declared input. Leave any selected record in place. |
 | Reset in the row controls | Restore the declared record. Keep the current input. |
-| Escape | Restore both declarations. |
+| Escape | Return from a preview, stop a search or close its answer. With no comparison active, restore both declarations. |
 
 For the [crank](../examples/composition/crank.glide), the source opens at 90°. A temporary input of 37° starts there, with the declared 90° still available through Reset input. Change the theme to see the semantic colours on the other ground.
 

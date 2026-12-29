@@ -22,7 +22,7 @@ test "when Stop disappears only its own focus moves to the active goal" {
         let _ = scene.step(s, mut shell, ui.OutlineText {})
         assert question_test_table(s) is .Some(a) && a.nearest == [38000i64]
         assert scene.control(cancel) is .None
-        assert scene.focused() == (if stop { panel.child("goals").child("all") } else { other })
+        assert scene.focused() == (if stop { panel.child("goals ${s.query.generation}").child("all") } else { other })
     }
 }
 
@@ -35,7 +35,7 @@ test "paging a comparison leaves a keyboard target on screen" {
     let _ = scene.step(s, mut shell, ui.OutlineText {})
     let root = ui.key("root")
     let scroll = root.child("scroll")
-    let goal = scroll.child("question").child("goals").child("change")
+    let goal = scroll.child("question").child("goals ${s.query.generation}").child("change")
     let more = root.child("model").child("higher")
     // complete_query has not yet had the post-input turn that reveals its answer.
     Desktop.after_input(mut s, mut scene, false)
@@ -79,7 +79,7 @@ test "Return and repeated Escape from the same preview restore its start only on
         ui.dispatch(mut scene, mut s, .ReturnTo { generation: old })
         Desktop.after_input(mut s, mut scene, false)
         let _ = scene.step(s, mut shell, ui.OutlineText {})
-        assert scene.focused() == panel.child("goals").child("all") && scene.focus_visible()
+        assert scene.focused() == panel.child("goals ${s.query.generation}").child("all") && scene.focus_visible()
         assert s.query.generation == old + 1 && s.notice.contains("Returned")
         assert question_test_table(s) is .Some(a) && a.current == 45000 && a.nearest == [38000i64]
 
@@ -245,12 +245,12 @@ test "a page key from the preview cannot hide the goal after Escape" {
         let shell = ui.FakeShell {}
         let _ = scene.step(s, mut shell, ui.OutlineText {})
         let scroll = ui.key("root").child("scroll")
-        let goal = scroll.child("question").child("goals").child("all")
         if page { scene.input(mut s, .Key { key: .PageDown }) }
         scene.input(mut s, .Key { key: .Escape })
         for _ in 0..2 {
             Desktop.after_input(mut s, mut scene, false)
             let _ = scene.step(s, mut shell, ui.OutlineText {})
+            let goal = scroll.child("question").child("goals ${s.query.generation}").child("all")
             assert scene.scroll_of(scroll) == 0.0 && scene.focused() == goal
         }
         assert s.query.trial is .None && s.o.caption() == "Ribbon at 45 m."
@@ -266,7 +266,7 @@ test "a goal press on one record cannot start a search on the next record" {
     scene.prefer(.Instant)
     let shell = ui.FakeShell {}
     let _ = scene.step(s, mut shell, ui.OutlineText {})
-    let goals = ui.key("root").child("scroll").child("question").child("goals")
+    let goals = ui.key("root").child("scroll").child("question").child("goals ${s.query.generation}")
     let .Some(r) = scene.rect_of(goals.child("all")) else { assert false; return }
     let x = r.x + r.w * 0.5
     let y = r.y + r.h * 0.5
@@ -278,4 +278,32 @@ test "a goal press on one record cannot start a search on the next record" {
     row_event(mut s, mut scene, mut shell, .Down { x, y })
     row_event(mut s, mut scene, mut shell, .Up { x, y })
     assert s.query.goal == .Some(glide.Goal.All) && s.query.pending is .Some(_)
+}
+
+test "completing a search preserves keyboard focus but never a held press" {
+    for held in [true, false] {
+        let s = question_state(question_demo())
+        ask(mut s, .All, s.query.generation)
+        for _ in 0..8 { continue_question(mut s, false) }
+        let scene = ui.Scene.new<Msg>(320.0, 560.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let q = ui.key("root").child("scroll").child("question")
+        let other = q.child("goals ${s.query.generation}").child("none")
+        let .Some(r) = scene.rect_of(other) else { assert false; return }
+        let x = r.x + r.w * 0.5
+        let y = r.y + r.h * 0.5
+        if held { scene.input(mut s, .Down { x, y }) }
+        else { assert scene.eph.focus_to(other) }
+        for _ in 0..2 {
+            Desktop.after_input(mut s, mut scene, false)
+            let _ = scene.step(s, mut shell, ui.OutlineText {})
+        }
+        assert scene.control(other) is .None
+        if held { row_event(mut s, mut scene, mut shell, .Up { x, y }) }
+        else { assert scene.focused() == q.child("goals ${s.query.generation}").child("none") }
+        assert s.query.goal == .Some(glide.Goal.All) && s.query.pending is .None
+        assert question_test_table(s) is .Some(a) && a.nearest == [38000i64]
+    }
 }

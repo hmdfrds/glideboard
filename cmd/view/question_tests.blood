@@ -320,7 +320,7 @@ test "keyboard comparison reveals a tied preview and Escape restores the origina
         let shell = ui.FakeShell {}
         let _ = scene.step(s, mut shell, ui.OutlineText {})
         let q = ui.key("root").child("scroll").child("question")
-        let change = q.child("goals").child("change")
+        let change = q.child("goals ${s.query.generation}").child("change")
         for _ in 0..16 {
             if scene.focused() == change { break }
             row_event(mut s, mut scene, mut shell, .Key { key: .Tab })
@@ -362,6 +362,7 @@ test "keyboard comparison reveals a tied preview and Escape restores the origina
         Desktop.after_input(mut s, mut scene, false)
         let _ = scene.step(s, mut shell, ui.OutlineText {})
         assert s.query.trial is .None && s.o.caption() == "Ribbon at 42 m." && s.notice.contains("Returned")
+        change = q.child("goals ${s.query.generation}").child("change")
         assert scene.focused() == change && scene.control(change) is .Some(_)
         let other = tries.child("try ${s.query.generation} 38000")
         for _ in 0..6 {
@@ -373,7 +374,7 @@ test "keyboard comparison reveals a tied preview and Escape restores the origina
         assert s.query.trial is .Some(preview) && preview.caption() == "Ribbon at 38 m."
         assert scene.focused() == q.child("return ${s.query.generation}")
         row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
-        assert s.query.trial is .None && scene.focused() == change
+        assert s.query.trial is .None && scene.focused() == q.child("goals ${s.query.generation}").child("change")
         assert question_test_table(s) is .Some(again) && again.nearest == [38000i64, 46000]
         assert s.source == question_demo()
     }
@@ -419,7 +420,7 @@ test "Return and Escape restore the sampled start and focus the requested goal" 
         assert scene.focused() == back && scene.a11y.speak(back).contains("45 m")
         if guarantee { row_event(mut s, mut scene, mut shell, .Key { key: .Escape }) }
         else { row_event(mut s, mut scene, mut shell, .Key { key: .Enter }) }
-        assert scene.focused() == q.child("goals").child(glide.goal_name(goal)) && scene.focus_visible()
+        assert scene.focused() == q.child("goals ${s.query.generation}").child(glide.goal_name(goal)) && scene.focus_visible()
         assert scene.rect_of(hint) is .None && s.query.trial is .None && s.query.goal == .Some(goal)
         assert s.o.caption() == "Ribbon at 45 m." && s.notice.contains("Some values qualify.") && s.source == src
         assert question_reading(scene, "preview") == ""
