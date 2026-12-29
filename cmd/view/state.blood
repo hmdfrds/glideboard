@@ -199,8 +199,8 @@ impl Desktop for State {
     fn announcement(s: State) -> str {
         if s.drag is .Some(_) { "" } else { s.notice.clone() }
     }
-    fn after_input(mut s: State, mut scene: ui.Scene<Msg>, interrupted: bool) {
-        if interrupted { interrupt(mut s, mut scene) }
+    fn after_input(mut s: State, mut scene: ui.Scene<Msg>, turn: InputTurn) {
+        if turn != InputTurn.Ordinary { interrupt(mut s, mut scene) }
         apply_scroll(mut s, mut scene)
     }
 }

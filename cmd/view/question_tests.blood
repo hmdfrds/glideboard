@@ -247,11 +247,11 @@ test "the same class can hide changed bounds before, during or after a question"
     s.source = moved.clone()
     assert question_test_table(s) is .None
     assert !Desktop.can_capture(s, scene) && Desktop.announcement(s) == QUESTION_STALE
-    Desktop.after_input(mut s, mut scene, false)
+    Desktop.after_input(mut s, mut scene, .Ordinary)
     assert s.query.answer is .None && s.query.trial is .None && s.notice == QUESTION_STALE
     assert s.query.request is .None && s.query.message == QUESTION_STALE
     let late = s.query.generation
-    Desktop.after_input(mut s, mut scene, false)
+    Desktop.after_input(mut s, mut scene, .Ordinary)
     assert s.query.generation == late
 }
 
@@ -329,7 +329,7 @@ test "keyboard comparison reveals a tied preview and Escape restores the origina
         row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
         assert s.query.pending is .Some(_) && !Desktop.can_capture(s, scene)
         for _ in 0..10 {
-            Desktop.after_input(mut s, mut scene, false)
+            Desktop.after_input(mut s, mut scene, .Ordinary)
             let _ = scene.step(s, mut shell, ui.OutlineText {})
         }
         assert question_test_table(s) is .Some(a) && a.nearest == [38000i64, 46000]
@@ -362,7 +362,7 @@ test "keyboard comparison reveals a tied preview and Escape restores the origina
         assert return_box.y >= scrolled.y && return_box.y + return_box.h <= scrolled.y + scrolled.h
         // Both keys came from one drawn preview. Only the first may restore it.
         for _ in 0..2 { scene.input(mut s, .Key { key: .Escape }) }
-        Desktop.after_input(mut s, mut scene, false)
+        Desktop.after_input(mut s, mut scene, .Ordinary)
         let _ = scene.step(s, mut shell, ui.OutlineText {})
         assert s.query.trial is .None && s.o.caption() == "Ribbon at 42 m." && s.notice.contains("Returned")
         change = q.child("goals ${s.query.generation}").child("change")

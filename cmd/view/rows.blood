@@ -228,9 +228,10 @@ impl Desktop for RowView {
         if invalid_answer(s) { return false }
         s.problem == "" && (s.prints is .None || scene.rect_of(ui.key("root").child("scroll").child("prints")) is .Some(_))
     }
-    fn after_input(mut s: RowView, mut scene: ui.Scene<Msg>, interrupted: bool) {
+    fn after_input(mut s: RowView, mut scene: ui.Scene<Msg>, turn: InputTurn) {
         // Keep keyboard focus on resize. Cancel a press made in the old coordinates.
-        if interrupted && scene.pressed() != ui.Id.none() { scene.input(mut s, .Cancel) }
+        let interrupted = turn != InputTurn.Ordinary
+        if turn == InputTurn.Resize && scene.pressed() != ui.Id.none() { scene.input(mut s, .Cancel) }
         if stale_question(s) {
             if s.query.message != QUESTION_STALE {
                 invalidate_question(mut s)
@@ -272,7 +273,7 @@ impl Desktop for RowView {
             dismiss(mut s)
             scene.invalidate()
         }
-        if interrupted || (searching && s.query.pending is .None) { remember_record(mut s, scene) }
+        if turn == InputTurn.Resize || (searching && s.query.pending is .None) { remember_record(mut s, scene) }
         let .Some(scroll) = s.scroll.take() else { return }
         if scroll is .Start {
             let id = ui.key("root").child("scroll")

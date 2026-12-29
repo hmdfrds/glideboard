@@ -93,13 +93,17 @@ priv fn arguments(words: Vec<str>) -> Option<Launch> {
     .Some(out)
 }
 
+// Both interruptions cancel a search. Only a resize can move a completed reading.
+@derive(Copy, Eq)
+priv enum InputTurn { Ordinary, Blur, Resize }
+
 /// Share only window operations. A table never constructs an editable snapshot.
 priv trait Desktop {
     fn can_capture(s: Self, scene: ui.Scene<Msg>) -> bool
     fn night(s: Self) -> bool
     fn announcement(s: Self) -> str
     fn after_layout(mut s: Self, mut scene: ui.Scene<Msg>) -> bool
-    fn after_input(mut s: Self, mut scene: ui.Scene<Msg>, interrupted: bool)
+    fn after_input(mut s: Self, mut scene: ui.Scene<Msg>, turn: InputTurn)
 }
 
 priv fn chrome<A: Desktop>(s: A) -> ui.tokens.Theme { if Desktop.night(s) { .Dark } else { .Light } }
@@ -158,8 +162,10 @@ priv fn display<A: ui.App<Msg> + Desktop>(mut s: A, launch: Launch) -> u8 needs 
         }
         events[0].kind = 0
         if !window.poll_inputs(16, mut events, mut scene, mut s, ui.OutlineText {}) { break }
-        let interrupted = events[0].kind == ui.engine.EV_BLUR || events[0].kind == ui.engine.EV_RESIZE
-        Desktop.after_input(mut s, mut scene, interrupted)
+        let turn = if events[0].kind == ui.engine.EV_RESIZE { InputTurn.Resize }
+            else if events[0].kind == ui.engine.EV_BLUR { InputTurn.Blur }
+            else { InputTurn.Ordinary }
+        Desktop.after_input(mut s, mut scene, turn)
     }
     0
 }
