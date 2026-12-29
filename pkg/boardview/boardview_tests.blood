@@ -6,11 +6,11 @@ test "a remark in code is grey, in the signs of most languages, and what only lo
     for (line, want) in [("a(); // why", "// why"), ("/* why", "/* why"), (" * why", "* why"), ("# why", "# why"), ("port: 80 # why", "# why"), ("a * b", ""), ("a#b", ""), ("C# code", ""), ("*p = 1", ""), (" */", "*/"), ("#login", ""), ("a / b", ""), ("x = \"# no\"", ""), ("#!/bin/sh", "#!/bin/sh")] { std.test.assert_eq_str(line, std.text.join([w.0.clone() for w in code_words(line, t) if w.1 == t.quiet], "|"), want) }
 }
 
-struct Room { s: State, live: bool = true, w: f32 = 1000.0, h: f32 = 700.0, outs: Vec<Out> = [], held: Held = Held {} }
+struct Room { s: State, doc: str = "root", live: bool = true, w: f32 = 1000.0, h: f32 = 700.0, outs: Vec<Out> = [], held: Held = Held {} }
 
 impl ui.App<Msg> for Room {
     fn draw(r: Room, mut v: ui.View<Msg>) {
-        v.col("root", ui.Box { h: .Fill }) { mut v => if r.live { large(mut v, r.s, r.w, r.h, r.held) } else { small(mut v, r.s, r.w, r.h, r.held) } }
+        v.col(r.doc, ui.Box { h: .Fill }) { mut v => if r.live { large(mut v, r.s, r.w, r.h, r.held) } else { small(mut v, r.s, r.w, r.h, r.held) } }
     }
     fn on(mut r: Room, msg: Msg, mut cmds: ui.Cmds<Msg>) { if r.s.on(msg.clone()) is .Some(o) { r.outs.push(o.clone()) } }
 }
@@ -279,7 +279,7 @@ priv fn with_inner() -> Trial {
 }
 
 /// The middle of a box, in the window.
-priv fn middle_of(mut d: Trial, id: str) -> (f32, f32) {
+fn middle_of(mut d: Trial, id: str) -> (f32, f32) {
     let p = d.s.s.plan(mut d.scene.slab.v, 0, d.s.held)
     let ix = p.scene.nodes.find_index(|n| n.id == id) ?? 0
     let (w, h) = (d.s.w, d.s.h - BAR)

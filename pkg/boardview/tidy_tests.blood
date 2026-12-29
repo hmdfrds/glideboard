@@ -17,3 +17,18 @@ test "Tidy up is offered for a place that it can take away, also after a change 
         assert offers(d)
     }
 }
+
+/// Looking up the name would go to the first `late`. There the card takes its words from the base, so the next name would change all scenes.
+test "Tidy up stays in the scene that is looked at, also when another one has its name" {
+    for first in ["early", "late"] {
+        let text = "a: Oak\na.left: 5\nsteps: { ${first}: {}; late: { a: Oak } }"
+        let tidied = text.replace("a.left: 5\n", "")
+        let s = State.of(text)
+        assert s.on(.Scene(2)) is .None
+        s.at = "a"
+        assert s.on(.Tidy) is .Some(.Write(_)) && s.scene == 2 && !s.placed
+        std.test.assert_eq_str("tidied", s.text, tidied)
+        assert (s.on(.Name { words: "Pine" }) is .Some(.Write(_))) == (first == "early")
+        std.test.assert_eq_str("named", s.text, if first == "early" { tidied.replace("late: { a: Oak }", "late: { a: Oak; a.label: Pine }") } else { tidied })
+    }
+}

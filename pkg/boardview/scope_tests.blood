@@ -120,7 +120,8 @@ test "a name that comes as a whole is taken as it is, or refused and nothing is 
 priv fn Trial.into_name(mut d: Trial) {
     pull(mut d, "a", 1.0)
     assert d.s.s.at == "a" && d.s.outs.len() == 0
-    d.give(.Focus { id: board_id().child("bar").child("name") })
+    let id = d.name_field()
+    d.give(.Focus { id })
     d.key(.End)
 }
 
