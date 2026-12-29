@@ -7,7 +7,7 @@ from xml.etree import ElementTree as ET
 from check_art_svg import NS, page
 from check_choices import check_table as check_records
 from check_conditions import span
-from check_questions import check_table, expected
+from check_questions import check_table, expected, reject
 from check_sampling import trace
 from .readings import CLASSES, replace
 
@@ -32,6 +32,13 @@ def refusal(run, data, code, *args):
     return issue
 
 
+def pointer(frame, x):
+    foot, = (a for a in frame["anchors"] if a["path"] == "needle.foot")
+    assert foot["position"] == dict(x=x, y=106)
+    tips = [m["b"] for m in frame["marks"] if m["path"] in ("needle.left", "needle.right")]
+    assert tips == [foot["position"]] * 2, "strip pointer misses the foot"
+
+
 def strip(run, data, words, key, value, x, answer):
     args = ("--pick", "record", key, "--sample", "seam", str(value))
     r = run.inspect(data, *args)
@@ -50,11 +57,11 @@ def strip(run, data, words, key, value, x, answer):
     for c, word in zip(cells, parts[1:]):
         name = c["column"]
         assert word["cell"] == q[name]["cell"] == dict(key=key, column=name, span=c["span"])
+        assert all(q[name][field] == c[field] for field in ("kind", "unit", "value")), "wrong bound"
     terms = trace(data, r)
     assert terms["seam"]["value"] == value and terms["x"]["value"] == x
     frame, = r["frames"]
-    foot, = (a for a in frame["anchors"] if a["path"] == "needle.foot")
-    assert foot["position"] == dict(x=x, y=106)
+    pointer(frame, x)
     labels = [(m["text"], m["at"]["x"]) for m in frame["marks"] if m["kind"] == "text"]
     assert labels == [("38", 36), ("42", 132), ("47", 252)]
 
@@ -82,6 +89,11 @@ def check_strip(run):
     wrong = replace(original, b"stitch() at (x,0)", b"stitch() at (seam,0)")
     failure = refusal(run, wrong, "formula_unit")
     assert failure["span"] == span(wrong, "seam", wrong.index(b"needle ="))
+    # The anchor stays at 42 while both lines point at 43.
+    tip = b"(0,106) stroke ink"
+    assert original.count(tip) == 2
+    moved = original.replace(tip, b"(24,106) stroke ink")
+    reject("strip pointer misses the foot", pointer, run.inspect(moved)["frames"][0], 132)
     for data, words in ((original, EN), (replace(original, EN.encode(), MS.encode()), MS)):
         for value, x, answer in ((38, 36, "all"), (42, 132, "some"), (46, 228, "some"), (47, 252, "none")):
             strip(run, data, words, "full", value, x, answer)

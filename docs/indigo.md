@@ -59,6 +59,8 @@ glide inspect tools/indigo/strip.glide --pick record full --sample seam 42 --com
 
 Both drawings use the physical seam in the caption and comparison. Their positions differ because the rulers differ.
 
+The flowered cloth is the working example because it labels all ten seams. The strip labels only three. We keep it as an independent check on the placement rule. For example, an anchor at 42 can still have a pointer drawn at 43. Check the pointer itself as well as its anchor. Revisit which drawing to teach first if readers mistake the flowers for measurements or struggle to follow the ten ticks.
+
 ## Read the cloth in Malay
 
 In a copy of the flowered cloth, replace only the last line. The three references keep their order and units.

@@ -7,9 +7,10 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from check_print_view import EXAMPLES, Run
-from indigo.captions import check_captions
+from check_questions import reject
+from indigo.captions import check_captions, check_endpoint
 from indigo.pixels import pixels, reject_changes
-from indigo.print import plain, printed
+from indigo.print import fixed_inks, plain, printed
 from indigo.readings import EN, INKS, MS, GREY, edition, replace
 from indigo.strip import check_strip
 from indigo.trace import check_inputs, comparison, traced
@@ -61,10 +62,20 @@ def languages(run, data, width, theme):
 
 def boundaries(run, data, width, theme):
     shorter = replace(data, b"loom 38 46", b"loom 38 45")
-    report = run.inspect(shorter, *COMPARE)
-    traced(report, shorter, EN, 42, "some", high=45)
+    restored = replace(data, b"faded _ 46", b"faded 38 45")
+    args = ("--pick", "reading", "faded", *COMPARE)
+    report = run.inspect(restored, *args)
+    traced(report, restored, EN, 42, "some", "faded", high=45)
     comparison(report, 42, "change", [38, 46], ["all"] + ["some"] * 7 + ["none", "none"])
-    count = printed(run.render(shorter, COMPARE, width, theme), report, INKS, theme, width, tie=True)
+    count = printed(run.render(restored, args, width, theme), report, INKS, theme, width, tie=True)
+
+    # The nearest seam is unchanged but 47 is no longer a matching row.
+    grey = edition(data, MS, GREY)
+    args = ("--compare", "reach", "all")
+    report = run.inspect(grey, *args)
+    traced(report, grey, MS, 42, "some")
+    comparison(report, 42, "all", [38])
+    count += printed(run.render(grey, args, width, theme), report, GREY, theme, width, guarantee=True)
 
     # Hold the seam fixed and change the evidence. The stitch must stay put
     # when the conclusion changes or when an observation is missing.
@@ -76,7 +87,9 @@ def boundaries(run, data, width, theme):
         report = run.inspect(source, *args)
         traced(report, source, EN, value, answer, key, high, low, temporary=value == 46)
         plain(run.render(source, args, width, theme), report, INKS, theme, width)
-        run.picture(source, args, width, theme, value)
+        tile = run.picture(source, args, width, theme, value)
+        if value == 46:
+            check_endpoint(run, source, width, theme, high, tile)
     return count
 
 
@@ -86,15 +99,18 @@ def check(run):
     check_strip(run)
     check_inputs(run, data)
     reject_changes(run, data)
+    # A theme colour in the flowers escapes even if all six swatches are grey.
+    tint = replace(edition(data, MS, GREY), b"stroke midnight width 57", b"stroke teal width 57")
+    reject("unexpected cloth ink", fixed_inks, run.inspect(tint), GREY)
     rejected = 0
     for width in (320, 960):
         for theme in ("light", "dark"):
             rejected += languages(run, data, width, theme)
-        rejected += boundaries(run, data, width, "light" if width == 320 else "dark")
+        rejected += boundaries(run, data, width, "dark" if width == 320 else "light")
 
     assert path.read_bytes() == data
-    assert rejected == 112, rejected
-    assert run.commands == {"inspect": 111, "render": 30, "viewer": 66}, run.commands
+    assert rejected == 224, rejected
+    assert run.commands == {"inspect": 115, "render": 32, "viewer": 73}, run.commands
     print(f"PASS  {run.calls} commands, two seam drawings, three editions and {rejected} altered prints.")
 
 

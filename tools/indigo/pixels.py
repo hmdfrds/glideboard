@@ -4,7 +4,7 @@ from check_print_view import Probe, close, rgb
 from check_question_view import ribbon_x
 from check_questions import reject
 from check_rows_view import rgb_rows
-from indigo.readings import GREY, KEY, MS, edition, replace
+from .readings import GREY, KEY, MS, edition, replace
 
 
 def _dot(p, value, inks):
@@ -86,11 +86,12 @@ def _digits(p, reference):
 
 
 def reject_changes(run, data):
-    """Ten grey captures. Every damaged source must render before its pixels fail."""
+    """Every damaged source must render before its pixels fail."""
     grey = edition(data, MS, GREY)
     marker = b"  marker = stitches() at (seamX,0)"
     nl = b"\r\n" if b"\r\n" in grey else b"\n"
     stale = replace(grey, marker, b"  stale = circle (265,202) radius 4 fill madder" + nl + marker)
+    label = b'label46 = text "46" at tick46.centre offset (0,30) size 16 fill midnight'
 
     def picture(source, width=960):
         png = run.capture(source, "--question", "reach", "change", width=width, height=1600)
@@ -99,6 +100,7 @@ def reject_changes(run, data):
     def pair(width):
         clean = picture(grey, width)
         reject("extra seam dot alongside 42 cm", picture, stale, width)
+        reject("missing printed number 46", picture, replace(grey, label, b""), width)
         return clean
 
     pair(320)
@@ -108,8 +110,6 @@ def reject_changes(run, data):
     stitch = b"e = line (0,103) (0,113) stroke linen width 4.5"
     reject("missing stitch at 42 cm, y=108", picture, replace(grey, stitch, b""))
 
-    label = b'label46 = text "46" at tick46.centre offset (0,30) size 16 fill midnight'
-    reject("missing printed number 46", picture, replace(grey, label, b""))
     moved = replace(grey, label, label.replace(b"(0,30)", b"(4,30)"))
     reject("displaced printed number 46", picture, moved)
     direct = replace(grey, b"tick46.centre offset (0,30)", b"(265,232)")

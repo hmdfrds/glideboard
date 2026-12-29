@@ -5,7 +5,7 @@ from check_print_view import close, rgb
 from check_questions import reject
 
 from .pixels import pixels
-from .readings import EN, GREY, INKS, MS, edition, prepared
+from .readings import EN, GREY, INKS, MS, edition, prepared, replace
 
 
 def _caption(tile, width, theme):
@@ -37,10 +37,11 @@ def check_captions(run, data, width, theme, english, malay, grey):
         image = run.capture(source, "--question", "reach", "change", width=width, height=1600, theme=theme)
         return pixels(image, width, 42, inks)
 
-    masks = []
+    masks, references = [], []
     for tile, caption, inks in ((english, EN, INKS), (malay, MS, INKS), (grey, MS, GREY)):
         reference = literal(caption, inks, 42)
         _match(tile.rows, reference.rows)
+        references.append(reference.rows)
         mask = _caption(tile, width, theme)
         masks.append(mask)
 
@@ -65,6 +66,25 @@ def check_captions(run, data, width, theme, english, malay, grey):
         cropped[cut:end] = [tile.rows[end - 1]] * (end - cut)
         reject("native caption differs from literal reading", _match, cropped, reference.rows)
 
+    reject("native caption differs from literal reading", _match, english.rows, references[1])
+    reject("native caption differs from literal reading", _match, malay.rows, references[0])
     en, ms, neutral = masks
     assert len(en ^ ms) > min(len(en), len(ms)) // 10, "unchanged caption language"
     assert ms == neutral, "grey cloth changed the caption"
+
+
+def check_endpoint(run, data, width, theme, high, tile):
+    """Keep the seam at 46. Spell out the caption and the two limits independently."""
+    words = replace(data, EN.encode(), prepared(EN, 46, high=high).encode())
+
+    def literal(upper):
+        source = replace(words, b"reading.low .. reading.high", f"38 cm .. {upper} cm".encode())
+        image = run.capture(source, "--sample", "seam", "46", width=width, height=1600, theme=theme)
+        return pixels(image, width, 46, INKS)
+
+    _match(tile.rows, literal(high).rows)
+    if high == 45:
+        # Leave the new caption and the table in place. Only the classification
+        # reads the old upper bound, so even a perfect caption cannot pass this.
+        stale = literal(46)
+        assert tile.rows != stale.rows, "missing change to the Start reading"
