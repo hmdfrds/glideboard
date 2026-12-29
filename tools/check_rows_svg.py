@@ -354,6 +354,11 @@ def verify(program, folder):
         frames = [g for g in page(data, 960, "dark").findall(NS + "g") if g.find(NS + "defs") is not None]
         assert transform(frames[1], "translate", 2)[1] > transform(frames[0], "translate", 2)[1] + 400
         check_ends(frames[1], json.loads(run("inspect", slim))["frames"][1], 24, 912)
+    # These ends touch at any width. The plot stays beside the lock and uses the whole column, as it did before.
+    data = run("render", source.replace(b"190..10", b"100..95"), "--width", "960", "--theme", "light")
+    frames = [g for g in page(data, 960, "light").findall(NS + "g") if g.find(NS + "defs") is not None]
+    assert [transform(g, "translate", 2)[0] for g in frames] == [24, 571]
+    assert all(g.find(NS + "text") is None for g in frames)
     # Without room between its ends, or with an end outside, the words stay alone.
     for scale in (b"5..5.001 min to 290..290.001", b"0..6 min to 20..360"):
         data = run("render", source.replace(b"0..5 min to 20..290", scale), "--width", "320", "--theme", "light")

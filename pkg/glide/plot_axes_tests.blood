@@ -125,6 +125,18 @@ test "a plot that would lose its size or its numbers beside a drawing stands bel
     // Beside the lock these ends are 44 apart and need 47. The full width gives them 98.
     let close = observe(lock_data().replace("20..290", "100..140"), follow("wait"))
     assert close.ok() && row_split(close, 912, 24) is .None
+    let turned = close.clone()
+    turned.frames = [close.frames[1].clone(), close.frames[0].clone()]
+    assert row_split(turned, 912, 24) is .None
     let .Some(page) = rows_svg(close, false, 960) else { assert false; return }
     assert page.contains(">0 min</text>") && page.contains(">5 min</text>")
+}
+
+test "a plot that can never have its numbers keeps its old place beside a drawing" {
+    // At the largest scale of 540 / 220 these ends are 14.7 apart and need 16.
+    let flat = observe(lock_data().replace("190..10", "190..184"), follow("wait"))
+    assert flat.ok() && row_split(flat, 912, 24) is .Some(523)
+    // The ends of 190..181 are 22 apart there. A host with 352 of height gets only 14.4.
+    let low = observe(lock_data().replace("190..10", "190..181"), follow("wait"))
+    assert low.ok() && row_split(low, 912, 24) is .None && row_split(low, 912, 24, 352) is .Some(523)
 }

@@ -90,11 +90,8 @@ pub fn plot_axes(frame: RowDrawing, width: u64, height: u64) -> Option<PlotAxes>
 
 priv fn beside(width: u64) -> f64 { 0.0 - AXIS_GAP.to_f64() - width.to_f64() * 0.5 }
 
-/// True as well for a drawing that never has numbers.
-priv fn numbers_fit(frame: RowDrawing, column: u64) -> bool {
-    axis_bands(frame) is .None || plot_axes(frame, column, ART_HEIGHT) is .Some(_)
-}
-
-priv fn bands_width(frame: RowDrawing) -> u64 {
+/// No bands for numbers that cannot appear even with the whole width.
+priv fn bands_width(frame: RowDrawing, width: u64, ceiling: u64) -> u64 {
+    if plot_axes(frame, width, ceiling) is .None { return 0 }
     if axis_bands(frame) is .Some(bands) { bands.left + bands.right } else { 0u64 }
 }

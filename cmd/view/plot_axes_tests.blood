@@ -54,6 +54,32 @@ test "a number wider than its estimate or without a measure does not fit" {
     assert !end_fits(0.0, 43) && !end_fits(std.f32.NAN, 43)
 }
 
+test "a wider font or a mark that only the larger plot can show leaves the numbers out" {
+    for fault in ["", "font", "mark"] {
+        let source = pond_source()
+        let o = glide.observe(source, glide.RowPick {})
+        assert o.ok()
+        if fault == "mark" {
+            // Without bands the two ends are one step of f32 apart. The smaller plot
+            // starts at x = 55, where the steps are 4 times as long, and both ends meet.
+            let a = glide.Position { x: 0.4, y: 50.0 }
+            let b = glide.Position { x: 0.4000007, y: 50.0 }
+            let span = o.frames[0].span
+            o.frames[0].marks.push(glide.Occurrence { name: "hair", span, geometry: .Line { a, b, ink: "ink", width: 1.0 } })
+        }
+        let text = if fault == "font" { ui.OutlineText { advance: 14.0 } } else { ui.OutlineText {} }
+        let s = RowView { source, o, theme: "light", hint: .None }
+        let scene = ui.Scene.new<Msg>(320.0, 720.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, text)
+        let frame = ui.key("root").child("scroll").child("figure").child("frame 0")
+        // A refused drawing has no "frame 0". The plot must stay in all three cases.
+        assert scene.rect_of(frame) is .Some(_)
+        assert (scene.rect_of(frame.child("axis").index(0)) is .Some(_)) == (fault == "")
+    }
+}
+
 test "a plot whose ends collide keeps its canvas and its words" {
     let source = pond_source().replace("0..5 min to 10..90", "0..5 min to 10..10.001")
     let o = glide.observe(source, glide.RowPick {})

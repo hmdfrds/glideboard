@@ -148,7 +148,7 @@ priv fn data_key(mut v: ui.View<Msg>, o: glide.Observations, width: f32, night: 
 
 priv fn sample_frames(mut v: ui.View<Msg>, o: glide.Observations, night: bool, width: f32, height: f32) {
     // Fit uses a 14-point inset on each side of each native canvas.
-    if glide.row_split(o, (width - 56.0).to_u64(), 12) is .Some(split) {
+    if glide.row_split(o, (width - 56.0).to_u64(), 12, (height - 28.0).to_u64()) is .Some(split) {
         let left = split.to_f32() + 28.0
         // Numbers make the plot's canvas taller. Both drawings start level.
         v.row("pair", ui.Box { w: .Fixed(width), h: .Hug, gap: 12.0, align: .Start }) { mut v =>

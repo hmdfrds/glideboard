@@ -6,7 +6,8 @@ pub const MIN_LABEL_SIZE: u64 = 11
 pub const MAX_LABEL_SIZE: u64 = 128
 pub const MIN_LABEL_CONTRAST: f64 = 4.5
 priv const ART_GAP: u64 = 16
-priv const ART_HEIGHT: u64 = 540
+/// The tallest drawing on a page. A host without a limit of its own uses it too.
+pub const ART_HEIGHT: u64 = 540
 
 @derive(Copy)
 pub struct ArtBox { left: f64, top: f64, width: f64, height: f64 }

@@ -104,6 +104,7 @@ def check(program, shell, work, before):
         else:
             assert not caught and visible_rim(bands)
             # The page gives each number a line of 16 and an estimated width. The real font must stay inside.
+            # Chrome's box also holds the empty ascent and descent of the font, so it may be one higher.
             assert [n[0] for n in numbers] == ["0 min", "5 min", "0 m", "5 m"]
             for text, wide, high in numbers:
                 assert 0 < wide <= NUMBER_WIDTHS[text] and 0 < high <= 17, (text, wide, high)
