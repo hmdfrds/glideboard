@@ -32,3 +32,11 @@ test "Tidy up stays in the scene that is looked at, also when another one has it
         std.test.assert_eq_str("named", s.text, if first == "early" { tidied.replace("late: { a: Oak }", "late: { a: Oak; a.label: Pine }") } else { tidied })
     }
 }
+
+test "Tidy up ends a pull, and letting go afterwards writes nothing" {
+    let s = State.of("a: One\na.left: 40")
+    assert s.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 40.0, top: 0.0, cam: Cam {} }) is .None
+    assert s.on(.Pull { x: 30.0, y: 9.0 }) is .None && s.hand is .Some(_)
+    assert s.on(.Tidy) is .Some(.Write(_)) && s.text == "a: One" && s.hand is .None && s.grab is .None
+    assert s.on(.Drop) is .None && s.text == "a: One"
+}

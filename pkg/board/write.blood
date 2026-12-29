@@ -162,9 +162,6 @@ priv fn remarked(statement: str) -> bool {
 priv fn tidy(text: str) -> Option<str> {
     // Most boards have no place at all, and this is asked for each new text.
     if !text.contains("left") && !text.contains("top") { return .Some(text.clone()) }
-    // The reader takes a mark at the start of the file for a letter of the first name, and other readers do not. Until it knows the mark (#164), a board
-    // that it reads proves nothing here: what it takes for a place can be a column.
-    if text.starts_with("\u{feff}") { return .None }
     let bad: Vec<(u64, str)> = []
     let all = parts(text, mut bad)
     let lines = [l.clone() for l in text.split("\n")]
@@ -176,12 +173,15 @@ priv fn tidy(text: str) -> Option<str> {
     for k in hands {
         let line = lines[all[k].line].clone()
         if !all[k].head.contains(".") || !as_written(line, all[k]) || !alone(all, all[k]) { continue }
-        // A remark behind it, or one that begins in its name: in D2 each bare `#` there does (v0.12.0, d2parser/parse.go:1376-1384), here only one behind a gap.
-        if all[k].head.contains("#") || !ends_after(line, all[k].at) { continue }
+        // Behind it may be a remark.
+        if other_in_d2(all[k].head) || !ends_after(line, all[k].at) { continue }
         if made.contains(all[k].line) && !stands(placed_card(all[k])) { continue }
         gone.push(k)
     }
     if gone.len() == 0 { return .Some(text.clone()) }
+    // The reader takes a mark at the start of the file for a letter of the first name, and other readers do not. Until it knows the mark (#164), a board
+    // that it reads proves nothing here: what it takes for a place can be a column.
+    if text.starts_with("\u{feff}") { return .None }
     let none: Vec<u64> = []
     let want = read_without(text, gone, mut none)
     // First without all of these lines. Then with a name where one of them made a card.
@@ -204,6 +204,13 @@ priv fn tidy(text: str) -> Option<str> {
 
 /// `  tray.pot.left: 5` as `  tray.pot`.
 priv fn only_named(line: str, p: Part) -> str { "${line[0..p.from]}${indent(line[p.from..p.at])}${placed_card(p)}${line[p.at..line.len]}" }
+
+/// Whether a sign in this name is no letter for D2 when it stands outside of quotation marks (v0.12.0, d2parser/parse.go): there a remark (1394-1398),
+/// an arrow (1427-1434), a pattern (1439-1451) or an escape (1482-1513) begins. Here all four are letters, so only here the line is a place.
+priv fn other_in_d2(name: str) -> bool {
+    for sign in ["#", "--", "*", "\\"] { if name.contains(sign) { return true } }
+    false
+}
 
 /// Whether only `;` and white stand in this line from here on.
 priv fn ends_after(line: str, from: u64) -> bool {

@@ -81,7 +81,7 @@ pub fn State.of(text: str) -> State { State { text: text.clone(), board: board.r
 /// The board `now` together with what `was` had and what is gone (board/compare.blood), in the first scene in which something is another one.
 pub fn State.both(was: str, now: str) -> State {
     let b = board.both(board.read(was), board.read(now))
-    State { text: now.clone(), scene: b.scenes.find_index(|z| z.marked()) ?? 0, board: b, compared: true }
+    State { text: now.clone(), scene: b.scenes.find_index(|z| z.marked()) ?? 0, board: b, compared: true, placed: board.placed(now) }
 }
 
 /// Looks at the same scene from the same place as `before`.

@@ -11,7 +11,7 @@ test "what only looks like a place stays" {
     for text in [
         // The words of an arrow, a column, a style, something the reader leaves out, the name of a scene, code and a remark.
         "a -> gate.left: 5\nb <- gate.top: 4\nc -- d.left: 5", "t: {\n  shape: sql_table\n  c.top: 3\n}", "a.style.top: 8\nstyle.left: 1", "vars: {\n  a.left: 5\n}\nb",
-        "x -> y: {\n  z.left: 5\n}", "a\nsteps: {\n  dawn.left: 3\n}", "a: |js\n  a.left: 5\n|", "a\n# a.top: 7", "a.left: wide\nb", ".left: 5\nb", "a -> b.left: 5\nc",
+        "x -> y: {\n  z.left: 5\n}", "a\nsteps: {\n  dawn.left: 3\n}", "a: |js\n  a.left: 5\n|", "a: |js\n  a.left: 5", "a\n# a.top: 7", "a.left: wide\nb", ".left: 5\nb", "a -> b.left: 5\nc",
         // Names in quotation marks belong to #146. Until then such a line stays.
         "\"v1.left\": 5\nb: Two", "\"a: b\".left: 5"
     ] { tidied_to(text, text) }
@@ -24,9 +24,8 @@ test "a place in brackets, beside another statement or before a remark stays" {
     let text = "a: {\r\n  left: 3\r\n}\r\na.left: 1; a.top: 2\r\na.left: 3; # why\r\na.top: 4 # why\r\nsteps: { late: { a.top: 4 } }\r\n"
     tidied_to(text, text)
     tidied_to("${text}a.top: 6;  \r\na.left: 7\r\n", text)
-    // For D2 a remark begins at each bare `#` in a name, also without a gap before it.
-    tidied_to("a# keep.left: 5", "a# keep.left: 5")
-    tidied_to("a # keep.left: 5", "a # keep.left: 5")
+    // In D2 the names of the first four hold a remark, an arrow, a pattern and an escape. The last one is a remark here too.
+    for line in ["a# keep.left: 5", "a--gate.left: 5", "*.left: 5", "a\\.left: 5", "a # keep.left: 5"] { tidied_to(line, line) }
     tidied_to("a: One\na# keep.left: 5\na.left: 2", "a: One\na# keep.left: 5")
     // The place in brackets counts again.
     tidied_to("a { left: 5 }\na.left: 9", "a { left: 5 }")
@@ -60,6 +59,8 @@ test "a place that the scene and all scenes say goes from both, and the ends of 
     tidied_to("a: One\na.left: 5\nsteps: {\n  late: {\n    a.left: 5\n    b\n  }\n}", "a: One\nsteps: {\n  late: {\n    b\n  }\n}")
     tidied_to("a: One\r\na.left: 5\r\nb: Two\r\na.top: 7", "a: One\r\nb: Two")
     tidied_to("a: One\r\na.left: 0\r\n", "a: One\r\n")
+    // Without its closing bracket the first card holds the other one. The place is still one.
+    tidied_to("a: {\nb: Two\nb.left: 5", "a: {\nb: Two")
 }
 
 test "Tidy never brings a byte order mark to the start of the text" {
@@ -75,7 +76,7 @@ test "Tidy never brings a byte order mark to the start of the text" {
 test "a text that begins with a byte order mark is not tidied, and the same text without it is" {
     for (text, want) in [
         ("a.left: 1\r\n# keep\r\na: One", "# keep\r\na: One"),
-        // With the mark the reader sees two cards here, and the column looks like a place (#164).
+        // With the mark the reader sees two cards here, and the column looks like a place (#164). No line of it may go, not even the real place.
         ("t.shape: sql_table\nt: {\n  c.top: 3\n}\na: One\na.top: 1", "t.shape: sql_table\nt: {\n  c.top: 3\n}\na: One")
     ] {
         tidied_to(text, want)
@@ -85,6 +86,6 @@ test "a text that begins with a byte order mark is not tidied, and the same text
     }
     // The first line and the mark in it would go, and nothing that the reader sees would be different.
     for text in ["\u{feff}a.left: 1\r\n# keep\r\n\u{feff}a: One", "\u{feff}a.left: 1\nb: Two\n\u{feff}a: null"] { assert applied(text, [.Tidy]) is .None && !placed(text) }
-    // Without a place there is nothing to refuse.
-    assert applied("\u{feff}a: One", [.Tidy]) == .Some("\u{feff}a: One")
+    // Where no line would go there is nothing to refuse, also when a word has the letters of a place in it.
+    for text in ["\u{feff}a: One", "\u{feff}a: Laptop", "\u{feff}a { left: 5 }"] { assert applied(text, [.Tidy]) == .Some(text.clone()) && !placed(text) }
 }
