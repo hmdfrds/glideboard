@@ -656,7 +656,9 @@ test "a partly scrolled comparison keeps the same nearest choice when a row repl
     let .Some(choice) = scene.rect_of(button) else { assert false; return }
     let .Some(beside) = scene.rect_of(first) else { assert false; return }
     assert choice.x >= beside.x + beside.w && choice.y == beside.y
-    assert choice.y >= after.y && choice.y + choice.h <= after.y + after.h
+    // A jump to the top would leave it visible but lose the reading position.
+    assert choice.y == after.y && choice.y + choice.h <= after.y + after.h
+    assert scene.scroll_of(scroll) == 56.0
     assert scene.focused() == button && scene.control(button) is .Some(_)
     assert !Desktop.after_layout(mut s, mut scene)
     row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
