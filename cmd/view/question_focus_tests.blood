@@ -37,6 +37,9 @@ test "paging a comparison leaves a keyboard target on screen" {
     let scroll = root.child("scroll")
     let goal = scroll.child("question").child("goals").child("change")
     let more = root.child("model").child("higher")
+    // complete_query has not yet had the post-input turn that reveals its answer.
+    Desktop.after_input(mut s, mut scene, false)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
     assert scene.control(goal) is .Some(_) && scene.eph.focus_to(goal)
     assert scene.focused() == goal
     row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
@@ -118,11 +121,16 @@ test "idle, search and message each need their own drawn Escape" {
     assert s.o.pick.key == "park" && s.o.caption() == "Ribbon at 41 m."
 }
 
-test "the narrow header keeps the preview value beside the starting controls" {
+priv fn long_settings() -> str {
     let src = "glide trial 1\nrows sky(lo min, hi min) {\n park 999990.999 999997.999\n}\n"
     src.push("pick view from sky at park\ndrive ribbon = 999994.999 min in 999990.999..999999.999 min step 1 min\n")
     src.push("classify reach = view.lo .. view.hi >= ribbon\nframe 90 70 fill paper {\n")
     src.push(" pin = circle (42,28) radius 6 fill coral\n}\nsay \"Ribbon at {ribbon}.\"")
+    src
+}
+
+test "the narrow header keeps the preview value beside the starting controls" {
+    let src = long_settings()
     let c = glide.sample(src, glide.RowPick {}, .None)
     assert c.ok()
     let s = print_view(src, c, "dark", .None)
@@ -168,9 +176,13 @@ test "a stale Stop or Escape cannot discard the finished comparison before redra
 
 priv fn question_reading(scene: ui.Scene<Msg>, part: str) -> str {
     let panel = ui.key("root").child("scroll").child("question")
+    panel_words(scene, panel.child(part))
+}
+
+priv fn panel_words(scene: ui.Scene<Msg>, group: ui.Id) -> str {
     let value = ""
     for i in 0..128u64 {
-        let path = panel.child(part).child("line $i")
+        let path = group.child("line $i")
         if scene.slab.v.decl.find(path) is .None { break }
         value.push(shown_text(scene, path))
     }
@@ -191,9 +203,79 @@ test "missing evidence and a complete empty result use distinct readings on the 
         assert question_reading(scene, "issue") == "" && s.query.answer is .Some(_)
         assert visit(mut s, "fog")
         complete_query(mut s, .Change)
+        // The test changed the model outside the input handler.
+        scene.invalidate()
         let _ = scene.step(s, mut shell, ui.OutlineText {})
         assert question_reading(scene, "issue").contains("Anendpointismissing.")
         assert question_reading(scene, "summary") == "" && s.query.answer is .None
         assert !Desktop.can_capture(s, scene)
     }
+}
+
+test "both long tied choices fit at 320 points even when stacked" {
+    let src = long_settings()
+    let s = print_view(src, glide.sample(src, glide.RowPick {}, .None), "light", .None)
+    complete_query(mut s, .Change)
+    assert question_test_table(s) is .Some(t) && t.nearest == [999990999i64, 999998999]
+    let scene = ui.Scene.new<Msg>(320.0, 320.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let scroll = ui.key("root").child("scroll")
+    let panel = scroll.child("question")
+    let .Some(view) = scene.rect_of(scroll) else { assert false; return }
+    for value in [999990999i64, 999998999] {
+        let button = panel.child("try ${s.query.generation} $value")
+        let .Some(r) = scene.rect_of(button) else { assert false; return }
+        assert r.y >= view.y && r.y + r.h <= view.y + view.h
+        assert r.x >= view.x && r.x + r.w <= view.x + view.w
+        assert scene.control(button) is .Some(_) && scene.eph.focus_to(button)
+    }
+}
+
+test "a page key from the preview cannot hide the goal after Escape" {
+    for page in [false, true] {
+        let src = question_demo()
+        let c = glide.sample(src, glide.RowPick {}, .Some(glide.Setting { name: "ribbon", value: 45000 }))
+        let s = print_view(src, c, "dark", .None)
+        complete_query(mut s, .All)
+        assert try_nearest(mut s, s.query.generation, 38000)
+        let scene = ui.Scene.new<Msg>(320.0, 560.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let scroll = ui.key("root").child("scroll")
+        let goal = scroll.child("question").child("goals").child("all")
+        if page { scene.input(mut s, .Key { key: .PageDown }) }
+        scene.input(mut s, .Key { key: .Escape })
+        for _ in 0..2 {
+            Desktop.after_input(mut s, mut scene, false)
+            let _ = scene.step(s, mut shell, ui.OutlineText {})
+            assert scene.scroll_of(scroll) == 0.0 && scene.focused() == goal
+        }
+        assert s.query.trial is .None && s.o.caption() == "Ribbon at 45 m."
+        row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+        assert scene.scroll_of(scroll) > 0.0
+    }
+}
+
+test "a goal press on one record cannot start a search on the next record" {
+    let s = question_state(question_demo())
+    assert visit(mut s, "yard")
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let goals = ui.key("root").child("scroll").child("question").child("goals")
+    let .Some(r) = scene.rect_of(goals.child("all")) else { assert false; return }
+    let x = r.x + r.w * 0.5
+    let y = r.y + r.h * 0.5
+    row_event(mut s, mut scene, mut shell, .Down { x, y })
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.o.pick.key == "park" && s.o.caption() == "Ribbon at 41 m."
+    row_event(mut s, mut scene, mut shell, .Up { x, y })
+    assert s.query.goal is .None && s.query.pending is .None && s.query.answer is .None
+    row_event(mut s, mut scene, mut shell, .Down { x, y })
+    row_event(mut s, mut scene, mut shell, .Up { x, y })
+    assert s.query.goal == .Some(glide.Goal.All) && s.query.pending is .Some(_)
 }

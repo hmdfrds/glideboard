@@ -400,6 +400,17 @@ test "Return and Escape restore the sampled start and focus the requested goal" 
         let .Some(r) = scene.rect_of(hint) else { assert false; return }
         assert r.x >= 0.0 && r.x + r.w <= 320.0
         let q = ui.key("root").child("scroll").child("question")
+        let viewport = ui.key("root").child("scroll")
+        let expected = if guarantee { "38m.Allvaluesqualify." } else { "46m.Novaluesqualify." }
+        let sample = if guarantee { "38m·1of10" } else { "46m·9of10" }
+        let caption = if guarantee { "Ribbon at 38 m." } else { "Ribbon at 46 m." }
+        assert question_reading(scene, "original") == "Start·reach·38mto45m·>=45m.Somevaluesqualify."
+        assert question_reading(scene, "preview") == "Preview·reach·38mto45m·>=$expected"
+        assert question_reading(scene, "summary").contains(if guarantee { "Nearest38m·7steps." } else { "Nearest46m·1step." })
+        assert panel_words(scene, viewport.child("caption")) == caption.replace(" ", "")
+        assert panel_words(scene, viewport.child("setting")) == "Preview·Model·ribbon=$sample"
+        let nav = ui.key("root").child("navigation").child("next")
+        assert scene.a11y.speak(nav).contains(caption)
         let back = q.child("return ${s.query.generation}")
         for _ in 0..16 {
             if scene.focused() == back { break }
@@ -411,6 +422,10 @@ test "Return and Escape restore the sampled start and focus the requested goal" 
         assert scene.focused() == q.child("goals").child(glide.goal_name(goal)) && scene.focus_visible()
         assert scene.rect_of(hint) is .None && s.query.trial is .None && s.query.goal == .Some(goal)
         assert s.o.caption() == "Ribbon at 45 m." && s.notice.contains("Some values qualify.") && s.source == src
+        assert question_reading(scene, "preview") == ""
+        assert panel_words(scene, viewport.child("caption")) == "Ribbonat45m."
+        assert panel_words(scene, viewport.child("setting")) == "Model·ribbon=45m·8of10"
+        assert scene.a11y.speak(nav).contains("Ribbon at 45 m.")
     }
 }
 
