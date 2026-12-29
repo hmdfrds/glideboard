@@ -53,15 +53,18 @@ pub struct Board { scenes: Vec<Scene> = [], bad: Vec<(u64, str)> = [] }
 /// `last`: the line it ends in, another than `line` only for a block. `quoted`: the value stood between quotation marks. Then it is always
 /// words, also when they are none or `null`, as in D2 (v0.12.0, d2parser/parse.go, parseValue).
 /// `nth`: its number in the text. `bare`: it is read as if it only named its card (`read_without`).
-struct Part { head: str, value: str, opens: bool, closes: bool, line: u64, last: u64, from: u64, at: u64, block: Vec<str>, tongue: str, quoted: bool = false, nth: u64 = 0, bare: bool = false }
+/// `words`: what a block says when it is written as `label_words` wants it, and `to`: where such a block in one line ends (#163). `doubt`: see `in_doubt`.
+/// `hidden`: for D2 it is a remark or a part of one, see `hide`. `barred`: a `|` begins its value, also when no language, line or end follows it.
+struct Part { head: str, value: str, opens: bool, closes: bool, line: u64, last: u64, from: u64, at: u64, block: Vec<str>, tongue: str, quoted: bool = false, nth: u64 = 0, bare: bool = false, words: Option<str> = .None, to: u64 = 0, doubt: bool = false, hidden: bool = false, barred: bool = false }
 
 /// What the lines inside of a `{` belong to.
 enum Within { Root, Node(u64), Edge(u64), Style, Scenes, Skip }
 
 /// What a change of the text has to know beside the board, and no caller of the package. `hands`: the number of each statement that gives a card a
 /// place (#88). `marked`: the ids of the cards whose own name stands between quotation marks somewhere. `Node.id` leaves out marks that this reader
-/// does not need, but D2 may need them (#146).
-priv struct Notes { hands: Vec<u64> = [], marked: Vec<str> = [] }
+/// does not need, but D2 may need them (#146). `labels`: the number of each statement that gives a card its words as `label`, and the id of that card. Only there a block can be words,
+/// and only `take` knows it. `doubt`: the lines that are reported because nobody can tell where their words end (#163).
+priv struct Notes { hands: Vec<u64> = [], marked: Vec<str> = [], labels: Vec<(u64, str)> = [], doubt: Vec<u64> = [] }
 
 pub fn read(text: str) -> Board {
     let notes = Notes {}
@@ -71,12 +74,19 @@ pub fn read(text: str) -> Board {
 /// The same, with its notes. A statement that is in `out` is read as if it only named its card. So Tidy knows the board that it has to reach, and
 /// what a place is stays with the reader: `a.left: 5` can also be a column or an arrow's words (#88).
 priv fn read_without(text: str, out: Vec<u64>, mut notes: Notes) -> Board {
-    let b = Board { scenes: [Scene { name: "", label: "Now" }] }
+    let bad: Vec<(u64, str)> = []
+    let all = parts(text, mut bad)
+    read_parts(mut all, bad, out, mut notes)
+}
+
+/// The board of the statements that `parts` cut a text into, and `bad`, what it reported there. For `set`, which compares the statements
+/// as well: so each text is cut once (#163). The statements get their numbers here and are otherwise left as they are.
+priv fn read_parts(mut all: Vec<Part>, bad: Vec<(u64, str)>, out: Vec<u64>, mut notes: Notes) -> Board {
+    let b = Board { scenes: [Scene { name: "", label: "Now" }], bad: bad.clone() }
     let stack: Vec<Within> = [.Root]
     // Where a scene ends: how deep the stack was when it began.
     let deep = 0u64
     let title = ""
-    let all = parts(text, mut b.bad)
     for k in 0..all.len() { all[k].nth = k; all[k].bare = out.contains(k) }
     brackets(all, mut b.bad)
     for p in scenes_last(all) {
@@ -106,6 +116,12 @@ priv fn read_without(text: str, out: Vec<u64>, mut notes: Notes) -> Board {
         if p.opens { stack.push(next) }
     }
     if title != "" { b.scenes[0].label = title }
+    for p in all {
+        let why = if p.doubt { "a quotation mark leaves open where these words end" } else if p.words is .None && !p.hidden && named_as_ours(p.tongue) && notes.labels.any(|x| x.0 == p.nth) { "words stand in one line, as in: |glideboard Seed bed |" } else { continue }
+        // The line where a block ends can hold more statements, so it is protected too.
+        // The statements come in the order of their lines, so only the last one noted can be the same.
+        for row in [p.line, p.last] { if notes.doubt.len() == 0 || notes.doubt[notes.doubt.len() - 1] != row { notes.doubt.push(row); b.bad.push((row, why.clone())) } }
+    }
     b.bad.sort_by_key(|x| x.0)
     b
 }
@@ -203,7 +219,7 @@ priv fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>
                 s.nodes[ix].shape = shape_of(p.value)
                 return .Skip
             }
-            "label" => { s.nodes[ix].label = p.value.clone(); s.nodes[ix].said |= LABEL; return .Skip }
+            "label" => { s.nodes[ix].label = p.words.clone() ?? p.value.clone(); s.nodes[ix].said |= LABEL; notes.labels.push((p.nth, s.nodes[ix].id.clone())); return .Skip }
             "icon" => { s.nodes[ix].icon = p.value.clone(); return .Skip }
             "link" => { s.nodes[ix].link = p.value.clone(); return .Skip }
             "left" | "top" => {
@@ -298,13 +314,16 @@ fn arrow_in(head: str) -> bool { outside(head, ["->", "<-", " -- "]) is .Some(_)
 /// cannot disagree about a name. Marks open only where a name begins, as in D2 (v0.12.0, d2parser/parse.go, parseString): at the start, behind a
 /// dot or behind an arrow, so `5" pipe -> 6" can` is an arrow. And only when a second one follows, as `a -> "b` has none. Tests: "names in
 /// quotation marks …" (#146).
-priv fn outside(text: str, signs: Vec<str>) -> Option<(u64, str)> {
+priv fn outside(text: str, signs: Vec<str>) -> Option<(u64, str)> { seen(text, signs, false) }
+
+/// The same walk for this reader and, with `both`, as D2 does it: there a name can stand between apostrophes too. This reader takes those for letters.
+priv fn seen(text: str, signs: Vec<str>, both: bool) -> Option<(u64, str)> {
     let b: [u8] = text
     // Before the first mark every sign counts, and most lines have none (#186). A sign begins with a byte of ASCII, so no cut falls inside of a letter (#144).
     // This walk ends at what it finds. A look for a mark in the whole text would come again for each name of a path in `names`.
     let marks = false
     for at in 0..text.len {
-        if b[at] == '"' { marks = true; break }
+        if b[at] == '"' || both && b[at] == '\'' { marks = true; break }
         for sign in signs {
             let s: [u8] = sign
             if b[at] == s[0] && text[at..text.len].starts_with(sign) { return .Some((at, sign.clone())) }
@@ -316,13 +335,24 @@ priv fn outside(text: str, signs: Vec<str>) -> Option<(u64, str)> {
     let begins = true
     for (at, c) in text.char_indices() {
         if at < to { continue }
-        if begins && b[at] == '"' {
-            let end = try { std.text.find_from(text, "\"", at + 1)? } catch { std.NotFound { .. } => at }
-            if end > at { to = end + 1; begins = false; continue }
+        if begins && (b[at] == '"' || both && b[at] == '\'') {
+            if closed(text, at) is .Some(end) { to = end; begins = false; continue }
         }
         // `at` is where a letter begins. A cut inside of one such as `ö` would stop the program (#144).
         for sign in signs { if text[at..text.len].starts_with(sign) { return .Some((at, sign.clone())) } }
         if !std.text.is_whitespace(c) { begins = b[at] == '.' || at > 0 && (b[at] == '>' && b[at - 1] == '-' || b[at] == '-' && (b[at - 1] == '-' || b[at - 1] == '<')) }
+    }
+    .None
+}
+
+/// Behind the mark that ends the string which begins here. Between apostrophes a doubled one is a letter (v0.12.0, d2parser/parse.go, parseSingleQuotedString).
+priv fn closed(text: str, from: u64) -> Option<u64> {
+    let b: [u8] = text
+    let at = from + 1
+    while at < text.len {
+        if b[at] != b[from] { at += 1; continue }
+        if b[from] == '\'' && at + 1 < text.len && b[at + 1] == '\'' { at += 2; continue }
+        return .Some(at + 1)
     }
     .None
 }
@@ -490,7 +520,11 @@ fn parts(text: str, mut bad: Vec<(u64, str)>) -> Vec<Part> {
         let fence = lines[row][pipe..start].clone()
         let block: Vec<str> = []
         let tongue = ""
+        let words_of: Option<str> = .None
+        let to = lines[line].len
         if one_line(lines[row], start, fence) is .Some(end) {
+            words_of = label_words(lines[row], start, end, fence)
+            to = end + fence.len
             let own = lines[row][start..end].trim().clone()
             let gap = own.find(" ") ?? own.len
             block.push(own[gap..own.len].trim().clone())
@@ -503,10 +537,70 @@ fn parts(text: str, mut bad: Vec<(u64, str)>) -> Vec<Part> {
             if row < lines.len() { from = filled(lines[row], 0) + fence.len } else { bad.push((line, "the block has no \"${fence}\" at its end")) }
         }
         let last = std.num.min(row, lines.len() - 1)
-        all.push(Part { head: trimmed(words[0..words.len - 1].clone()), value: "", opens: false, closes: false, line, last, from: begin, at: lines[line].len, block: unindented(block), tongue })
+        all.push(Part { head: trimmed(words[0..words.len - 1].clone()), value: "", opens: false, closes: false, line, last, from: begin, at: lines[line].len, block: unindented(block), tongue, words: words_of, to, barred: true })
         if row < lines.len() { from = behind(lines[row], row, from, mut all, mut bad) }
     }
+    hide(mut all)
     all
+}
+
+/// Marks each statement and bracket that stands behind a remark of D2 in its line, as `b.label: Bud` in `a: Oak # keep; b.label: Bud`, and each one whose
+/// own name begins a remark, as `C#.label: Bud`. This reader goes on there, as before, and for D2 it is all remark. So an edit there would write over a part of the remark, and words there cannot choose our language
+/// (#163, #180). Nothing is reported: the board reads as it always did. Tests: "a line with something behind a remark …".
+priv fn hide(mut all: Vec<Part>) {
+    let row: Option<u64> = .None
+    for k in 0..all.len() {
+        if row == .Some(all[k].line) || remark_in(all[k].head) is .Some(_) { all[k].hidden = true; all[k].words = .None }
+        if all[k].begins_remark() { row = .Some(all[k].line) }
+    }
+}
+
+/// Where D2 begins a remark in this name or path: at the first `#` outside of its strings (v0.12.0, d2parser/parse.go:1380-1385). A name between apostrophes
+/// is a string too (1259-1261), so `'C#'.left: 5` is no remark.
+priv fn remark_in(head: str) -> Option<u64> {
+    // Asked for each statement, and most have none.
+    if !head.contains("#") { return .None }
+    let (at, _) = seen(head, ["#"], true) ?? return .None
+    .Some(at)
+}
+
+/// Whether D2 may begin a remark in this statement: in a name, also before a block, or in the value as `remarked` says. It asks nothing but the statement, so
+/// no other line changes the answer. In two cases it says yes and D2 may have none there. In the link of a card D2 takes the first `#` of a web address for a
+/// letter (v0.12.0, d2parser/parse.go:1376-1405), but not below `vars` or in `classes`, and which box is open can hang on every line above: a bracket in a
+/// remark or between marks can count for one reader only. And a value between apostrophes is a string of D2. Both cost a new line and no word (#163).
+priv fn Part.begins_remark(p: Part) -> bool {
+    // Asked for each statement, and most have none.
+    if !p.head.contains("#") && !p.value.contains("#") { return false }
+    if remark_in(p.head) is .Some(_) { return true }
+    remarked(if p.quoted { "x: \"${p.value}\"" } else { "x: ${p.value}" })
+}
+
+/// Whether white space stands at this place, whichever Unicode has, or nothing. Behind a `#` that makes it a remark (v0.12.0, d2parser/parse.go:1379-1401).
+priv fn white_at(text: str, at: u64) -> bool {
+    for (_, c) in text[at..text.len].char_indices() { return std.text.is_whitespace(c) }
+    true
+}
+
+
+/// The words of a card between bars: `a.label: |glideboard 5"; 6" |`. So words can hold every sign, also `"` beside a sign that needs marks around the
+/// words. Exactly one space stands on each side, and all other white space belongs to the words. The closing bars are the first ones, as in D2
+/// (v0.12.0, d2parser/parse.go, parseBlockString), and the only ones in the rest of the line: behind `end` there are none (`one_line`). Everything else stays what it was before #163.
+/// `start`: behind the opening bars. `end`: where `one_line` finds the closing ones. Tests: "words between bars …".
+priv fn label_words(l: str, start: u64, end: u64, fence: str) -> Option<str> {
+    let body = l[start..end].clone()
+    let own = "${OURS} "
+    if !body.starts_with(own) || body.len <= own.len || !body.ends_with(" ") { return .None }
+    if (l[start..l.len].find(fence) ?? l.len) != end - start { return .None }
+    .Some(body[own.len..body.len - 1].clone())
+}
+
+/// The language that says that a block is the words of a card. No board of ours had it before #163, and D2 takes any (docs/board.md, "Words between bars").
+priv const OURS: str = "glideboard"
+
+/// Whether a block names this language, in whatever form.
+priv fn named_as_ours(tongue: str) -> bool {
+    let b: [u8] = tongue
+    tongue.starts_with(OURS) && (tongue.len == OURS.len || std.text.is_ascii_space(b[OURS.len]))
 }
 
 /// Where the words of a block begin. As many `|` as stand before its language end it, so `||md` can hold lines that begin with one.
@@ -591,13 +685,53 @@ fn cut(l: str, line: u64, begin: u64, mut all: Vec<Part>) -> Option<(u64, u64)> 
         if trimmed(words) != "" || c == '{' {
             let (colon, _) = outside(words, [":"]) ?? (words.len, "")
             let value = if colon < words.len { words[colon + 1..words.len].trim().clone() } else { "" }
-            all.push(Part { head: trimmed(words[0..colon].clone()), value: unquoted(value), opens: c == '{', closes: false, line, last: line, from, at, block: [], tongue: "", quoted: unquoted(value) != value })
+            // The value ends where the words of the statement end, so that is where it is counted from.
+            let doubt = in_doubt(l, from + l[from..at].trim_end().len - value.len, value)
+            all.push(Part { head: trimmed(words[0..colon].clone()), value: unquoted(value), opens: c == '{', closes: false, line, last: line, from, at, block: [], tongue: "", quoted: unquoted(value) != value, to: at, doubt })
         }
         if c == '}' { all.push(Part { head: "", value: "", opens: false, closes: true, line, last: line, from: at, at, block: [], tongue: "" }) }
         if c == '#' { return .None }
         from = at + 1
         named = false
         bare = true
+    }
+    .None
+}
+
+/// Whether nobody can tell where these words end, because of a quotation mark: `cut` counts each one of the line, a person can mean inches, and D2 knows
+/// `\\"`. So in `a.label: 6" Pot; b: Bud` there is one card here, and D2 has two. True when the words hide a `;`, `{` or `}`, or when a string of D2 that
+/// begins them ends behind them or holds a mark. Such a line is read as before, but reported, and no edit and no Tidy touches it (#163).
+/// `from`: where the words begin in the line. Tests: "a line whose words may end somewhere else …".
+priv fn in_doubt(l: str, from: u64, value: str) -> bool {
+    // Without a mark in them only one in the name can hide a sign, as in `19" rack: Rack { a }`. Most words have neither, and this is asked for each statement.
+    if !value.contains("\"") && !value.starts_with("'") { return hides(value) }
+    let rest = value.clone()
+    if value.starts_with("\"") || value.starts_with("'") {
+        if string_end(l, from) is .Some(end) {
+            if end > from + value.len || value.starts_with("\"") && l[from + 1..end - 1].contains("\"") { return true }
+            rest = value[end - from..value.len].clone()
+        }
+    }
+    let inner = unquoted(value)
+    if inner != value && !inner.contains("\"") { return false }
+    hides(rest)
+}
+
+priv fn hides(words: str) -> bool { words.contains(";") || words.contains("{") || words.contains("}") }
+
+/// Where the string of D2 ends that begins at `from` with a mark (v0.12.0, d2parser/parse.go:1596-1727). None: not in this line, or other words follow,
+/// which D2 refuses (553).
+priv fn string_end(l: str, from: u64) -> Option<u64> {
+    let b: [u8] = l
+    let at = from + 1
+    while at < l.len {
+        if b[from] == '"' && b[at] == '\\' { at += 2; continue }
+        if b[at] == b[from] {
+            if b[from] == '\'' && at + 1 < l.len && b[at + 1] == '\'' { at += 2; continue }
+            let next = filled(l, at + 1)
+            return if next == l.len || parts_here(b[next]) { .Some(at + 1) } else { .None }
+        }
+        at += 1
     }
     .None
 }

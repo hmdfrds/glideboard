@@ -67,11 +67,8 @@ pub fn large(mut v: ui.View<Msg>, s: State, w: f32, h: f32, held: Held) {
                     .Some(owner) => "name/${owner.len}:${owner}${s.at}"
                     .None => "name/blocked/${s.scene}:${s.at}"
                 }
-                // The field sends each letter. On the way to `6" Pot` stands `6" `, which the notation cannot say, and a refused letter would vanish
-                // from the field. So a typed `"` becomes `'` here, where it is seen at once, until #163. A name that holds a `"` already, from the file or
-                // a host, must keep it: its words go on as they are, and a step that cannot be written with it is refused.
-                let marked = now.nodes[ix].label.contains("\"")
-                v.field(key, "Name", now.nodes[ix].label, ui.FieldSpec { w: .Fixed(200.0), h: .Fixed(30.0), style: field }, |move next| .Name { words: if marked { move next } else { next.replace("\"", "'") } })
+                // The field sends each letter, and each goes on as it was typed: since #163 the words of a card can hold every sign.
+                v.field(key, "Name", now.nodes[ix].label, ui.FieldSpec { w: .Fixed(200.0), h: .Fixed(30.0), style: field }, |move next| .Name { words: move next })
                 for n in NAMES {
                     let on = now.nodes[ix].color == n.0
                     v.rect(n.0, ui.Box { w: .Fixed(20.0), h: .Fixed(20.0), style: v.style(ui.Style { corners: .Circle, bg: .Some(ui.Color.from_rgb(n.1, 1.0)), border_w: 2.0, border: .Some(ui.Color.from_rgb(if on { style.ink.ink } else { style.ink.page }, 1.0)), hover_border: .Some(ui.Color.from_rgb(style.ink.soft, 1.0)) }) })

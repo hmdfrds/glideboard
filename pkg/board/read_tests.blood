@@ -336,8 +336,8 @@ test "each rule of the guide on signs in and around a name" {
         ("'v1.2': One", "'v1='v1 / 'v1.2'=One"), ("\"a\" \"b.c\": x", "\"a\" \"b=\"a\" \"b / \"a\" \"b.c\"=x"),
         // `--` beside another arrow needs no space, and between marks it is no arrow.
         ("a--b -> c", "a=a / b=b / c=c / a>b= / b>c="), ("\"a--b\" -> c", "a--b=a--b / c=c / a--b>c="),
-        // A remark needs an ordinary space before it, and one mark hides a bracket behind it.
-        ("b\u{a0}# x: y", "b\u{a0}# x=y"), ("19\" rack: Rack { a }", "19\" rack=Rack { a }"),
+        // A remark needs an ordinary space before it.
+        ("b\u{a0}# x: y", "b\u{a0}# x=y"),
         ("a.style: Blue", "a=a / a.\"style\"=Blue")
     ] {
         let b = read(text)
@@ -428,4 +428,75 @@ test "a line reaches the card that its name means, however often and from wherev
     let b = read("a: One\nb\nscenarios: { late: { a: null; a: Again; a.left: 5 } }")
     std.test.assert_eq_str("scenes", std.text.join([listed(z) for z in b.scenes], " | "), "a=One / b=b | b=b / a=Again")
     assert b.scenes[1].nodes[1].left == .Some(5.0) && b.scenes[0].nodes[0].left is .None
+}
+
+test "words between bars are the words of a card, with every sign" {
+    for (text, says) in [
+        ("a.label: |glideboard 5\"; 6\"; 7\" |\r\nb: Bud", "a=5\"; 6\"; 7\" / b=Bud"), ("a.label: |glideboard   5\"  |; b: Bud", "a=  5\"  / b=Bud"),
+        // More bars, for words with some in them. A `#` between the bars is a letter, and behind them it begins a remark.
+        ("a.label: ||glideboard x | y ||; b: Bud", "a=x | y / b=Bud"), ("a.label: |glideboard 5\"; # in | # out", "a=5\"; # in"), ("a: { label: |glideboard 5\"; | }", "a=5\";"),
+        // Only a label of a card has words. Everywhere else, and with another language, a block is what it was before.
+        ("a: |glideboard code |", "a="), ("x -> y: { label: |glideboard z | }", "x=x / y=y / x>y="), ("a.style.fill: |glideboard keep |", "a=a"), ("vars: { label: |glideboard x | }\nb", "b=b"),
+        ("a.label: |label Bud |\nb", "a= / b=b"), ("a.label: |glideboards T |", "a="), ("a: |glideboard|", "a=")
+    ] {
+        let b = read(text)
+        std.test.assert_eq_str(text, listed(b.scenes[0]), says)
+        assert b.bad.len() == 0
+    }
+    // Nearly the form: no words, and the line says so. The card is there as before.
+    for text in ["a.label: |glideboard|\nb", "a.label: |glideboard Bud|\nb", "a.label: |glideboard\tBud |\nb", "a.label: |glideboard A |; b: x|y z", "a.label: |glideboard\n  A\n|\nb", "a.label: |glideboard |\nb", "a.label: | glideboard Bud |\nb", "a.label: |glideboard A |; b.label: |glideboard B |"] {
+        let b = read(text)
+        assert b.scenes[0].nodes[0].label == ""
+        // The fourth has no end, and that is reported beside this.
+        assert b.bad.any(|x| x.0 == 0 && x.1 == "words stand in one line, as in: |glideboard Seed bed |")
+    }
+    // A board that held exactly this form before #163 gives words now, and a search finds them (docs/board.md, "Words between bars").
+    std.test.assert_eq_str("find", found(read("a.label: |glideboard Bud |\nb: Bud"), "Bud"), "0 a")
+}
+
+test "a line whose words may end somewhere else is reported, and read as before" {
+    for (text, says) in [
+        ("a.label: 6\" Pot; b: Bud", "a=6\" Pot; b: Bud"), ("pipe: \"6\\\" Pot; long\"; can", "pipe=\"6\\\" Pot / long\"; can=long\"; can"), ("a.label: \"6\\\" Pot; b.label: Bud\"", "a=\"6\\\" Pot / b=Bud\""),
+        ("a.label: \"6\\\" Pot\"", "a=6\\\" Pot"), ("a.label: 'Big pot; b.label: Bud'", "a='Big pot / b=Bud'"), ("a.label: \"6\"\" }\"; b: Bud", "a=6\"\" } / b=Bud"), ("19\" rack: Rack { a }", "19\" rack=Rack { a }"),
+        // A doubled apostrophe is a letter for D2, so its string goes on behind the `;`. And D2 refuses words behind a string, so nobody knows what the `;` is.
+        ("a.label: 'it''s; x'; b", "a='it''s / x'=x' / b=b"), ("a.label: \"6;\" x\"", "a=6;\" x"),
+        // The mark stands in the name and hides a sign of the words.
+        ("19\" rack.label: Rack; b: Bud", "19\" rack=Rack; b: Bud"), ("a.label: 6\" Pot {\nb", "a=6\" Pot { / b=b")
+    ] {
+        let b = read(text)
+        std.test.assert_eq_str(text, listed(b.scenes[0]), says)
+        assert b.bad.len() == 1 && b.bad[0].0 == 0
+        std.test.assert_eq_str(text, b.bad[0].1, "a quotation mark leaves open where these words end")
+    }
+    // A mark that hides nothing is a letter, and nobody has to hear of it.
+    for text in ["a.label: 6\" Pot", "a.label: 6\" Pot # keep", "a.label: \"x; y\"", "a.label: \"x; y\" # keep", "a.label: '6\" # keep'", "a.label: \"C:\\\"; b: Bud", "a.label: \"6;\\\"\nb", "a.label: \" z\" ", "a.label: 'x\\'; y'", "a.label: \"He said \"\"hi\"\"\"", "a: Tom's; b"] { assert read(text).bad.len() == 0 }
+    // A name without words that hides a sign is one card without a report, as before. Whether that is right is a question of #179.
+    for (text, says) in [("6\" a; b", "6\" a; b=6\" a; b"), ("19\" rack { a }", "19\" rack { a }=19\" rack { a }")] {
+        let b = read(text)
+        std.test.assert_eq_str(text, listed(b.scenes[0]), says)
+        assert b.bad.len() == 0
+    }
+}
+
+test "words in a remark of D2 are nobody's choice of our language" {
+    for (text, id, says, card) in [
+        ("a: Oak # keep; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("a# keep; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("a: Oak # keep; b.label: |glideboard Bud|\nc: Bud", "b", "", "c"),
+        // The name of the card itself begins the remark, so its own words lie in it.
+        ("a#keep.label: |glideboard Bud |\nc: Bud", "a#keep", "", "c"), ("a#keep.label: |glideboard Bud|\nc: Bud", "a#keep", "", "c"), ("a#keep: { label: |glideboard Bud | }\nc: Bud", "a#keep", "", "c"),
+        ("\"a#keep\".label: |glideboard Bud |\nc: Bud", "a#keep", "Bud", "a#keep"), ("\"a#keep\": { label: |glideboard Bud | }\nc: Bud", "a#keep", "Bud", "a#keep"),
+        // White space behind the `#`, whichever Unicode has, makes it a remark, and another letter does not.
+        ("a: #\u{a0}x; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("a: #x; b.label: |glideboard Bud |\nc: Bud", "b", "Bud", "b"), ("a: #; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("a: ##x; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"),
+        // A web address counts like every value, whichever words the text has: which box is open for D2 can hang on every line above. Between marks it hides nothing.
+        ("vars: { t: 1 # }\na.link: https://x.example/y#z; b.label: |glideboard Bud |\nc: test # {\n}\nd: Bud", "b", "", "d"), ("a.link: https://x.example/y#z; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"),
+        ("a.link: \"https://x.example/y#z\"; b.label: |glideboard Bud |\nc: Bud", "b", "Bud", "b"),
+        // Between marks it is no remark, and for a name apostrophes are marks too.
+        ("'C#': Cat; b.label: |glideboard Bud |\nc: Bud", "b", "Bud", "b"),
+        ("a: \"Oak # keep\"; b.label: |glideboard Bud |\nc: Bud", "b", "Bud", "b")
+    ] {
+        let b = read(text)
+        assert b.bad.len() == 0
+        let .Some(ix) = b.scenes[0].nodes.find_index(|n| n.id == id) else { assert false; continue }
+        std.test.assert_eq_str(text, b.scenes[0].nodes[ix].label, says)
+        std.test.assert_eq_str(text, found(b, "Bud"), "0 ${card}")
+    }
 }

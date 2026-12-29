@@ -268,7 +268,7 @@ test "a place without an end is no number, and the other cards can still change"
     }
 }
 
-test "words with a quotation mark are written exactly, or the edit is refused" {
+test "words with a quotation mark are written exactly, and each change takes the place of the one before" {
     let text = "a.label: Oak; b\nscenarios: { late: { c } }"
     for words in ["6\" Pot", "say \"hi\"", "Tom's", "5' 6\" tall"] {
         for scene in ["", "late"] {
@@ -284,8 +284,21 @@ test "words with a quotation mark are written exactly, or the edit is refused" {
             assert one != text && two != one && put(one, "a", "label", words, scene) == one
         }
     }
-    for words in ["\"", "\"East\"", "\"Big\" pot", "6\"; b", "6\" # x", "6\": x", " 6\"", "6\" "] {
-        assert applied(text, [.Set { scene: "", id: "a", key: "label", value: words.clone() }]) is .None && put(text, "a", "label", words) == text
+    // Until #163 these were refused: they begin with a mark, or need marks around them and hold one. Now they stand between bars, as many as they need.
+    for (words, written) in [
+        ("\"", "|glideboard \" |"), ("\"East\"", "|glideboard \"East\" |"), ("\"Big\" pot", "|glideboard \"Big\" pot |"), ("6\"; b", "|glideboard 6\"; b |"), ("6\" # x", "|glideboard 6\" # x |"), ("6\": x", "|glideboard 6\": x |"),
+        (" 6\"", "|glideboard  6\" |"), ("6\" ", "|glideboard 6\"  |"), ("6\" | b", "||glideboard 6\" | b ||"), ("6\"; ||", "|||glideboard 6\"; || |||"), ("6\" | b | c", "||glideboard 6\" | b | c ||")
+    ] {
+        for scene in ["", "late"] {
+            let one = put(text, "a", "label", words, scene)
+            assert one.contains("a.label: ${written}\n") || one.ends_with("a.label: ${written}")
+            let b = read(one)
+            assert b.bad.len() == 0 && b.scenes.len() == 2 && b.scenes[1].nodes.len() == 3
+            std.test.assert_eq_str(one, b.scenes[1].nodes[0].label, words)
+            // The next one stands in the same place, and other words than a label's have no bars.
+            std.test.assert_eq_str(one, put(one, "a", "label", "New", scene), one.replace(written, "New"))
+            assert applied(one, [.Set { scene: scene.clone(), id: "a", key: "style.fill", value: words.clone() }]) is .None
+        }
     }
 }
 
@@ -348,14 +361,14 @@ test "a line for a card keeps the quotation marks that somebody wrote around a n
         // The first line that names a card may have no marks, and an arrow can be the one that has them.
         ("x -> Pot#1\n\"Pot#1\": Hay", "Pot#1", "\"Pot#1\""), ("a -> \"C#\" -> b", "C#", "\"C#\""), ("near: Hay\nsteps: { later: { \"near\": Oak } }", "near", "\"near\""),
         // The same word in another box, in a remark, in the words of a card or of an arrow has nothing to do with it.
-        ("x.near: One\ny.\"near\": Two", "x.near", "x.near"), ("x.near: One\ny.\"near\": Two", "y.near", "y.\"near\""), ("x: { C# }\ny: { \"C#\" }", "x.C#", "x.C#"), ("\"near\": { b }\nx.near", "x.near", "x.near"),
+        ("x.near: One\ny.\"near\": Two", "x.near", "x.near"), ("x.near: One\ny.\"near\": Two", "y.near", "y.\"near\""), ("x: { C# }\ny: { \"C#\" }", "x.C#", "x.\"C#\""), ("\"near\": { b }\nx.near", "x.near", "x.near"),
         ("# \"near\"\nnear: \"near\"\na -> near: \"near\"", "near", "near"), ("Seed bed: Beans", "Seed bed", "Seed bed")
     ] {
         let one = put(text, id, "left", "5")
         assert one.contains("${path}.left: 5") && !one.contains(".${path}.left") && read(one).bad.len() == 0
         // A second hand finds the line of the first one, and Tidy gives back what was there before.
         std.test.assert_eq_str("again", put(one, id, "left", "7"), one.replace("${path}.left: 5", "${path}.left: 7"))
-        std.test.assert_eq_str("tidied", edited(one, [.Tidy]), if path == id && id.contains("#") { one } else { text })
+        std.test.assert_eq_str("tidied", edited(one, [.Tidy]), text)
         assert put(text, id, "style.fill", "red").contains("${path}.style.fill: red") && put(text, id, "label", "New").contains("New")
     }
     // In a scene, and in place of a line with marks.
@@ -386,4 +399,134 @@ test "a line that v0.1.2 wrote without the quotation marks of a name belongs to 
     // Marks around the first and the last word only.
     std.test.assert_eq_str("words", listed(read("\"Old\" and \"New\": x\nOld\" and \"New.left: 40").scenes[0]), "\"Old\" and \"New\"=x / Old\" and \"New=Old\" and \"New")
     std.test.assert_eq_str("repaired", listed(read("\"Old\" and \"New\": x\n\"Old\" and \"New\".left: 40").scenes[0]), "\"Old\" and \"New\"=x")
+}
+
+test "a line with something behind a remark stays as it is, and the next change has a line of its own" {
+    let keep = "a: Oak # keep; b.label: Bud"
+    let web = "a.link: https://x.example/y"
+    // The text, the scene, the card, the key, two values, and what stands around the new line. The second change takes the place of the first.
+    for (text, scene, id, key, one, two, before, behind) in [
+        (keep.clone(), "", "b", "label", "Leaf", "Pear", "${keep}\nb.label: ", ""), (keep.clone(), "", "a", "label", "Leaf", "Pear", "${keep}\na.label: ", ""), ("${keep}\r\nz: End", "", "b", "label", "Leaf", "Pear", "${keep}\r\nz: End\r\nb.label: ", ""),
+        ("c.label: Cat; ${keep}", "", "c", "label", "Leaf", "Pear", "c.label: Cat; ${keep}\nc.label: ", ""), ("a: \"x; y\" # note; b.label: Bud", "", "b", "label", "Leaf", "Pear", "a: \"x; y\" # note; b.label: Bud\nb.label: ", ""),
+        ("a: x # note; b: { c.label: Cat }", "", "b.c", "label", "Leaf", "Pear", "a: x # note; b: { c.label: Cat }\nb.c.label: ", ""),
+        ("a: Cat\nsteps: {\n  later: {\n    a: Dog # n; b.label: Bud\n  }\n}", "later", "b", "label", "Leaf", "Pear", "a: Cat\nsteps: {\n  later: {\n    a: Dog # n; b.label: Bud\n    b.label: ", "\n  }\n}"),
+        ("a: Oak # n; steps: { later: { b } }", "", "a", "label", "Leaf", "Pear", "a: Oak # n; steps: { later: { b } }\na.label: ", ""),
+        // A remark can begin in a name.
+        ("a# keep; b.left: 5\r\nz: End", "", "b", "left", "7", "9", "a# keep; b.left: 5\r\nz: End\r\nb.left: ", ""), ("a# keep; b.label: Bud", "", "b", "label", "Leaf", "Pear", "a# keep; b.label: Bud\nb.label: ", ""), ("C#: |md x |; b.label: Bud", "", "b", "label", "Leaf", "Pear", "C#: |md x |; b.label: Bud\nb.label: ", ""),
+        // It hides the statement of that name too. The new line has marks around the name, so D2 reads it, and the next change finds it.
+        ("a#keep.label: Bud", "", "a#keep", "label", "Leaf", "Pear", "a#keep.label: Bud\n\"a#keep\".label: ", ""), ("a#keep.left: 5\r\nz: End", "", "a#keep", "left", "7", "9", "a#keep.left: 5\r\nz: End\r\n\"a#keep\".left: ", ""),
+        ("C#.label: A; b", "", "C#", "label", "Leaf", "Pear", "C#.label: A; b\n\"C#\".label: ", ""), ("C#: {\n  label: Old\n}", "", "C#", "label", "Leaf", "Pear", "C#: {\n  label: Old\n}\n\"C#\".label: ", ""),
+        // Only the first line of the block is behind the remark. The line of a bracket that has more behind it stays, and one of its own can still stand above it.
+        ("c.label: Cat; a: Oak # k; b: |md\n  N\n|", "", "c", "label", "Leaf", "Pear", "c.label: Cat; a: Oak # k; b: |md\n  N\n|\nc.label: ", ""),
+        ("a: Cat\nsteps: { late: {\n  b\n}; x: y # n; c: Bud }", "late", "a", "label", "Leaf", "Pear", "a: Cat\nsteps: { late: {\n  b\n  a.label: ", "\n}; x: y # n; c: Bud }"),
+        ("k: {\n}; a: Oak # n; steps: { later: { b } }", "", "k", "label", "Leaf", "Pear", "k: {\n}; a: Oak # n; steps: { later: { b } }\nk.label: ", ""),
+        ("C#: Cat\nsteps: { later: { b } }", "later", "C#", "label", "Leaf", "Pear", "C#: Cat\nsteps: { later: { b; \"C#\".label: ", " } }"), ("a#k -> b: x; b.label: Bud", "", "b", "label", "Leaf", "Pear", "a#k -> b: x; b.label: Bud\nb.label: ", ""),
+        // Also the line where a block of such a card ends.
+        ("C#: |md\n  N\n|; b.label: Bud", "", "b", "label", "Leaf", "Pear", "C#: |md\n  N\n|; b.label: Bud\nb.label: ", ""),
+        // The `#` of a web address counts too, for D2 has a remark there below `vars`, and which box is open for D2 can hang on every line above: here the first `}` is in a remark.
+        ("${web}#z; b.label: Bud", "", "b", "label", "Leaf", "Pear", "${web}#z; b.label: Bud\nb.label: ", ""), ("a: { link: https://x.example/y#z }; b.label: Bud", "", "b", "label", "Leaf", "Pear", "a: { link: https://x.example/y#z }; b.label: Bud\nb.label: ", ""),
+        ("vars: { t: 1 # }\n${web}#z; b.label: Bud\nc: test # {\n}", "", "b", "label", "Leaf", "Pear", "vars: { t: 1 # }\n${web}#z; b.label: Bud\nc: test # {\n}\nb.label: ", ""),
+        ("${web}#z; b.label: Bud\nsteps: { later: { c } }", "", "b", "label", "Leaf", "Pear", "${web}#z; b.label: Bud\nb.label: ", "\nsteps: { later: { c } }"),
+        // Between marks it hides nothing, and neither does one with nothing behind it or without a `#`.
+        ("a.link: \"https://x.example/y#z\"; b.label: Bud", "", "b", "label", "Leaf", "Pear", "a.link: \"https://x.example/y#z\"; b.label: ", ""), ("${web}; b.label: Bud", "", "b", "label", "Leaf", "Pear", "${web}; b.label: ", ""),
+        ("a: Cat\nsteps: { late: { a.link: \"https://x.example/y#z\"; a.label: Dog } }", "late", "a", "label", "Leaf", "Pear", "a: Cat\nsteps: { late: { a.link: \"https://x.example/y#z\"; a.label: ", " } }"),
+        ("b.label: Bud; ${web}#z", "", "b", "label", "Leaf", "Pear", "b.label: ", "; ${web}#z"), ("a.style.fill: #ff0000; b.label: Bud", "", "b", "label", "Leaf", "Pear", "a.style.fill: #ff0000; b.label: ", ""),
+        // White space behind a `#`, whichever Unicode has.
+        ("a: #\u{a0}x; b.label: Bud", "", "b", "label", "Leaf", "Pear", "a: #\u{a0}x; b.label: Bud\nb.label: ", ""), ("${web}#\u{2003}z; b.label: Bud", "", "b", "label", "Leaf", "Pear", "${web}#\u{2003}z; b.label: Bud\nb.label: ", ""),
+        // A name between apostrophes is a string for D2, so it stays as it is written. A doubled one is a letter in it, and one inside of a name begins nothing.
+        ("'C#': Cat; b: Bud", "", "'C#'", "left", "7", "9", "'C#': Cat; b: Bud\n'C#'.left: ", ""), ("'C#'.left: 5; b", "", "'C#'", "left", "7", "9", "'C#'.left: ", "; b"), ("shop: { 'C#' }", "", "shop.'C#'", "left", "7", "9", "shop: { 'C#' }\nshop.'C#'.left: ", ""),
+        ("'it''s C#': Cat; b.label: Bud", "", "b", "label", "Leaf", "Pear", "'it''s C#': Cat; b.label: ", ""), ("'C'#1; b.label: Bud", "", "b", "label", "Leaf", "Pear", "'C'#1; b.label: Bud\nb.label: ", ""),
+        ("Tom's C#: Cat", "", "Tom's C#", "left", "7", "9", "Tom's C#: Cat\n\"Tom's C#\".left: ", ""), ("'C#: Cat", "", "'C#", "left", "7", "9", "'C#: Cat\n\"'C#\".left: ", ""),
+        // Words between apostrophes that hold a `#` are left alone, though D2 has no remark there. The new line says the value, and all bytes before it stay.
+        ("a: 'x # y'; b.label: Bud", "", "b", "label", "Leaf", "Pear", "a: 'x # y'; b.label: Bud\nb.label: ", ""), ("a: 'x # y'\r\nz: End", "", "a", "label", "Leaf", "Pear", "a: 'x # y'\r\nz: End\r\na.label: ", ""), ("a: 'it''s # y'; b.left: 5", "", "b", "left", "7", "9", "a: 'it''s # y'; b.left: 5\nb.left: ", ""),
+        // A name without words that hides a sign takes edits as before (#179).
+        ("6\" a; b", "", "6\" a; b", "label", "Leaf", "Pear", "6\" a; b\n6\" a; b.label: ", ""), ("19\" rack { a }\r\nz: End", "", "19\" rack { a }", "left", "7", "9", "19\" rack { a }\r\nz: End\r\n19\" rack { a }.left: ", ""),
+        // Controls: no remark, or nothing behind it. These are changed where they stand.
+        ("a: \"x # y\"; b.label: Bud", "", "b", "label", "Leaf", "Pear", "a: \"x # y\"; b.label: ", ""), ("\"a# keep\"; b.label: Bud", "", "b", "label", "Leaf", "Pear", "\"a# keep\"; b.label: ", ""),
+        ("a.label: |glideboard 5\" # x; |; b.label: Bud", "", "b", "label", "Leaf", "Pear", "a.label: |glideboard 5\" # x; |; b.label: ", ""), ("c.label: Cat; a: Oak # keep", "", "c", "label", "Leaf", "Pear", "c.label: ", "; a: Oak # keep"),
+        ("\"C#\".label: A; b", "", "C#", "label", "Leaf", "Pear", "\"C#\".label: ", "; b"), ("\"C#\": A; b", "", "C#", "left", "7", "9", "\"C#\": A; b\n\"C#\".left: ", "")
+    ] {
+        let first = put(text, id, key, one, scene)
+        std.test.assert_eq_str(text, first, "${before}${one}${behind}")
+        std.test.assert_eq_str(text, put(first, id, key, two, scene), "${before}${two}${behind}")
+        assert read(text).bad.len() == 0
+    }
+    // A name with a `#` and a mark has no form that D2 reads as this card. So the board is not changed, instead of getting a line that is a remark.
+    for key in ["label", "left"] { assert applied("6\" C#: Pot\nb", [.Set { scene: "", id: "6\" C#", key: key.clone(), value: "7" }]) is .None }
+    // The scene ends behind the remark, so a new line would have to cut it. Then nothing is written.
+    for text in ["a: Cat\nsteps: { late: { a: Dog # n } }", "a: Cat\nsteps: { late: { x# keep; a.label: Dog } }", "a: Cat\nsteps: { late: { ${web}#z; a.label: Dog } }"] { assert applied(text, [.Set { scene: "late", id: "a", key: "label", value: "Leaf" }]) is .None && put(text, "a", "label", "Leaf", "late") == text }
+    // Tidy takes the new line away again and gives the first text back.
+    for text in ["a# keep; b.left: 5\r\nz: End", "a: Oak # keep; b.left: 5", "a: 'x # y'; b.left: 5\r\nz: End"] { std.test.assert_eq_str(text, edited(put(text, "b", "left", "7"), [.Tidy]), text) }
+    for text in ["C#: Cat", "C#.left: 5\r\nz: End"] { std.test.assert_eq_str(text, edited(put(text, "C#", "left", "7"), [.Tidy]), text) }
+}
+
+test "no word elsewhere in a text changes what stands behind a web address in its line" {
+    // `vars` is a word that D2 reads. Neither as the words of a card nor as a remark may it take the words of another card away or refuse an edit.
+    for (address, card) in [("https://x.example/y#z", "d"), ("\"https://x.example/y#z\"", "b")] {
+        let text = "a.link: ${address}; b.label: |glideboard Bud |\nc: test\nd: Bud\ne: Soil"
+        for word in ["Soil", "vars", "varsity", "classes"] {
+            let next = put(text, "e", "label", word)
+            std.test.assert_eq_str(word, next, if word == "Soil" { text.clone() } else { "${text}\ne.label: ${word}" })
+            for all in [next.clone(), text.replace("Soil", word), "${next}\n# ${word}"] { std.test.assert_eq_str(all, found(read(all), "Bud"), "0 ${card}") }
+        }
+    }
+}
+
+test "words find the shortest form that their place allows" {
+    for (text, words, want) in [
+        // Between marks when plain words would pair with a mark behind them, and not when they hold one themselves.
+        ("a.label: Oak; b: x'", "'y", "a.label: \"'y\"; b: x'"), ("a.label: Oak; b: x'", "'6\" 7\" y", "a.label: Oak; b: x'\na.label: '6\" 7\" y"),
+        // Between bars at the end of a line, and back to plain words also where something follows.
+        ("a.label: Oak", "6\"; b", "a.label: |glideboard 6\"; b |"), ("a.label: |glideboard 5\"; |; b: Bud", "New", "a.label: New; b: Bud"), ("a.label: |glideboard 5\"; |; b: Bud", "6\";", "a.label: |glideboard 5\"; |; b: Bud\na.label: |glideboard 6\"; |")
+    ] { std.test.assert_eq_str(text, put(text, "a", "label", words), want) }
+}
+
+test "a block is never written over, also one that was only begun" {
+    // Nothing stands behind the bar, or only a language, and no line follows. Whatever is written below falls into the block, so nothing changes.
+    for text in ["a.label: |md", "a.label: |", "b: Bud\r\na.label: |md", "a: Oak\na.label: |", "a: Oak; a.label: |glideboard", "steps: { late: { b } }\na: Oak\na.label: |md"] {
+        assert read(text).bad.len() > 0
+        for (key, value) in [("label", "New"), ("label", "6\"; b"), ("left", "7")] {
+            // A place can stand before the scenes, for no later line says another one.
+            if key == "left" && text.starts_with("steps") { std.test.assert_eq_str(text, put(text, "a", key, value), "a.left: 7\n${text}"); continue }
+            assert applied(text, [.Set { scene: "", id: "a", key: key.clone(), value: value.clone() }]) is .None && put(text, "a", key, value) == text
+        }
+    }
+    for (text, key, value) in [("a.left: |", "left", "7"), ("a.style.fill: |md", "style.fill", "red")] { assert applied(text, [.Set { scene: "", id: "a", key: key.clone(), value: value.clone() }]) is .None }
+    // With an end it stays too, and the value gets a line of its own. Our language makes words only of a label.
+    for (text, key) in [("a.label: |md\n|", "label"), ("a.label: ||", "label"), ("a.label: |md x |", "label"), ("a.style.fill: |glideboard preserve |", "style.fill")] {
+        let one = put(text, "a", key, "Leaf")
+        std.test.assert_eq_str(text, one, "${text}\na.${key}: Leaf")
+        std.test.assert_eq_str(text, put(one, "a", key, "Pear"), "${text}\na.${key}: Pear")
+    }
+    std.test.assert_eq_str("Tidy", edited("a: One\na.left: 5\na.label: |md", [.Tidy]), "a: One\na.label: |md")
+    std.test.assert_eq_str("no block", put("a.label: Old", "a", "label", "New"), "a.label: New")
+}
+
+test "a new block does not swallow what stands before it in its line" {
+    // At the end of the last line the bars of the new block would end the block of `vars`. Line 0 says the wanted words already, so the board looks right
+    // although the statements between are gone. Then the words get a line of their own.
+    let said = "a.label: |glideboard 6\"; |\n"
+    for text in ["${said}vars: |md x |; a.label: Old", "${said}b: Bud\nvars: |md x |; b.label: Bud; a.label: Old", "${said}b.left: 5\nvars: |md x |; b.left: 5; a.label: Old\r\nz: End"] {
+        for words in ["6\";", "7\";"] {
+            let one = put(text, "a", "label", words)
+            std.test.assert_eq_str(text, one, "${text}\na.label: |glideboard ${words} |")
+            std.test.assert_eq_str(one, put(one, "a", "label", "8\";"), "${text}\na.label: |glideboard 8\"; |")
+        }
+        // Words without bars fit there, and nothing is lost.
+        std.test.assert_eq_str(text, put(text, "a", "label", "New"), text.replace("Old", "New"))
+    }
+}
+
+test "a line whose words may end somewhere else is changed by no edit and by no Tidy" {
+    for text in ["a.label: 6\" Pot; b: Bud", "a.label: \"6\\\" Pot; b.label: Bud\"", "a.label: 'Big pot; b.label: Bud'", "a.label: |glideboard Bud|\nb: Bud"] {
+        let one = put(text, "a", "label", "Leaf")
+        std.test.assert_eq_str(text, one, "${text}\na.label: Leaf")
+        std.test.assert_eq_str(text, put(one, "a", "label", "Pear"), "${text}\na.label: Pear")
+        assert read(one).bad.len() == 1
+        std.test.assert_eq_str(text, edited(put(one, "a", "left", "7"), [.Tidy]), one)
+    }
+    // The line where such a block ends is left alone too.
+    std.test.assert_eq_str("the end of a block", put("a.label: |glideboard\n  A\n|; b.label: Bud", "b", "label", "Leaf"), "a.label: |glideboard\n  A\n|; b.label: Bud\nb.label: Leaf")
+    let text = "a: Cat\nsteps: { later: { a.label: say \"x; y\" } }"
+    assert applied(text, [.Set { scene: "later", id: "a", key: "label", value: "Leaf" }]) is .None
 }

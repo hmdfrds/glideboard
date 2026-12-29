@@ -22,26 +22,86 @@ pub fn applied(text: str, edits: Vec<Edit>) -> Option<str> {
 /// The same value can be said in many ways, and a later line wins. So no rule here guesses which place counts: each one is tried, and the
 /// text is read again. The first after which the board is the wanted one, and nothing else is different, is taken.
 priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str> {
+    let bad: Vec<(u64, str)> = []
+    let all = parts(text, mut bad)
     let notes = Notes {}
-    let b = read_without(text, [], mut notes)
+    let b = read_parts(mut all, bad, [], mut notes)
     let want = b.with(scene, id, key, value) ?? return .None
     if same(b, want) { return .Some(text.clone()) }
-    let words = quoted(value) ?? return .None
-    for next in tries(text, scene, id, key, "${addressed(id, notes.marked)}.${key}: ${words}") { if same(read(next), want) { return .Some(next.clone()) } }
+    let ways = spellings(key, value)
+    let own = addressed(id, notes.marked) ?? return .None
+    for at in places(text, all, scene, id, key, notes) {
+        for (words, block) in ways {
+            if block && !at.free { continue }
+            let next = "${text[0..at.from]}${at.before}${own}.${key}: ${words}${at.behind}${text[at.to..text.len]}"
+            let told: Vec<(u64, str)> = []
+            let now = parts(next, mut told)
+            let seen = Notes {}
+            if only_one(all, now, at.nth, id, key) && same(read_parts(mut now, told, [], mut seen), want) { return .Some(next) }
+        }
+    }
     .None
+}
+
+/// How a value can be written, the plainest first, and whether that is a block: as it is, between quotation marks, and for the words of a card between
+/// bars. Marks also around words that need none, for behind some names only those read back. Empty: there is no way to write it.
+priv fn spellings(key: str, value: str) -> Vec<(str, bool)> {
+    let all: Vec<(str, bool)> = []
+    if quoted(value) is .Some(words) {
+        all.push((words.clone(), false))
+        if words == value && !value.contains("\"") { all.push(("\"${value}\"", false)) }
+    }
+    if key == "label" {
+        // One bar more than stand side by side in the words, so that none of them ends the block.
+        let bars = "|"
+        let run = 0u64
+        let b: [u8] = value
+        for at in 0..value.len {
+            run = if b[at] == '|' { run + 1 } else { 0 }
+            if run == bars.len { bars.push("|") }
+        }
+        all.push(("${bars}${OURS} ${value} ${bars}", true))
+    }
+    all
+}
+
+/// Whether the new statements are all the old ones in their order, and beside them only the one that sets this value. The board alone does not show it.
+/// The bars of a new block at the end of a line can end a block that begins further left in it: `vars: |md x |; a.label: |glideboard 6"; |` is one
+/// statement. When another line says these words already, the board is the wanted one, and what stood in this line is lost (#163).
+/// `nth`: the number of the one that was written over. Test: "a new block does not swallow what stands before it in its line".
+priv fn only_one(was: Vec<Part>, now: Vec<Part>, nth: Option<u64>, id: str, key: str) -> bool {
+    let left = [was[k].clone() for k in 0..was.len() if nth != .Some(k)]
+    if now.len() != left.len() + 1 { return false }
+    let at = nth ?? 0
+    if nth is .None { while at < left.len() && says_as(left[at], now[at]) { at += 1 } }
+    for k in 0..left.len() { if !says_as(left[k], now[if k < at { k } else { k + 1 }]) { return false } }
+    now[at].sets(id, key)
+}
+
+priv fn says_as(p: Part, o: Part) -> bool {
+    p.head == o.head && p.value == o.value && p.quoted == o.quoted && p.opens == o.opens && p.closes == o.closes && p.barred == o.barred && p.block == o.block && p.tongue == o.tongue && p.words == o.words
 }
 
 /// The path of a card for a new line, with quotation marks around each name that somebody wrote between them. The id leaves out those that this reader
 /// does not need, but D2 may: `shop."C#"` without them is the card `C` and a remark, and `a."near"` is a setting (v0.12.0, d2parser/parse.go:1380-1398,
 /// d2ast/keywords.go). So no list of such signs and words is kept here. Test: "a line for a card keeps the quotation marks …" (#146).
-priv fn addressed(id: str, marked: Vec<str>) -> str {
+/// Only a name in which D2 would begin a remark gets marks that nobody wrote: without them the whole new line is one for D2, and `hide` would let no later
+/// edit touch it (#163). None: such a name holds a mark too, as `6" C#`, so it has no form that D2 reads as this card.
+priv fn addressed(id: str, marked: Vec<str>) -> Option<str> {
     let all: Vec<str> = []
     let up = ""
     for name in names(id) {
         up = if all.len() == 0 { name.clone() } else { "${up}.${name}" }
         all.push(if marked.contains(up) && !name.starts_with("\"") { "\"${name}\"" } else { name.clone() })
     }
-    std.text.join(all, ".")
+    while remark_in(std.text.join(all, ".")) is .Some(at) {
+        let k = 0u64
+        let end = all[0].len
+        while end < at { k += 1; end += 1 + all[k].len }
+        if all[k].contains("\"") { return .None }
+        all[k] = "\"${all[k]}\""
+    }
+    .Some(std.text.join(all, "."))
 }
 
 /// The board as it has to be after an edit. A change for all scenes is seen in each one that does not say the value itself.
@@ -80,16 +140,26 @@ priv fn same(now: Board, want: Board) -> bool {
 
 priv fn Board.unnumbered(b: Board) -> Vec<Scene> { [Scene { nodes: [Node { line: 0, ..n.clone() } for n in s.nodes], ..s.clone() } for s in b.scenes] }
 
-/// The text with `line`, which says the value of `key`, at each place where it can be written, the best one first. Whether it counts there, only `set` finds out.
+/// Where a new statement can stand: what of the text it takes the place of, and what else is written before and behind it.
+/// `free`: nothing follows in its line, so it can be a block. `nth`: the number of the statement that it writes over.
+priv struct Place { from: u64, to: u64, before: str = "", behind: str = "", free: bool = true, nth: Option<u64> = .None }
+
+/// Each place where the value of `key` can be written, the best one first. Whether it counts there, only `set` finds out.
 /// 1. In the last statement that says it, so that the end of the line stays.
 /// 2. Behind everything of its scene; for all scenes: before the scenes.
 /// 3. On a line of its own right before the bracket of its scene; for all scenes: at the end of the text, where nothing comes later.
-priv fn tries(text: str, scene: str, id: str, key: str, line: str) -> Vec<str> {
+/// None of them is in a line that is in doubt or has something behind a remark: such a line stays as it is, letter for letter (#163, #180).
+priv fn places(text: str, was: Vec<Part>, scene: str, id: str, key: str, notes: Notes) -> Vec<Place> {
     let lines = [l.clone() for l in text.split("\n")]
     let ending = if lines.len() > 1 && lines[0].ends_with("\r") { "\r\n" } else { "\n" }
-    let bad: Vec<(u64, str)> = []
+    // Where each line begins in the text.
+    let begins: Vec<u64> = []
+    let sum = 0u64
+    for l in lines { begins.push(sum); sum += l.len + 1 }
+    let kept = notes.doubt.clone()
+    for p in was { if p.hidden { kept.push(p.line); kept.push(p.last) } }
     let heads: Vec<str> = []
-    // Each as a line, and where in it.
+    // Its number, and where in its line it begins and ends.
     let there: Option<(u64, u64, u64)> = .None
     // The line of the scenes, and where they begin in it when the new line has to stand right before them.
     let scenes: Option<(u64, u64)> = .None
@@ -97,7 +167,8 @@ priv fn tries(text: str, scene: str, id: str, key: str, line: str) -> Vec<str> {
     // Where the statement before ended, and the last line that begins outside of every box and block.
     let busy: Option<u64> = .None
     let clean: Option<u64> = .None
-    for p in parts(text, mut bad) {
+    for k in 0..was.len() {
+        let p = was[k].clone()
         let home = if scene == "" { heads.len() == 0 } else { heads.len() == 2 && (heads[0] == "scenarios" || heads[0] == "steps") && called(heads[1]) == scene }
         if p.closes {
             if home && scene != "" { close = .Some((p.line, p.at)) }
@@ -105,49 +176,53 @@ priv fn tries(text: str, scene: str, id: str, key: str, line: str) -> Vec<str> {
             busy = .Some(p.last)
             continue
         }
-        // A block is no line that can be said anew, and a remark must stay.
-        if home && p.sets(id, key) { there = if p.opens || p.block.len() > 0 || remarked(lines[p.line][p.from..p.at]) { .None } else { .Some((p.line, p.from, p.at)) } }
+        // A block is no line that can be said anew, except for words between bars. A remark must stay.
+        if home && p.sets(id, key) {
+            let words = p.words is .Some(_) && key == "label"
+            there = if p.opens || p.barred && !words || !words && remarked(lines[p.line][p.from..p.at]) { .None } else { .Some((k, p.from, if words { p.to } else { p.at })) }
+        }
         if heads.len() == 0 && busy != .Some(p.line) { clean = .Some(p.line) }
         if heads.len() == 0 && scenes is .None && opens_scenes(p) { scenes = .Some((p.line, if clean == .Some(p.line) { 0 } else { p.from })) }
         busy = .Some(p.last)
         if p.opens { heads.push(p.head.clone()) }
     }
-    let all: Vec<str> = []
-    if there is .Some((row, from, at)) {
+    let all: Vec<Place> = []
+    if there is .Some((k, from, at)) {
+        let row = was[k].line
         let l = lines[row].clone()
         let old = l[from..at].clone()
-        all.push(with_line(lines, row, "${l[0..from + (old.len - old.trim_start().len)]}${line}${l[from + old.trim_end().len..l.len]}"))
+        let end = from + old.trim_end().len
+        if !kept.contains(row) { all.push(Place { from: begins[row] + from + (old.len - old.trim_start().len), to: begins[row] + end, free: l[end..l.len].trim() == "", nth: .Some(k) }) }
     }
     if scene != "" {
         if close is .Some((row, col)) {
             let l = lines[row].clone()
             let before = l[0..col].trim_end().clone()
-            if before == "" { all.push(with_line(lines, row, "${indent(l)}  ${line}${ending}${l}")); return all }
-            all.push(with_line(lines, row, "${before}${if before.ends_with("{") { " " } else { "; " }}${line} ${l[col..l.len]}"))
-            all.push(with_line(lines, row, "${before}${ending}${indent(l)}  ${line}${ending}${indent(l)}${l[col..l.len]}"))
+            if before == "" { all.push(Place { from: begins[row], to: begins[row], before: "${indent(l)}  ", behind: ending }); return all }
+            if kept.contains(row) { return all }
+            all.push(Place { from: begins[row] + before.len, to: begins[row] + col, before: if before.ends_with("{") { " " } else { "; " }, behind: " ", free: false })
+            all.push(Place { from: begins[row] + before.len, to: begins[row] + col, before: "${ending}${indent(l)}  ", behind: "${ending}${indent(l)}" })
         }
         return all
     }
     if scenes is .Some((row, col)) {
         let l = lines[row].clone()
         // A line before this one would fall into a box or a block that ends here. So it stands between.
-        all.push(if col > 0 { with_line(lines, row, "${l[0..col].trim_end()}${ending}${line}${ending}${l[col..l.len].trim_start()}") } else { above(lines, row, line, ending) })
+        if col == 0 { all.push(above(lines, begins, row, ending)) } else if !kept.contains(row) {
+            all.push(Place { from: begins[row] + l[0..col].trim_end().len, to: begins[row] + l.len - l[col..l.len].trim_start().len, before: ending.clone(), behind: ending.clone() })
+        }
     }
-    all.push(above(lines, lines.len(), line, ending))
+    all.push(above(lines, begins, lines.len(), ending))
     all
 }
 
-priv fn with_line(lines: Vec<str>, row: u64, line: str) -> str {
-    let all = lines.clone()
-    all[row] = line.clone()
-    std.text.join(all, "\n")
-}
-
-/// The text with a new line above this one, and above the empty lines before it.
-priv fn above(lines: Vec<str>, row: u64, line: str, ending: str) -> str {
+/// On a line of its own above this one, and above the empty lines before it.
+priv fn above(lines: Vec<str>, begins: Vec<u64>, row: u64, ending: str) -> Place {
     let at = row
     while at > 0 && lines[at - 1].trim() == "" { at -= 1 }
-    if at < lines.len() { with_line(lines, at, "${line}${ending}${lines[at]}") } else { with_line(lines, at - 1, "${lines[at - 1]}${ending}${line}") }
+    if at < lines.len() { return Place { from: begins[at], to: begins[at], behind: ending.clone() } }
+    let end = begins[at - 1] + lines[at - 1].len
+    Place { from: end, to: end, before: ending.clone() }
 }
 
 /// Whether D2 finds a remark behind the value of this statement (v0.12.0, d2parser/parse.go:1380-1405, and a value in quotation marks ends at the
@@ -161,7 +236,7 @@ priv fn remarked(statement: str) -> bool {
     for at in 0..value.len {
         if b[at] == '"' && (at == 0 || quoted) { quoted = !quoted; continue }
         if quoted || b[at] != '#' { continue }
-        let begins = at == 0 && value.len > 1 && b[1] != '#' && !std.text.is_ascii_space(b[1])
+        let begins = at == 0 && !white_at(value, 1)
         if !begins { return true }
     }
     false
