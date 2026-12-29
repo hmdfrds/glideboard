@@ -12,6 +12,7 @@ Try the [Reed Room](../examples/composition/weave-room.glide). The two stations 
 
 ```sh
 glide inspect examples/composition/weave-room.glide --sample station 1 --text
+glide inspect examples/composition/weave-room.glide --sample station 2
 glide inspect examples/composition/weave-room.glide --sample station 2 --at 1 feed
 ```
 
@@ -40,6 +41,7 @@ Each end names an anchor on an earlier single call in this frame. A part may exp
 For a second example, follow the water from the [rain collector](../examples/composition/rain-collector.glide). Two roofs supply separate inlets. Where does the tank empty?
 
 ```sh
+glide inspect examples/composition/rain-collector.glide
 glide inspect examples/composition/rain-collector.glide --at 1 water
 ```
 
@@ -78,7 +80,9 @@ The first link takes 46 bytes. The [comparison](../tools/check_arrows.py) uses 1
 - At the chosen scale the shaft must be at least 1.25 points wide. Use the same [contrast requirement](label-edges.md) as a label. A ground-coloured stroke three times the ink width separates each link from the artwork. Leave space between links and keep their ink clear of label backings. Move the anchors or give the drawing more room if an export refuses.
 - One arrow costs six native strokes. The background takes one of the 256 places. A full canvas can show 249 ordinary lines and one arrow. One more line requires another frame or a simpler drawing. SVG has no native canvas budget.
 
-The library now calls its tile check `art_overlays_match` in place of `art_labels_match`. It checks the arrow and label layers together. Update exhaustive matches for the new shape. A detached tile can establish local geometry and paint consistency. Checking source ownership needs the composition and the original bytes.
+The library now calls its tile check `art_overlays_match` in place of `art_labels_match`. Update exhaustive matches for the new shape. Keep the tile returned by the layout. Arrows sit together just before the labels, so their count identifies the whole layer. A line with identical ends and ink cannot reuse an arrow’s slot.
+
+With a frame and its tile, check the arrow geometry, label clearance and painted colours. A fixed name has one colour on the ground and all marks, even when other names use that colour too. An omitted call keeps its name. To verify the original owners, words and sample, use the composition and the original bytes.
 
 ## Why moving both ends should preserve the fit
 

@@ -17,6 +17,9 @@ pub struct ArtTile {
     /// Inner width before the gaps, and how many slots share it.
     strip_width: u64 = 0, columns: u64 = 1
     colours: Vec<u32> = [], labels: Vec<ArtLabel> = []
+    /// Arrows form a contiguous layer immediately before the labels.
+    /// Its size identifies every arrow slot without copying the marks.
+    priv arrows: u64 = 0
 }
 pub struct ArtLayout { frames: Vec<ArtTile> = [], height: u64 = 0 }
 
@@ -182,6 +185,7 @@ priv fn art_tile(c: Composition, f: ArtFrame, dark: bool, bounds: ArtBox, plan: 
         if !art_path(m.path) || paths.contains(m.path) { return .Limit }
         paths.push(m.path.clone())
         let ink = paint_value(c, m.ink, dark) ?? return .Limit
+        if m.shape is .Arrow { .. } { tile.arrows += 1 }
         if m.shape is .Label { .. } {
             let .Some(label) = place_label(f, tile, plan, i, ink, tile.labels.len()) else { return .BadLabel(i) }
             tile.labels.push(label)

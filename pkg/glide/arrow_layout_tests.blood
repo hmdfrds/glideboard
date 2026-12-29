@@ -244,6 +244,24 @@ test "an arrow and a decorative line with the same ends need their own tile" {
     assert !art_overlays_match(arrow.frames[0], next.frames[0])
 }
 
+test "a detached mark cannot stand in for an arrow owner or its anchor" {
+    let dot = " spot = circle (40,20) radius 3 fill coral\n"
+    let c = overlay_print(overlay_frame("400 160", "4", dot))
+    let .Some(plan) = art_layout(c, false, 400) else { assert false; return }
+    let tile = plan.frames[0]
+    let f = c.frames[0].clone()
+    assert art_overlays_match(f, tile)
+    f.marks[0].path = "warp"
+    assert !art_overlays_match(f, tile)
+    f.marks[0].parent = "warp"
+    f.marks[0].path = "warp.end"
+    assert !art_overlays_match(f, tile)
+    f.marks[0].path = "warp.spot"
+    assert art_overlays_match(f, tile)
+    f.marks[1].span.end -= 1
+    assert !art_overlays_match(f, tile)
+}
+
 test "a detached arrow needs its actual ordered points, both wings and the original clip" {
     let c = overlay_print(overlay_frame("400 160", "4"))
     let .Some(plan) = art_layout(c, false, 400) else { assert false; return }
@@ -345,5 +363,7 @@ test "a detached tile cannot add a thirty-third clear, fully anchored arrow" {
     for point in last.anchors { f.anchors.push(point.clone()) }
     f.marks.push(last.marks[0].clone())
     tile.colours.push(plan.frames[0].colours[0])
+    // Keep the layer count in sync so the limit has to reject the extra link.
+    tile.arrows += 1
     assert !art_overlays_match(f, tile)
 }
