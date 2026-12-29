@@ -177,8 +177,7 @@ priv fn tidy(text: str) -> Option<str> {
         let line = lines[all[k].line].clone()
         if !all[k].head.contains(".") || !as_written(line, all[k]) || !alone(all, all[k]) { continue }
         // A remark behind it, or one that begins in its name: in D2 each bare `#` there does (v0.12.0, d2parser/parse.go:1376-1384), here only one behind a gap.
-        let behind = line[all[k].at..line.len].replace(";", "").trim().clone()
-        if all[k].head.contains("#") || behind != "" { continue }
+        if all[k].head.contains("#") || !ends_after(line, all[k].at) { continue }
         if made.contains(all[k].line) && !stands(placed_card(all[k])) { continue }
         gone.push(k)
     }
@@ -205,6 +204,13 @@ priv fn tidy(text: str) -> Option<str> {
 
 /// `  tray.pot.left: 5` as `  tray.pot`.
 priv fn only_named(line: str, p: Part) -> str { "${line[0..p.from]}${indent(line[p.from..p.at])}${placed_card(p)}${line[p.at..line.len]}" }
+
+/// Whether only `;` and white stand in this line from here on.
+priv fn ends_after(line: str, from: u64) -> bool {
+    let b: [u8] = line
+    for at in from..line.len { if b[at] != ';' && !std.text.is_ascii_space(b[at]) { return false } }
+    true
+}
 
 /// Whether the name stands in the text as the reader gives it. The reader takes quotation marks off, and `"v1.left": 5` then looks like a place (#146).
 priv fn as_written(line: str, p: Part) -> bool { line[p.from..p.at].trim().starts_with(p.head) }
