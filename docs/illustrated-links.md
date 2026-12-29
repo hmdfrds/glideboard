@@ -82,7 +82,7 @@ The first link takes 46 bytes. The [comparison](../tools/check_arrows.py) uses 1
 
 The library now calls its tile check `art_overlays_match` in place of `art_labels_match`. Update exhaustive matches for the new shape. Keep the tile returned by the layout. Arrows sit together just before the labels, so their count identifies the whole layer. A line with identical ends and ink cannot reuse an arrow’s slot.
 
-With a frame and its tile, check the arrow geometry, label clearance and painted colours. A fixed name has one colour on the ground and all marks, even when other names use that colour too. An omitted call keeps its name. To verify the original owners, words and sample, use the composition and the original bytes.
+For a frame with arrows, the tile check verifies arrow geometry, label clearance and painted colours. A fixed name has one colour across the ground and marks, even when other names use that colour too. Each arrow, endpoint and owning call needs a unique path. An omitted call still reserves its name against those paths. To verify the original owners, words and sample, use the composition and the original bytes.
 
 ## Why moving both ends should preserve the fit
 
