@@ -56,6 +56,10 @@ def smoke(program, examples):
     loom = run("inspect", examples / "loom.glide")["panels"][0]
     assert len(loom["nodes"]) == 4 and len(loom["edges"]) == 3
     assert sum(e["to"] == "loom" for e in loom["edges"]) == 2
+    warp, cloth, weft = loom["edges"]
+    assert warp["to_span"] == cloth["from_span"] == loom["nodes"][1]["span"]
+    assert warp["to_span"] == dict(start=16, end=20, line=2, column=9)
+    assert weft["to_span"] == dict(start=38, end=42, line=3, column=9)
 
     joined = b"glide 1\na -> b\nb -> c\n"
     split = joined.replace(b"\nb ", b"\n\nb ")

@@ -87,6 +87,27 @@ flowchart LR
 
 With the example on stdin, `glide set - east 3 --expect 2` returns `"read_by":["base","dusk"]`. Adding `--scene later` returns `"read_by":["later"]`. The equal value hides the distinction until you change one of the two literals. `read_by` follows source order, starting with the base when it owns the value. It lists the scenes reading the literal even for a no-op. Use `changed` to distinguish a real change. Human output shows a **Read by** line.
 
+## Find one arrow
+
+Where does the second `a -> b` appear in the source? Try this in a UTF-8 Bash shell. The input uses CRLF between lines.
+
+```bash
+printf 'glide 1\r\n# Café\r\na -> b\r\na -> b' | glide inspect - --text
+```
+
+```text
+Scene  base
+Graph · panel 1
+a → b  ·  line 3  ·  from [18,19)  arrow [20,22)  to [23,24)
+a → b  ·  line 4  ·  from [26,27)  arrow [28,30)  to [31,32)
+```
+
+Drop `--text` for JSON. In each panel with `kind` equal to `chain`, `nodes[].span` points to each name’s first mention. The `edges` array keeps every link in source order. Each edge gives the names `from` and `to` and the exact ranges `from_span`, `arrow_span` and `to_span`. Look under `graph` in `glide schema` for this contract.
+
+In a `glide 1` text reading, captions start with `Caption · panel` and their panel number. For instance, `say "Graph · panel 1"` in the first panel reads as `Caption · panel 1  Graph · panel 1`. The quoted content stays intact in JSON. Use the JSON panel kind to distinguish the two in a program.
+
+The second `arrow_span` is `{"start":28,"end":30,"line":4,"column":3}`. Bytes `[28,30)` spell `->`. Count UTF-8 bytes from zero and exclude the end. Lines and byte columns start at one. Use each span only with its panel and the exact source revision. Inspect again after editing or reopening the file. See [how graph mentions work](graph-mentions.md).
+
 ## Interface
 
 Use a regular `.glide` file or `-` for standard input. Source is strict UTF-8 up to 256 KiB. Run `glide help` for argument order or `glide schema` for a machine-readable summary.

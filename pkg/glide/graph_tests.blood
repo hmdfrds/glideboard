@@ -7,7 +7,7 @@ priv fn graph_fixture(chain: str, dark: bool, width: u64) -> Option<(str, u64)> 
     graph_svg(g, dark, width)
 }
 
-/// Graph fixtures and their SVG are ASCII.
+/// The graph SVG and search strings are ASCII.
 priv fn graph_count(text: str, part: str) -> u64 {
     if part.len == 0 || part.len > text.len { return 0 }
     let count = 0u64
@@ -34,15 +34,20 @@ test "three named steps stay on a straight line at wide and narrow widths" {
 
 test "two threads meet one loom through separate incoming ports" {
     let source = "warp -> loom -> cloth\nweft -> loom"
-    let .Some(wide) = graph_fixture(source, false, 600) else { assert false; return }
-    let .Some(slim) = graph_fixture(source, false, 240) else { assert false; return }
-    assert wide.1 == 116 && slim.1 == 228
-    assert graph_count(wide.0, "<desc>warp to loom. loom to cloth. weft to loom. </desc>") == 1
-    assert graph_count(wide.0, "<rect ") == 4 && graph_count(slim.0, "<rect ") == 4
-    assert graph_count(wide.0, ">loom</text>") == 1 && graph_count(slim.0, ">loom</text>") == 1
-    assert graph_count(wide.0, "M250 51l") == 1 && graph_count(wide.0, "M250 65l") == 1
-    assert graph_count(slim.0, "M113 88l") == 1 && graph_count(slim.0, "M127 88l") == 1
-    assert graph_count(slim.0, "l-5 -9h10Z") == 3
+    let shifted = "# Café\r\nwarp->loom->cloth\r\n#\r\nweft->loom"
+    for dark in [false, true] {
+        let .Some(wide) = graph_fixture(source, dark, 600) else { assert false; return }
+        let .Some(slim) = graph_fixture(source, dark, 240) else { assert false; return }
+        assert graph_fixture(shifted, dark, 600) is .Some(w) && w.0 == wide.0 && w.1 == wide.1
+        assert graph_fixture(shifted, dark, 240) is .Some(s) && s.0 == slim.0 && s.1 == slim.1
+        assert wide.1 == 116 && slim.1 == 228
+        assert graph_count(wide.0, "<desc>warp to loom. loom to cloth. weft to loom. </desc>") == 1
+        assert graph_count(wide.0, "<rect ") == 4 && graph_count(slim.0, "<rect ") == 4
+        assert graph_count(wide.0, ">loom</text>") == 1 && graph_count(slim.0, ">loom</text>") == 1
+        assert graph_count(wide.0, "M250 51l") == 1 && graph_count(wide.0, "M250 65l") == 1
+        assert graph_count(slim.0, "M113 88l") == 1 && graph_count(slim.0, "M127 88l") == 1
+        assert graph_count(slim.0, "l-5 -9h10Z") == 3
+    }
 }
 
 test "the list preserves reverse links loops and duplicates in source order" {
@@ -51,8 +56,18 @@ test "the list preserves reverse links loops and duplicates in source order" {
     assert graph_count(rows.0, "<desc>a to b. b to a. a to a. a to b. </desc>") == 1
     assert graph_count(rows.0, "<rect ") == 8 && graph_count(rows.0, "l-9 -5v10Z") == 4
     assert graph_count(rows.0, ">a</text>") == 5 && graph_count(rows.0, ">b</text>") == 3
-    let .Some(repeat) = graph_fixture("a -> b\na -> b", true, 500) else { assert false; return }
-    assert graph_count(repeat.0, "<rect ") == 4 && graph_count(repeat.0, "l-9 -5v10Z") == 2
+}
+
+test "two mentions of the same connection need two rows even without a cycle" {
+    for dark in [false, true] {
+        for width in [240u64, 500] {
+            let .Some(rows) = graph_fixture("a -> b\na -> b", dark, width) else { assert false; return }
+            let .Some(shifted) = graph_fixture("# Café\r\na->b\r\n#\r\na->b", dark, width) else { assert false; return }
+            assert shifted.0 == rows.0 && shifted.1 == rows.1
+            assert rows.1 == 100 && graph_count(rows.0, "<desc>a to b. a to b. </desc>") == 1
+            assert graph_count(rows.0, "<rect ") == 4 && graph_count(rows.0, "l-9 -5v10Z") == 2
+        }
+    }
 }
 
 test "fallback breaks long labels without losing the last byte" {
@@ -67,20 +82,27 @@ test "fallback breaks long labels without losing the last byte" {
 }
 
 test "a malformed graph or a list beyond the drawing cap fails as a whole" {
-    let graph = Graph { nodes: [Node { name: "a", span: Span {} }], edges: [(0, 0)] }
+    let a = GraphMention { node: 0, span: Span {} }
+    let b = GraphMention { node: 1, span: Span {} }
+    let edge = GraphEdge { from: a, arrow_span: Span {}, to: b }
+    let loop_edge = GraphEdge { from: a, arrow_span: Span {}, to: a }
+    let graph = Graph { nodes: [Node { name: "a", span: Span {} }], edges: [loop_edge] }
     assert graph_svg(Graph {}, false, 240) is .None
     assert graph_svg(graph, false, 239) is .None && graph_svg(graph, true, 1601) is .None
-    graph.edges.push((0, 1))
-    assert graph_svg(graph, false, 240) is .None
+    graph.edges.push(edge)
+    assert graph_layers(graph) is .None && graph_svg(graph, false, 240) is .None
+    graph.edges[1] = GraphEdge { from: b, arrow_span: Span {}, to: a }
+    assert graph_layers(graph) is .None && graph_svg(graph, false, 240) is .None
+    graph.edges[1] = edge
     graph.nodes.push(Node { name: "a", span: Span {} })
     assert graph_svg(graph, false, 240) is .None
     graph.nodes[1].name = "<script>"
     assert graph_svg(graph, false, 240) is .None
     graph.nodes[1].name = "b"
     graph.edges = []
-    for _i in 0..315u64 { graph.edges.push((0, 1)) }
+    for _i in 0..315u64 { graph.edges.push(edge) }
     let .Some(last) = graph_svg(graph, false, 240) else { assert false; return }
     assert last.1 == 16376
-    graph.edges.push((0, 1))
+    graph.edges.push(edge)
     assert graph_svg(graph, false, 240) is .None
 }

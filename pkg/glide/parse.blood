@@ -159,7 +159,7 @@ priv fn parse_chains(lines: Vec<SourceLine>, mut row: u64, mut left: u64, mut er
         row += 1
         span.end = line.span.end
         let at = 0u64
-        let previous: Option<u64> = .None
+        let previous: Option<(GraphMention, Span)> = .None
         loop {
             let name = take_name(line.tokens, mut at, mut errors) ?? return .None
             let name_span = name.span
@@ -169,13 +169,16 @@ priv fn parse_chains(lines: Vec<SourceLine>, mut row: u64, mut left: u64, mut er
                 if !charge(mut left, 1, name_span, mut errors) { return .None }
                 graph.nodes.push(Node { name: name.text, span: name_span })
             }
-            if previous is .Some(from) {
+            let mention = GraphMention { node: ix, span: name_span }
+            if previous is .Some(pending) {
                 if !charge(mut left, 1, name_span, mut errors) { return .None }
-                graph.edges.push((from, ix))
+                let (from, arrow_span) = pending
+                graph.edges.push(GraphEdge { from, arrow_span, to: mention })
             }
             if at == line.tokens.len() { break }
+            let arrow = line.tokens[at].span
             if !expect_token(line.tokens, mut at, "->", mut errors) { return .None }
-            previous = .Some(ix)
+            previous = .Some((mention, arrow))
         }
     }
     .Some(Block { span, content: .Chain(graph) })

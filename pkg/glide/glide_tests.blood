@@ -33,5 +33,7 @@ test "a repeated label in a chain is one named node" {
     assert doc.ok() && doc.blocks.len() == 1
     let .Chain(graph) = doc.blocks[0].content else { assert false; return }
     assert graph.nodes.len() == 4 && graph.edges.len() == 3
-    assert graph.nodes[1].name == "loom" && graph.edges[2] == (3u64, 1u64)
+    assert graph.nodes[1].name == "loom" && graph.edges[2].from.node == 3 && graph.edges[2].to.node == 1
+    assert graph.nodes[1].span == graph.edges[0].to.span
+    assert graph.edges[0].to == graph.edges[1].from && graph.edges[0].to != graph.edges[2].to
 }

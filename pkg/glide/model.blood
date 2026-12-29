@@ -53,8 +53,16 @@ pub struct Frame { width: i64, height: i64, marks: Vec<Mark> = [] }
 
 /// Exactly one of fixed text or reference contributes to each caption run.
 pub struct Run { span: Span, text: str = "", fact: str = "" }
+
+/// A node keeps its first mention in this graph. Each edge keeps the
+/// particular names and arrow written together in the source.
 pub struct Node { name: str, span: Span }
-pub struct Graph { nodes: Vec<Node> = [], edges: Vec<(u64, u64)> = [] }
+@derive(Copy, Eq)
+pub struct GraphMention { node: u64, span: Span }
+@derive(Copy, Eq)
+pub struct GraphEdge { from: GraphMention, arrow_span: Span, to: GraphMention }
+pub struct Graph { nodes: Vec<Node> = [], edges: Vec<GraphEdge> = [] }
+
 pub enum Content { Drawing(Frame), Caption(Vec<Run>), Chain(Graph) }
 pub struct Block { span: Span, content: Content }
 
