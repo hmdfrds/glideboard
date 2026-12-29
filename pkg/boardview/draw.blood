@@ -118,20 +118,28 @@ priv fn bad_line(mut v: ui.View<Msg>, line: str, words: str, why: str, style: St
 /// Of a line that cannot be read, in bytes: beside it the reason has to have room.
 priv const LONG: u64 = 48
 
-/// How large a card is when nothing is made larger or smaller. For a box with others in it: what its name needs.
+/// How large a card is when nothing is made larger or smaller, with what it said before as something else below.
 priv fn size_of<M>(mut v: ui.View<M>, n: board.Node, holds: bool, held: Held) -> (f32, f32) {
+    let (w, h) = now_size(mut v, n, holds, held)
+    if holds { return (w, h) }
+    let (wide, high) = past_size(mut v, n, held)
+    (std.num.max(w, wide), h + high)
+}
+
+/// For a box with others in it: what its name needs.
+priv fn now_size<M>(mut v: ui.View<M>, n: board.Node, holds: bool, held: Held) -> (f32, f32) {
     let name = wide_of(mut v, said(n.label, n.was), ui.Font.sized(held.style.code, ui.FACE_SEMIBOLD)) + (if sign(n.icon) != "" { 26.0 } else { 0.0 })
     if holds { return (name + board.PAD * 2.0, 0.0) }
     match n.shape {
         .Image => {
-            let w = if n.wide > 0.0 { n.wide } else { 220.0 }
+            let w = picture_wide(n)
             let high = if held.photos.lookup(n.icon) is .Some(p) { w * p.h / p.w } else { w * 0.6 }
             (w, high + (if n.label != "" { 32.0 } else { 0.0 }))
         }
         .Table => {
             let w = name + 40.0
-            for k in 0..n.columns.len() { let c = n.columns[k]; w = std.num.max(w, v.measure_text(signed(c.0, column_mark(n, k)), mono(WORDS)) + v.measure_text(c.1, mono(WORDS)) + 52.0) }
-            (std.num.max(w, 170.0), 38.0 + n.columns.len().to_f32() * 24.0 + 6.0)
+            for k in 0..n.columns.len() { let c = n.columns[k]; w = std.num.max(w, column_wide(mut v, c.0, c.1, column_mark(n, k))) }
+            (std.num.max(w, 170.0), 38.0 + n.columns.len().to_f32() * COLUMN + 6.0)
         }
         .Code => {
             let w = 60.0f32
@@ -152,6 +160,43 @@ priv fn size_of<M>(mut v: ui.View<M>, n: board.Node, holds: bool, held: Held) ->
     }
 }
 
+priv const COLUMN: f32 = 24.0
+
+/// Between a column's name and what stands behind it at least 24 stay free, and 14 on both sides.
+priv fn column_wide<M>(mut v: ui.View<M>, name: str, says: str, m: board.Mark) -> f32 { v.measure_text(signed(spaced(name, m), m), mono(WORDS)) + v.measure_text(spaced(says, m), mono(WORDS)) + 52.0 }
+
+/// Spaces at an end cannot be seen, and they can be the whole difference. So words that came or went stand between quotation marks then. Words that
+/// begin with such a mark get a pair of their own, or `red ` would look like `"red "`: two different words never look the same.
+/// All others stay as they are: the SVG export looks for exactly the words of the board.
+priv fn spaced(words: str, m: board.Mark) -> str { if m == board.Mark.Same || words.trim() == words && !words.starts_with("\"") { words.clone() } else { "\"${words}\"" } }
+
+/// What a card said before, when it was something else: a table that is a note now. It stands in a strip at the bottom of the card, so that
+/// everything above it is drawn as in any other card. Nothing: no strip.
+priv fn past_size<M>(mut v: ui.View<M>, n: board.Node, held: Held) -> (f32, f32) {
+    let w = 0.0f32
+    match n.before {
+        .Nothing => (0.0, 0.0)
+        .Columns(all) => {
+            for c in all { w = std.num.max(w, column_wide(mut v, c.0, c.1, .Gone)) }
+            (w, all.len().to_f32() * COLUMN + 8.0)
+        }
+        .Lines(all) => {
+            for l in all { w = std.num.max(w, measure_code(mut v, signed(l, .Gone), .Gone, held.style.ink, mono(WORDS)).width) }
+            (w + 28.0, all.len().to_f32() * ROW + 10.0)
+        }
+        .Words(text) => (NOTE, note_lines(mut v, text, .Gone, held.style.code).len().to_f32() * 21.0 + 8.0)
+    }
+}
+
+priv fn picture_wide(n: board.Node) -> f32 { if n.wide > 0.0 { n.wide } else { 220.0 } }
+
+/// The part of a card for what it says now. With a strip it is as high as that needs, and not what is left of `a`: while a card glides from a scene
+/// without the strip, `a` is still lower than the strip itself. So all in the card stands at its place from the first picture on, as the columns of a table do.
+priv fn above<M>(mut v: ui.View<M>, n: board.Node, a: board.Area, z: f32, held: Held) -> board.Area {
+    if n.before is .Nothing { return a }
+    board.Area { h: now_size(mut v, n, false, held).1 * z, ..a }
+}
+
 /// A box with a board in it: how wide it is and how high its board is at most, over it the name, and around it free space.
 priv const INNER: f32 = 260.0
 priv const TITLE: f32 = 40.0
@@ -166,9 +211,11 @@ priv fn note_rows<M>(mut v: ui.View<M>, n: board.Node, code: f32) -> Vec<(str, b
     let all: Vec<(str, board.Mark)> = []
     let both: Vec<(str, board.Mark)> = n.rows.clone()
     if both.len() == 0 { both.push((board.note(n), .Same)) }
-    for b in both { for l in in_rows(mut v, signed(b.0, b.1), NOTE - 32.0, 9, ui.Font.sized(code, ui.FACE_REGULAR)) { all.push((l.clone(), b.1)) } }
+    for b in both { for l in note_lines(mut v, b.0, b.1, code) { all.push((l.clone(), b.1)) } }
     all
 }
+
+priv fn note_lines<M>(mut v: ui.View<M>, text: str, m: board.Mark, code: f32) -> Vec<str> { in_rows(mut v, signed(text, m), NOTE - 32.0, 9, ui.Font.sized(code, ui.FACE_REGULAR)) }
 
 priv fn code_rows(n: board.Node) -> Vec<(str, board.Mark)> {
     if n.rows.len() == 0 { return [(l.clone(), .Same) for l in n.lines] }
@@ -424,6 +471,7 @@ priv fn cards(mut v: ui.View<Msg>, at: str, scene: board.Scene, shot: Shot, held
         if shot.holds[ix] || shot.stands[ix] != ix { continue }
         let n = scene.nodes[ix]
         let (a, on) = (shot.now.areas[ix], shot.strong[ix])
+        let top = above(mut v, n, a, z, held)
         let round = 8.0 * std.num.min(z, 1.0)
         let border = if at == n.id { ui.Color.from_rgb(t.accent, 1.0) } else { washed(t.page, tone(scene, ix), if n.color == "" { 0.35 } else { 0.7 }, t.line, on) }
         let wide = if at == n.id { 2.0f32 } else { 1.0 }
@@ -433,27 +481,7 @@ priv fn cards(mut v: ui.View<Msg>, at: str, scene: board.Scene, shot: Shot, held
             .Code => {
                 paint(mut v, a, ui.Color.from_rgb(mix(t.page, 0x000000, if t.light() { 0.03 } else { 0.3 }), on), border, round, wide)
                 let y = a.y + 10.0 * z
-                // Below six points the Windows renderer raises the size but the card still shrinks.
-                // Measure and paint the same sixteenth-point size that Blood stores in a text run.
-                let size = WORDS * z
-                let font = mono(std.f32.floor(size * 16.0 + 0.5) / 16.0)
-                let x = a.x + 14.0 * z
-                let available = a.w - 20.0 * z
-                for (text, mark) in code_rows(n) {
-                    behind(mut v, mark, board.Area { x: a.x + 1.0, y, w: a.w - 2.0, h: ROW * z }, t, on)
-                    if size >= 6.0 {
-                        let row = measure_code(mut v, text, mark, t, font)
-                        // Keep six points of the original right margin even after rounding.
-                        if row.width <= available {
-                            for k in 0..row.words.len() {
-                                let word = row.words[k]
-                                let offset = row.offsets[k]
-                                line(mut v, word.0, x + offset, y, available - offset, font, ui.Color.from_rgb(word.1, on))
-                            }
-                        }
-                    }
-                    y += ROW * z
-                }
+                for (text, mark) in code_rows(n) { code_line(mut v, text, mark, a, y, z, t, on); y += ROW * z }
             }
             .Table => {
                 paint(mut v, a, ui.Color.from_rgb(t.raised, on), border, round, wide)
@@ -471,11 +499,8 @@ priv fn cards(mut v: ui.View<Msg>, at: str, scene: board.Scene, shot: Shot, held
                 let y = a.y + 40.0 * z
                 for k in 0..n.columns.len() {
                     let c = n.columns[k]
-                    let m = column_mark(n, k)
-                    behind(mut v, m, board.Area { x: a.x + 1.0, y: y - 2.0 * z, w: a.w - 2.0, h: 22.0 * z }, t, on)
-                    line(mut v, signed(c.0, m), a.x + 14.0 * z, y, a.w, mono(WORDS * z), ui.Color.from_rgb(ink_of(m, t.ink, t), on))
-                    line(mut v, c.1, a.x, y, a.w - 14.0 * z, ui.Font { align: .Right, ..mono(WORDS * z) }, ui.Color.from_rgb(ink_of(m, t.quiet, t), on))
-                    y += 24.0 * z
+                    column_line(mut v, c.0, c.1, column_mark(n, k), a, y, z, t, on)
+                    y += COLUMN * z
                 }
             }
             .Note => {
@@ -485,24 +510,28 @@ priv fn cards(mut v: ui.View<Msg>, at: str, scene: board.Scene, shot: Shot, held
             }
             .Image => {
                 paint(mut v, a, washed(t.raised, n.color, 0.16, t.raised, on), border, round, wide)
-                pieces(mut v, said(n.label, n.was), a.x, a.bottom() - 27.0 * z, a.w, ui.Font { align: .Center, ..bold }, ink, t)
+                pieces(mut v, said(n.label, n.was), a.x, top.bottom() - 27.0 * z, a.w, ui.Font { align: .Center, ..bold }, ink, t)
             }
             _ => {
-                paint(mut v, a, washed(t.raised, tone(scene, ix), if n.color == "" { 0.10 } else { 0.24 }, t.side, on), border, if n.shape is .Person { a.h / 2.0 } else { round }, wide)
+                paint(mut v, a, washed(t.raised, tone(scene, ix), if n.color == "" { 0.10 } else { 0.24 }, t.side, on), border, if n.shape is .Person && n.before is .Nothing { a.h / 2.0 } else { round }, wide)
                 let left = if sign(n.icon) != "" { 26.0 * z } else { 0.0f32 }
-                pieces(mut v, said(n.label, n.was), a.x + left, if shows(n, held) { a.y + 9.0 * z } else { a.y + a.h / 2.0 - 10.5 * z }, a.w - left, ui.Font { align: .Center, ..bold }, ink, t)
+                pieces(mut v, said(n.label, n.was), a.x + left, if shows(n, held) { a.y + 9.0 * z } else { a.y + top.h / 2.0 - 10.5 * z }, a.w - left, ui.Font { align: .Center, ..bold }, ink, t)
             }
         }
+        past(mut v, n, a, top.bottom(), z, on, held)
     }
     // Pictures and icons are children, and children are drawn over what was painted.
     for ix in 0..scene.nodes.len() {
         let n = scene.nodes[ix]
-        let a = shot.now.areas[ix]
+        let a = if shot.holds[ix] { shot.now.areas[ix] } else { above(mut v, n, shot.now.areas[ix], z, held) }
         if n.icon == "" || shot.stands[ix] != ix || shot.holds[ix] && closed_box(scene, shot, ix) { continue }
         let drawn = sign(n.icon)
         if drawn == "" {
             let high = a.h - (if n.label != "" { 32.0 * z } else { 0.0 })
-            if n.shape is .Image && held.photos.lookup(n.icon) is .Some(p) { set_at(mut v, ix, a.x + 1.0, a.y + 1.0, a.w - 2.0, high - 2.0) { mut v => rounded(mut v, p.image, a.w - 2.0, high - 2.0, 7.0 * std.num.min(z, 1.0), shot.strong[ix]) } }
+            // A strip can make the card wider than its picture, which then stays as it is, in the middle. Without one the picture fills the card,
+            // also while the card glides to another width. A box with others in it has no strip.
+            let wide = if shot.holds[ix] || n.before is .Nothing { a.w } else { std.num.min(picture_wide(n) * z, a.w) }
+            if n.shape is .Image && held.photos.lookup(n.icon) is .Some(p) { set_at(mut v, ix, a.x + (a.w - wide) / 2.0 + 1.0, a.y + 1.0, wide - 2.0, high - 2.0) { mut v => rounded(mut v, p.image, wide - 2.0, high - 2.0, 7.0 * std.num.min(z, 1.0), shot.strong[ix]) } }
         } else {
             let size = 16.0 * z
             let y = if shot.holds[ix] || shows(n, held) { a.y + 12.0 * z } else { a.y + (a.h - size) / 2.0 }
@@ -513,13 +542,53 @@ priv fn cards(mut v: ui.View<Msg>, at: str, scene: board.Scene, shot: Shot, held
     }
 }
 
+/// The strip of `past_size`, from `from` down. All in it is gone.
+priv fn past(mut v: ui.View<Msg>, n: board.Node, a: board.Area, from: f32, z: f32, on: f32, held: Held) {
+    let t = held.style.ink
+    let y = from + 4.0 * z
+    match n.before {
+        .Nothing => {}
+        .Columns(all) => for c in all { column_line(mut v, c.0, c.1, .Gone, a, y, z, t, on); y += COLUMN * z }
+        .Lines(all) => for l in all { code_line(mut v, signed(l, .Gone), .Gone, a, y, z, t, on); y += ROW * z }
+        .Words(text) => for l in note_lines(mut v, text, .Gone, held.style.code) {
+            behind(mut v, .Gone, board.Area { x: a.x + 1.0, y, w: a.w - 2.0, h: 21.0 * z }, t, on)
+            line(mut v, l, a.x + 16.0 * z, y, a.w, ui.Font.sized(held.style.code * z, ui.FACE_REGULAR), ui.Color.from_rgb(t.red, on))
+            y += 21.0 * z
+        }
+    }
+}
+
+priv fn column_line(mut v: ui.View<Msg>, name: str, says: str, m: board.Mark, a: board.Area, y: f32, z: f32, t: Tones, on: f32) {
+    behind(mut v, m, board.Area { x: a.x + 1.0, y: y - 2.0 * z, w: a.w - 2.0, h: 22.0 * z }, t, on)
+    line(mut v, signed(spaced(name, m), m), a.x + 14.0 * z, y, a.w, mono(WORDS * z), ui.Color.from_rgb(ink_of(m, t.ink, t), on))
+    line(mut v, spaced(says, m), a.x, y, a.w - 14.0 * z, ui.Font { align: .Right, ..mono(WORDS * z) }, ui.Color.from_rgb(ink_of(m, t.quiet, t), on))
+}
+
+priv fn code_line(mut v: ui.View<Msg>, text: str, m: board.Mark, a: board.Area, y: f32, z: f32, t: Tones, on: f32) {
+    behind(mut v, m, board.Area { x: a.x + 1.0, y, w: a.w - 2.0, h: ROW * z }, t, on)
+    // Below six points the Windows renderer raises the size but the card still shrinks.
+    // Measure and paint the same sixteenth-point size that Blood stores in a text run.
+    let size = WORDS * z
+    if size < 6.0 { return }
+    let font = mono(std.f32.floor(size * 16.0 + 0.5) / 16.0)
+    let available = a.w - 20.0 * z
+    let row = measure_code(mut v, text, m, t, font)
+    // Keep six points of the original right margin even after rounding.
+    if row.width > available { return }
+    for k in 0..row.words.len() {
+        let word = row.words[k]
+        let offset = row.offsets[k]
+        line(mut v, word.0, a.x + 14.0 * z + offset, y, available - offset, font, ui.Color.from_rgb(word.1, on))
+    }
+}
+
 /// The boards in the boxes.
 priv fn inner(mut v: ui.View<Msg>, scene: board.Scene, shot: Shot, held: Held) {
     let z = shot.zoom
     for ix in 0..scene.nodes.len() {
         let n = scene.nodes[ix]
-        let a = shot.now.areas[ix]
         if shot.holds[ix] || shot.stands[ix] != ix || !shows(n, held) { continue }
+        let a = above(mut v, n, shot.now.areas[ix], z, held)
         let (w, h) = (a.w - EDGE * 2.0 * z, a.h - (TITLE + EDGE) * z)
         if w < 24.0 || h < 12.0 { continue }
         if held.boards.get_view(n.link) is .Some(b) { set_at(mut v, ix, a.x + EDGE * z, a.y + TITLE * z, w, h) { mut v => within(mut v, b, w, h, z, shot.strong[ix], held.style) } }

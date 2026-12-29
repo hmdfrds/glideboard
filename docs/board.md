@@ -296,6 +296,26 @@ In the large view of a comparison, a press on the board is always sent as the gr
 
 `State.take` is a call, not a message. The newer text itself changes nothing. Any other text replaces both, and the signs are gone. The board stays read-only in both cases. Make a new state with `State.both` when one of the two texts changes, or with `State.of` to leave the comparison.
 
+### What counts as a difference
+
+A comparison compares what a card shows. A new place, colour, link or sign is no difference. Neither is another shape, as long as both show only the same name.
+
+| The card shows | Compared |
+|---|---|
+| Columns of a table | The name and the value of each column, each on its own, and the order |
+| Lines of code | Each line |
+| Words of a note | The words. Where a line ends is no difference. A blank line between words is, and so are more spaces between them |
+| A picture | The name. When it is the same, the file, as long as the new card is a picture |
+| Other cards in it | Its name, and each of those cards. Its own columns, lines or words are not seen, so they are not compared |
+
+- **Another kind of content.** When a table becomes a note, all columns went and all words came. What went stands in a strip at the bottom of the same card, with `−` and in red. The same holds for lines of code and for the words of a note. An old name stands before the new one, or above the new lines or words. When a note says just the name of the other card, the same words are seen, so they are no difference.
+- **Spaces at an end.** The name or value of a column that came or went stands between quotation marks when it begins or ends with a space, or begins with a quotation mark of its own.
+- **Long fields.** A long old field makes the card wide, as a long column does in any table. When the whole board has to fit a narrow window, its letters can become too small to be drawn. The red band stays. Open the board and zoom in to read the field.
+- **Code has no name.** A name given to a card with code is not seen, so it is not compared, unless there are other cards in it or were before.
+- **Not shown yet.** A table, code or note that becomes a box with other cards in it counts as a difference, but the strip is missing there. On the way back, the new columns, lines or words are missing ([#176](https://github.com/hmdfrds/glideboard/issues/176)). A picture that went has no sign for its file ([#165](https://github.com/hmdfrds/glideboard/issues/165)).
+
+**Decision ([#90](https://github.com/hmdfrds/glideboard/issues/90)).** One card keeps one name and one place, so its arrows keep their end. Git treats a file that becomes a link in the same way: one deletion and one creation under one name. Two cards would share a name, and arrows and choices find a card by its name. Drawing the old words in the new shape would lose the two fields of a column.
+
 **Decision ([#78](https://github.com/hmdfrds/glideboard/issues/78)).** `State.editable` is the one rule for changes. The tools, the drawing of a card on its way and `State.write` ask it. Hiding the tools alone was not enough, because the message handler is public. Returning early for every message would also stop panning and choosing. A check only in `State.write` comes too late, because a dragged card would already move on the screen. A separate type for comparisons would make a wrong call impossible to write, but it changes the calls that hosts use. That would be a question for [#94](https://github.com/hmdfrds/glideboard/issues/94).
 
 ## Which scene an edit changes

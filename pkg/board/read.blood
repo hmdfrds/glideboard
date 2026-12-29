@@ -20,6 +20,8 @@ pub struct Node {
     line: u64 = 0
     /// Only beside an older text (compare.blood): what this box is there, its words before, its lines of both, and what each of its columns is.
     mark: Mark = .Same, was: Option<str> = .None, rows: Vec<(str, Mark)> = [], column_marks: Vec<Mark> = []
+    /// All that it showed under its name as long as it was of another kind: a table that became a note.
+    before: Body = .Nothing
     /// Which of its values this scene says itself, as a sum of LABEL, COLOR, LEFT and TOP. The others come from the scene that all start from.
     /// Set by the reader. Ask `Node.local`: the numbers themselves are no promise.
     said: u8 = 0
