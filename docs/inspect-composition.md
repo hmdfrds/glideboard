@@ -33,6 +33,8 @@ flowchart LR
 
 A focused result includes the named occurrence and its parent calls in the selected frame. The frame totals still count the full print. Focusing on `flower` gives the one call. Use a full inspection to enumerate its children. A new count can remove a path. Reinspect a changed document before following an old address.
 
+To recolour a petal, [check which strokes share its paint](paint-scope.md) by focusing on an outline.
+
 ## Choose a recorded count
 
 ```sh
@@ -103,3 +105,5 @@ python tools/check_print_browser.py PATH_TO_GLIDE PATH_TO_HEADLESS_SHELL
 ```
 
 The [browser probe](../tools/check_print_browser.py) uses a temporary profile. It tries image decoding and inline SVG for both themes at 320, 960 and 1,600 pixels, three more named choices, and a label containing markup characters. It checks each line against the page and each art label against its backing. The estimates allow for the ascent of Segoe UI and the width of a plain capital I. A different font can change these measurements.
+
+The same probe [checks a covered dot](paint-scope.md) before and after changing its paint. The two images must match with the opaque disc in place. Removing the disc or leaving just its outline must reveal the changed centre in both themes.

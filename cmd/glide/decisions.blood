@@ -153,6 +153,9 @@ priv fn write_branches(mut w: std.json.Writer, source: str, c: glide.Composition
         if called is .Some(i) {
             let actual = b.decision.chosen ?? return false
             if !within_span(f.instances[i].call, actual) { return false }
+            for arg in f.instances[i].arguments {
+                if !within_span(arg.argument, actual) { return false }
+            }
         }
         w.begin_object()
         w.field_str("path", b.path)

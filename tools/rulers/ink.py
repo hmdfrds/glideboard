@@ -91,7 +91,8 @@ def check(run):
         frame, = report["frames"]
         for mark in frame["marks"]:
             focused = run.inspect(data, "--at", "1", mark["path"])
-            assert focused == {**report, "frames": [{**frame, "marks": [mark]}]}
+            fields = check_composition.paint_fields(data, report, 1, mark["path"])
+            assert focused == {**report, "frames": [{**frame, "marks": [mark]}], **fields}
         pages = []
         for theme in ("light", "dark"):
             svg = run.render(data, 528, theme)

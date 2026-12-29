@@ -73,7 +73,8 @@ test "trial inspect traces a selected cell, a passed paint, geometry and literal
 test "a focused trace includes only exact ancestors, with links to other paths" {
     let source = art_trace_example()
     let c = glide.compose(source, glide.RowPick {})
-    let .Some(raw) = art_inspection(source, c, true, 1, "tool.vane[1].edge") else { assert false; return }
+    let path = "tool.vane[1].edge"
+    let .Some(raw) = art_inspection(source, c, true, 1, path, .None, paint_trace(c, 1, path)) else { assert false; return }
     let result = std.json.Value.parse(raw)?
     assert result.get("frame_count")?.as_u64() == .Some(2) && result.get("frames")?.len() == 1
     let f = result.get("frames")?.at(0)?
@@ -131,11 +132,12 @@ test "a reading keeps its own field even when another has the same display text"
     let c = glide.compose(s, glide.RowPick {})
     assert c.ok() && c.words.len() == 4
     assert c.words[0].text == c.words[1].text && c.words[2].text == ""
-    assert art_inspection(s, c, true, 1, "dot") is .Some(_)
+    let paints = paint_trace(c, 1, "dot")
+    assert art_inspection(s, c, true, 1, "dot", .None, paints) is .Some(_)
     let swapped = c.clone()
     swapped.words[0].cell = c.words[1].cell.clone()
     assert art_inspection(s, swapped, true) is .None
-    assert art_inspection(s, swapped, true, 1, "dot") is .None
+    assert art_inspection(s, swapped, true, 1, "dot", .None, paints) is .None
     let stale = c.clone()
     stale.words[2].text = "not recorded"
     assert art_inspection(s, stale, true) is .None
