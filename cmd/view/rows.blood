@@ -8,8 +8,8 @@ priv enum ReadingScroll { Start, Page { down: bool } }
 priv struct RowView {
     source: str, o: glide.Observations, theme: str, hint: Option<bool>
     notice: str = "", scroll: Option<ReadingScroll> = .None
-    // Check the focused record once against the new bounds, after layout.
-    reveal_record: Option<ui.Id> = .None
+    // Check the focused button once against the new bounds, after layout.
+    reveal_focus: Option<ui.Id> = .None
     prints: Option<glide.Composition> = .None
     problem: str = "", query: QuestionView = QuestionView {}
 }
@@ -191,18 +191,21 @@ priv fn focused_record(s: RowView, focused: ui.Id) -> bool {
     false
 }
 
-/// A focused record can be pushed out of the viewport by either a new
-/// answer or a smaller window. Only follow a record that was visible.
-priv fn remember_record(mut s: RowView, scene: ui.Scene<Msg>) {
-    let focused = scene.focused()
-    if focused_record(s, focused) && scene.control(focused) is .Some(_) {
-        s.reveal_record = .Some(focused)
+/// Only follow a button that was in view. A new answer can replace a
+/// question button under a new generation. Capture its old position while
+/// the old layout is still available, then reveal the target in the new one.
+priv fn follow_button(mut s: RowView, scene: ui.Scene<Msg>, old: ui.Id, target: ui.Id) {
+    if scene.control(old) is .None { return }
+    let .Some(area) = scene.rect_of(ui.key("root").child("scroll")) else { return }
+    let .Some(button) = scene.rect_of(old) else { return }
+    if button.y < area.y + area.h && button.y + button.h > area.y {
+        s.reveal_focus = .Some(target)
     }
 }
 
 impl Desktop for RowView {
     fn after_layout(mut s: RowView, mut scene: ui.Scene<Msg>) -> bool {
-        let .Some(target) = s.reveal_record.take() else { return false }
+        let .Some(target) = s.reveal_focus.take() else { return false }
         if scene.focused() != target { return false }
         let id = ui.key("root").child("scroll")
         let area = scene.rect_of(id) ?? return false
@@ -239,8 +242,7 @@ impl Desktop for RowView {
             }
             return
         }
-        let searching = s.query.pending is .Some(_)
-        if searching {
+        if s.query.pending is .Some(_) {
             let panel = ui.key("root").child("scroll").child("question")
             let prior = panel.child(goal_row(s.query.generation))
             let focused = scene.focused()
@@ -260,20 +262,25 @@ impl Desktop for RowView {
                     reveal_start(mut s)
                     let _ = scene.eph.focus_to(next.child(glide.goal_name(g)))
                 } else {
+                    let target = focused
                     for name in ["change", "all", "none"] {
                         if focused == prior.child(name) {
-                            let _ = scene.eph.focus_to(next.child(name))
+                            target = next.child(name)
                             break
                         }
                     }
+                    follow_button(mut s, scene, focused, target)
+                    if target != focused { let _ = scene.eph.focus_to(target) }
                 }
             }
             scene.invalidate()
         } else if invalid_answer(s) {
             dismiss(mut s)
             scene.invalidate()
+        } else if turn == InputTurn.Resize {
+            let focused = scene.focused()
+            follow_button(mut s, scene, focused, focused)
         }
-        if turn == InputTurn.Resize || (searching && s.query.pending is .None) { remember_record(mut s, scene) }
         let .Some(scroll) = s.scroll.take() else { return }
         if scroll is .Start {
             let id = ui.key("root").child("scroll")

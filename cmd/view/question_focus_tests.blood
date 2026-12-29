@@ -624,3 +624,116 @@ test "leaving the window does not scroll a completed comparison" {
     assert !Desktop.after_layout(mut s, mut scene)
     assert scene.scroll_of(scroll) == before
 }
+
+test "a partly scrolled comparison keeps the same nearest choice when a row replaces a stack" {
+    let src = long_settings()
+    let s = print_view(src, glide.sample(src, glide.RowPick {}, .None), "light", .None)
+    complete_query(mut s, .Change)
+    let scene = ui.Scene.new<Msg>(320.0, 341.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let scroll = ui.key("root").child("scroll")
+    let panel = scroll.child("question")
+    let button = panel.child("nearest").child("try ${s.query.generation} 999998999")
+    let first = panel.child("nearest").child("try ${s.query.generation} 999990999")
+    let .Some(top) = scene.rect_of(first) else { assert false; return }
+    let .Some(bottom) = scene.rect_of(button) else { assert false; return }
+    assert bottom.y - top.y == 42.0 && bottom.y >= top.y + top.h
+    assert scene.control(button) is .Some(_) && scene.eph.focus_to(button)
+    row_event(mut s, mut scene, mut shell, .Key { key: .PageDown })
+    let .Some(view) = scene.rect_of(scroll) else { assert false; return }
+    let .Some(r) = scene.rect_of(button) else { assert false; return }
+    assert scene.scroll_of(scroll) == 96.0 && scene.focused() == button
+    assert r.y >= view.y && r.y + r.h <= view.y + view.h
+    scene.input(mut s, .Resize { width: 960.0, height: 341.0 })
+    Desktop.after_input(mut s, mut scene, .Resize)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    if Desktop.after_layout(mut s, mut scene) { let _ = scene.step(s, mut shell, ui.OutlineText {}) }
+    let .Some(after) = scene.rect_of(scroll) else { assert false; return }
+    let .Some(choice) = scene.rect_of(button) else { assert false; return }
+    let .Some(beside) = scene.rect_of(first) else { assert false; return }
+    assert choice.x >= beside.x + beside.w && choice.y == beside.y
+    assert choice.y >= after.y && choice.y + choice.h <= after.y + after.h
+    assert scene.focused() == button && scene.control(button) is .Some(_)
+    assert !Desktop.after_layout(mut s, mut scene)
+    row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+    assert s.query.preview_value == .Some(999998999)
+    let shown = panel.child("return ${s.query.generation}")
+    assert scene.focused() == shown && scene.control(shown) is .Some(_)
+    assert scene.scroll_of(scroll) == 0.0
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.query.trial is .None && question_test_table(s) is .Some(t) && t.current == 999994999
+}
+
+test "a question partly in view stays in reach under the next answer" {
+    for offset in [48.0f32, 68.0] {
+        let s = question_state(question_demo())
+        ask(mut s, .Change, s.query.generation)
+        let scene = ui.Scene.new<Msg>(320.0, 560.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        for _ in 0..9 {
+            let _ = scene.step(s, mut shell, ui.OutlineText {})
+            Desktop.after_input(mut s, mut scene, .Ordinary)
+        }
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        assert s.query.pending is .Some(_)
+        let scroll = ui.key("root").child("scroll")
+        let panel = scroll.child("question")
+        let previous = panel.child("goals ${s.query.generation}").child("none")
+        assert scene.control(previous) is .Some(_) && scene.eph.focus_to(previous)
+        let .Some(area) = scene.rect_of(scroll) else { assert false; return }
+        let .Some(range) = scene.scroll_range(area.x + area.w * 0.5, area.y + area.h * 0.5) else { assert false; return }
+        let now = scene.now_ns
+        assert range.key == scroll.bits && scene.eph.scroll_by(scroll, offset, range.most, now)
+        scene.invalidate()
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let .Some(part) = scene.rect_of(previous) else { assert false; return }
+        assert part.y < area.y && scene.focused() == previous
+        assert (part.y + part.h > area.y) == (offset == 48.0)
+        Desktop.after_input(mut s, mut scene, .Ordinary)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        if Desktop.after_layout(mut s, mut scene) { let _ = scene.step(s, mut shell, ui.OutlineText {}) }
+        let next = panel.child("goals ${s.query.generation}").child("none")
+        assert s.query.answer is .Some(_) && next != previous
+        if offset == 48.0 {
+            assert scene.focused() == next && scene.control(next) is .Some(_)
+            let .Some(r) = scene.rect_of(next) else { assert false; return }
+            assert r.y == area.y
+        } else { assert scene.scroll_of(scroll) == offset }
+        assert !Desktop.after_layout(mut s, mut scene)
+    }
+}
+
+test "a late Try for the same value preserves the new focus and answer" {
+    let s = question_state(question_demo())
+    complete_query(mut s, .Change)
+    let expired = s.query.generation
+    complete_query(mut s, .All)
+    complete_query(mut s, .Change)
+    let current = s.query.generation
+    let scene = ui.Scene.new<Msg>(320.0, 560.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let panel = ui.key("root").child("scroll").child("question")
+    let goal = panel.child("goals $current").child("all")
+    assert expired != current && scene.control(goal) is .Some(_) && scene.eph.focus_to(goal)
+    let notice = s.notice.clone()
+    ui.dispatch(mut scene, mut s, .TryAnswer { generation: expired, value: 46000 })
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert s.query.generation == current && s.query.trial is .None
+    assert s.notice == notice && scene.focused() == goal
+    assert question_test_table(s) is .Some(a) && a.current == 42000 && a.nearest == [38000i64, 46000]
+    ui.dispatch(mut scene, mut s, .TryAnswer { generation: current, value: 46000 })
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert s.query.preview_value == .Some(46000)
+    assert scene.focused() == panel.child("return ${s.query.generation}")
+}

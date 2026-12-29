@@ -29,7 +29,7 @@ Use Tab or Shift+Tab to reach a button and Enter or Space to choose it. Page Dow
 
 A long reading can push buttons below a short window. Keep **Try** and **Return** above the explanation, close to the question. At 320 × 320 both tied choices fit, even when long numbers stack the buttons. The value beside the picture follows the preview. The controls at the top still adjust the start.
 
-If you page down and focus a record while the search runs, the answer can move it below the window. The viewer measures the record again and scrolls just enough to keep it in reach. The same check keeps the record in view if you shorten the window. Enter still selects that record. When **Try** buttons stack in a narrow window, keyboard focus stays on the same setting. After a resize, start any pointer press again. If a comparison is complete, switching away from the window leaves the scroll position alone.
+If you page down and focus a record while the search runs, the answer can move it below the window. The viewer measures the record again and scrolls just enough to keep it in reach. The same check keeps the record in view if you shorten the window. Enter still selects that record. When **Try** buttons switch between a stack and a row, keyboard focus stays on the same setting. If a button was in view before the switch, the viewer scrolls just enough to show it again. After a resize, start any pointer press again. If a comparison is complete, switching away from the window leaves the scroll position alone.
 
 Returning to the start discards a page key that was waiting in the preview. A new page key works immediately.
 
