@@ -1,0 +1,287 @@
+namespace glide
+
+priv fn measured_band() -> str {
+    let s = "glide trial 1\n# Café\nrows sky(low m, high m, size number) {\n"
+    s.push(" park 38 +45.000 1\n yard 38 46 2\n field 38 45 1\n}\npick view from sky at park\n")
+    s.push("drive ribbon = 42 m in 38..47 m step 1 m\nlet tip = view.high\n\n# Keep repeated uses.\n")
+    s.push("let gap = view . high - ribbon + view.high - tip\nlet y = 250 - 5 * (tip / 1 m)\n")
+    s.push("let axis = 250 - 5 * (ribbon / 1 m)\nlet dx = 2 * view.size\n")
+    s.push("classify coverage = view.low .. view.high >= ribbon\ntest near = view.high >= ribbon\n")
+    s.push("part foot() {\n anchor base = (0,0)\n}\npart cap() {\n anchor end = (dx,0)\n}\n")
+    s.push("frame 120 90 fill paper {\n start = foot() at (15,65)\n top = cap() at (70,y)\n")
+    s.push(" dot = circle (38,axis) radius 3 fill ink\n shaft = start.base -> top.end stroke teal width 2\n}\n")
+    s.push("say \"Gap {gap}.\"\nsay if near then \"Top {tip}.\" else \"Above {tip}.\"")
+    s
+}
+
+test "measured operands retain the selected cell and every direct use in the original bytes" {
+    let source = "\u{feff}".concat(measured_band().replace("\n", "\r\n"))
+    let bytes: [u8] = source
+    let c = sample_bytes(bytes, RowPick { name: "view", key: "yard" }, .None)
+    assert c.ok() && c.caption().starts_with("Gap 4 m. Top 46 m.")
+    let .Some(s) = c.sample else { assert false; return }
+    assert !s.temporary && s.current == 42000 && s.work == 25 && s.terms.len() == 6
+    assert s.terms[0].cells.len() == 0 && s.terms[1].unit == "m" && s.terms[1].value == 46.0
+    let gap = s.terms[2]
+    assert gap.unit == "m" && gap.value == 4.0 && gap.cells.len() == 2
+    assert [r.name.clone() for r in gap.uses] == ["ribbon", "tip"]
+    expect_span(source, gap.statement, "let gap = view . high - ribbon + view.high - tip")
+    expect_span(source, gap.cells[0].span, "view . high")
+    expect_span(source, gap.cells[1].span, "view.high")
+    assert gap.cells[0].span.end < gap.uses[0].span.start && gap.uses[0].span.end < gap.cells[1].span.start
+    for operand in gap.cells {
+        assert operand.cell.column == "high" && operand.cell.key == "yard"
+        assert operand.cell.span == c.table.rows[1].cells[1].span
+        expect_span(source, operand.cell.span, "46")
+    }
+    assert s.terms[3].cells.len() == 0 && s.terms[3].uses[0].name == "tip"
+    assert c.words[1].term is .Some(t) && t.name == "gap" && c.words[1].cell is .None
+    let f = c.frames[0]
+    assert f.instances[1].terms[0].name == "y" && f.anchors[1].terms[0].name == "dx"
+    assert f.marks[0].terms[0].name == "axis" && f.marks[1].links[1].path == "top.end"
+    let .Arrow { a, b, .. } = f.marks[1].shape else { assert false; return }
+    art_matrix_expect(a, 15.0, 65.0)
+    art_matrix_expect(b, 74.0, 20.0)
+}
+
+test "reorder and equal readings preserve identity, while a pick and a drive reset independently" {
+    let src = measured_band()
+    let reordered = src.replace(" field 38 45 1\n", "").replace(" park 38", " field 38 45 1\n park 38")
+    let yard = RowPick { name: "view", key: "yard" }
+    let choice = Setting { name: "ribbon", value: 46000 }
+    for s in [src, reordered] {
+        let first = compose(s, RowPick {})
+        let twin = compose(s, RowPick { name: "view", key: "field" })
+        assert first.ok() && twin.ok() && first.caption() == twin.caption()
+        let .Some(a) = first.sample else { assert false; return }
+        let .Some(b) = twin.sample else { assert false; return }
+        let ac = a.terms[1].cells[0].cell
+        let bc = b.terms[1].cells[0].cell
+        assert ac.key == "park" && bc.key == "field" && ac.span != bc.span
+        expect_span(s, ac.span, "+45.000")
+        expect_span(s, bc.span, "45")
+        art_matrix_expect(first.frames[0].anchors[1].position, 72.0, 25.0)
+        let both = sample(s, yard, .Some(choice.clone()))
+        let held = sample(s, RowPick {}, .Some(choice.clone()))
+        let picked = compose(s, yard)
+        assert both.ok() && both.caption().starts_with("Gap 0 m. Top 46 m.")
+        assert held.ok() && held.caption().starts_with("Gap -1 m. Above 45 m.")
+        assert picked.ok() && picked.caption().starts_with("Gap 4 m. Top 46 m.")
+        assert both.sample is .Some(x) && x.temporary && x.current == 46000 && x.driver.initial.value == 42000
+        assert held.classification() is .Some(h) && h.result == .None
+        assert both.classification() is .Some(j) && j.result == .Some
+        assert both.frames[0].marks[0].shape is .Disc { centre, .. } && centre.y == 20.0
+        assert picked.frames[0].marks[0].shape is .Disc { centre, .. } && centre.y == 40.0
+        assert compose(s, RowPick {}).caption() == first.caption()
+    }
+}
+
+test "one exact endpoint updates the arrow and the nearest tie without a change of current class" {
+    let s = measured_band()
+    let changed = s.replace("+45.000", "46")
+    let q = Question { name: "coverage", goal: .Change, generation: 1 }
+    let .Some(a) = table_for(s, q) else { assert false; return }
+    let .Some(b) = table_for(changed, q) else { assert false; return }
+    assert a.classification.result == .Some && b.classification.result == .Some
+    assert a.nearest == [38000i64, 46000] && b.nearest == [38000i64]
+    let c = compose(changed, RowPick {})
+    assert c.ok() && c.frames[0].marks[1].shape is .Arrow { b: tip, .. } && tip.y == 20.0
+    model_refusal(s.replace(".. view.high", ".. tip"), .None, "test_input", "tip")
+}
+
+test "an invalid calculation, hidden stretch or impossible arrow in another row rejects the whole pose" {
+    let s = measured_band()
+    let bad = s.replace("classify", "let slack = sqrt((47 m - ribbon) / 1 m + 1 - view.size)\nclassify")
+    assert compose(bad, RowPick {}).ok()
+    model_refusal(bad, .Some(Setting { name: "ribbon", value: 47000 }), "sqrt_domain", "sqrt")
+    let q = Question { name: "coverage", goal: .Change, generation: 1 }
+    let .Incomplete(u) = compare(bad, q) else { assert false; return }
+    assert u.reason == "invalid_pose" && u.checked == 9 && u.failed == .Some(47000)
+    let scale = s.replace("classify", "let factor = 2 - view.size\nclassify")
+    let hidden = "part hidden() {\n pin = cap() stretch (factor,1)\n}\nframe 120"
+    model_refusal(scale.replace("frame 120", hidden), .None, "stretch_range", "factor")
+    model_refusal(s.replace("250 - 5 * (tip / 1 m)", "60 * view.size"), .None, "arrow_geometry", "shaft")
+}
+
+test "only required numeric pick fields enter calculations and units remain explicit" {
+    let s = "glide trial 1\nrows visits(length cm, label text, side oneof(\"L\",\"R\"), other cm?) {\n"
+    s.push(" first -0.125 \"4\" \"L\" 5\n last 0.5 \"5\" \"R\" 6\n}\npick view from visits at first\n")
+    s.push("drive d = 2 in 1..3 step 1\nlet amount = view.length\nlet x = 50 + d * (amount / 1 cm)\n")
+    s.push("frame 100 50 fill paper {\n dot = circle (x,20) radius 2 fill ink\n}\nsay \"{amount}\"")
+    let c = compose(s, RowPick {})
+    assert c.ok() && c.caption() == "-0.125 cm" && c.frames[0].marks[0].shape is .Disc { centre, .. } && centre.x == 49.75
+    for name in ["view.other", "view.label", "view.side"] {
+        model_refusal(s.replace("view.length", name), .None, "formula_field", name)
+    }
+    model_refusal(s.replace("view.length", "view.other").replace("\"R\" 6", "\"R\" _"), .None, "formula_field", "view.other")
+    model_refusal(s.replace("view.length", "wrong.length"), .None, "field_scope", "wrong.length")
+    model_refusal(s.replace("view.length", "visits.first.length"), .None, "field_scope", "visits.first")
+    model_refusal(s.replace("view.length", "view.absent"), .None, "unknown_column", "view.absent")
+    model_refusal(s.replace("amount / 1 cm", "amount / 1 m"), .None, "formula_unit", "/")
+}
+
+test "one dotted reference costs one node on every row and failure preserves its whole use span" {
+    let s = "glide trial 1\nrows r(n number) {\n a 1\n b 2\n}\npick p from r at b\ndrive d = 0 in 0..1 step 1\n"
+    let sum = "p.n"
+    for _ in 1..32u64 { sum.push("+p.n") }
+    for i in 0..4u64 { s.push("let v$i = $sum\n") }
+    s.push("let last = -p.n+p.n\nframe 100 50 fill paper {\n dot = circle (v0,20) radius 2 fill ink\n}\nsay \"{v0}\"")
+    let c = compose(s, RowPick {})
+    assert c.ok() && c.caption() == "64"
+    assert c.sample is .Some(model) && model.work == MAX_OPERATIONS && model.terms[1].cells.len() == 32
+    model_refusal(s.replace("frame 100", "let excess = p . n\nframe 100"), .None, "limit_operations", "p . n")
+}
+
+test "equal decimal cells and repeated operands retain both uses at a cost of three nodes" {
+    let s = "glide trial 1\nrows sky(low m, high m) {\n park 0.300 0.300\n}\npick view from sky at park\n"
+    s.push("drive ribbon = 0.300 m in 0.299..0.301 m step 0.001 m\nlet gap = view.high - view.high\n")
+    s.push("classify coverage = view.low .. view.high < ribbon\nframe 40 40 fill paper {\n")
+    s.push(" dot = circle (20,20) radius 2 fill ink\n}\nsay \"Gap {gap}.\"")
+    let distinct = s.replace("- view.high", "- view.low")
+    for source in [s.clone(), distinct.clone()] {
+        let repeated = source == s
+        let c = compose(source, RowPick {})
+        assert c.ok() && c.caption() == "Gap 0 m."
+        let .Some(model) = c.sample else { assert false; return }
+        assert model.current == 300 && model.work == 3 && model.terms.len() == 2
+        let gap = model.terms[1]
+        assert gap.value == 0.0 && gap.unit == "m" && gap.uses.len() == 0 && gap.cells.len() == 2
+        let first = gap.cells[0]
+        let second = gap.cells[1]
+        assert first.span.end < second.span.start
+        expect_span(source, first.span, "view.high")
+        expect_span(source, second.span, if repeated { "view.high" } else { "view.low" })
+        assert first.cell.key == "park" && second.cell.key == "park"
+        assert first.cell.column == "high" && first.cell.span == c.table.rows[0].cells[1].span
+        assert second.cell.column == (if repeated { "high" } else { "low" })
+        let column = if repeated { 1u64 } else { 0u64 }
+        assert second.cell.span == c.table.rows[0].cells[column].span
+        assert (first.cell.span == second.cell.span) == repeated
+        expect_span(source, first.cell.span, "0.300")
+        expect_span(source, second.cell.span, "0.300")
+        let .Some(strict) = c.classification() else { assert false; return }
+        assert strict.result == .None && strict.consistent(c)
+        let inclusive = compose(source.replace("< ribbon", "<= ribbon"), RowPick {})
+        assert inclusive.ok() && inclusive.classification() is .Some(q) && q.result == .All && q.consistent(inclusive)
+        let next = sample(source, RowPick {}, .Some(Setting { name: "ribbon", value: 301 }))
+        assert next.ok() && next.classification() is .Some(higher) && higher.result == .All
+    }
+    model_refusal(distinct.replace("low m,", "low cm,"), .None, "formula_unit", "-")
+    model_refusal(s.replace("low m,", "low cm,"), .None, "range_unit", "view.high")
+}
+
+test "a stretched and turned measured anchor must fit the arrow on every record" {
+    let s = measured_band().replace("top = cap() at (70,y)", "top = cap() stretch (2,1) turn (90) at (70,80)")
+    for key in ["park", "yard"] {
+        let c = compose(s, RowPick { name: "view", key: key.clone() })
+        assert c.ok() && c.pick.key == key
+        assert c.frame_caption(1) == .Some(c.caption())
+        assert c.caption().ends_with(" shaft from start.base to top.end.")
+        let f = c.frames[0]
+        let y = if key == "park" { 84.0f64 } else { 88.0f64 }
+        assert f.anchors[1].path == "top.end" && f.marks[1].links[1].path == "top.end"
+        art_matrix_expect(f.anchors[1].position, 70.0, y)
+        let .Arrow { a, b, .. } = f.marks[1].shape else { assert false; return }
+        art_matrix_expect(a, 15.0, 65.0)
+        art_matrix_expect(b, 70.0, y)
+    }
+    // The default park endpoint still fits at 87. Only yard reaches 91.
+    let outside = s.replace("(70,80)", "(70,83)")
+    let park = compose(outside.replace(" yard 38 46 2\n", ""), RowPick {})
+    assert park.ok() && park.pick.key == "park"
+    art_matrix_expect(park.frames[0].anchors[1].position, 70.0, 87.0)
+    model_refusal(outside, .None, "arrow_geometry", "shaft")
+    model_refusal(outside.replace("top.end", "top.missing"), .None, "unknown_anchor", "top.missing")
+}
+
+test "a formula failure names the unselected record even after a reorder" {
+    let first = measured_band().replace("classify", "let slack = sqrt(2 - view.size)\nclassify")
+    assert compose(first, RowPick {}).ok()
+    let bad = first.replace("yard 38 46 2", "yard 38 46 3")
+    let swapped = bad.replace(" park 38 +45.000 1\n yard 38 46 3", " yard 38 46 3\n park 38 +45.000 1")
+    assert swapped != bad
+    for source in [bad, swapped] {
+        let result = compose(source, RowPick {})
+        assert !result.ok() && result.frames.len() == 0 && result.sample is .None
+        assert result.errors.len() == 2 && result.errors[0].code == "sqrt_domain"
+        expect_span(source, result.errors[0].span, "sqrt")
+        let context = result.errors[1]
+        assert context.code == "calculation_row" && context.message.contains("yard")
+        expect_span(source, context.span, "yard")
+    }
+}
+
+priv fn measured_levels() -> str {
+    let s = "glide trial 1\nrows levels(level number) {\n a 1\n b 10\n}\npick p from levels at a\n"
+    s.push("drive d = 1 in 0..2 step 1\nlet n = p.level\nlet x = n + 0\n")
+    s
+}
+
+test "a long label names the row read through two terms only when the shown value depends on it" {
+    let label = letters(255).concat("{x}")
+    let source = measured_levels()
+    source.push("frame 2048 100 fill paper {\n tag = text \"$label\" at (1024,50) size 12 fill ink\n}\nsay \"Level.\"")
+    let first = compose(source.replace(" b 10\n", ""), RowPick {})
+    assert first.ok() && first.pick.key == "a"
+    let .Label { words, .. } = first.frames[0].marks[0].shape else { assert false; return }
+    assert words_text(words) == letters(255).concat("1")
+    assert compose(source.replace(" b 10", " b 9"), RowPick {}).ok()
+
+    // Both versions still evaluate n. Only one reads it to produce x.
+    for expression in ["n + 0", "d + 9"] {
+        let s = source.replace("n + 0", expression)
+        let c = compose(s, RowPick {})
+        assert !c.ok() && c.frames.len() == 0 && c.words.len() == 0 && c.sample is .None
+        assert c.errors.len() == 1 && c.errors[0].code == "limit_label_text"
+        expect_span(s, c.errors[0].span, "\"$label\"")
+        if expression == "n + 0" { assert c.errors[0].message.contains("for row 'b'") }
+        else { assert !c.errors[0].message.contains("row") }
+    }
+}
+
+test "a square root names the unselected row only through a measured operand of the failing formula" {
+    let source = measured_levels()
+    source.push("let root = sqrt(2 - x)\nframe 100 80 fill paper {\n seed = circle (35,35) radius 3 fill ink\n}\nsay \"Root {root}.\"")
+    let first = compose(source.replace(" b 10\n", ""), RowPick {})
+    assert first.ok() && first.caption() == "Root 1."
+    for expression in ["2 - x", "d - 2"] {
+        let s = source.replace("2 - x", expression)
+        let c = compose(s, RowPick {})
+        assert !c.ok() && c.frames.len() == 0 && c.words.len() == 0 && c.sample is .None
+        assert c.errors.len() > 0 && c.errors[0].code == "sqrt_domain"
+        expect_span(s, c.errors[0].span, "sqrt")
+        if expression == "2 - x" {
+            assert c.errors.len() == 2 && c.errors[1].code == "calculation_row"
+            assert c.errors[1].message.contains("row 'b'")
+            expect_span(s, c.errors[1].span, "b")
+        } else {
+            assert c.errors.len() == 1 && !c.errors[0].message.contains("row")
+        }
+    }
+}
+
+test "a long number costs one literal on each record and keeps its written span" {
+    let prefix = "0".repeat(250000)
+    for key in ["a", "b"] {
+        let lead = "glide trial 1\r\nrows levels(n number) {\r\n a 23\r\n b 33\r\n}\r\npick p from levels at a\r\n"
+        lead.push("drive d = 1 in 0..2 step 1\r\nlet base = 2.125 * 2\r\n")
+        let expression = "let x = 3 + p.n - ".concat(prefix).concat("1.25 + base")
+        lead.push(expression)
+        lead.push("\r\nframe 100 80 fill paper {\r\n seed = circle (x,40) radius 3 fill ink\r\n}\r\nsay \"Seed.\"")
+        let c = compose(lead, RowPick { name: "p", key: key.clone() })
+        assert c.ok() && c.pick.key == key
+        let .Some(pose) = c.sample else { assert false; return }
+        assert pose.work == 10 && pose.terms.len() == 3
+        assert pose.terms[1].value == 4.25
+        let x = pose.terms[2]
+        assert x.value == (if key == "a" { 29.0 } else { 39.0 })
+        assert x.cells.len() == 1 && x.cells[0].cell.key == key
+        expect_span(lead, x.cells[0].span, "p.n")
+        expect_span(lead, x.statement, expression)
+        let bad = lead.replace("1.25 + base", "1.2500 + base")
+        let refused = compose(bad, RowPick { name: "p", key: key.clone() })
+        assert !refused.ok() && refused.frames.len() == 0
+        assert refused.errors.len() == 1 && refused.errors[0].code == "syntax_number"
+        expect_span(bad, refused.errors[0].span, prefix.concat("1.2500"))
+    }
+}

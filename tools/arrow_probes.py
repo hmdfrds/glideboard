@@ -43,12 +43,11 @@ def objects(tile, frame, expected, theme):
         assert painted(tile, x, y, rgb(ink)), (path, theme, x, y, ink)
 
 
-def native(photo, frame, expected, width, theme):
+def check_arrows(photo, frame, expected, width, theme):
     w, h = frame["width"], frame["height"]
     k = min((width - 48) / w, 540 / h)
     ground = colour(frame["ground"], theme)
     tile = Probe(list(rgb_rows(photo)), (width - w * k) / 2, k, w, h, rgb(ground))
-    objects(tile, frame, expected, theme)
     for mark in frame["marks"]:
         paint = colour(mark["ink"], theme)
         if mark["kind"] == "text":
@@ -64,6 +63,12 @@ def native(photo, frame, expected, width, theme):
         assert painted(tile, *midpoint, rgb(paint)), (name, width, theme, "shaft")
         mask = wing_ink(tile, a, b, rgb(paint))
         assert all(mask), (name, width, theme, mask)
+    return tile
+
+
+def native(photo, frame, expected, width, theme):
+    tile = check_arrows(photo, frame, expected, width, theme)
+    objects(tile, frame, expected, theme)
     return tile
 
 

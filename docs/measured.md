@@ -1,0 +1,119 @@
+# Can a rope reach the far bank?
+
+At fictional Cedar Bend the river is 42 m across. The `bank` record gives a possible rope length of 38 to 45 m. The `ridge` record raises the upper bound to 46 m. **Some lengths reach the bank in either record.** What changes if the river is 46 m across?
+
+## Read the ruler
+
+Open [Cedar Bend](../examples/composition/reach.glide) in the [viewer](viewer.md). Start with the default record and input.
+
+```sh
+glideview examples/composition/reach.glide
+```
+
+1. Read the caption, then find the low circle and high square on the ruler. **Both endpoints count**, including the hollow circle. The diamond marks the river span. The scenery stays fixed. Only the ruler is to scale.
+2. Switch from `bank` to `ridge`. The square moves one tick right and the arrow follows it. The circle stays at 38 m and the diamond stays at 42 m.
+3. Set the span to 46 m. At `ridge` the diamond lines up with the square. A 46 m rope just reaches, so **some** lengths qualify. Switch back to `bank` at the same span. Its longest rope falls a metre short, so **none** qualify.
+
+Open the exact fit directly with this command.
+
+```sh
+glideview examples/composition/reach.glide --pick view ridge --sample span 46
+```
+
+To try a change of measurement, edit only `bank 38 45` to `bank 38 46` in a copy and reopen it at 42 m. Choosing `ridge` in the original gives the same geometry. The two readings come from different cells.
+
+## Which change is closest?
+
+Start again at **42 m**. **Change** asks for the nearest setting with any different answer. **None** asks how far the river must widen before every rope falls short. The viewer measures distance in steps of the input, one metre here.
+
+| Record | Upper square | Nearest change from 42 m | Nearest span with none |
+|---|---|---|---|
+| `bank` or `equal` | x = 242 | 38 m (all) and 46 m (none) | 46 m |
+| `ridge` | x = 272 | 38 m (all) | 47 m |
+
+At `ridge`, narrowing to 38 m takes four steps and widening to 47 m takes five. [Try a suggestion](preview-question.md) and press Escape to return to the previous input. Resetting the input and resetting the record are separate actions.
+
+```sh
+glideview examples/composition/reach.glide --pick view ridge --question coverage change
+glide inspect examples/composition/reach.glide --compare coverage change
+glide inspect examples/composition/reach.glide --pick view ridge --compare coverage change
+glide inspect examples/composition/reach.glide --pick view ridge --compare coverage none
+```
+
+Each comparison above starts at the file's 42 m default. Check that `comparison.complete` is true and `comparison.goal` matches the request before reading `comparison.nearest`. Keep both answers in a tie.
+
+## Use one measurement for the drawing and the words
+
+This excerpt follows `glide trial 1` in the [river source](../examples/composition/reach.glide).
+
+```text
+rows trip(low m, high m) {
+  bank 38 45
+  ridge 38 46
+  equal 38 45
+}
+pick view from trip at bank
+drive span = 42 m in 38..47 m step 1 m
+let lowerX = 32 + 30 * ((view.low - 38 m) / 1 m)
+let upperX = 32 + 30 * ((view.high - 38 m) / 1 m)
+let spanX = 32 + 30 * ((span - 38 m) / 1 m)
+classify coverage = view.low .. view.high >= span
+```
+
+The first tick is at x = 32. Each metre adds 30 drawing units. Dividing the difference by `1 m` removes the unit. The record controls the two ends and the temporary input controls the diamond. The [classification](classification.md) compares the original decimal measurements, so rounding a drawing coordinate cannot change the answer.
+
+**Why use a formula?** Placing the square at a fixed x = 242 works for `bank`. After the correction to 46 m the caption updates, the result at 42 m stays “some” and the square still marks 45 m. Using `upperX` for both the interval and the square moves them together. The [arrow](illustrated-links.md) follows the square's named tip. Fixed coordinates still suit the river scene and tick marks, which stay put across records.
+
+A second drive could also move the square, but a change of record would then leave the author responsible for setting that drive to the recorded value. The formula reads the same cell as the classification. The independent drive still answers a different question, how wide the river is.
+
+A second reading of the same cell costs another expression node. The limit is 256 nodes per record at the requested input. The reader uses the original tokens for all records. A named anchor needs one declaration check. Its position still depends on the record and is checked for every one.
+
+### What if a measurement is missing?
+
+Use a required numeric column in a [calculation](models.md) after a drive. Match the units. Changing `high m` to `high m?` makes `view.high` invalid in the formula even when the selected row has a number. Expect `formula_field` and no drawing. Text and closed choices cannot supply a coordinate either.
+
+A separate [classification](classification.md) can describe an absent endpoint as `missing`. That means evidence is incomplete. A result of `none` requires enough evidence to rule out every length. Use a declared record key. An unknown key fails, and the reader never fills gaps by interpolating between records.
+
+The reader checks every row at the requested input. An invalid calculation or impossible placement on another row rejects the request. Only the selected row's terms appear in the result. Check other input settings separately.
+
+## Trace the arrow as an agent
+
+```sh
+glide schema
+glide check examples/composition/reach.glide
+glide inspect examples/composition/reach.glide --pick view ridge
+glide inspect examples/composition/reach.glide --pick view ridge --at 1 pointer
+```
+
+1. Read `trial.commands` and `trial.calculation_cells` in the [catalog](discovery.md). For `check` and `inspect`, require exit 0, `ok` true and `schema` equal to `glide-trial/1`. Keep the same UTF-8 bytes, key and input across both inspections.
+2. Start with the complete frame. Find the `pointer` mark by path. Its `links` run from `guide.start` to `upper.tip`. The focused command isolates the arrow. Use the full result to find the `upper` instance and its `terms` entry for `upperX`.
+3. Match that entry's `declaration` to the `span` of `upperX` in `sample.terms`. Its `cells` entry has a `span` for the formula's `view.high` and a nested `cell.span` for the original `46`. Check `cell.key` is `ridge`, `cell.column` is `high`, `value` is `"46"` and `unit` is `"m"`.
+4. Match the same cell to `classification.high.cell` and the corresponding caption entry in `words`. Check that the interval ends at (272, 200) and the arrow ends just above it at (272, 182). The repeated value 45 in `bank` and `equal` illustrates why matching by number alone can select the wrong record.
+
+The optional `cells` list preserves direct measured operands in order, including repeated reads. The `uses` list names direct references to the drive or earlier terms. In Blood, follow `SampleTerm.cells` to each `SampleCell` and its `CellRef`. Use byte offsets from `start` up to but excluding `end`, including any leading byte order mark in the count. After a reorder, look up the key again and read fresh spans.
+
+### Try a repeated measurement
+
+Suppose `high` and `near` both contain 45 m and the drive `tip` is 45 m. These two calculations put a dot at x = 45.
+
+```text
+let twice = (view.high - tip + view.high) / 1 m
+let mixed = (view.high - tip + view.near) / 1 m
+```
+
+Raise only `high` to 46 m. Now `twice` gives 47 and `mixed` gives 46. In `twice` the two use spans differ but both identify the same cell. In `mixed` they identify two different columns. To follow the written order, merge `uses` and `cells` by each use's starting byte.
+
+### Why keep the source of each use?
+
+The [Vega formula transform](https://vega.github.io/vega/docs/transforms/formula/) can store a derived field on a record. Here, a calculation can also depend on the temporary setting. Keeping the operand addresses with the sampled result lets us trace two uses to one observation without adding a column to the table. The [W3C provenance model](https://www.w3.org/TR/prov-o/#qualifiedUsage) likewise distinguishes a use from the entity used.
+
+## Turn the ruler upright
+
+The [seedling](../examples/composition/sprout.glide) is a fixed sketch. On this ruler a taller measurement moves **up**, so y decreases. From `basil`, choose `thyme` to raise the upper square from 14 cm to 15 cm (y = 116 to 86). Choose `sage` from `basil` to raise only the lower circle from 9 cm to 10 cm. The diamond stays at 12 cm until you change the goal. At a 10 cm goal every possible `sage` height qualifies, including the lower endpoint.
+
+```sh
+glideview examples/composition/sprout.glide --pick plant thyme --theme dark
+glide inspect examples/composition/sprout.glide --pick plant sage --sample target 10
+```
+
+[Input tests](../cmd/view/measured_tests.blood) · [Geometry and renderer checks](../tools/check_measured.py)

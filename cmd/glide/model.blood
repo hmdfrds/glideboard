@@ -34,7 +34,39 @@ priv fn write_model_links(mut w: std.json.Writer, source: str, c: glide.Composit
     true
 }
 
-priv fn write_model_terms(mut w: std.json.Writer, source: str, s: glide.Sample) -> bool {
+/// A use has two addresses. span covers the expression (including any
+/// spaces around the dot). cell.span points to the exact measured token.
+/// Keep the shape shared with the evidence in a comparison.
+priv fn write_model_cells(mut w: std.json.Writer, source: str, c: glide.Composition,
+                          term: glide.SampleTerm) -> bool {
+    let table = c.table
+    let row = table.row(c.pick.key) ?? return false
+    let end = term.span.end
+    let previous = 0u64
+    w.key("cells")
+    w.begin_array()
+    for link in term.cells {
+        if link.span.start < end || !within_span(link.span, term.statement) { return false }
+        end = link.span.end
+        // The named operands and cell uses are ordered independently.
+        while previous < term.uses.len() && term.uses[previous].span.end <= link.span.start {
+            previous += 1
+        }
+        if previous < term.uses.len() && term.uses[previous].span.start < end { return false }
+        let address = link.cell
+        let col = table.column(address.column) ?? return false
+        if address.key != c.pick.key || table.columns[col].optional || col >= table.rows[row].cells.len() ||
+           !trace_span(source, address.span) || address.span.end > term.statement.start { return false }
+        let .Number(n) = table.rows[row].cells[col].value else { return false }
+        let e = glide.Evidence { span: link.span, value: .Number(n), kind: table.columns[col].kind.clone(),
+            cell: .Some(address), selected: true }
+        if !write_evidence(mut w, source, c, e) { return false }
+    }
+    w.end_array()
+    true
+}
+
+priv fn write_model_terms(mut w: std.json.Writer, source: str, c: glide.Composition, s: glide.Sample) -> bool {
     let remaining = s.work
     let after = 0u64
     w.key("terms")
@@ -47,6 +79,8 @@ priv fn write_model_terms(mut w: std.json.Writer, source: str, s: glide.Sample) 
            t.uses.len() > remaining { return false }
         after = t.statement.end
         remaining -= t.uses.len()
+        if t.cells.len() > remaining || (i == 0 && t.cells.len() > 0) { return false }
+        remaining -= t.cells.len()
         w.begin_object()
         w.field_str("name", t.name)
         w.field_f64("value", t.value)
@@ -62,13 +96,14 @@ priv fn write_model_terms(mut w: std.json.Writer, source: str, s: glide.Sample) 
             end = r.span.end
         }
         w.end_array()
+        if t.cells.len() > 0 && !write_model_cells(mut w, source, c, t) { return false }
         w.end_object()
     }
     w.end_array()
     true
 }
 
-priv fn write_model(mut w: std.json.Writer, source: str, s: glide.Sample, full: bool) -> bool {
+priv fn write_model(mut w: std.json.Writer, source: str, c: glide.Composition, s: glide.Sample, full: bool) -> bool {
     let summary = glide.sample_reading(s) ?? return false
     let d = s.driver
     let g = d.grid ?? return false
@@ -100,7 +135,7 @@ priv fn write_model(mut w: std.json.Writer, source: str, s: glide.Sample, full: 
     write_span(mut w, d.initial.span, "initial_span")
     write_span(mut w, g.domain.span, "domain_span")
     write_span(mut w, g.step.span, "step_span")
-    if full && !write_model_terms(mut w, source, s) { return false }
+    if full && !write_model_terms(mut w, source, c, s) { return false }
     w.end_object()
     true
 }

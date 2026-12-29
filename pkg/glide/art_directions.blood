@@ -1,10 +1,10 @@
 /// An endpoint can be re-exposed through several calls. A drawing from
 /// another sample can keep every name and word and still move the tip.
-/// Keep the selected expansion once, including the nested calls, only
-/// when the reader added directions. Other rows leave no copy behind.
+/// Keep one selected expansion, including nested calls, for directions
+/// and measured cells. Every other row is checked and discarded.
 namespace glide
 
-priv struct DirectedPrint {
+priv struct BoundPrint {
     shared: u64, frames: Vec<ArtFrame>, inks: Vec<Swatch>, decisions: Vec<Decision>
 }
 
@@ -17,11 +17,15 @@ priv fn has_directions(frames: Vec<ArtFrame>) -> bool {
     false
 }
 
-/// A detached set of ordinary marks has no generated reading. A directed
-/// print, including an export of just one frame, must retain the whole
-/// selection that produced both its marks and its words.
-priv fn same_directions(c: Composition) -> bool {
-    let .Some(saved) = c.directed else { return !has_directions(c.frames) }
+priv fn uses_cells(pose: Option<Sample>) -> bool {
+    let .Some(s) = pose else { return false }
+    s.terms.find_index(|t| t.cells.len() != 0) is .Some(_)
+}
+
+/// A measured mark can move even when every word stays the same.
+/// Check a single-frame export against the same selection as the full page.
+priv fn same_print(c: Composition) -> bool {
+    let .Some(saved) = c.bound_print else { return !uses_cells(c.sample) && !has_directions(c.frames) }
     same_reading(c) && c.frames == saved.frames && c.swatches == saved.inks && c.decisions == saved.decisions
 }
 
@@ -69,8 +73,8 @@ priv fn print_caption(c: Composition) -> Option<str> {
 /// Use the one-based frame number from inspection. Keep every shared
 /// word, even if the author wrote something that sounds like a direction.
 pub fn Composition.frame_caption(c: Composition, number: u64) -> Option<str> {
-    if !c.ok() || number == 0 || number > c.frames.len() || !same_directions(c) { return .None }
-    let .Some(saved) = c.directed else { return print_caption(c) }
+    if !c.ok() || number == 0 || number > c.frames.len() || !same_print(c) { return .None }
+    let .Some(saved) = c.bound_print else { return print_caption(c) }
     let text = ""
     for i in 0..saved.shared { text.push(c.words[i].text) }
     for mark in c.frames[number - 1].marks {

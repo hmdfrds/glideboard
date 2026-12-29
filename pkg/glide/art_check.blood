@@ -48,8 +48,32 @@ priv fn check_label_names(spec: ArtSpec, runs: Vec<Run>, mut errors: Vec<Diagnos
     true
 }
 
+/// Revisit only those positivity checks which can depend on the record.
+/// Even a part that is never used must keep both stretch factors valid.
+/// Names and units have already been checked, and term order is fixed.
+priv struct StretchSite { index: u64, span: Span }
+
+priv fn watch_stretch(s: Sample, axis: ArtRatio, mut sites: Vec<StretchSite>) {
+    if axis.parameter is .Some(link) && s.find(link.name) is .Some(index) {
+        if !sites.any(|item| item.index == index) {
+            sites.push(StretchSite { index, span: axis.span })
+        }
+    }
+}
+
+priv fn valid_stretches(s: Sample, sites: Vec<StretchSite>, record: Row,
+                        mut errors: Vec<Diagnostic>) -> bool {
+    for site in sites {
+        if s.terms[site.index].value <= 0.0 {
+            report(mut errors, site.span, "stretch_range", "Both stretch factors must be positive for row '${record.key}'.")
+            return false
+        }
+    }
+    true
+}
+
 priv fn check_art_shape(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, i: u64,
-                        item: ArtLine, mut errors: Vec<Diagnostic>) -> bool {
+                        item: ArtLine, mut sites: Vec<StretchSite>, mut errors: Vec<Diagnostic>) -> bool {
     match item.shape {
         .Anchor(point) => check_art_point(spec, body, i, point, mut errors)
         .Line { from, to, ink, .. } =>
@@ -94,13 +118,18 @@ priv fn check_art_shape(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, i: u
                 report(mut errors, span, "stretch_range", "Both stretch factors must be positive, including at index zero.")
                 return false
             }
+            if spec.table.rows.len() > 1 && spec.sample is .Some(sample) {
+                watch_stretch(sample, call.x, mut sites)
+                watch_stretch(sample, call.y, mut sites)
+            }
             if measure_ratio(spec, scope, call.turn, binder, 0, mut uses, mut errors, true) is .None { return false }
             check_art_point(spec, body, i, call.at, mut errors)
         }
     }
 }
 
-priv fn check_art_block(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, mut errors: Vec<Diagnostic>) -> bool {
+priv fn check_art_block(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>,
+                        mut sites: Vec<StretchSite>, mut errors: Vec<Diagnostic>) -> bool {
     for i in 0..body.len() {
         if scope.args.find_index(|a| a.name == body[i].name.text) is .Some(_) {
             report(mut errors, body[i].name.span, "duplicate_name", "Give the mark and parameter different names.")
@@ -115,15 +144,15 @@ priv fn check_art_block(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, mut 
             if !has_rule(spec, branch.name, mut errors) { return false }
             if branch.other is .Some(alt) {
                 let other = ArtLine { name: item.name.clone(), shape: .Call(alt.clone()), statement: item.statement }
-                if !check_art_shape(spec, scope, body, i, other, mut errors) { return false }
+                if !check_art_shape(spec, scope, body, i, other, mut sites, mut errors) { return false }
             }
         }
-        if !check_art_shape(spec, scope, body, i, item, mut errors) { return false }
+        if !check_art_shape(spec, scope, body, i, item, mut sites, mut errors) { return false }
     }
     true
 }
 
-priv fn check_art_spec(spec: ArtSpec, mut errors: Vec<Diagnostic>) -> bool {
+priv fn check_art_spec(spec: ArtSpec, mut sites: Vec<StretchSite>, mut errors: Vec<Diagnostic>) -> bool {
     for i in 0..spec.parts.len() {
         let part = spec.parts[i]
         let scope = ArtScope { before: i, selected: 0, checking: true }
@@ -140,14 +169,14 @@ priv fn check_art_spec(spec: ArtSpec, mut errors: Vec<Diagnostic>) -> bool {
             } else { ArgumentValue.Count(1) }
             scope.args.push(Argument { name: name.clone(), parameter: span, argument: span, origin: span, value: typed })
         }
-        if !check_art_block(spec, scope, part.body, mut errors) { return false }
+        if !check_art_block(spec, scope, part.body, mut sites, mut errors) { return false }
     }
     let scope = ArtScope { before: spec.parts.len(), selected: 0, checking: true }
     // Only direct frame marks can be arrows, so the count is independent of selection.
     let arrows = 0u64
     for page in spec.pages {
         if art_ink(spec, scope, page.ground, mut errors) is .None ||
-           !check_art_block(spec, scope, page.body, mut errors) { return false }
+           !check_art_block(spec, scope, page.body, mut sites, mut errors) { return false }
         for item in page.body {
             if item.shape is .Arrow { .. } {
                 if arrows >= MAX_ART_ARROWS {

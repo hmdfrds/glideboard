@@ -29,6 +29,8 @@ FRAMES = "PASS  84 candidate calls for frame identity, fitting, readings and ref
 PAINT = "PASS  105 calls, 32 outlines, 60 strokes, 50 with a local paint and 16 SVGs.\n"
 PRINTS = ("PASS  28 print and inspection calls, 4 stale wheels detected, "
           "4 arrow budget probes at 256 and 257 strokes.\n")
+MEASURED = ("PASS  122 calls, 6 focused arrows, 29 SVG/PNG pairs, 14 comparisons, 6 refusals on a hidden "
+            "record, 4 frame exports, 4 false cell addresses and 44 pixel substitutions rejected.\n")
 ARROWS = ("PASS  129 calls, 27 SVG/PNG pairs, 2 frame SVGs, 3 reversals, 10 paired refusals. "
           "Rejected 12 SVG changes, 4 stale heads, 6 leftover wings and 8 covered wings. "
           "One link 46 bytes vs three lines 171 bytes. Fixed wings missed by 24 units.\n")
@@ -49,6 +51,7 @@ REQUIRED = {
     "print": [("check_composition", CLI), ("check_paint_scope", CLI), ("check_reuse", CLI),
               ("check_lessons", CLI), ("check_art_svg", CLI),
               ("check_print_view", VIEW, CLI), ("check_arrows", VIEW, CLI),
+              ("check_measured", VIEW, CLI),
               ("check_label_edges", VIEW, CLI), ("check_frame_edges", VIEW, CLI),
               ("check_weave", CLI), ("check_weave_view", VIEW),
               ("check_order", "glideorder.main"), ("check_atlas", "glideatlas.main", CLI)],
@@ -105,6 +108,7 @@ class Verification(unittest.TestCase):
                      "check_questions": QUESTIONS, "check_question_view": PREVIEWS,
                      "check_indigo": INDIGO, "check_paint_scope": PAINT, "check_print_browser": LAYOUTS,
                      "check_print_view": PRINTS, "check_arrows": ARROWS,
+                     "check_measured": MEASURED,
                      "check_discovery": DISCOVERY, "check_single_frame": FRAMES}
             text = self.reports.get(name, known.get(name, default))
         else:
@@ -254,6 +258,17 @@ class Verification(unittest.TestCase):
             ("print", "check_print_view", PRINTS * 2),
             ("print", "check_print_view", PRINTS + PRINTS.replace("4 stale", "3 stale")),
             ("print", "check_print_view", PRINTS.replace("4 stale", "3 stale") + PRINTS),
+            ("print", "check_measured", ""),
+            ("print", "check_measured", "PASS  fixture\n"),
+            ("print", "check_measured", MEASURED.replace("122 calls", "121 calls")),
+            ("print", "check_measured", MEASURED.replace("6 focused", "5 focused")),
+            ("print", "check_measured", MEASURED.replace("29 SVG", "28 SVG")),
+            ("print", "check_measured", MEASURED.replace("14 comparisons", "13 comparisons")),
+            ("print", "check_measured", MEASURED.replace("6 refusals", "5 refusals")),
+            ("print", "check_measured", MEASURED.replace("4 frame", "3 frame")),
+            ("print", "check_measured", MEASURED.replace("4 false", "3 false")),
+            ("print", "check_measured", MEASURED.replace("44 pixel", "43 pixel")),
+            ("print", "check_measured", MEASURED * 2),
             ("print", "check_arrows", ""),
             ("print", "check_arrows", ARROWS.replace("129 calls", "128 calls")),
             ("print", "check_arrows", ARROWS.replace("27 SVG", "26 SVG")),

@@ -54,7 +54,7 @@ The two exhibits `kiln` and `dune` each have eight vanes. Their names, sites, le
 
 ## Pick a model input
 
-A composition can have a [drive](inspect-models.md) as well as a named row. Use `--sample NAME VALUE` on `inspect` and `render` to evaluate the exact setting. Omit the option to read the default. For a drawing with a named interval, [compare every setting](compare-settings.md) with `--compare NAME GOAL`.
+A composition can have a [drive](inspect-models.md) as well as a named row. Use `--sample NAME VALUE` on `inspect` and `render` to evaluate the exact setting. Omit the option to read the default. When a [calculation reads a measurement](measured.md), keep the selected key with the input setting and check both the use and the cell's byte range. For a drawing with a named interval, [compare every setting](compare-settings.md) with `--compare NAME GOAL`.
 
 ## Read the contract
 

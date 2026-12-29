@@ -1,0 +1,776 @@
+"""Check measured cells, comparisons, printed SVG geometry and selected native pixels."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+
+sys.dont_write_bytecode = True
+from arrow_probes import check_arrows, wings
+from check_arrows import point
+from check_art_svg import PALETTE, checked_page, coords, frame_checks, near
+from check_choices import check_table as check_records
+from check_composition import paint_fields, spelling
+from check_conditions import span
+from check_discovery import Client, read
+from check_print_view import EXAMPLES, Run, close, rgb
+from check_questions import check_table, reject
+from check_sampling import trace
+from check_single_frame import fitted
+from static_svg import NS, SPACE, static_svg
+
+# Keep the answer key separate from the named formulas in the two sources.
+# key, bounds, drawing positions of the two ends, nearest changes, first none
+RIVER = [
+    ("bank", 38, 45, 32, 242, ("38", "46"), "46"),
+    ("ridge", 38, 46, 32, 272, ("38",), "47"),
+    ("equal", 38, 45, 32, 242, ("38", "46"), "46"),
+]
+GARDEN = [
+    ("basil", 9, 14, 266, 116, ("9", "15"), "15"),
+    ("thyme", 9, 15, 266, 86, ("9",), "16"),
+    ("sage", 10, 14, 236, 116, ("10",), "15"),
+]
+
+
+def statement(data, prefix, after=0):
+    """Locate the whole source line independently of any reported byte offsets."""
+    start = data.index(b"\n" + prefix.encode() + b" = ", after) + 1
+    text = data[start:data.index(b"\n", start)].strip().decode()
+    return span(data, text, start)
+
+
+def reference(data, term, after):
+    return dict(name=term["name"], span=span(data, term["name"], after), declaration=term["span"])
+
+
+def check_term(data, term, name, value, unit=""):
+    prefix = "drive " if unit else "let "
+    line = statement(data, prefix + name)
+    assert term["name"] == name and term["statement"] == line, "wrong formula statement"
+    assert term["span"] == span(data, name, line["start"] + len(prefix)), "wrong term declaration"
+    assert term["value"] == value and term["unit"] == unit, "wrong term value"
+    assert term["display"] == str(value) + (" " + unit if unit else "")
+    return line
+
+
+def check_drive(data, report, name, value, unit):
+    sample = report["sample"]
+    drive = sample["terms"][0]
+    check_term(data, drive, name, value, unit)
+    assert drive["uses"] == [] and "cells" not in drive
+    assert sample["name"] == name and sample["span"] == drive["span"]
+    assert sample["input"] == str(value) and sample["current"] == value and sample["unit"] == unit
+    token = span(data, "{" + name + "}", data.index(b'say "'))
+    word, = [w for w in report["words"] if "term" in w]
+    assert word == dict(text=f"{value} {unit}", span=token,
+                        term=reference(data, drive, token["start"])), "wrong drive word"
+    return drive
+
+
+def check_inputs(data, report, item, river, value, marker):
+    key, low, high, a, b, _, _ = item
+    if river:
+        table, pick, unit, driver, question, keys = "trip", "view", "m", "span", "coverage", RIVER
+        columns, names = ("low", "high"), ("lowerX", "upperX", "spanX")
+    else:
+        table, pick, unit, driver, question, keys = "pots", "plant", "cm", "target", "height", GARDEN
+        columns, names = ("minimum", "maximum"), ("bottomY", "topY", "goalY")
+    assert report["pick"] == dict(name=pick, key=key, initial=keys[0][0])
+    # Verify the whole table, including the key tokens, column types and source order.
+    records = {k: (str(lo), str(hi)) for k, lo, hi, *_ in keys}
+    records[key] = str(low), str(high)
+    ordered = sorted(records, key=lambda k: data.index(f"\n  {k} ".encode()))
+    check_records(data, report, table, dict.fromkeys(columns, unit), {k: records[k] for k in ordered})
+
+    drive = check_drive(data, report, driver, value, unit)
+    # Each coordinate uses five operands and four binary operators.
+    assert report["sample"]["work"] == 3 * 9, "wrong ruler calculation cost"
+    terms = report["sample"]["terms"]
+    assert [t["name"] for t in terms] == [driver, *names], "wrong term order"
+    mark = terms[3]
+    check_term(data, mark, names[2], marker)
+    assert "cells" not in mark
+    assert mark["uses"] == [reference(data, drive, mark["span"]["end"])], "wrong marker drive"
+    q = report["classification"]
+    line = statement(data, "classify " + question)
+    assert q["name"] == question and q["statement"] == line and q["span"] == span(data, question, line["start"])
+    assert q["inclusive"] is True and q["operator"] == ">="
+    assert q["operator_span"] == span(data, ">=", line["start"])
+    assert q["result"] == ("all" if value <= low else "none" if value > high else "some")
+    link = reference(data, drive, q["operator_span"]["end"])
+    assert q["input"] == dict(source="drive", span=link["span"], drive=link,
+                              kind="number", unit=unit, value=str(value)), "wrong comparison drive"
+
+    row = span(data, f"  {key} ")["end"]
+    words = []
+    for index, (bound, number, coordinate) in enumerate((("low", low, a), ("high", high, b))):
+        term, column = terms[index + 1], columns[index]
+        check_term(data, term, names[index], coordinate)
+        assert term["uses"] == []
+        field = f"{pick}.{column}"
+        cell = dict(column=column, key=key, span=span(data, str(number), row))
+        row = cell["span"]["end"]
+        evidence = dict(kind="number", source="pick", cell=cell, unit=unit, value=str(number))
+        site = span(data, field, term["span"]["end"])
+        assert site["end"] <= term["statement"]["end"]
+        assert term["cells"] == [dict(evidence, span=site)], "wrong endpoint operand"
+        assert q[bound] == dict(evidence, span=span(data, field, line["start"])), "wrong comparison endpoint"
+        words.append(dict(text=f"{number} {unit}", span=span(data, "{" + field + "}"), cell=cell))
+    assert [w for w in report["words"] if "cell" in w] == words, "wrong endpoint words"
+    return terms[1:]
+
+
+def check_links(data, obj, terms):
+    """Line ends and part calls can use the same term at different source sites."""
+    path = obj["path"]
+    line = statement(data, "  " + path, data.index(b"\nframe "))
+    assert obj["statement"] == line and obj["span"] == span(data, path, line["start"])
+    after = obj["span"]["end"]
+    wanted = []
+    for term in terms:
+        ref = reference(data, term, after)
+        after = ref["span"]["end"]
+        assert after <= line["end"], "missing term in source"
+        wanted.append(ref)
+    assert obj.get("terms", []) == wanted, "wrong term uses on " + path
+
+
+def check_anchor(data, anchor, call, part, local, position):
+    parent, name = anchor["path"].split(".")
+    assert anchor["parent"] == parent == call["path"] and call["part"] == part
+    definition = span(data, part, span(data, "part " + part + "(")["start"] + 5)
+    assert call["definition"] == definition and call["call"] == span(data, part, call["span"]["end"])
+    line = statement(data, "  anchor " + name, definition["end"])
+    assert spelling(data, line) == f"anchor {name} = ({local[0]},{local[1]})"
+    assert anchor["statement"] == line and anchor["span"] == span(data, name, line["start"] + 7)
+    assert anchor["links"] == [] and "terms" not in anchor
+    assert point(anchor, "position") == position, "wrong anchor position"
+
+
+def check_ruler(data, marks, calls, anchors, river):
+    if river:
+        rail, ends, ticks = "rail", ((32, 221), (302, 221)), range(38, 48)
+        part, shape, offset, unit, location = "division", "notch", (0, 30), "m", (333, 251)
+    else:
+        rail, ends, ticks = "rule", ((222, 56), (222, 296)), range(16, 7, -1)
+        part, shape, offset, unit, location = "notch", "bar", (30, 6), "cm", (252, 27)
+    axis = marks[rail]
+    ink = "pine" if river else "ink"
+    assert axis["ink"]["name"] == marks["unit"]["ink"]["name"] == ink, "wrong ruler ink"
+    assert axis["kind"] == "line" and axis["width"] == 2
+    assert (point(axis, "a"), point(axis, "b")) == ends, "wrong ruler ends"
+    label = marks["unit"]
+    assert label["kind"] == "text" and label["text"] == unit and label["size"] == 17, "wrong ruler unit"
+    assert point(label, "at") == location and point(label, "offset") == (0, 0) and not label["links"]
+    assert [p for p in calls if p.startswith("tick")] == [f"tick{n}" for n in ticks]
+    assert [p for p in marks if p.startswith("label")] == [f"label{n}" for n in ticks]
+    for i, n in enumerate(ticks):
+        name = f"tick{n}"
+        centre = (32 + 30 * i, 221) if river else (222, 56 + 30 * i)
+        call, tick, label = calls[name], marks[f"{name}.{shape}"], marks[f"label{n}"]
+        assert point(call, "origin") == centre and tick["parent"] == name
+        assert tick["ink"]["name"] == label["ink"]["name"] == ink, "wrong tick ink"
+        assert tick["kind"] == "line" and tick["width"] == 2
+        for side, delta in (("a", -6), ("b", 6)):
+            want = (centre[0], 221 + delta) if river else (222 + delta, centre[1])
+            assert point(tick, side) == want, "wrong ruler tick"
+        path = name + ".centre"
+        check_anchor(data, anchors[path], call, part, (0, 0), centre)
+        line = statement(data, f"  label{n}")
+        assert label["statement"] == line
+        assert label["links"] == [dict(path=path, span=span(data, path, line["start"]))]
+        assert label["kind"] == "text" and label["text"] == str(n) and label["size"] == 16, "wrong tick number"
+        assert point(label, "at") == centre and point(label, "offset") == offset, "wrong tick label position"
+
+
+def check_picture(data, report, item, river, value, marker):
+    _, low, high, a, b, _, _ = item
+    frame, = report["frames"]
+    assert (frame["width"], frame["height"]) == ((352, 328) if river else (360, 344))
+    marks, calls, anchors = ({m["path"]: m for m in frame[k]} for k in ("marks", "instances", "anchors"))
+    assert frame["number"] == report["frame_count"] == 1
+    for items, name in ((marks, "mark"), (calls, "instance"), (anchors, "anchor")):
+        assert len(items) == frame[name + "_count"] == len(frame[name + "s"])
+    if river:
+        begin, finish = (a, 200), (b, 200)
+        start, end = ("guide.start", (188, 161)), ("upper.tip", (b, 182))
+        line, lower, upper = "interval", "lower", "upper"
+        reading = f"from {low} m to {high} m."
+        control, fixed = "marker.eye", (marker, 274)
+        rim, square, stone = "lower.edge", "upper.block", "marker.stone"
+        guide, source, target, offset = "guide", "note", "squareEnd", 6
+    else:
+        begin, finish = (198, a), (198, b)
+        start, end = ("key.start", (150, 38)), ("crown.tip", (198, b - 18))
+        line, lower, upper = "range", "foot", "crown"
+        reading = f"from {low} cm to {high} cm."
+        control, fixed = "marker.dot", (283, marker)
+        rim, square, stone = "foot.rim", "crown.square", "marker.jewel"
+        guide, source, target, offset = "key", "tag", "topMark", 5
+
+    # The fixed-square control changes the arrowhead too. Test its tip first.
+    arrow = marks["pointer"]
+    assert point(arrow, "a") == start[1] and point(arrow, "b") == end[1], "wrong pointer endpoint"
+    assert [m["path"] for m in frame["marks"] if m["kind"] == "arrow"] == ["pointer"]
+    assert arrow["width"] == 3
+    for side, xy in zip(("left", "right"), wings(start[1], end[1])):
+        near(point(arrow, side), xy)
+    pointer = statement(data, "  pointer")
+    op = span(data, "->", pointer["start"])
+    assert arrow["statement"] == pointer and arrow["arrow_span"] == op
+    assert arrow["links"] == [dict(path=start[0], span=span(data, start[0], pointer["start"])),
+                              dict(path=end[0], span=span(data, end[0], op["end"]))], "wrong pointer references"
+    check_anchor(data, anchors[start[0]], calls[guide], source, (9, 0), start[1])
+    check_anchor(data, anchors[end[0]], calls[upper], target, (0, -18), end[1])
+    assert report["words"][-1] == dict(text=f" pointer from {start[0]} to {end[0]}.", span=pointer)
+    assert reading in report["caption"] and report["caption"].endswith(report["words"][-1]["text"])
+
+    terms = check_inputs(data, report, item, river, value, marker)
+    assert [p for p in marks if "terms" in marks[p]] == [line]
+    assert [p for p in calls if "terms" in calls[p]] == [lower, upper, "marker"]
+    check_links(data, marks[line], terms[:2])
+    assert marks[line]["kind"] == "line" and marks[line]["width"] == 6
+    assert (point(marks[line], "a"), point(marks[line], "b")) == (begin, finish), "wrong interval ends"
+    for call, term, origin in zip((lower, upper, "marker"), terms, (begin, finish, fixed)):
+        assert point(calls[call], "origin") == origin
+        check_links(data, calls[call], [term])
+    trace(data, report)
+    check_ruler(data, marks, calls, anchors, river)
+
+    # The SVG and native probes below check where these marks actually print.
+    assert marks[square]["ink"]["name"] == marks[rim]["ink"]["name"] == ("pine" if river else "ink")
+    assert marks[stone]["ink"]["name"] == ("poppy" if river else "coral")
+    assert marks[control]["ink"]["name"] == ("canvas" if river else "paper")
+    assert marks[stone]["width"] == (16.971 if river else 14.142)
+    assert point(marks[control], "centre") == fixed and marks[control]["radius"] == 3
+    assert point(marks[rim], "centre") == begin and marks[rim]["radius"] == 9
+    assert marks[square]["width"] == 16
+    for side, sign in (("a", -1), ("b", 1)):
+        assert point(marks[square], side) == (finish[0] + sign * 8, finish[1])
+        assert point(marks[stone], side) == tuple(v + sign * offset for v in fixed)
+    return {"pointer": (start, end)}
+
+
+def altered_picture(data, report, item, river, value, marker):
+    """Substitute real spans from the same source while retaining the old coordinates."""
+    line, upper, first, unit = ("interval", "upper", 38, "cm") if river else ("range", "crown", 16, "m")
+
+    def changed():
+        copy = deepcopy(report)
+        frame, = copy["frames"]
+        objects = {m["path"]: m for m in frame["marks"] + frame["instances"]}
+        return copy, objects
+
+    def refused(reason, copy):
+        reject(reason, check_picture, data, copy, item, river, value, marker)
+
+    bad, marks = changed()
+    marks[line]["terms"].reverse()
+    refused("wrong term uses on " + line, bad)
+    bad, marks = changed()
+    marks[upper]["terms"][0]["span"] = marks[line]["terms"][1]["span"]
+    refused("wrong term uses on " + upper, bad)
+    bad, marks = changed()
+    marks["marker"]["terms"][0]["declaration"] = marks[upper]["terms"][0]["declaration"]
+    refused("wrong term uses on marker", bad)
+    bad, marks = changed()
+    marks["pointer"]["links"].reverse()
+    refused("wrong pointer references", bad)
+    bad, _ = changed()
+    bad["sample"]["terms"][3]["uses"][0]["span"] = bad["classification"]["input"]["span"]
+    refused("wrong marker drive", bad)
+    bad, _ = changed()
+    bad["classification"]["input"]["drive"]["declaration"] = bad["classification"]["input"]["span"]
+    refused("wrong comparison drive", bad)
+    bad, _ = changed()
+    bad["classification"]["high"]["span"] = bad["sample"]["terms"][2]["cells"][0]["span"]
+    refused("wrong comparison endpoint", bad)
+    bad, marks = changed()
+    marks["unit"]["text"] = unit
+    refused("wrong ruler unit", bad)
+    bad, marks = changed()
+    marks[f"label{first}"]["offset"]["x"] += 1
+    refused("wrong tick label position", bad)
+    bad, marks = changed()
+    tick = f"tick{first}." + ("notch" if river else "bar")
+    marks[tick]["b"]["y"] += 1
+    refused("wrong ruler tick", bad)
+
+
+def compare(run, data, args, river, item):
+    # One step per metre or centimetre. Both initial inputs lie inside every interval.
+    name, driver, unit, current, grid = (("coverage", "span", "m", 42, range(38, 48)) if river else
+                                         ("height", "target", "cm", 12, range(8, 17)))
+    for goal, wanted in (("change", list(item[5])), ("none", [item[6]])):
+        report = run.inspect(data, *args, "--compare", name, goal)
+        check_picture(data, report, item, river, current, 152 if river else 176)
+        rows = []
+        for v in grid:
+            state = "all" if v <= item[1] else "none" if v > item[2] else "some"
+            match = state != "some" if goal == "change" else state == "none"
+            rows.append(dict(value=str(v), result=state, distance=abs(v - current), matches=match))
+        expected = dict(name=name, drive=driver, unit=unit, current=str(current), result="some",
+                        goal=goal, complete=True, checked=len(grid), rows=rows,
+                        nearest=wanted, distance=abs(int(wanted[0]) - current))
+        check_table(report, expected, temporary=False)
+
+
+def river_pixels(tile):
+    # Read the same pixels regardless of which trip was selected.
+    return dict(
+        lower=(tile.at(32, 200), tile.at(39, 200)),
+        gap=tile.at(260, 200),
+        square={x: tile.at(x + 5, 200) for x in (242, 272)},
+        trial={x: (tile.at(x, 274), tile.at(x + 7, 274)) for x in (152, 272)},
+    )
+
+
+def check_river(pixels, upper, span):
+    # These authored swatches have the same value in either theme.
+    canvas, pine = (255, 248, 226), (12, 54, 55)
+    hole, rim = pixels["lower"]
+    assert close(hole, canvas, 32) and close(rim, pine, 42), "wrong open end"
+    assert close(pixels["gap"], (21, 102, 88) if upper == 272 else canvas, 32), "wrong interval"
+    for x in (242, 272):
+        want = pine if x == upper else canvas
+        if x < upper:
+            want = (21, 102, 88)
+        assert close(pixels["square"][x], want, 42), "wrong closed end"
+    for x, (centre, flank) in pixels["trial"].items():
+        assert close(centre, canvas, 32)
+        assert close(flank, (180, 55, 32) if x == span else canvas, 42), "wrong span"
+
+
+def check_ink(shapes):
+    # A path may legally carry stroke-opacity elsewhere in the SVG dialect.
+    # On the actual artwork it can erase an endpoint without moving it.
+    attrs = {NS + "path": {"id", "data-path", "d", "stroke", "stroke-width"},
+             NS + "circle": {"id", "data-path", "cx", "cy", "r", "fill"}}
+    for node in shapes:
+        if node.tag != NS + "g":  # frame_checks verifies both arrow layers separately.
+            assert not len(node) and node.attrib.keys() == attrs[node.tag], "wrong ink on " + node.get("data-path")
+
+
+def bounds(mark):
+    if mark["kind"] == "circle":
+        x, y = point(mark, "centre")
+        r = mark["radius"]
+        return x - r, y - r, x + r, y + r
+    assert mark["kind"] == "line"
+    x, y = point(mark, "a")
+    u, v = point(mark, "b")
+    r = mark["width"] / 2
+    return min(x, u) - r, min(y, v) - r, max(x, u) + r, max(y, v) + r
+
+
+def check_panels(group, frame):
+    """Every opaque label must clear all measurement marks and earlier labels."""
+    clip = group[2]
+    scale = float(group[1].get("width")) / frame["width"]
+    protected = []
+    paths = [m["path"] for m in frame["marks"]]
+    start = paths.index("interval" if "interval" in paths else "range")
+    for mark in frame["marks"][start:paths.index("pointer")]:
+        protected.append(tuple(n * scale for n in bounds(mark)))
+    assert protected
+    for panel, label in zip(clip[1::2], clip[2::2]):
+        assert not len(panel) and not len(label)
+        assert label.attrib.keys() == {"id", "data-path", "x", "y", "font-size", "fill", "text-anchor", SPACE}
+        x, y, w, h = coords(panel, "x", "y", "width", "height")
+        for left, top, right, bottom in protected:
+            assert x + w <= left or x >= right or y + h <= top or y >= bottom, \
+                "overlapping backing on " + label.get("data-path")
+        protected.append((x, y, x + w, y + h))
+
+
+def check_print(svg, report, width, theme):
+    root = static_svg(svg)
+    assert len(svg) <= 4 * 1024 * 1024 and root.find(".//" + NS + "line") is None
+    checked_page(root, report, width, theme)
+    group, = root.findall(NS + "g")
+    frame, = report["frames"]
+    check_ink(group[2][0])
+    check_panels(group, frame)
+
+    # Keep the text, shape coordinates and colours. Hide the square under
+    # the matching number or make its stroke transparent.
+    river = frame["width"] == 352
+    path = "upper.block" if river else "crown.square"
+    shapes = deepcopy(group[2][0])
+    square, = shapes.findall(f"{NS}path[@data-path='{path}']")
+    square.set("stroke-opacity", "0")
+    reject("wrong ink on " + path, check_ink, shapes)
+    cover = deepcopy(group)
+    name = "label" + report["classification"]["high"]["value"]
+    panel, = [p for p, t in zip(cover[2][1::2], cover[2][2::2]) if t.get("data-path") == name]
+    axis, length, start = ("y", "height", 190) if river else ("x", "width", 188)
+    end = float(panel.get(axis)) + float(panel.get(length))
+    origin = start * float(cover[1].get("width")) / frame["width"]
+    panel.set(axis, str(origin))
+    panel.set(length, str(end - origin))
+    reject("overlapping backing on " + name, check_panels, cover, frame)
+
+
+def pictures(run, data, args, report, key, width, theme, height=1180):
+    svg = run.invoke(data, run.cli, "render", run.path, *args, "--width", str(width), "--theme", theme)
+    assert svg.returncode == 0 and not svg.stderr, (theme, width, svg.stderr[:200])
+    check_print(svg.stdout, report, width, theme)
+    frame, = report["frames"]
+    png = run.capture(data, *args, width=width, height=height, theme=theme)
+    tile = check_arrows(png, frame, key, width, theme)
+    return svg.stdout, png, tile
+
+
+def pairs(run, data, args, report, key, item, width, height, theme, span):
+    svg, png, tile = pictures(run, data, args, report, key, width, theme, height)
+    if key["pointer"][0][0] == "guide.start":
+        pixels = river_pixels(tile)
+        check_river(pixels, item[4], span)
+    else:
+        pixels = garden_pixels(tile)
+        check_garden(pixels, item, span, theme)
+    return svg, png, pixels
+
+
+def river_swaps(bank, ridge, trial):
+    for actual, donor, upper in ((bank, ridge, 242), (ridge, bank, 272)):
+        reject("wrong interval", check_river, dict(actual, gap=donor["gap"]), upper, 152)
+        reject("wrong closed end", check_river, dict(actual, square=donor["square"]), upper, 152)
+    reject("wrong span", check_river, dict(trial, trial=bank["trial"]), 242, 272)
+
+
+def garden_pixels(p):
+    return dict(gap=p.at(198, 251),
+                foot={y: (p.at(198, y), p.at(205, y)) for y in (236, 266)},
+                crown={y: p.at(203, y) for y in (86, 116)},
+                goal={y: (p.at(283, y), p.at(289, y)) for y in (86, 176)})
+
+
+def check_garden(pixels, item, marker, theme):
+    colours = PALETTE[theme]
+    ink, paper = rgb(colours["ink"]), rgb(colours["paper"])
+    bottom, top = item[3:5]
+    # At y = 236 the longer interval is solid teal and the shorter one has a hollow foot.
+    teal = rgb(colours["teal"])
+    assert close(pixels["gap"], teal if bottom == 266 else paper, 32), "wrong lower interval"
+    foot = pixels["foot"]
+    assert close(foot[236][0], teal if bottom == 266 else paper, 32), "wrong lower ring"
+    assert close(foot[bottom][0], paper, 32) and close(foot[bottom][1], ink, 42), "wrong lower ring"
+    for y in (86, 116):
+        assert close(pixels["crown"][y], ink if y == top else paper, 32), "wrong upper square"
+    # The goal has a paper centre. Its coral flank must leave the previous setting clear.
+    for y in (86, 176):
+        centre, flank = pixels["goal"][y]
+        assert close(centre, paper, 32)
+        assert close(flank, rgb(colours["coral"]) if y == marker else paper, 42), "wrong goal"
+
+
+def swaps(basil, thyme, sage, trial, theme):
+    # Substitute only the sampled region. Both sides must first pass in their own right.
+    for actual, donor, item in ((basil, sage, GARDEN[0]), (sage, basil, GARDEN[2])):
+        reject("wrong lower interval", check_garden, dict(actual, gap=donor["gap"]), item, 176, theme)
+        reject("wrong lower ring", check_garden, dict(actual, foot=donor["foot"]), item, 176, theme)
+    reject("wrong upper square", check_garden, dict(sage, crown=thyme["crown"]), GARDEN[2], 176, theme)
+    reject("wrong goal", check_garden, dict(trial, goal=basil["goal"]), GARDEN[0], 86, theme)
+
+
+def replace_once(data, before, after):
+    assert data.count(before) == 1, before
+    return data.replace(before, after)
+
+
+def change_one(run, data, pictures_out):
+    edit = replace_once(data, b"  bank 38 45", b"  bank 38 46")
+    assert len(edit) == len(data) and sum(x != y for x, y in zip(edit, data)) == 1
+    altered = ("bank", *RIVER[1][1:])
+    report = run.inspect(edit)
+    key = check_picture(edit, report, altered, True, 42, 152)
+    compare(run, edit, (), True, altered)
+    svg, _, _ = pairs(run, edit, (), report, key, altered, 960, 1180, "light", 152)
+    pictures_out["reach-after.svg"] = svg
+    # Leave all other fields correct but freeze the upper marker in the old spot.
+    stale = replace_once(edit, b"upper = squareEnd() at (upperX,200)", b"upper = squareEnd() at (242,200)")
+    wrong = run.inspect(stale)
+    assert wrong["classification"]["result"] == "some" and wrong["caption"] == report["caption"]
+    pointer = next(x for x in wrong["frames"][0]["marks"] if x["path"] == "pointer")
+    assert point(pointer, "b") == (242, 182) and point(pointer, "b") != key["pointer"][1][1]
+    reject("wrong pointer endpoint", check_picture, stale, wrong, altered, True, 42, 152)
+    bad_column = replace_once(data, b"high m)", b"high m?)")
+    err = run.invoke(bad_column, run.cli, "inspect", run.path)
+    assert err.returncode == 1 and not err.stdout
+    problem = json.loads(err.stderr)
+    assert problem["ok"] is False and problem["schema"] == "glide-trial/1"
+    assert problem["diagnostics"][0]["code"] == "formula_field"
+    assert set(problem) == {"schema", "ok", "diagnostics"}
+    run.capture(bad_column, refused=1)
+
+
+def hidden_record(client):
+    # right stays unselected. For two input orders a failure there must
+    # refuse the complete drawing before any frame or sample is returned.
+    ok = measurement_source("high", "+45.000")
+    ok = replace_once(ok, b"(view . high - tip + view.high) / 1 m", b"45 + sqrt((45 m - view.high) / 1 m)")
+    assert client.invoke("inspect", source=ok)["pick"]["key"] == "left"
+    bad = replace_once(ok, b"right +45.000", b"right 46")
+    left, right = b"  left +45.000 45\r\n", b"  right 46 45\r\n"
+    for data in (bad, replace_once(bad, left + right, right + left)):
+        for command in ("check", "inspect", "render"):
+            error = client.invoke(command, source=data, error="sqrt_domain")
+            assert error["schema"] == "glide-trial/1" and set(error) == {"schema", "ok", "diagnostics"}
+            first, second = error["diagnostics"]
+            assert spelling(data, first["span"]) == "sqrt"
+            assert second["code"] == "calculation_row"
+            assert second["span"] == span(data, "right") and "right" in second["message"]
+
+
+def measurement_source(right, high):
+    rows = f"""glide trial 1
+# Two observations of a fictional tide gauge · metres
+rows heights(high m, near m) {{
+  left +45.000 45
+  right {high} 45
+}}
+pick view from heights at left
+drive tip = 45 m in 44..46 m step 1 m
+let atX = (view . high - tip + view.{right}) / 1 m
+frame 100 80 fill paper {{
+  seed = circle (atX,40) radius 5 fill ink
+}}
+say "Tip {{tip}}."
+"""
+    return b"\xef\xbb\xbf" + rows.replace("\n", "\r\n").encode()
+
+
+def assert_uses(data, calc, report, right, high):
+    # Same numbers, including a named input in the middle. Neither the number
+    # nor its formatted spelling tells the caller which row to change.
+    assert report["schema"] == "glide-trial/1" and report["bytes"] == len(data)
+    assert report["pick"] == dict(name="view", key="right", initial="left")
+    check_records(data, report, "heights", dict(high="m", near="m"),
+                  dict(left=("+45.000", "45"), right=(high, "45")))
+    assert read(report, calc["terms_from"]) == report["sample"]["terms"]
+    tip, term = read(report, calc["terms_from"])
+    assert check_drive(data, report, "tip", 45, "m") == tip
+    # Two reads, the drive, a literal and three operators.
+    assert report["sample"]["work"] == 7, "wrong expression cost"
+    target = 45 if high == "+45.000" else (47 if right == "high" else 46)
+    line = check_term(data, term, "atX", target)
+    operands = read(term, calc["cells_from_term"])
+    assert len(operands) == 2 and operands == term["cells"], "wrong measured use count"
+    left = span(data, "view . high", term["span"]["end"])
+    drive = reference(data, tip, left["end"])
+    last = span(data, "view." + right, drive["span"]["end"])
+    assert last["end"] <= line["end"]
+    assert read(term, calc["uses_from_term"]) == term["uses"] == [drive], "wrong expression drive"
+
+    start = span(data, "  right ")["end"]
+    measured = span(data, high, start)
+    side = span(data, "45", measured["end"])
+    for op, column, site in zip(operands, ("high", right), (left, last)):
+        address = dict(key="right", column=column, span=measured if column == "high" else side)
+        assert read(op, calc["cell_from_operand"]) == address, "wrong measured cell"
+        assert read(op, calc["use_from_operand"]) == site, "wrong measured use"
+        value = "46" if column == "high" and high == "46" else "45"
+        assert op == dict(kind="number", source="pick", unit="m", value=value,
+                          span=site, cell=address), "wrong measured value"
+
+    frame, = report["frames"]
+    mark, = frame["marks"]
+    assert frame["number"] == report["frame_count"] == frame["mark_count"] == 1
+    assert (frame["width"], frame["height"]) == (100, 80) and frame["ground"]["name"] == "paper"
+    assert mark["path"] == "seed" and mark["kind"] == "circle" and mark["ink"]["name"] == "ink"
+    assert point(mark, "centre") == (target, 40) and mark["radius"] == 5
+    check_links(data, mark, [term])
+    trace(data, report)
+
+
+def check_focus(data, report, focused):
+    assert focused == {**report, **paint_fields(data, report, 1, "seed")}, "wrong focused seed"
+
+
+def altered_uses(data, calc, report, focused, right, high):
+    def changed():
+        copy = deepcopy(report)
+        return copy, read(copy, calc["terms_from"])[1]
+
+    def refused(reason, copy):
+        reject(reason, assert_uses, data, calc, copy, right, high)
+
+    # A token from the other row can have the very same spelling.
+    bad, term = changed()
+    read(term["cells"][0], calc["cell_from_operand"])["span"] = span(data, "+45.000")
+    refused("wrong measured cell", bad)
+    bad, term = changed()
+    term["cells"][1]["span"] = term["cells"][0]["span"]
+    refused("wrong measured use", bad)
+    number = int(report["sample"]["terms"][1]["cells"][1]["value"])
+    for key, value in (("value", number), ("unit", "cm"), ("kind", "text"), ("source", "row")):
+        bad, term = changed()
+        term["cells"][1][key] = value
+        refused("wrong measured value", bad)
+    bad, _ = changed()
+    bad["sample"]["work"] -= 1
+    refused("wrong expression cost", bad)
+    bad, term = changed()
+    term["uses"][0]["span"] = span(data, "tip", data.index(b'say "'))
+    refused("wrong expression drive", bad)
+    bad, term = changed()
+    bad["frames"][0]["marks"][0]["terms"][0]["span"] = term["span"]
+    refused("wrong term uses on seed", bad)
+    bad, term = changed()
+    term["span"] = bad["frames"][0]["marks"][0]["terms"][0]["span"]
+    refused("wrong term declaration", bad)
+    wrong = deepcopy(focused)
+    wrong.pop("paint_scope")
+    reject("wrong focused seed", check_focus, data, report, wrong)
+
+
+def frame_export(root, report, theme):
+    assert (root.get("width"), root.get("height"), root.get("viewBox")) == ("400", "320", "0 0 400 320")
+    title, desc, ground, group = root
+    assert [node.tag for node in root] == [NS + tag for tag in ("title", "desc", "rect", "g")]
+    sample = "Model · tip = 45 m · 2 of 3"
+    assert title.text == f"heights · view = right · {sample} · Frame 1 · {theme.title()}"
+    high = report["sample"]["terms"][1]["cells"][0]["value"]
+    assert f"Selected · right · high = {high} m  ·  near = 45 m" in desc.text
+    assert sample in desc.text and report["caption"] == "Tip 45 m." and report["caption"] in desc.text
+    assert ground.attrib == dict(width="400", height="320", fill=PALETTE[theme]["paper"])
+    assert group.attrib == dict(id="frame-1", transform="translate(0 0)"), "wrong seed placement"
+    assert fitted(group, 400, 320, 4), "wrong seed fit"
+    frame, = report["frames"]
+    dot, = group[2][0]
+    check_ink(group[2][0])
+    assert coords(dot, "cx", "cy", "r") == [frame["marks"][0]["centre"]["x"], 40, 5], "wrong exported seed"
+    frame_checks(group, frame, theme)
+
+
+def check_export(svg, result, theme):
+    root = static_svg(svg)
+    frame_export(root, result, theme)
+    wrong = deepcopy(root)
+    dot = wrong[3][2][0][0]
+    dot.set("cx", str(int(float(dot.get("cx"))) + 1))
+    reject("wrong exported seed", frame_export, wrong, result, theme)
+    wrong = deepcopy(root)
+    wrong[3].set("transform", "translate(1 0)")
+    reject("wrong seed placement", frame_export, wrong, result, theme)
+    wrong = deepcopy(root)
+    for box in (wrong[3][0][0][0], wrong[3][1]):
+        box.set("width", "396")
+    reject("wrong seed fit", frame_export, wrong, result, theme)
+
+
+def catalog(cli):
+    with TemporaryDirectory(prefix="measurement-stdin-") as dest:
+        client = Client(cli, Path(dest))
+        data = (EXAMPLES / "reach.glide").read_bytes()
+        reader, _ = client.open(data)
+        calc = reader["calculation_cells"]
+        assert calc["example"] == spelling(data, statement(data, "let upperX"))
+        assert reader["read_only"] and reader["schema"] == "glide-trial/1"
+        flags = reader["commands"]["inspect"]["flags"]
+        assert "--pick" in flags and "--at" in flags
+        pictures = {}
+        for high in ("+45.000", "46"):
+            for right in ("high", "near"):
+                data = measurement_source(right, high)
+                args = ("--pick", "view", "right")
+                result = client.invoke("inspect", *args, source=data)
+                focused = client.invoke("inspect", *args, "--at", "1", "seed", source=data)
+                assert_uses(data, calc, result, right, high)
+                assert_uses(data, calc, focused, right, high)
+                check_focus(data, result, focused)
+                altered_uses(data, calc, result, focused, right, high)
+                # Keep both renders of the same measurement in one explicit theme.
+                theme = "light" if high == "+45.000" else "dark"
+                svg = client.exchange("render", *args, "--theme", theme, "--frame", "1", "400", "320", source=data)
+                assert svg.returncode == 0 and svg.stdout and not svg.stderr
+                check_export(svg.stdout, result, theme)
+                pictures[high, right] = svg.stdout
+        assert pictures["+45.000", "high"] == pictures["+45.000", "near"]
+        assert pictures["46", "high"] != pictures["46", "near"]
+        hidden_record(client)
+        assert not list(Path(dest).iterdir())
+        return client.calls
+
+
+def verify(run):
+    captures = {}
+    stdin_calls = catalog(run.cli)
+    focused_arrows = 0
+    for river, keys, file in [(True, RIVER, "reach"), (False, GARDEN, "sprout")]:
+        path = EXAMPLES / f"{file}.glide"
+        data = path.read_bytes()
+        pick, driver = ("view", "span") if river else ("plant", "target")
+        samples = {}
+        value, marker, trial, temporary = (42, 152, 46, 272) if river else (12, 176, 15, 86)
+        rows = [line for line in data.splitlines() if line.split() and line.split()[0] in
+                {k[0].encode() for k in keys}]
+        assert len(rows) == 3
+        # Only normalize the copy used to build a deliberate BOM/CRLF permutation.
+        plain = data.removeprefix(b"\xef\xbb\xbf").replace(b"\r\n", b"\n")
+        reorder = replace_once(plain, b"\n".join(rows), b"\n".join(reversed(rows)))
+        reorder = b"\xef\xbb\xbf" + reorder.replace(b"\n", b"\r\n")
+        for i, item in enumerate(keys):
+            args = ("--pick", pick, item[0])
+            r = run.inspect(data, *args)
+            key = check_picture(data, r, item, river, value, marker)
+            # Follow the guide from the complete inspection to the arrow.
+            # Equal-looking rows must retain different operand addresses.
+            frame, = r["frames"]
+            pointer, = [m for m in frame["marks"] if m["path"] == "pointer"]
+            shown = dict(frame, instances=[], anchors=[], marks=[pointer])
+            focus = run.inspect(data, *args, "--at", "1", "pointer")
+            assert focus == dict(r, frames=[shown], **paint_fields(data, r, 1, "pointer")), item[0]
+            focused_arrows += 1
+            if i == 0:
+                altered_picture(data, r, item, river, value, marker)
+            compare(run, data, args, river, item)
+            check_picture(reorder, run.inspect(reorder, *args), item, river, value, marker)
+            sampled = (*args, "--sample", driver, str(trial))
+            moved = run.inspect(data, *sampled)
+            moved_key = check_picture(data, moved, item, river, trial, temporary)
+            assert moved["sample"]["temporary"] is True and moved_key == key
+            if item[0] == "equal":  # Same geometry as bank, distinct source identity above.
+                continue
+            for width in (320, 960):
+                height = 1540 if width == 320 else 1180
+                for theme in ("light", "dark"):
+                    svg, png, view = pairs(run, data, args, r, key, item, width, height, theme, marker)
+                    if width == 960 and theme == "light" and not i:
+                        captures[f"{file}-before.svg"] = svg
+                    if width == 960 and theme == "dark" and i == 1:
+                        captures[f"{file}-{item[0]}.png"] = png
+                    pixels = samples.setdefault((width, theme), {})
+                    pixels[item[0]] = view
+                    if not i:
+                        _, _, pixels["trial"] = pairs(run, data, sampled, moved, moved_key, item,
+                                                      width, height, theme, temporary)
+        assert len(samples) == 4
+        for (_, theme), pixels in samples.items():
+            if river:
+                river_swaps(**pixels)
+            else:
+                swaps(theme=theme, **pixels)
+        if river:
+            change_one(run, data, captures)
+        assert data == path.read_bytes()
+    assert len(captures) == 5
+    assert (stdin_calls, run.calls, focused_arrows) == (22, 100, 6), (stdin_calls, run.calls, focused_arrows)
+    print(f"PASS  {stdin_calls + run.calls} calls, {focused_arrows} focused arrows, 29 SVG/PNG pairs, 14 comparisons, 6 refusals on a hidden "
+          "record, 4 frame exports, 4 false cell addresses and 44 pixel substitutions rejected.")
+    return captures
+
+
+if __name__ == "__main__":
+    if not __debug__ or len(sys.argv) not in (3, 4):
+        raise SystemExit("Run python tools/check_measured.py VIEWER CLI [NEW_DIRECTORY] with assertions enabled.")
+    with TemporaryDirectory(prefix="glide-measure-") as work:
+        photos = verify(Run(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(work)))
+    if len(sys.argv) == 4:
+        out = Path(sys.argv[3])
+        out.mkdir()
+        for filename, data in photos.items():
+            with (out / filename).open("xb") as stream:
+                stream.write(data)

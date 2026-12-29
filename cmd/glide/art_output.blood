@@ -316,7 +316,7 @@ priv fn art_inspection(source: str, c: glide.Composition, full: bool, frame: u64
     w.field_u64("bytes", source.len)
     w.field_u64("frame_count", c.frames.len())
     w.field_u64("swatch_count", c.swatches.len())
-    if c.sample is .Some(s) && !write_model(mut w, source, s, full) { return .None }
+    if c.sample is .Some(s) && !write_model(mut w, source, c, s, full) { return .None }
     if full && !write_decisions(mut w, source, c) { return .None }
     if full && !write_classification(mut w, source, c, query) { return .None }
     if !write_art_table(mut w, source, c, full) || (full && !write_art_details(mut w, source, c)) { return .None }

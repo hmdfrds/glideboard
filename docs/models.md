@@ -38,7 +38,7 @@ The line endpoint, bob centre and text refer to the same sample.
 
 Place one `drive` after the optional table and `pick`, before swatches, local parts and frames. Give its numeric range and exact positive step. Include the unit on the default, after the two limits and on the step. A plain count has no unit. Both ends and the default must be reachable. A range can have up to 512 positions, including the endpoints.
 
-Follow with up to 64 `let` declarations, each on its own line. Name an input or an earlier calculation. A computed term cannot use itself, a later declaration or a table cell. Intermediate and final values must be finite with magnitude at most 1,000,000.
+Follow with up to 64 `let` declarations, each on its own line. Name the input, an earlier calculation or a required numeric field of the picked row. For example, `view.high` in the [rope drawing](measured.md) sets one end of a ruler. A computed term cannot use itself or a later declaration. Intermediate and final values must be finite with magnitude at most 1,000,000.
 
 | Expression | Rule |
 |---|---|
@@ -49,7 +49,7 @@ Follow with up to 64 `let` declarations, each on its own line. Name an input or 
 | `sin(angle)`, `cos(angle)` | Supply degrees. The result is unitless. |
 | `sqrt(value)` | Supply a nonnegative unitless value. Use the nonnegative root. |
 
-Multiplication and division bind more tightly than addition and subtraction. Equal precedences associate to the left. Use at most 16 nested groups, signs or calls and 256 expression nodes across the model.
+Multiplication and division bind more tightly than addition and subtraction. Equal precedences associate to the left. Use at most 16 nested groups, signs or calls and 256 expression nodes across the model for each record. Each use of a field costs one node, even when the same expression already read that field.
 
 Keep calculations in `let`. Reference names directly in points, label offsets and transforms. A turn accepts degrees or a plain number. Other coordinates require drawing units. For example, `17 * (reach / 1 m)` gives 17 drawing units per metre. Keep [repetition](composition.md#place-a-part) tied to an exact positive count. Put `{angle}` or a term such as `{reach}` in the final reading or in [a label](label-values.md).
 
@@ -66,7 +66,7 @@ The source is UTF-8. Use `sample_bytes` for untrusted bytes. `30000` requests 30
 
 - Check `c.ok()`. If it fails, inspect `errors` and retain the last good pose. Failed samples publish no partial frames, table, terms or captions.
 - Read `c.sample` for the declared `driver`, inclusive `steps` count, exact `current` setting, `temporary` flag, total expression `work` and evaluated `terms`. The first term is the input.
-- Follow `terms` on a mark, instance or anchor, or `term` on a word, to the calculation with that name. Each named operand has a `uses` entry at each occurrence. The `statement` range includes literal operands as well. The byte ranges point into the same original UTF-8 revision, including a possible byte order mark and CRLF.
+- Follow `terms` on a mark, instance or anchor, or `term` on a word, to the calculation with that name. Each occurrence of the input or an earlier term has a `uses` entry. For each measured operand, `cells` gives the expression span and the address of the original number. The `statement` range includes literal operands as well. The byte ranges point into the same original UTF-8 revision, including a possible byte order mark and CRLF.
 - Follow `links` for a named anchor and `parent` to include the transforms from the enclosing calls. A calculated value and a recorded observation have distinct references.
 
 ## Try two subjects
