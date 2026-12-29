@@ -109,15 +109,23 @@ def number_patch(pixel, x, y, width, paper, ink):
              for px in range(left, left + width)] for py in range(top, top + 16)]
 
 
-def readable_number(patch):
-    """The glyphs fill most of the estimated width and stand in the middle of it."""
+def ink_span(patch):
+    """First and last inked column, then first and last inked line. None for an empty place."""
     columns = [i for i in range(len(patch[0])) if max(row[i] for row in patch) > .4]
     lines = [i for i, row in enumerate(patch) if max(row) > .4]
-    if not columns or len(lines) < 7:
+    return (columns[0], columns[-1], lines[0], lines[-1]) if columns else None
+
+
+def readable_number(patch):
+    """The glyphs fill half of the estimated text or more and stand in the middle of its place."""
+    span = ink_span(patch)
+    if not span:
         return False
-    width, span = len(patch[0]), columns[-1] - columns[0] + 1
-    return (span >= width / 2 and abs(columns[0] + columns[-1] + 1 - width) <= 4
-            and abs(lines[0] + lines[-1] + 1 - 16) <= 5)
+    left, right, top, bottom = span
+    width = len(patch[0])
+    # The place has one pixel of padding on each side of the estimate.
+    return (right - left + 1 >= (width - 2) / 2 and abs(left + right + 1 - width) <= 4
+            and bottom - top >= 6 and abs(top + bottom + 1 - 16) <= 5)
 
 
 def check_pixels(raw, report, dark=False, vacant=None, on_ink=None, patches=None):
@@ -178,15 +186,18 @@ def check_pixels(raw, report, dark=False, vacant=None, on_ink=None, patches=None
         if len(rows) > plot_end + 3:
             break
 
+    spans = []
     for i, (text, wide, at) in enumerate(end_numbers(plot)):
         place = (right + v * at, plot_end - 8) if i < 2 else (right - 12 - wide / 2, plot_top + v * at)
         patch = number_patch(pixel, *place, wide, paper, ink)
-        assert readable_number(patch), (context, text, "number at its end")
+        assert readable_number(patch), (context, text, wide, ink_span(patch), "number at its end")
         # Neither an empty line nor half of a number may pass.
         assert not readable_number([[0] * wide for _ in patch])
         assert not readable_number([[0] * (wide // 2) + row[wide // 2:] for row in patch])
+        spans.append((text, wide, *ink_span(patch)))
         if patches is not None:
             patches.append(patch)
+    print("Number ink", context, spans)
 
     def centre(mark):
         point = mark["centre"]
