@@ -122,11 +122,20 @@ test "a measured circle keeps the selected frame and both coordinate uses even o
         let borrowed = good.clone()
         borrowed.frames = other.frames.clone()
         check_measured_seed(source, borrowed, false)
-        let assembled = glide.Composition {
-            sample: good.sample.clone(), table: good.table.clone(), pick: good.pick.clone(),
-            initial: good.initial.clone(), frames: other.frames.clone(), words: good.words.clone(),
-            decisions: good.decisions.clone(), swatches: good.swatches.clone()
-        }
+        // Use only fields available to a caller. Start with an ordinary
+        // drawing that has no measurement or arrow to bind its frame.
+        let fixed = source.replace("p.left", "35").replace("p.top", "35")
+        let assembled = glide.compose(fixed, glide.RowPick {})
+        assert assembled.ok() && assembled.caption() == good.caption()
+        check_measured_seed(fixed, assembled, true)
+        assembled.sample = good.sample.clone()
+        assembled.table = good.table.clone()
+        assembled.pick = good.pick.clone()
+        assembled.initial = good.initial.clone()
+        assembled.frames = other.frames.clone()
+        assembled.words = good.words.clone()
+        assembled.decisions = good.decisions.clone()
+        assembled.swatches = good.swatches.clone()
         check_measured_seed(source, assembled, false)
 
         let missing = good.clone()

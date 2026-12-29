@@ -53,7 +53,7 @@ priv fn write_model_cells(mut w: std.json.Writer, source: str, c: glide.Composit
             previous += 1
         }
         if previous < term.uses.len() && term.uses[previous].span.start < end { return false }
-        let address = link.cell
+        let address = link.cell.clone()
         let col = table.column(address.column) ?? return false
         if address.key != c.pick.key || table.columns[col].optional || col >= table.rows[row].cells.len() ||
            !trace_span(source, address.span) || address.span.end > term.statement.start { return false }
