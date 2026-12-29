@@ -42,13 +42,17 @@ priv fn frame_limit() -> FrameExport {
     frame_error("render_limit", "Cannot fit the complete drawing. Check the box, drawing dimensions and colours. Grips and the scale of a plot need room beside the drawing.")
 }
 
+/// A Blood caller can pass any number. The scale of a plot and the title are
+/// laid out before the drawing, so bound both sides before the first product.
+priv fn box_in_range(box: FrameBox) -> bool {
+    box.width > 0 && box.width <= MAX_FRAME_SIDE && box.height > 0 && box.height <= MAX_FRAME_SIDE
+}
+
 /// A fixed grip or ring sits outside the authored clip. Reserve space
 /// symmetrically before fitting and keep the axes of the drawing uniform.
 priv fn frame_size(box: FrameBox, width: f64, height: f64, margin: u64) -> Option<PrintSize> {
     let pad = 2 * margin
-    if box.width <= pad || box.height <= pad || box.width > MAX_FRAME_SIDE || box.height > MAX_FRAME_SIDE {
-        return .None
-    }
+    if box.width <= pad || box.height <= pad { return .None }
     let size = fit_size(width, height, box.width - pad, box.height - pad, 1) ?? return .None
     // Project the exact clip only once. A rounded scale multiplied back
     // by its input can put the leading edge just outside the box.
@@ -75,6 +79,7 @@ priv fn frame_document(mut page: SvgPage, box: FrameBox, name: str) -> FrameExpo
 /// Every caption gives context, since none belongs to a single drawing. A
 /// graph has no authored canvas and cannot change the number of a drawing.
 priv fn frame_svg(pic: Picture, dark: bool, box: FrameBox) -> FrameExport {
+    if !box_in_range(box) { return frame_limit() }
     let .Some(trial) = svg_trial(pic) else { return frame_limit() }
     let page = SvgPage { dark, inner: box.width }
     let number = 0u64
@@ -116,6 +121,7 @@ priv fn other_notes(mut page: SvgPage, table: Table, pick: RowPick) -> bool {
 }
 
 priv fn rows_frame_svg(o: Observations, dark: bool, box: FrameBox) -> FrameExport {
+    if !box_in_range(box) { return frame_limit() }
     let .Some(caption) = observed_caption(o) else { return frame_limit() }
     if box.number == 0 || box.number > o.frames.len() { return missing_frame(box) }
     let plotted = o.frames[box.number - 1].plot is .Some(_)
@@ -133,7 +139,7 @@ priv fn rows_frame_svg(o: Observations, dark: bool, box: FrameBox) -> FrameExpor
 }
 
 priv fn art_frame_svg(c: Composition, dark: bool, box: FrameBox) -> FrameExport {
-    if !print_source(c) { return frame_limit() }
+    if !box_in_range(box) || !print_source(c) { return frame_limit() }
     if box.number == 0 || box.number > c.frames.len() { return missing_frame(box) }
     let f = c.frames[box.number - 1]
     let .Some(plan) = frame_size(box, f.width, f.height, 0) else { return frame_limit() }

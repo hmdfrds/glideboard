@@ -64,9 +64,11 @@ class Cli:
         # Only a plot has words of its own beside the drawing. They name its scale at the size of a page.
         assert len(legend) == bool(scale)
         for part in legend:
-            assert part.attrib == {"id": f"scale-{number}", "transform": f"translate(0 {height - 44})"}
+            # Every line is 14 high with 8 below it.
+            assert part.attrib == {"id": f"scale-{number}", "transform": f"translate(0 {height - 22 * len(scale)})"}
             assert [t.text for t in part] == list(scale) and all(line in desc.text for line in scale)
-            assert [(t.get("x"), t.get("y"), t.get("font-size")) for t in part] == [("8", "14", "14"), ("8", "36", "14")]
+            lines = [("8", str(14 + 22 * i), "14") for i in range(len(scale))]
+            assert [(t.get("x"), t.get("y"), t.get("font-size")) for t in part] == lines
         return title.text, desc.text, group
 
 
@@ -98,6 +100,15 @@ def discovery(cli):
     cli.call(b"\xef\xbb\xbf" + example("observations/lock").removeprefix(b"\xef\xbb\xbf"),
              *select, "--pick", "now", "absent", error="unknown_row")
     cli.call(example("composition/kite"), *select, "--pick", "view", "absent", error="unknown_row")
+
+
+def scenes(cli, theme):
+    """The later scene has 5 m. A preview of 4 puts the grip at 112 - 4 * 20 in a drawing of 160 x 124."""
+    title, desc, group = cli.drawing(example("gauges"), 1, theme, "--scene", "later", "--preview", "east", "4",
+                                     width=180, height=144)
+    assert "Scene later · Trial" in title and "East 4 m. West 1 m." in desc and "Trial · later.east = 4 m" in desc
+    assert group.get("transform") == "translate(10 10)" and fitted(group, 160, 124, 1)
+    assert group.find(".//*[@id='mark-0-pull']").get("transform") == "translate(64 32)"
 
 
 def lesson(cli, theme):
@@ -132,6 +143,8 @@ def kites(cli, theme):
     assert seen["yard"] and seen["yard"] == seen["park"]
     title, _, group = cli.drawing(data, 1, theme, "--pick", "view", "yard", **box)
     assert "ribbon = 42 m" in title and marker(group) != seen["yard"]
+    title, _, asked = cli.drawing(data, 1, theme, "--pick", "view", "yard", "--sample", "ribbon", "42", **box)
+    assert "ribbon = 42 m" in title and ET.tostring(asked) == ET.tostring(group)
 
 
 def fitted(group, width, height, factor):
@@ -166,6 +179,10 @@ def plots(cli, theme):
     pick = ("--pick", "now", "go")
     _, _, group = cli.drawing(data, 2, theme, *pick, scale=SCALE)
     assert group.get("transform") == "translate(76 8)" and fitted(group, 248, 176, 0.8)
+    # Neither line fits in 155, so each breaks before its direction.
+    broken = [half for line in SCALE for half in line.split("  ·  ")]
+    _, _, group = cli.drawing(data, 2, theme, *pick, width=171, height=214, scale=broken)
+    assert group.get("transform") == "translate(8 8)" and fitted(group, 155, 110, 0.5)
     for end in (b"304", b"304.001"):
         trial = data.replace(b"20..290", b"20.." + end)
         _, desc, group = cli.drawing(trial, 2, theme, *pick, width=326, height=280, scale=SCALE)
@@ -265,6 +282,7 @@ if __name__ == "__main__":
         for mode in THEMES:
             plots(tool, mode)
             labels(tool, mode)
+            scenes(tool, mode)
             lesson(tool, mode)
             kites(tool, mode)
         parity = ""

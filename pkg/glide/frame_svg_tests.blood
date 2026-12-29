@@ -135,6 +135,11 @@ test "a plot needs room for its scale, its ring and one point of drawing" {
     // 192 are left above the scale and 176 of them inside the margins.
     assert small.ok() && small.svg.contains("translate(76 8)") && small.svg.contains("scale(0.8)")
     assert small.svg.contains("translate(0 192)")
+    // At 155 wide each line breaks in two. The four take 88 of the height.
+    let narrow = rows_frame_svg(o, false, FrameBox { number: 2, width: 171, height: 214 })
+    assert narrow.ok() && narrow.svg.contains("translate(8 8)") && narrow.svg.contains("scale(0.5)")
+    assert narrow.svg.contains("<g id=\"scale-2\" transform=\"translate(0 126)\">")
+    assert narrow.svg.contains("y=\"80\" font-size=\"14\"")
     // One point of drawing, 8 above and below it and 44 for the scale.
     assert rows_frame_svg(o, false, FrameBox { height: 61, ..box }).ok()
     for height in [1u64, 44, 60] {
@@ -142,6 +147,24 @@ test "a plot needs room for its scale, its ring and one point of drawing" {
     }
     for width in [1u64, 15, 16, 17] {
         expect_frame_error(rows_frame_svg(o, false, FrameBox { width, ..box }), "render_limit")
+    }
+}
+
+test "every reader refuses a side beyond the limit before it lays out a line" {
+    let plain = read("glide 1\nframe 200 100 {\n bed = rect (0,80) (200,100) fill moss\n}\n")
+    let lock = lock_data()
+    let sheet = print_sample()
+    let good = FrameBox { number: 1, width: 400, height: 400 }
+    assert render_frame(plain, Selection {}, false, good).ok()
+    // A hundred times the last side is more than a u64 holds.
+    for side in [0u64, 1601, 1000000000000000000] {
+        for box in [FrameBox { width: side, ..good }, FrameBox { height: side, ..good }] {
+            expect_frame_error(render_frame(plain, Selection {}, false, box), "render_limit")
+            expect_frame_error(render_art_frame(std.bytes.of_str(sheet), RowPick {}, .None, false, box), "render_limit")
+            // The second drawing of the lock is the plot, whose scale comes first.
+            let plot = FrameBox { number: 2, ..box }
+            expect_frame_error(render_rows_frame(std.bytes.of_str(lock), follow("wait"), false, plot), "render_limit")
+        }
     }
 }
 

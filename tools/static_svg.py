@@ -1,6 +1,7 @@
 """Test the static SVG dialect emitted by Glideboard. Only for generated fixtures."""
 
 import io
+from math import isfinite
 import re
 from xml.etree import ElementTree as ET
 
@@ -44,12 +45,19 @@ VALUES = {
 }
 
 
+# Colours and names can look like numbers. Only these texts are measured.
+MEASURED = {"viewBox", "d", "transform"}
+
+
 def _clips(parent):
     # Each scaled layer needs its own reference to the same local rectangle.
     # A plot can have an unscaled cue between its fixed and measured layers.
     clips = []
     layers = []
     for child in parent:
+        if child.get("transform", "").startswith("scale("):
+            # Scaled artwork outside of a clip could cover the whole page.
+            assert child is parent[0] and parent.attrib.keys() == {"clip-path"}
         if child.tag == NS + "clipPath":
             assert parent.tag == NS + "defs"
         if child.tag == NS + "defs":
@@ -100,6 +108,8 @@ def static_svg(data: bytes) -> ET.Element:
         assert node.attrib.keys() <= ATTRS[node.tag], (node.tag, node.attrib.keys() - ATTRS[node.tag])
         for name, value in node.items():
             assert re.fullmatch(VALUES.get(name, NUMBER), value), (node.tag, name, value)
+            if name not in VALUES or name in MEASURED:
+                assert all(isfinite(float(n)) for n in re.findall(NUMBER, value)), (node.tag, name, value)
         if "id" in node.attrib:
             key = node.get("id")
             assert key not in ids, key
@@ -142,6 +152,9 @@ def check_mutations(data: bytes) -> None:
         b'<g fill=" u&#x52;l( https://example.invalid/ink.svg#red )"/>',
         b'<g clip-path="url(#clip-999999)"/>',
         b'<g id="desc"/>',
+        b'<rect width="1e999" height="2"/>',
+        b'<g transform="translate(1 -1e999)"/>',
+        b'<g><rect width="1" height="1"/><g transform="scale(1)"><circle r="9999"/></g></g>',
         b'<?xml-stylesheet href="https://example.invalid/ink.css"?>',
     ):
         reject(insert(fragment), fragment)
@@ -156,5 +169,11 @@ def check_mutations(data: bytes) -> None:
         reject(insert(b'<g id="' + clip[1] + b'"/>'), "duplicate clip ID")
         reject(data.replace(clip[0], b'clip-path="url(#title)"', 1), "wrong target")
         reject(data.replace(clip[0], b'clip-path="URL( //example.invalid/art#cut )"', 1), "external clip")
+        # A second scaled layer inside or beside the clip has no clip of its own.
+        layer = b"<g " + clip[0] + b">"
+        extra = b'<g transform="scale(9)"><circle r="1"/></g>'
+        first = data.index(b"</g>", data.index(layer)) + 4
+        reject(data[:first] + extra + data[first:], "second scaled layer")
+        reject(data.replace(layer, extra + layer, 1), "scaled layer beside the clip")
         for i, match in enumerate(re.finditer(re.escape(clip[0]), data)):
             reject(data[:match.start()] + data[match.end():], ("lost clip", i))

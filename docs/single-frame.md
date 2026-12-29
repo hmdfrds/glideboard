@@ -12,7 +12,7 @@ glide render examples/observations/lock.glide --pick now go --frame 2 400 236 --
 glide render examples/observations/lock.glide --pick now wait --frame 2 400 236 --theme dark > wait.svg
 ```
 
-Both readings are 4 m. The two lines below the plot say what its sides mean, `time  0 to 5 min  ·  left to right` and `level  0 to 5 m  ·  bottom to top`. So the ring at the right end is minute 5 for `go`, and the one a fifth further left is minute 4 for `wait`. The lines keep the 14 pixels that they have on a page, and the plot is fitted into the space above them. The SVG title gives the key. Its description includes the gate state, the values of every row, the scale and any notice about missing or overlapping points. The table and page heading stay off the drawing. Read the full table with [the observation commands](read-observations.md).
+Both readings are 4 m. The two lines below the plot say what its sides mean, `time  0 to 5 min  ·  left to right` and `level  0 to 5 m  ·  bottom to top`. So the ring at the right end is minute 5 for `go`, and the one a fifth further left is minute 4 for `wait`. The lines keep the 14 pixels that they have on a page, and the plot is fitted into the space above them. The SVG title gives the key. Its description includes the gate state, the values of every row, the scale and any notice about missing or overlapping points. The table and page heading stay off the drawing. Two parts of a full page are missing from the description too, the names and codes of fixed inks and the links of a graph. Read the full table with [the observation commands](read-observations.md).
 
 | Input | What to count from 1 | What to select first |
 |---|---|---|
@@ -24,7 +24,7 @@ Run [`glide schema`](cli.md#discover-commands) and use the selected reader's `co
 
 Use `--width` for a full page. Use `--compare` to include a comparison table. Neither option can accompany `--frame`. The native viewer and the separate `.board` reader keep their own layouts.
 
-For a Blood application, pass the document and selection to `render_frame`, or the source bytes and selection to `render_rows_frame` or `render_art_frame`. Each call resolves the reading and drawing together. Give the theme and a `FrameBox` with the number, width and height. Only use `FrameExport.svg` when `ok()` succeeds. Otherwise read `errors`.
+For a Blood application, pass the document and selection to `render_frame`, or the source bytes and selection to `render_rows_frame` or `render_art_frame`. Each call resolves the reading and drawing together. Give the theme and a `FrameBox` with the number, width and height. Only use `FrameExport.svg` when `ok()` succeeds. Otherwise read `errors`. A side outside of 1 to 1600 gives `render_limit`.
 
 ## How do you embed it?
 
@@ -34,7 +34,7 @@ Use the file as an image and give the reading as its alternative text.
 <img src="go.svg" width="400" height="236" alt="Canal lock. At 5 min the chamber reads 4 m. Gates — Upper open.">
 ```
 
-A browser takes the name of an image from [`alt`](https://www.w3.org/TR/html-aam-1.0/). The title and description inside of the SVG are for a reader that opens the file itself. Every export names its parts `title`, `desc`, `clip-0` and so on. Two exports pasted into one HTML page would share these names. The second drawing could then be cut to the size of the first one and be read with its title. Keep each export in its own `<img>`.
+A browser takes the name of an image from [`alt`](https://www.w3.org/TR/html-aam-1.0/). The title and description inside of the SVG are for a reader that opens the file itself. So a notice about a missing point stays unseen on your page. Read `notices` in `glide inspect` with the same selection and put what they say into `alt` or the text beside the picture. Every export names its parts `title`, `desc`, `clip-0` and so on. Two exports pasted into one HTML page would share these names. The second drawing could then be cut to the size of the first one and be read with its title. Keep each export in its own `<img>`.
 
 In a `glide 1` document the description has every caption, also when the document has several drawings. No caption belongs to one drawing alone.
 

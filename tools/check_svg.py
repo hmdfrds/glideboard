@@ -41,6 +41,15 @@ def page(data, width, theme):
     return svg
 
 
+def centred(svg, width, source):
+    """A drawing stands in the middle of its page, whatever its proportions."""
+    frames = [g for g in svg.findall(NS + "g") if len(g) and g[0].tag == NS + "defs"]
+    assert len(frames) == sum(line.startswith(b"frame ") for line in source.splitlines())
+    for group in frames:
+        left = float(group.get("transform").removeprefix("translate(").split()[0])
+        assert math.isclose(left + float(group[1].get("width")) / 2, width / 2, rel_tol=1e-12)
+
+
 def verify(program, examples):
     calls = 0
 
@@ -79,6 +88,7 @@ def verify(program, examples):
                 flags = ["--width", str(width), "--theme", theme]
                 raw = invoke(path, *flags)
                 svg = page(raw, width, theme)
+                centred(svg, width, source)
                 assert raw == invoke(source, "--width", str(width), "--theme", "auto", hint=theme)
                 desc = svg.findtext(NS + "desc")
                 if path.stem == "loom":
