@@ -162,6 +162,88 @@ test "arrow ink must contrast against its actual ground in one coherent palette"
     assert !art_overlays_match(c.frames[0], bad)
 }
 
+test "a detached arrow cannot give the ground swatch a second value" {
+    let s = overlay_parts().replace("part shuttle", "swatch jet = rgb(0,0,0)\nswatch ice = rgb(255,255,255)\npart shuttle")
+    let frame = overlay_frame("400 160", "4")
+    s.push(frame.replace("stroke ink", "stroke jet").replace("fill paper", "fill ice"))
+    s.push("say \"Dark thread.\"")
+    let c = compose(s, RowPick {})
+    let .Some(plan) = art_layout(c, true, 400) else { assert false; return }
+    let f = c.frames[0].clone()
+    assert art_overlays_match(f, plan.frames[0])
+    f.marks[0].ink.name = "ice"
+    assert !art_overlays_match(f, plan.frames[0])
+}
+
+test "equal fixed paints can share a value or a name until one value changes" {
+    let s = overlay_parts().replace("part shuttle", "swatch jet = rgb(0,0,0)\nswatch oak = rgb(0,0,0)\npart shuttle")
+    let frame = overlay_frame("400 160", "4", " dot = circle (40,20) radius 3 fill oak\n")
+    s.push(frame.replace("stroke ink", "stroke jet"))
+    s.push("say \"Dark thread.\"")
+    let c = compose(s, RowPick {})
+    let .Some(plan) = art_layout(c, false, 400) else { assert false; return }
+    let f = c.frames[0].clone()
+    let tile = plan.frames[0].clone()
+    assert art_overlays_match(f, tile)
+    f.marks[0].ink.name = "jet"
+    assert art_overlays_match(f, tile)
+    f.marks[0].ink.rgb = .Some(0x010101u32)
+    tile.colours[0] = 0x010101u32
+    assert !art_overlays_match(f, tile)
+    f.marks[0].ink.name = "oak"
+    assert art_overlays_match(f, tile)
+}
+
+test "the detached palette bounds distinct fixed names even when every dot is black" {
+    let s = overlay_parts().replace("part shuttle", "swatch jet = rgb(0,0,0)\npart shuttle")
+    let dots = ""
+    for i in 0..MAX_SWATCHES { dots.push(" dot$i = circle (40,20) radius 3 fill jet\n") }
+    s.push(overlay_frame("400 160", "4", dots).replace("stroke ink", "stroke jet"))
+    s.push("say \"Dark thread.\"")
+    let c = compose(s, RowPick {})
+    let .Some(plan) = art_layout(c, false, 400) else { assert false; return }
+    let f = c.frames[0].clone()
+    assert f.marks.len() == MAX_SWATCHES + 1
+    for i in 1..MAX_SWATCHES { f.marks[i].ink.name = "tone$i" }
+    assert art_overlays_match(f, plan.frames[0])
+    f.marks[0].ink.name = "last"
+    assert !art_overlays_match(f, plan.frames[0])
+}
+
+test "an omitted call still owns its name alongside a dot and an arrow" {
+    let s = overlay_parts().replace("part shuttle", "drive x = 0 in 0..1 step 1\ntest held = x == 1\npart shuttle")
+    let before = " dot = circle (40,20) radius 3 fill coral\n slot = if held then reed() at (50,20) else omit\n"
+    s.push(overlay_frame("400 160", "4", before))
+    s.push("say \"Thread.\"")
+    let c = compose(s, RowPick {})
+    let .Some(plan) = art_layout(c, false, 400) else { assert false; return }
+    let tile = plan.frames[0]
+    let f = c.frames[0].clone()
+    assert f.marks.len() == 2 && f.instances.len() == 2 && f.branches.len() == 1
+    assert !f.branches[0].drawn && f.branches[0].path == "slot" && f.marks[1].path == "feed"
+    assert art_overlays_match(f, tile)
+    f.branches[0].path = "warp"
+    assert !art_overlays_match(f, tile)
+    f.branches[0].path = "feed"
+    assert !art_overlays_match(f, tile)
+    f.branches[0].path = "slot"
+    f.marks[1].path = "slot"
+    assert !art_overlays_match(f, tile)
+}
+
+test "an arrow and a decorative line with the same ends need their own tile" {
+    let page = overlay_frame("400 160", "4")
+    let arrow = overlay_print(page)
+    let line = overlay_print(page.replace("warp.end -> loom.top", "line warp.end loom.top"))
+    let .Some(first) = art_layout(arrow, false, 400) else { assert false; return }
+    let .Some(next) = art_layout(line, false, 400) else { assert false; return }
+    assert first.frames[0].colours == next.frames[0].colours
+    assert art_overlays_match(arrow.frames[0], first.frames[0])
+    assert art_overlays_match(line.frames[0], next.frames[0])
+    assert !art_overlays_match(line.frames[0], first.frames[0])
+    assert !art_overlays_match(arrow.frames[0], next.frames[0])
+}
+
 test "a detached arrow needs its actual ordered points, both wings and the original clip" {
     let c = overlay_print(overlay_frame("400 160", "4"))
     let .Some(plan) = art_layout(c, false, 400) else { assert false; return }
