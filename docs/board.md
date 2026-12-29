@@ -127,7 +127,7 @@ An id is the path of the card in one spelling. A name in it has quotation marks 
 - An edit is refused when a `"` inside a name leaves a `;`, `{`, `}` or ` #` outside of the marks. An example is the label `a; b` for the card `5" pipe`.
 - A card needs a name. `"": x`, `.b: x`, `a.: x` and `a -> ""` are reported, as is a name that ends with a dot, such as `Seeds etc.`
 
-**Decision ([#146](https://github.com/hmdfrds/glideboard/issues/146)).** The id of D2 is a path with quotation marks where they are needed too (v0.12.0, `d2graph/d2graph.go`, `objectID`). It writes `style` bare, where this one keeps the marks, because an edit here is a line of text. Taking the marks off would give `"v1.2"` and the card `2` in `v1` the same id. A list of names as id is clear, but it changes a public type for every caller. Taking the marks off the whole line and repairing the names afterwards cannot work: `"a -> b"` and `a -> b` are the same text then. One function finds dots, colons and arrows outside of quotation marks, and one says which value of which card a line sets. The reader, an edit and Tidy all use them, so they agree. Tidy does not know yet that a line can be a column of a table ([#88](https://github.com/hmdfrds/glideboard/issues/88)). To learn whether a name needs marks, the reader reads a line with it, so there is no second list of special signs.
+**Decision ([#146](https://github.com/hmdfrds/glideboard/issues/146)).** The id of D2 is a path with quotation marks where they are needed too (v0.12.0, `d2graph/d2graph.go`, `objectID`). It writes `style` bare, where this one keeps the marks, because an edit here is a line of text. Taking the marks off would give `"v1.2"` and the card `2` in `v1` the same id. A list of names as id is clear, but it changes a public type for every caller. Taking the marks off the whole line and repairing the names afterwards cannot work: `"a -> b"` and `a -> b` are the same text then. One function finds dots, colons and arrows outside of quotation marks, and one says which value of which card a line sets. The reader, an edit and Tidy all use them, so they agree. To learn whether a name needs marks, the reader reads a line with it, so there is no second list of special signs.
 
 ## Where scenes begin
 
@@ -232,6 +232,28 @@ These differences from D2 stay:
 
 Reconsider the choice if boards have to be exchanged with D2 in both directions.
 
+## Many arrows in one picture
+
+No arrow loses its end to a full canvas, however many columns it passes. A canvas of Blood keeps 256 strokes and drops the rest without a word. Up to v0.1.2 a long arrow could lose its end in the view. The SVG export, which came later, refused a board that lost strokes at its own size.
+
+Three arrows share a canvas. When the next curve does not fit any more, it begins another canvas, also in the middle of an arrow. A board whose groups of three all fit is painted in the same canvases and in the same order as before.
+
+**Decision ([#151](https://github.com/hmdfrds/glideboard/issues/151)).** The view paints each curve on a spare canvas first and asks Blood how many strokes it became.
+
+| Way | Large view, 13 cards in a row, three long arrows | Boards that fitted before |
+|---|---|---|
+| Three arrows for each canvas, as in v0.1.2 | 164 strokes lost | – |
+| 16 curves for each canvas, the documented most of 16 strokes each | None lost, 9 canvases by a model, not run | A group of more than 16 curves is parted even when it fits |
+| One canvas for each arrow or each curve | One arrow alone can need more than 256 strokes. For each curve: none lost | A tip can change places with a line of its group that it crosses |
+| **Count on a spare canvas** | None lost, 6 canvases | Unchanged |
+
+The tips of a group are all painted in its first canvas. There they lie under every line of the group, also when the group is parted. Blood would lay a tip in a later canvas over the lines of the earlier ones.
+
+Two limits stay.
+
+- **The whole window.** The Windows host keeps 4,096 strokes of a frame and drops the later ones without a word ([#153](https://github.com/hmdfrds/glideboard/issues/153)). Strokes that a full canvas dropped before now count there too, so a very large board can lose other strokes than before.
+- **Time.** Each curve is worked out twice whenever the view is built. Reconsider the choice if that time matters on a large board. The next way to try is one canvas node for each group that Blood fills in several portions (`canvas_begin` and `canvas_finish`). By its source it needs no counting and keeps the tips below the lines, but it has not been tried. It was not chosen because Blood documents several canvases for this case and uses those two functions only inside its own ones.
+
 ## Cancellation and release
 
 An interrupted drag must leave the selection, document and original camera intact. Send `Msg.Cancel` for a lost pointer. Send `Msg.Escape` for the key, even if no new frame has appeared since the press. The state decides whether to cancel the grab, clear a selection or close the view. A successful release after moving a card sends one `Write` request with both coordinates. There is none when the text says both already or the place cannot be written.
@@ -286,16 +308,19 @@ Paint the bed blue in `late`. The other two scenes stay red.
 
 `board.edited` finds the place in the text by trying. First it replaces the last line that sets this value by the path of the card, such as `bed.style.fill: …`, in any spelling of its name. If there is none, or it does not count, it adds a statement at the end of that scene. A change for all scenes goes before the line of `scenarios`. The last try is a line of its own, right before the bracket of the scene or at the end of the text. After each try it reads the text again and keeps the first one in which only the wanted value is different.
 
-A change of a value keeps every remark. Tidy still takes a whole line away, also with a remark behind its `;` ([#88](https://github.com/hmdfrds/glideboard/issues/88)). A line with a remark behind its value is not replaced but followed by a new one, for the reader still takes such a remark for a part of the value. What a remark is follows D2: any `#`, except inside of a value that stands in quotation marks as a whole, and except one that begins the value with a letter right behind it, as in `#ff0000`. A new line ends like the first line of the text.
+A change of a value keeps every remark. Tidy takes a line away when it is nothing but one place of a card, such as `bed.left: 40`. `left` or `top` inside of the card's own brackets, beside another statement, or before a remark stays, so a card can keep one side of its place. When a line goes, an older place in the brackets counts again. A line stays too when its name holds a `#`, `--`, `*` or `\` that is not between quotation marks, for D2 reads a remark, an arrow, a pattern or an escape there. Everything else is a place when this reader sees one, also where D2 reads the lines around it in another way, as in a remark between `"""` or a variable `vars.pos.left` ([#180](https://github.com/hmdfrds/glideboard/issues/180)). When a card would be lost or the cards would change their order, each line that made a card keeps its name: `bed`. A line that made a card stays whole when its name alone can be read as something else, at the outside or in another card, as for a card `title`. A card whose own name ends like a place, as in `"v1.left": 5`, is no place and stays too. A column of a table and the words of an arrow are no places, whatever they are called. The text is read again as for every edit, and nothing changes when something else would be different ([#88](https://github.com/hmdfrds/glideboard/issues/88)). The new text may not begin with a U+FEFF. If it would, the names stay in front of it, or nothing changes. Tidy refuses to take a line out of a text that begins with one, the byte order mark, until the reader knows it ([#164](https://github.com/hmdfrds/glideboard/issues/164)). A line with a remark behind its value is not replaced but followed by a new one, for the reader still takes such a remark for a part of the value. What a remark is follows D2: any `#`, except inside of a value that stands in quotation marks as a whole, and except one that begins the value with a letter right behind it, as in `#ff0000`. A new line ends like the first line of the text.
+
+`board.placed` says whether Tidy would change a text. It reads the text several times, so ask once for each new text. `boardview` does that in `State.of`, `State.both` and `State.take`. So a host must not put a text into the fields of `State` itself.
 
 `board.applied` writes a `"` inside of a label as it is: `6" Pot`. In v0.1.2 it became `'`. A `.Name` that a host sends to `State.on` is taken as it is or refused in the same way. Only the name field of the view still turns a typed `"` into `'`, where it is seen at once. It sends each letter, and a name that ends with a space on its way cannot be written with a `"` in it. A name that holds a `"` already keeps it. There the field changes nothing, and a step that cannot be written with the mark is refused. So a space at the end does not appear, and deleting from the end stops before one. A name that begins with a `"` takes no change at its end. Choose the whole name to type another one that begins with another sign. When the `"` itself was deleted, undo brings it back as `'`. [#163](https://github.com/hmdfrds/glideboard/issues/163) is about a way to write it.
 
-**When no try works**, `edited` returns the text as it was and `applied` returns `.None`. This holds for all edits of one call together, so a card never gets half a place. `State.on` gives no `Write` then, and none when the text says so already. So after a save that failed, call `s.take` with the text of the file. Then the same action gives a `Write` again. These are refused:
+**When no try works**, `edited` returns the text as it was and `applied` returns `.None`. This holds for all edits of one call together, so pulling a card never writes only one side of its place. `State.on` gives no `Write` then, and none when the text says so already. So after a save that failed, call `s.take` with the text of the file. Then the same action gives a `Write` again. These are refused:
 
 - a card or a scene that is gone, and an edit for a scene whose name is there twice or stands in another scene or card. The view also refuses it for a scene without a name,
 - some changes of a card whose name has a quotation mark in it. [Names in quotation marks](#names-in-quotation-marks) says which,
 - a key other than `label`, `style.fill`, `left` and `top`, a place that is no number (`nan`, `inf` and a number that is too large are none), a label with a line break, and one that begins with `"` or has `"` beside a sign that needs quotation marks around the whole value (`{`, `}`, `;`, `#`, `|`, `:`, a space at an end),
-- a new statement in a scene without its closing bracket, or a line that would fall into a box or a block without its end.
+- a new statement in a scene without its closing bracket, or a line that would fall into a box or a block without its end,
+- Tidy when it would take a line out of a text that begins with a byte order mark, or when the new text would begin with one and no name can stand in front of it. In a call with other edits these are not made either.
 
 **Some boards are read in another way than in v0.1.2**, so an existing board can look different:
 
@@ -317,6 +342,18 @@ A change of a value keeps every remark. Tidy still takes a whole line away, also
 `Node.words` and `Node.plain` are newer than v0.1.2. A program that keeps ids, for example in links, has to read them again.
 
 **Decision ([#79](https://github.com/hmdfrds/glideboard/issues/79)).** The reader notes which scene says a value (`Node.local`). Comparing the values, as before, cannot tell a red card that says red from one that does not. Looking for the line `bed.style.fill` in the text would miss `bed: { style.fill: red }` and would be a second reader beside the first. Reading the result again costs time with each edit, but no rule has to know every way to write a value.
+
+## Undo in Name
+
+Type `s` after `Oak` on card `a`. Choose card `b`, also called `Oaks`, click Name and press Ctrl+Z. Both cards should still say `Oaks`. The caller receives only the edit to `a`.
+
+[Name](../pkg/boardview/draw.blood) keeps focus, undo and redo when a host changes to a scene that inherits the same label. A scene that declares its own equal label starts a new field. Focus it before typing. Closing the field ends the history. If two scenes have the same name, neither can receive a local write. History for a local label ends even if the ambiguity lasts only one redraw. An inherited label still belongs to the base.
+
+A checked edit, `Set` or `Tidy`, preserves scene order. The view keeps the selected scene by position through that edit so consecutive letters reach the same place. After an external `take` the view still looks up the scene by name.
+
+**For hosts.** Give each open document its own enclosing UI key. Update its text with `State.take`. The field compares what it sees on successive draws. It cannot tell two documents apart when they share a UI scope, card ID, owner and words, or see an intervening change that was never drawn. Deliver `Msg.Name` immediately to the state that drew the field because the message carries only the words. The field’s internal key has changed.
+
+**Decision ([#175](https://github.com/hmdfrds/glideboard/issues/175)).** Use the full card ID and the scene that [receives the edit](../pkg/boardview/boardview.blood). Count the scene name in bytes so a slash in either name cannot move the boundary. A single field key let a matching label keep the previous card's history. Clearing on every scene switch would lose undo on an inherited label. A key based on the text would lose focus after one letter. [Native tests](../pkg/boardview/name_history_tests.blood) check focus and replay the writes.
 
 ## Changes since 0.1.1
 

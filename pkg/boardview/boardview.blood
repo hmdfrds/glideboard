@@ -30,6 +30,8 @@ pub struct State {
     turned: bool = false
     /// It shows two texts in one picture (`State.both`): it can be looked at from everywhere, and nothing on it can be changed (`State.editable`).
     compared: bool = false
+    /// Whether Tidy would change the text (`board.placed`), found once for each new text. The button and Tidy cannot disagree (#88).
+    placed: bool = false
     /// What is said above it when it is large, in place of the tools that it does not have.
     about: str = ""
     /// The card clicked on release. A press alone cannot begin a double click.
@@ -74,12 +76,12 @@ pub enum Msg {
 
 pub enum Out { Open, Close, Write(Vec<board.Edit>), Ask { id: str, words: str }, Enter { link: str } }
 
-pub fn State.of(text: str) -> State { State { text: text.clone(), board: board.read(text) } }
+pub fn State.of(text: str) -> State { State { text: text.clone(), board: board.read(text), placed: board.placed(text) } }
 
 /// The board `now` together with what `was` had and what is gone (board/compare.blood), in the first scene in which something is another one.
 pub fn State.both(was: str, now: str) -> State {
     let b = board.both(board.read(was), board.read(now))
-    State { text: now.clone(), scene: b.scenes.find_index(|z| z.marked()) ?? 0, board: b, compared: true }
+    State { text: now.clone(), scene: b.scenes.find_index(|z| z.marked()) ?? 0, board: b, compared: true, placed: board.placed(now) }
 }
 
 /// Looks at the same scene from the same place as `before`.
@@ -109,13 +111,16 @@ fn State.placing(s: State) -> Option<(str, f32, f32)> { if s.editable() { s.hand
 fn State.now(s: State) -> board.Scene { s.board.scenes[s.scene].clone() }
 
 /// Takes another text, of the file or after an edit.
-pub fn State.take(mut s: State, text: str) {
+pub fn State.take(mut s: State, text: str) { s.read_again(text, false) }
+
+priv fn State.read_again(mut s: State, text: str, same_order: bool) {
     if text == s.text { return }
     let before = s.now()
     s.text = text.clone()
     s.board = board.read(text)
-    // The scene that is looked at may stand somewhere else now, or be gone.
-    s.scene = s.board.scenes.find_index(|z| z.name == before.name) ?? 0
+    s.placed = board.placed(text)
+    // In a replacement file the scene may have moved or disappeared.
+    if !same_order { s.scene = s.board.scenes.find_index(|z| z.name == before.name) ?? 0 }
     s.newer(before)
 }
 
@@ -228,16 +233,28 @@ priv fn State.write(mut s: State, move edits: Vec<board.Edit>) -> Option<Out> {
     // Nothing is handed out when it cannot be said without changing something else, or when the text says so already.
     let text = board.applied(s.text, edits) ?? return .None
     if text == s.text { return .None }
-    s.take(text)
+    // For each edit, board.applied checks every scene in order. Looking up the name again
+    // could take us to a different scene with the same name between two letters or after Tidy.
+    s.read_again(text, true)
     .Some(.Write(move edits))
 }
 
-/// A change is made for all scenes, unless this one says the value itself, also when it says the same as all others (`board.Node.local`, #79).
-/// None: the box is gone, or its scene has no name that an edit could give.
+/// The field and its edits use the same destination. An empty name means the base.
+/// A local value needs exactly one named scene, as in board.applied (#79).
+fn State.edit_scene(s: State, n: board.Node, key: str) -> Option<str> {
+    if s.scene == 0 || !n.local(key) { return .Some("") }
+    let name = s.board.scenes[s.scene].name.clone()
+    if name == "" { return .None }
+    for k in 1..s.board.scenes.len() {
+        if k != s.scene && s.board.scenes[k].name == name { return .None }
+    }
+    .Some(name)
+}
+
+/// An explicit value belongs to this scene even when it is equal to the base value.
 priv fn State.edit(s: State, id: str, key: str, value: str) -> Option<board.Edit> {
     let now = s.now()
     let ix = now.nodes.find_index(|n| n.id == id) ?? return .None
-    let own = s.scene != 0 && now.nodes[ix].local(key)
-    if own && now.name == "" { return .None }
-    .Some(.Set { scene: if own { now.name.clone() } else { "" }, id: id.clone(), key: key.clone(), value: value.clone() })
+    let scene = s.edit_scene(now.nodes[ix], key) ?? return .None
+    .Some(.Set { scene, id: id.clone(), key: key.clone(), value: value.clone() })
 }

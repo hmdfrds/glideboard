@@ -2,7 +2,7 @@
 /// and check both ends against the boxes. Tests in arrows_tests.blood.
 namespace boardsvg
 
-/// An arrow is 1.6 points wide and the light on it 4 (`arrows` in draw.blood).
+/// An arrow is 1.6 points wide and the light on it 4 (`stretch` in draw.blood).
 priv const LIGHT: f32 = 2.4
 /// `edge` is its place in the scene, which is the order in the source.
 priv struct Arrow { edge: u64, path: Vec<Stroke> = [], lights: Vec<Stroke> = [], tips: Vec<Tip> = [] }
