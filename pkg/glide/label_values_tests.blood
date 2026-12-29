@@ -181,15 +181,17 @@ test "every row keeps its label inside 256 bytes, and the error names the row" {
     assert compose(blank.replace("\"{view.note}\"", "\"Note {view.note}\""), RowPick {}).ok()
 }
 
-test "both alternatives of a choice are checked in every row" {
-    let parts = "test dry = view.depth == 0 cm\npart spare() {\n tag = text \"{view.note}\" at (0,0) size 14 fill ink\n}\n"
-    parts.push("part plain() {\n tag = text \"4\" at (0,0) size 14 fill ink\n}\nframe 400")
-    let rows = note_rows("\"ok\"", "dry", "wet").replace(" b _ ", " b 3 ").replace("frame 400", parts)
-    // Row a answers yes and row b answers no. Each blank cell is in the call its own row does not draw.
-    for (choice, cell, key) in [("spare() at (60,50) else omit", "wet", "b"), ("plain() at (60,50) else spare() at (60,50)", "dry", "a")] {
-        let source = rows.replace("\n}\nsay", "\n more = if dry then $choice\n}\nsay")
-        assert compose(source, RowPick {}).ok()
-        label_refusal(source.replace("\"$cell\"", "\" \""), "empty_label", "\"{view.note}\"", "for row '$key'")
+test "a label in a call that a row does not draw is still checked for that row" {
+    // Both calls of an `if` name one part, so its label has the same words in both (rule_art.blood).
+    let part = "test dry = view.depth == 0 cm\npart spare() {\n tag = text \"{view.note}\" at (0,0) size 14 fill ink\n}\nframe 400"
+    let rows = note_rows("\"ok\"", "dry", "wet").replace("frame 400", part)
+    let source = rows.replace("\n}\nsay", "\n more = if dry then spare() at (60,50) else omit\n}\nsay")
+    // Row b omits the call because its depth is missing, then because the answer is no.
+    for depth in ["_", "3"] {
+        let drawn = source.replace(" b _ ", " b $depth ")
+        let c = compose(drawn, RowPick { name: "view", key: "b" })
+        assert c.ok() && c.frames[0].marks.len() == 1
+        label_refusal(drawn.replace("\"wet\"", "\" \""), "empty_label", "\"{view.note}\"", "for row 'b'")
     }
 }
 
