@@ -1,0 +1,103 @@
+namespace glidecli
+
+test "each reader describes how to choose a single drawing from a complete inspection" {
+    let data = std.json.Value.parse(schema())?
+    let plain = data.get("commands")?
+    let rows = data.get("rows")?.get("commands")?
+    let trial = data.get("trial")?.get("commands")?
+    assert plain.get("set")?.get("flags")?.get_view("--frame") is .None
+    for (format, commands) in [(GLIDE_FORMAT, plain), (ROWS_FORMAT, rows), (TRIAL_SCHEMA, trial)] {
+        for verb in ["check", "inspect"] {
+            assert commands.get(verb)?.get("flags")?.get_view("--frame") is .None
+        }
+        let flags = commands.get("render")?.get("flags")?
+        let f = flags.get("--frame")?
+        assert f.get("args")?.encode() == "[\"NUMBER\",\"WIDTH\",\"HEIGHT\"]"
+        assert f.get("required")?.as_bool() == .Some(false)
+        assert f.get("first_frame")?.as_u64() == .Some(1)
+        assert f.get("minimum_side")?.as_u64() == .Some(1)
+        assert f.get("maximum_side")?.as_u64() == .Some(glide.MAX_FRAME_SIDE)
+        assert f.get("example")?.as_str() == .Some("--frame 1 400 236")
+        let path = if format == GLIDE_FORMAT { "/panels" } else { "/frames" }
+        assert f.get("frames_from")?.as_str() == .Some(path)
+        if format == GLIDE_FORMAT {
+            assert f.get("kind_field")?.as_str() == .Some("kind")
+            assert f.get("kind")?.as_str() == .Some("drawing")
+        }
+        assert flags.get("--width")?.get("excludes")?.encode() == "[\"--frame\"]"
+        if format == TRIAL_SCHEMA {
+            assert f.get("frame_field")?.as_str() == .Some("number")
+            assert f.get("excludes")?.encode() == "[\"--width\",\"--compare\"]"
+            assert flags.get("--compare")?.get("excludes")?.encode() == "[\"--frame\"]"
+            let inspect = commands.get("inspect")?.get("flags")?
+            assert inspect.get("--compare")?.get_view("excludes") is .None
+        } else {
+            assert f.get("excludes")?.encode() == "[\"--width\"]"
+        }
+    }
+    assert usage().contains("glide render examples/gauges.glide --frame 1 400 236")
+}
+
+test "a single drawing preserves the selected scene, row or sample" {
+    let .Some(scene) = options(["render", "-", "--scene", "later", "--frame", "1", "400", "236",
+        "--preview", "east", "4", "--theme", "dark"]) else { assert false; return }
+    let .Some(box) = scene.single else { assert false; return }
+    let .Some(preview) = scene.selection.preview else { assert false; return }
+    assert box.number == 1 && box.width == 400 && box.height == 236
+    assert scene.scene_given && scene.selection.scene == "later" && scene.theme == "dark"
+    assert preview.name == "east" && preview.value == 4000 && scene.frame == 0 && scene.focus == ""
+    let .Some(row) = options(["render", "-", "--frame", "2", "1", "1600", "--pick", "now", "go"]) else {
+        assert false
+        return
+    }
+    let .Some(tall) = row.single else { assert false; return }
+    assert row.pick.name == "now" && row.pick.key == "go"
+    assert tall.number == 2 && tall.width == 1 && tall.height == 1600
+    // Only the selected document knows whether the requested drawing exists.
+    let .Some(trial) = options(["render", "-", "--pick", "view", "pier", "--sample", "angle", "45",
+        "--frame", "1601", "1600", "1"]) else { assert false; return }
+    let .Some(wide) = trial.single else { assert false; return }
+    let .Some(sample) = trial.sample else { assert false; return }
+    assert trial.pick.name == "view" && trial.pick.key == "pier"
+    assert sample.name == "angle" && sample.value == 45000
+    assert wide.number == 1601 && wide.width == 1600 && wide.height == 1
+}
+
+test "a frame needs exactly three positive integers and bounded sides" {
+    let bad: Vec<Vec<str>> = [
+        ["render", "-", "--frame"], ["render", "-", "--frame", "1"],
+        ["render", "-", "--frame", "1", "400"], ["render", "-", "--frame", "1", "400", "236", "5"],
+        ["render", "-", "--frame", "1", "400", "--theme", "light"],
+        ["render", "-", "--frame", "1", "400", "236", "--frame", "2", "400", "236"],
+        ["render", "-", "--frame", "1", "1601", "236"], ["render", "-", "--frame", "1", "400", "1601"]
+    ]
+    for args in bad { assert options(args) is .None }
+    for value in ["0", "-1", "1.5", "x", "18446744073709551616"] {
+        assert options(["render", "-", "--frame", value.clone(), "400", "236"]) is .None
+        assert options(["render", "-", "--frame", "1", value.clone(), "236"]) is .None
+        assert options(["render", "-", "--frame", "1", "400", value.clone()]) is .None
+    }
+}
+
+test "single drawings exclude page width and page comparison in either order" {
+    let bad: Vec<Vec<str>> = [
+        ["check", "-", "--frame", "1", "400", "236"], ["inspect", "-", "--frame", "1", "400", "236"],
+        ["set", "-", "east", "4", "--expect", "5", "--frame", "1", "400", "236"],
+        ["render", "-", "--at", "1", "mark", "--frame", "1", "400", "236"],
+        ["render", "-", "--frame", "1", "400", "236", "--width", "960"],
+        ["render", "-", "--width", "960", "--frame", "1", "400", "236"],
+        ["render", "-", "--frame", "1", "400", "236", "--compare", "reach", "all"],
+        ["render", "-", "--compare", "reach", "all", "--frame", "1", "400", "236"]
+    ]
+    for args in bad { assert options(args) is .None }
+    let .Some(page) = options(["render", "-", "--compare", "reach", "all", "--width", "400"]) else {
+        assert false
+        return
+    }
+    assert page.single is .None && page.width == 400 && page.compare == "reach"
+    let .Some(at) = options(["inspect", "-", "--compare", "reach", "all", "--at", "1", "mark"]) else {
+        assert false
+        return
+    }
+    assert at.single is .None && at.frame == 1 && at.focus == "mark" && at.compare == "reach"
+}

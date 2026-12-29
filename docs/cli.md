@@ -119,6 +119,7 @@ Use a regular `.glide` file or `-` for standard input. Source is strict UTF-8 up
 | `inspect FILE [--scene NAME] [--preview NAME VALUE]` | Available scenes, effective values, owners, inheritance, preview availability, original number spellings, ranges, spans, geometry, mark dependencies, text and graph links. |
 | `set FILE NAME VALUE --expect OLD [--scene OWNER]` | The owner's name, value, old and new spellings, source span, `read_by` and `changed` flag. Equal numbers preserve the original spelling. |
 | `render FILE [--scene NAME] [--preview NAME VALUE] [--theme auto\|light\|dark] [--width 320..1600]` | One SVG with selectable text, a title, a description and the active readings. Width defaults to 960. |
+| `render FILE … --frame NUMBER WIDTH HEIGHT` | One drawing in a box of that size, without the page around it. See [fit one drawing into a page](single-frame.md). |
 | `set … --source` | The complete proposed UTF-8 bytes. No extra newline. Never redirect back to the input. A shell can truncate the input before the process starts. |
 
 Successful JSON has `schema: "glide/1"` and `ok: true`. Exact quantities are decimal strings. Counts, source addresses and projected coordinates are JSON numbers. Spans count UTF-8 bytes starting at zero with an exclusive end. Lines and byte columns start at one. A general command error has an empty span at the origin.
@@ -142,7 +143,7 @@ glide render examples/harbour.glide --scene flood --theme dark --width 960 > flo
 
 Use this in a shell with byte-preserving redirection and choose a new destination. On Windows, `cmd.exe` preserves the output bytes of a native program. The caption reads “The tide at Gull Point is 4.5 m.” The surface begins at y = 88 in the frame. A `--preview tide 2` on the same scene labels the still as a trial and shows 2 m.
 
-An export uses one scene. It places captions below or above a frame in source order and lists values and their owners. Each graph has a numbered heading. If the layered layout would hide links, the page lists one row per directed link. Artwork is clipped to its frame, with the grip on top. Text stays selectable. The SVG contains no remote images, executable script or animation.
+An export uses one scene. A full page places captions below or above a frame in source order and lists values and their owners. Each graph has a numbered heading. If the layered layout would hide links, the page lists one row per directed link. Artwork is clipped to its frame, with the grip on top. Text stays selectable. The SVG contains no remote images, executable script or animation.
 
 The page can be at most 16,384 units tall and 4 MiB. A frame must fit at least one unit on both axes. Text wraps at spaces or grapheme boundaries. Widths are conservative estimates and depend on the fonts installed in the reader. A cluster too wide to fit or a page over budget yields `render_limit` with no partial SVG. Use `inspect --text` to read the content.
 

@@ -11,6 +11,7 @@ from check_conditions import REPORT, ANSWERS, span
 from check_print_view import Probe, Run, close, rgb, rgb_rows
 from check_weave import KEYS, CENTRES, variant
 from check_weave_view import proof
+from static_svg import static_svg
 
 CROSSINGS = REPORT.with_name("crossings.glide")
 RULES = ("northwest", "northeast", "southwest", "southeast")
@@ -32,7 +33,7 @@ def recorded(mask):
 def export(run, data, selection, theme):
     p = run.invoke(data, run.cli, "render", run.path, *selection, "--width", "320", "--theme", theme)
     assert p.returncode == 0 and not p.stderr, p.stderr
-    return ET.fromstring(p.stdout)
+    return static_svg(p.stdout)
 
 
 def native_reading(run, data, args, width, theme, sentence, *, missing=False, check_visible=False, upper=None):

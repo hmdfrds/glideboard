@@ -70,6 +70,11 @@ priv fn show_proposal(edit: glide.Edit, change: glide.Proposal) -> str {
     out
 }
 
+priv fn emit_frame(result: glide.FrameExport, format: str) -> u8 needs { std.sys.Stdio } {
+    if !result.ok() { return failure(result.errors, false, 1, format) }
+    emit(result.svg, false, format)
+}
+
 priv fn run(cmd: Request, doc: glide.Document) -> u8 needs { std.sys.Env, std.sys.Stdio } {
     if !doc.ok() { return failure(doc.errors, cmd.text, 1) }
     if cmd.pick.name != "" { return fault("expected_rows", "Use --pick only with a document that declares a selection.", cmd.text, 1) }
@@ -83,6 +88,9 @@ priv fn run(cmd: Request, doc: glide.Document) -> u8 needs { std.sys.Env, std.sy
         if cmd.source { return emit(change.source, false) }
         if cmd.text { return emit(show_proposal(edit, change), true) }
         return emit(proposal(edit, change).concat("\n"), false)
+    }
+    if cmd.single is .Some(box) {
+        return emit_frame(glide.render_frame(doc, cmd.selection, theme_of(cmd), box), GLIDE_FORMAT)
     }
     let pic = glide.evaluate(doc, cmd.selection)
     if !pic.ok() { return failure(pic.errors, cmd.text, 1) }

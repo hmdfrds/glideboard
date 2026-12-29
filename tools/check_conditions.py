@@ -7,7 +7,8 @@ import re
 import subprocess
 import sys
 import tempfile
-from xml.etree import ElementTree as ET
+
+from static_svg import static_svg
 
 REPORT = Path(__file__).resolve().parents[1] / "examples/composition/lock-report.glide"
 TRIAL = "glide-trial/1"
@@ -121,7 +122,7 @@ def presentation(run, data, report, verdict):
     assert f"answer — {action} · test held" in text
     for width, theme in (("320", "dark"), ("960", "light")):
         svg = run("render", "-", "--theme", theme, "--width", width, data=data)
-        root = ET.fromstring(svg)
+        root = static_svg(svg)
         visible = "".join(e.text or "" for e in root.findall(SVG + "text"))
         assert root.get("role") == "img" and root.get("aria-describedby") == "desc"
         desc = root.find(SVG + "desc")

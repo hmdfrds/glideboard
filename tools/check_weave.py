@@ -9,6 +9,8 @@ import sys
 import tempfile
 from xml.etree import ElementTree as ET
 
+from static_svg import static_svg
+
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "composition" / "weave.glide"
 KEYS = ("NW", "NE", "SW", "SE")
 CENTRES = ((45, 45), (83, 45), (45, 83), (83, 83))
@@ -183,7 +185,7 @@ def check_label(back, label, inks, factor):
 
 
 def check_svg(data, width, theme, inks, mask, lines):
-    root = ET.fromstring(data)
+    root = static_svg(data)
     assert root.tag == NS + "svg" and int(root.get("width")) == width
     height = int(root.get("height"))
     assert root.get("viewBox") == f"0 0 {width} {height}"
