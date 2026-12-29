@@ -408,8 +408,9 @@ test "a line reaches the card that its name means, however often and from wherev
         // A card that `null` takes away and that comes again, alone and with its box.
         ("a: One\nb\na: null\na: Two", "b=b / a=Two"), ("shop.a: One\nshop: null\nshop.a: Two", "shop=shop / shop.a=Two"),
         // One mark and three in a name: alone, as a box and in one.
-        ("6\" pot: One\n6\" pot.lid: Two\n6\" pot.left: 5", "6\" pot=One / 6\" pot.lid=Two"),
-        ("6\" by 8\" or 9\" pot: One\nshed.6\" by 8\" or 9\" pot: Two\nshed: {\n  6\" by 8\" or 9\" pot.top: 3\n}", "6\" by 8\" or 9\" pot=One / shed=shed / shed.6\" by 8\" or 9\" pot=Two"),
+        ("6\" pot: One\n6\" pot.lid: Two\n6\" pot.left: 5\nshed.6\" pot: Three\nshed: {\n  6\" pot.top: 3\n}", "6\" pot=One / 6\" pot.lid=Two / shed=shed / shed.6\" pot=Three"),
+        ("6\" by 8\" or 9\" pot: One\nshed.6\" by 8\" or 9\" pot: Two\nshed: {\n  6\" by 8\" or 9\" pot.top: 3\n}\n6\" by 8\" or 9\" pot.lid: Three\nshed.6\" by 8\" or 9\" pot.lid: Four",
+            "6\" by 8\" or 9\" pot=One / shed=shed / shed.6\" by 8\" or 9\" pot=Two / 6\" by 8\" or 9\" pot.lid=Three / shed.6\" by 8\" or 9\" pot.lid=Four"),
         // A name without marks whose id has them.
         ("a.style -> b\na . style -> b: again", "a=a / a.\"style\"=style / b=b / a.\"style\">b= / a.\"style\">b=again"),
         // A card that is called like a setting. Alone in its statement the word is a name, and at the end of a path `style` is one.
