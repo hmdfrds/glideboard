@@ -20,6 +20,7 @@ CRANK = "PASS  361 crank poses, both lengths, positive branch, extrema and impos
 LANTERN = "PASS  Seven lantern cues, guide comparison from the inspected positions\n"
 RULERS = "PASS  Journey scales, keyed readings, paint origins, contrast and print legends.\n"
 ATLAS = "PASS  Five atlas edits, both themes, source traces and wrong answers.\n"
+ACCOUNTS = "PASS  340 commands, two accounts, 184 altered prints and the borrowed sky.\n"
 QUESTIONS = "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.\n"
 EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 
@@ -40,6 +41,7 @@ REQUIRED = {
               ("check_order", "glideorder.main"), ("check_atlas", "glideatlas.main", CLI)],
     "models": [("check_sampling", CLI), ("check_mechanism", CLI), ("check_sampling_view", VIEW, CLI),
                ("check_conditions", CLI), ("check_branches_view", VIEW, CLI),
+               ("check_accounts", VIEW, CLI),
                ("check_questions", CLI)],
     "store": [("check_store", STORE), ("check_session", STORE, CLI), ("check_recovery", STORE)],
 }
@@ -86,7 +88,8 @@ class Verification(unittest.TestCase):
             name = Path(args[1]).stem
             default = UNIT if name.startswith("test_") else "PASS  fixture\n"
             known = {"check_mechanism": CRANK + LANTERN, "check_cli_parity": EXPORTS,
-                     "check_rulers": RULERS, "check_atlas": ATLAS, "check_questions": QUESTIONS}
+                     "check_rulers": RULERS, "check_atlas": ATLAS, "check_accounts": ACCOUNTS,
+                     "check_questions": QUESTIONS}
             text = self.reports.get(name, known.get(name, default))
         else:
             text = self.banner if args == ["blood", "--version"] else self.report if args == ["blood", "test"] else ""
@@ -185,6 +188,11 @@ class Verification(unittest.TestCase):
             ("print", "check_atlas", ""),
             ("print", "check_atlas", "PASS  fixture"),
             ("print", "check_atlas", ATLAS * 2),
+            ("models", "check_accounts", ""),
+            ("models", "check_accounts", "PASS  104 checks"),
+            ("models", "check_accounts", ACCOUNTS.replace("340", "339")),
+            ("models", "check_accounts", ACCOUNTS.replace("184", "183")),
+            ("models", "check_accounts", ACCOUNTS * 2),
             ("models", "check_questions", ""),
             ("models", "check_questions", "PASS  fixture"),
             ("models", "check_questions", QUESTIONS.replace("26 printed", "25 printed")),
@@ -217,6 +225,7 @@ class Verification(unittest.TestCase):
         verify.confirm_client("check_cli_parity", EXPORTS)
         verify.confirm_client("check_rulers", RULERS)
         verify.confirm_client("check_atlas", ATLAS)
+        verify.confirm_client("check_accounts", ACCOUNTS)
         verify.confirm_client("check_questions", QUESTIONS)
         verify.confirm_client("check_reuse", "same paths\nmore detail\nPASS  fixture\n")
 
