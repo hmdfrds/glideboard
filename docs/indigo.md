@@ -100,4 +100,6 @@ The [models group](verification.md) also uses 1600-pixel-tall windows at both wi
 
 In the SVG, the centre of the dot can still read `145` while a transform shifts it one whole tick. The [print check](../tools/indigo/print.py) follows the frame, clip and scale to the dot. It also moves just the backing of the number 42 over the dot. Both damaged copies must fail even though all the words are unchanged.
 
+The numbers need their own check. Widen the opaque panel behind 47 to the full ruler and it can hide 38 through 46. Extend the panel behind `cm` up over the ruler and it can hide all ten. Both changes must fail even when the dot stays visible.
+
 </details>

@@ -126,7 +126,7 @@ def check(run):
         rejected += boundaries(run, data, width, "dark" if width == 320 else "light")
 
     assert path.read_bytes() == data
-    assert rejected == 336, rejected
+    assert rejected == 368, rejected
     assert run.commands == {"inspect": 115, "render": 32, "viewer": 73}, run.commands
     print(f"PASS  {run.calls} commands, two seam drawings, three editions and {rejected} altered prints.")
 

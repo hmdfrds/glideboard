@@ -5,7 +5,7 @@ from math import isclose
 
 from check_art_svg import NS, PALETTE, coords, frame_checks
 from check_print_view import rgb
-from check_questions import cell_nodes, check_positions, heading_nodes, reject
+from check_questions import cell_nodes, check_backings, check_positions, corrupt_backing, heading_nodes, reject
 from check_single_frame import fitted
 from static_svg import static_svg
 from .readings import EN, GREY, INKS, KEY, MS, prepared
@@ -96,10 +96,15 @@ def placement(root, frame, width, top, value):
         start, end = line.get("d").split(" L")
         assert start.startswith("M") and tuple(map(float, (start[1:] + " " + end).split())) == ends
         assert float(line.get("stroke-width")) == 2
-    # All eleven opaque backings must keep clear of the visible seam dot.
-    for rect in list(clip)[1::2]:
+    # The unit paints last, below all ten numbers. All eleven backings
+    # must leave the visible seam dot clear.
+    backings = clip[1::2]
+    unit_top = float(backings[-1].get("y"))
+    for rect in backings:
         assert rect.attrib.keys() == {"x", "y", "width", "height", "fill"}
         a, b, w, h = coords(rect, "x", "y", "width", "height")
+        if rect is not backings[-1]:
+            assert b + h <= unit_top, "unit covers scale numbers"
         assert (a + w <= (x - 4) * zoom or a >= (x + 4) * zoom or
                 b + h <= 198 * zoom or b >= 206 * zoom), "covered seam dot"
 
@@ -149,6 +154,7 @@ def _sheet(root, report, inks, theme, width, value, high, grid=None):
     top = _words(_before(root, 18), report["caption"], 18, 400, ink, top, "wrong visible caption")
     top = _words(_before(root, 16), sentence, 16, 600, ink, top, "wrong visible classification")
     placement(root, frame, width, top + 14, value)
+    check_backings(root, report, width)
     bottom = top + 14 + min(540, ((width - 48) * 274 + 319) // 320)
     described = [banner, selected, fields, sample, report["caption"], sentence, "Frame 1.", *[s + "." for s in labels]]
     tail = frame
@@ -212,6 +218,15 @@ def _changes(root, inks):
     assert float(rect.get("height")) >= 8 * zoom
     rect.set("y", str(202 * zoom - float(rect.get("height")) / 2))
     yield "covered seam dot", changed
+    # Keep the unit itself in its panel as the panel obscures the numbers.
+    changed = deepcopy(root)
+    frame = changed.find(f"{NS}g[@id='frame-1']")
+    panels = frame[2][1::2]
+    unit = panels[-1]
+    y = float(panels[0].get("y"))
+    bottom = float(unit.get("y")) + float(unit.get("height"))
+    unit.attrib.update(x="0", width=frame[1].get("width"), y=str(y), height=str(bottom - y))
+    yield "unit covers scale numbers", changed
     # A thick stroke can hide every pixel of the original fill at radius four.
     changed = deepcopy(root)
     frame = changed.find(f"{NS}g[@id='frame-1']")
@@ -276,7 +291,8 @@ def printed(svg, report, inks, theme, width, *, tie=False, guarantee=False):
     args = report, inks, theme, width, 42, 45 if tie else 46, _grid(tie, guarantee)
     _sheet(root, *args)
     frame_checks(root.find(f"{NS}g[@id='frame-1']"), report["frames"][0], theme)
-    count = 0
+    corrupt_backing(root, report, width)
+    count = 1  # The last tick's panel covers the other nine.
     for reason, changed in _changes(root, inks):
         reject(reason, _sheet, changed, *args)
         count += 1
