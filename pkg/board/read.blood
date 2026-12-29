@@ -224,7 +224,7 @@ priv fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>
     let sets = setting_at(own)
     // `null` takes a box away, with everything in it: so a scene can say that something is gone. Behind a setting it takes nothing away.
     if p.value == "null" && !p.quoted {
-        if sets is .None { if s.find(here, own) is .Some(ix) { s.drop(ix) } }
+        if sets is .None { if s.find_path(here, own) is .Some(ix) { s.drop(ix) } }
         return .Skip
     }
     if sets is .Some(at) {
@@ -386,8 +386,15 @@ priv fn trimmed(text: str) -> str {
     text[from..to].clone()
 }
 
-/// The box with this name, seen from where the line stands, or from the outside.
-fn Scene.find(s: Scene, here: Within, own: Vec<str>) -> Option<u64> {
+/// The box with this name, seen from where the line stands, or from the outside. For other packages: a host can build a `Scene` with ids that no reader
+/// writes, so this one never takes the short way of `find_path`. Tests: "another package finds …" (#186).
+fn Scene.find(s: Scene, here: Within, name: str) -> Option<u64> {
+    let full = if here is .Node(ix) { "${s.nodes[ix].id}.${path(name)}" } else { path(name) }
+    s.nodes.find_index(|n| n.id == full)
+}
+
+/// The same for the reader, which has the names cut already. Only for the ids that it made itself, each in its one spelling: see `known`.
+priv fn Scene.find_path(s: Scene, here: Within, own: Vec<str>) -> Option<u64> {
     if s.known(here, own) is .Some(ix) { return .Some(ix) }
     let full = s.within(here, std.text.join([spelled(n) for n in own], "."))
     s.nodes.find_index(|n| n.id == full)
@@ -405,7 +412,7 @@ priv fn Scene.known(s: Scene, here: Within, own: Vec<str>) -> Option<u64> {
 /// The id of a path in its one spelling, seen from where the line stands.
 priv fn Scene.within(s: Scene, here: Within, own: str) -> str { if here is .Node(ix) { "${s.nodes[ix].id}.${own}" } else { own.clone() } }
 
-/// The box that `find` looks for, made when it is not there yet, together with the boxes around it. Each name that stands between marks here is noted with its whole id, for
+/// The box that `find_path` looks for, made when it is not there yet, together with the boxes around it. Each name that stands between marks here is noted with its whole id, for
 /// `near` in one box can be another thing than `"near"` in the next.
 priv fn Scene.need(mut s: Scene, here: Within, own: Vec<str>, line: u64, mut notes: Notes) -> u64 {
     if s.known(here, own) is .Some(ix) { return ix }
