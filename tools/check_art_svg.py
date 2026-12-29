@@ -10,6 +10,8 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+from static_svg import NS, static_svg
+
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples/composition"
 PICTURES = ROOT / "docs/design/pictures"
@@ -17,8 +19,6 @@ PALETTE = {
     "light": dict(paper="#FAF9F4", ink="#152F38", teal="#006967", gold="#8C590A", moss="#436A33", coral="#A13F31"),
     "dark": dict(paper="#102630", ink="#F6F2E7", teal="#72DED3", gold="#EFC668", moss="#AFD777", coral="#FFAC91"),
 }
-NS = "{http://www.w3.org/2000/svg}"
-ELEMENTS = {"svg", "title", "desc", "rect", "text", "g", "defs", "clipPath", "path", "circle"}
 
 
 def colour(data, theme):
@@ -99,20 +99,14 @@ def frame_checks(group, f, theme):
 
 
 def page(svg, report, width, theme):
-    root = ET.fromstring(svg)
-    assert root.tag == NS + "svg" and len(svg) <= 4 * 1024 * 1024
+    root = static_svg(svg)
+    assert len(svg) <= 4 * 1024 * 1024 and root.find(".//" + NS + "line") is None
     assert int(root.get("width")) == width and 0 < int(root.get("height")) <= 16384
-    assert root.get("role") == "img" and root.get("aria-describedby") == "desc"
+    height = int(root.get("height"))
+    near(root.attrib["viewBox"].split(), [0, 0, width, height])
     assert root[2].get("fill") == PALETTE[theme]["paper"]
     description = root[1].text
     assert report["caption"] in description
-    ids = set()
-    for item in root.iter():
-        assert item.tag in {NS + name for name in ELEMENTS}
-        assert all(not k.startswith("on") and not k.endswith("href") for k in item.attrib)
-        if item.get("id"):
-            assert item.attrib["id"] not in ids
-            ids.add(item.attrib["id"])
     for swatch in report["swatches"]:
         assert swatch["name"] in description and swatch["hex"] in description
     groups = root.findall(NS + "g")

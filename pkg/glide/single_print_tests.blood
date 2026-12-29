@@ -1,0 +1,141 @@
+namespace glide
+
+priv fn label_print(frame: str, position: str, size: str) -> Composition {
+    let s = "glide trial 1\nframe $frame fill paper {\n"
+    s.push(" tag = text \"I\" at $position size $size fill ink\n}\nsay \"A label.\"")
+    compose(s, RowPick {})
+}
+
+test "single frame limits use the same exact label projection on either axis" {
+    let box = FrameBox { number: 1, width: 400, height: 236 }
+    for dark in [false, true] {
+        for size in ["21.999", "22", "22.001"] {
+            let c = label_print("400 472", "(200,236)", size)
+            assert c.ok()
+            let r = art_frame_svg(c, dark, box)
+            if size == "21.999" {
+                expect_frame_error(r, "label_limit")
+                assert r.errors[0].message.contains("'tag'") && r.errors[0].message.contains("11")
+                assert r.errors[0].span == c.frames[0].marks[0].span
+            } else {
+                assert r.ok() && r.svg.contains("translate(100 0)") && r.svg.contains("scale(0.5)")
+                assert r.svg.contains("font-size=\"11\"") == (size == "22")
+            }
+        }
+        let wide = label_print("960 236", "(480,118)", "11")
+        assert wide.ok()
+        assert art_frame_svg(wide, dark, FrameBox { width: 960, ..box }).ok()
+        expect_frame_error(art_frame_svg(wide, dark, box), "label_limit")
+        let limit = FrameBox { number: 1, width: 384, height: 540 }
+        for size in ["14.299", "14.3", "14.301"] {
+            let c = label_print("42.9 50", "(21.45,25)", size)
+            assert c.ok()
+            let r = art_frame_svg(c, dark, limit)
+            assert r.ok() == (size != "14.301")
+            assert r.svg.contains("font-size=\"128\"") == (size == "14.3")
+        }
+    }
+}
+
+test "one point is inclusive for both axes of a fixed box" {
+    let box = FrameBox { number: 1, width: 400, height: 236 }
+    for short in ["48.999", "49", "49.001"] {
+        for frame in ["19600 $short", "$short 11564"] {
+            let source = "glide trial 1\nframe $frame fill paper {\n rule = line (1,1) (32,32) stroke ink width 1\n}\nsay \"Ink.\""
+            let c = compose(source, RowPick {})
+            assert c.ok()
+            let result = art_frame_svg(c, false, box)
+            if short == "48.999" { expect_frame_error(result, "render_limit") }
+            else {
+                assert result.ok()
+                let one = result.svg.contains(" height=\"1\"") || result.svg.contains(" width=\"1\"")
+                assert one == (short == "49")
+            }
+        }
+    }
+}
+
+test "only the selected print has to fit and bad labels identify the local call" {
+    let source = "glide trial 1\npart stamp() {\n tag = text \"A\" at (0,0) size 11 fill ink\n}\n"
+    source.push("frame 960 236 fill paper {\n first = stamp() at (480,118)\n}\n")
+    source.push("frame 400 236 fill paper {\n second = stamp() at (200,118)\n}\nsay \"A & B.\"")
+    let c = compose(source, RowPick {})
+    assert c.ok()
+    let box = FrameBox { number: 2, width: 400, height: 236 }
+    let result = art_frame_svg(c, false, box)
+    assert result.ok() && result.svg.contains("id=\"mark-2-0\" data-path=\"second.tag\"")
+    assert result.svg.contains("A &amp; B.") && !result.svg.contains("first.tag")
+    let refused = art_frame_svg(c, false, FrameBox { number: 1, ..box })
+    expect_frame_error(refused, "label_limit")
+    assert refused.errors[0].message.contains("'first.tag'")
+    for number in [0u64, 3] {
+        expect_frame_error(art_frame_svg(c, false, FrameBox { number, ..box }), "unknown_frame")
+    }
+    let large = art_frame_svg(c, false, FrameBox { number: 2, width: 1600, height: 1600 })
+    assert large.ok() && large.svg.contains("translate(0 328)")
+    expect_frame_error(art_frame_svg(c, false, FrameBox { width: 1601, ..box }), "render_limit")
+    expect_frame_error(art_frame_svg(c, false, FrameBox { width: 0, ..box }), "render_limit")
+    expect_frame_error(art_frame_svg(c, false, FrameBox { height: 1601, ..box }), "render_limit")
+    c.frames[1].height = std.f64.from_bits(c.frames[1].height.to_bits() + 1)
+    expect_frame_error(art_frame_svg(c, false, box), "label_limit")
+}
+
+test "a literal reading keeps the selected count and its repeated marks together" {
+    let source = count_series().replace("{here.count} vanes. {here.note}.", "Wheel.")
+    let box = FrameBox { number: 1, width: 400, height: 400 }
+    let choice = RowPick { name: "here", key: "b" }
+    let cached = compose(source, choice)
+    assert cached.ok() && cached.caption() == "Wheel." && cached.frames[0].marks.len() == 6
+    cached.pick.key = "a"
+    for dark in [false, true] {
+        let before = render_art_frame(std.bytes.of_str(source), choice, .None, dark, box)
+        assert before.ok() && before.svg.contains("here = b") && before.svg.contains("count = 6")
+        assert std.text.count(before.svg, "data-path=") == 6
+        let after = render_art_frame(std.bytes.of_str(source), cached.pick, .None, dark, box)
+        assert after.ok() && after.svg.contains("here = a") && after.svg.contains("count = 4")
+        assert std.text.count(after.svg, "data-path=") == 4
+    }
+    let missing = RowPick { name: "here", key: "absent" }
+    expect_frame_error(render_art_frame(std.bytes.of_str(source), missing, .None, false, box), "unknown_row")
+}
+
+test "the scale is applied once, so the drawing cannot start outside the box" {
+    let source = "glide trial 1\nframe 11 5 fill paper {\n rule = line (1,1) (4,4) stroke ink width 1\n}\nsay \"Ink.\""
+    let c = compose(source, RowPick {})
+    // 11 * (400 / 11) is a little more than 400 and would begin left of zero.
+    let r = art_frame_svg(c, false, FrameBox { number: 1, width: 400, height: 236 })
+    assert c.ok() && r.ok() && r.svg.contains("translate(0 27.09")
+}
+
+test "a title repeats the reading up to 96 bytes" {
+    let box = FrameBox { number: 1, width: 400, height: 236 }
+    for size in [96u64, 97] {
+        let words = ""
+        for _ in 0..size { words.push("b") }
+        let source = "glide trial 1\nframe 400 236 fill paper {\n rule = line (1,1) (4,4) stroke ink width 1\n}\nsay \"$words\""
+        let r = art_frame_svg(compose(source, RowPick {}), false, box)
+        assert r.ok() && r.svg.contains("$words ")
+        assert r.svg.contains(">$words · Frame 1 · Light</title>") == (size == 96)
+        assert r.svg.contains(">Illustration · Frame 1 · Light</title>") == (size == 97)
+    }
+}
+
+test "single prints check fixed inks and overlapping label backings" {
+    let box = FrameBox { number: 1, width: 240, height: 160 }
+    let c = compose(print_sample(), RowPick {})
+    let good = art_frame_svg(c, false, box)
+    // The ink is used and its name belongs to the list on a full page.
+    assert c.ok() && good.ok() && good.svg.contains("#000000") && !good.svg.contains("jet")
+    let twice = c.clone()
+    twice.swatches.push(c.swatches[0].clone())
+    expect_frame_error(art_frame_svg(twice, false, box), "render_limit")
+    c.swatches[0].rgb = 1u32
+    expect_frame_error(art_frame_svg(c, false, box), "render_limit")
+    let more = " next = text \"Next\" at (120,95) size 14 fill jet\n}\nsay"
+    let both = compose(print_sample().replace("}\nsay", more), RowPick {})
+    assert both.ok()
+    let clash = art_frame_svg(both, false, box)
+    expect_frame_error(clash, "label_limit")
+    // The first label fits. Name the one that does not.
+    assert clash.errors[0].message.contains("'next'") && clash.errors[0].message.contains("overlaps")
+}

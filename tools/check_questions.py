@@ -11,6 +11,7 @@ sys.dont_write_bytecode = True
 from check_art_svg import NS, PALETTE, coords, frame_checks
 from check_composition import EXAMPLES, SCHEMA, spelling
 from check_conditions import span
+from static_svg import static_svg
 
 # Independently transcribed from the 38–45 m example in docs/design/language.md.
 # Current input, class, nearest change, nearest guarantee, nearest impossibility.
@@ -511,6 +512,7 @@ def verify(cli, folder):
             return out["diagnostics"]
         assert p.stdout and not p.stderr
         if verb == "render":
+            static_svg(p.stdout)
             if "--compare" in args:
                 tables += 1
             return p.stdout
