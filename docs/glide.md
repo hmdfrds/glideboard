@@ -37,7 +37,15 @@ In [shoot.glide](../examples/shoot.glide), change just the `4` on line 2 to `7`.
 - A `frame` starts with positive width and height, then `{`. End with `}` on a line of its own. Coordinates start at the top left and increase to the right and down. A point takes two literal coordinates or scale calls, in any combination. Scale names and mark names belong to their frame. A scale must cover all allowed values it uses.
 - Use `rect (0,0) (80,40) fill teal`, `line (0,0) (80,40) stroke ink width 2` or `circle (40,20) radius 8 fill gold` after a mark name and `=`. Widths and radii are positive. Paints are `paper`, `ink`, `teal`, `moss`, `gold` and `coral`.
 - `pull = handle east along y at x=64` binds a vertical track to an input and a scale. Both ends of travel must fit inside the frame. Midpoints snap toward the higher input even on a reversed scale. A track with indistinguishable steps fails validation.
-- `say "East {east}."` inserts the number and unit. Write `{{` and `}}` for literal braces, `\"` for a quote and `\\` for a backslash. Graph node names stay local to their chain group and must be distinct from root values and scenes.
+- `say "East {east}."` inserts the number and unit. Write `{{` and `}}` for literal braces, `\"` for a quote and `\\` for a backslash.
+
+## Follow a link
+
+In [the loom](../examples/loom.glide), `warp -> loom -> cloth` uses the same word `loom` as the target of the first arrow and the source of the second. The next line, `weft -> loom`, names the same node at a different byte range. [Inspect each arrow](cli.md#find-one-arrow) to see which words it uses.
+
+Node names belong to one graph panel and must be distinct from root values and explicitly declared scenes. The implicit scene allows a node called `base`. A comment alone keeps the group together. After a blank line, the same name in another graph refers to a separate node.
+
+`glide set` proposes numeric changes only. Replacing the middle word in a chain changes both links. To redirect just the first arrow while keeping `loom -> cloth`, you may need to split the chain into two lines. See the [graph design decision](graph-mentions.md).
 
 ## Reading from Blood
 

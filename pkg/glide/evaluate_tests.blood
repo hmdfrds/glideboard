@@ -39,7 +39,10 @@ test "one preview drives every shape, the reachable track and the decoded captio
     let image = evaluate(doc, gauge_preview("later", "east", 4000))
     if !image.ok() || image.panels.len() != 3 || doc.blocks.len() != 3 { assert false; return }
     let .Chain(g) = image.panels[0].output else { assert false; return }
-    assert g.nodes.len() == 4 && g.edges.len() == 3 && g.edges[2] == (3u64, 1u64)
+    assert g.nodes.len() == 4 && g.edges.len() == 3 && g.edges[2].from.node == 3 && g.edges[2].to.node == 1
+    let .Chain(original) = doc.blocks[0].content else { assert false; return }
+    assert original.edges.len() == g.edges.len()
+    for i in 0..g.edges.len() { assert original.edges[i] == g.edges[i] }
     assert image.panels[1].span == doc.blocks[1].span
     let .Drawing(c) = image.panels[1].output else { assert false; return }
     if c.elements.len() != 4 { assert false; return }

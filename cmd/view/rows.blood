@@ -1,12 +1,23 @@
-/// A read-only document has no editable value, comparison or drag state.
+/// A read-only document has no editable value or drag state.
 /// Resolve a new snapshot only for a named choice, never on a redraw.
 namespace glideview
 
+@derive(Copy, Eq)
+priv enum ReadingScroll { Start, Page { down: bool } }
+
 priv struct RowView {
     source: str, o: glide.Observations, theme: str, hint: Option<bool>
-    notice: str = "", page_down: Option<bool> = .None, show_art: bool = false
+    notice: str = "", scroll: Option<ReadingScroll> = .None
+    // Check the focused button once against the new bounds, after layout.
+    reveal_focus: Option<ui.Id> = .None
     prints: Option<glide.Composition> = .None
-    problem: str = ""
+    problem: str = "", query: QuestionView = QuestionView {}
+}
+
+/// A page request belongs to the view in which the key was pressed.
+/// Discard it when a new result takes focus. A later page key still works.
+priv fn reveal_start(mut s: RowView) {
+    s.scroll = .Some(.Start)
 }
 
 priv fn next_key(o: glide.Observations, forward: bool) -> str {
@@ -36,6 +47,8 @@ priv fn current_words(o: glide.Observations) -> str {
 priv fn visit(mut s: RowView, key: str) -> bool {
     if s.o.table.row(key) is .None { return false }
     let pick = glide.RowPick { name: s.o.pick.name.clone(), key: key.clone() }
+    if stale_question(s) { invalidate_question(mut s); return false }
+    dismiss(mut s)
     if s.prints is .Some(previous) {
         let c = glide.sample(s.source, pick, held_sample(previous))
         if !c.ok() { return false }
@@ -49,8 +62,7 @@ priv fn visit(mut s: RowView, key: str) -> bool {
     s.problem = ""
     s.notice = current_words(s.o)
     if s.prints is .Some(art) && art.sample is .Some(_) { s.notice.push(" ${model_context(art)}") }
-    s.show_art = true
-    s.page_down = .None
+    reveal_start(mut s)
     true
 }
 
@@ -59,8 +71,71 @@ impl ui.App<Msg> for RowView {
         if s.prints is .Some(c) { draw_prints(s, c, mut v) } else { draw_rows(s, mut v) }
     }
     fn on(mut s: RowView, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        let question = ui.key("root").child("scroll").child("question")
+        // A failed search retains its invoking button until dismissal.
+        let selected = if s.query.goal is .Some(g) { glide.goal_name(g) } else { "change" }
+        if msg is .Ask { goal, generation } {
+            if generation != s.query.generation { return }
+            ask(mut s, goal, generation)
+            if s.query.generation != generation {
+                s.query.starting = s.query.pending is .Some(_)
+                cmds.focus(question.child(goal_row(s.query.generation)).child(glide.goal_name(goal)))
+            }
+            return
+        }
+        if msg is .TryAnswer { generation, value } {
+            if generation != s.query.generation { return }
+            if try_nearest(mut s, generation, value) {
+                cmds.focus(question.child("return ${s.query.generation}"))
+            } else if s.query.generation != generation {
+                reveal_start(mut s)
+                cmds.focus(question.child(goal_row(s.query.generation)).child(selected))
+            }
+            return
+        }
+        if msg is .ReturnTo { generation } {
+            if generation == s.query.generation && s.query.trial is .Some(_) {
+                return_to_input(mut s, generation)
+                cmds.focus(question.child(goal_row(s.query.generation)).child(selected))
+            }
+            return
+        }
+        if msg is .StopQuestion { generation } {
+            if generation == s.query.generation && s.query.pending is .Some(_) {
+                reveal_start(mut s)
+                continue_question(mut s, true)
+                cmds.focus(question.child(goal_row(s.query.generation)).child(selected))
+            }
+            return
+        }
+        // All keys dispatched against one drawing share its generation.
+        // A queued Escape cannot close the result just restored by Return.
+        if msg is .EscapeQuestion { generation } {
+            if generation != s.query.generation { return }
+            let .Some(c) = s.prints else { return }
+            if c.classification() is .None { return }
+            if stale_question(s) { invalidate_question(mut s); return }
+            if s.query.trial is .Some(_) {
+                return_to_input(mut s, generation)
+            } else if s.query.pending is .Some(_) {
+                continue_question(mut s, true)
+            } else if s.query.answer is .Some(_) || s.query.message != "" {
+                dismiss(mut s)
+                s.notice = "Comparison closed. ${model_context(c)} Escape resets the record and input."
+            } else {
+                // At exhaustion, a previous Return can share this last ID.
+                if generation == std.u64.MAX { return }
+                model_change(mut s, .All)
+                cmds.focus(ui.key("root").child("model").child("higher"))
+                return
+            }
+            reveal_start(mut s)
+            cmds.focus(question.child(goal_row(s.query.generation)).child(selected))
+            return
+        }
         if msg is .Model(action) { model_change(mut s, action); return }
         if msg is .Cancel && s.prints is .Some(c) && c.sample is .Some(_) {
+            if c.classification() is .Some(_) { return }
             model_change(mut s, .All)
             cmds.focus(ui.key("root").child("model").child("higher"))
             return
@@ -76,10 +151,20 @@ impl ui.App<Msg> for RowView {
                 s.theme = match s.theme { "auto" => "light", "light" => "dark", _ => "auto" }
                 s.notice = "Theme ${s.theme}."
                 if s.o.pick.key != "" { s.notice.push(" Selected ${s.o.pick.key}.") }
-                if s.prints is .Some(art) && art.sample is .Some(_) { s.notice.push(" ${model_context(art)}") }
+                if s.prints is .Some(art) && art.sample is .Some(_) {
+                    if s.query.trial is .Some(t) && current_answer(s, art) {
+                        s.notice.push(" Preview. ${model_context(t)}")
+                    } else {
+                        s.notice.push(" ${model_context(art)}")
+                    }
+                }
                 return
             }
-            .Page { down } => { s.page_down = .Some(down); return }
+            .PageQuestion { generation, down } => {
+                if generation == s.query.generation { s.scroll = .Some(.Page { down }) }
+                return
+            }
+            .Page { down } => { s.scroll = .Some(.Page { down }); return }
             _ => return
         }
         if !visit(mut s, key) { return }
@@ -91,15 +176,113 @@ impl ui.App<Msg> for RowView {
     }
 }
 
+/// A start can change before the next event-loop turn clears the old result.
+priv fn invalid_answer(s: RowView) -> bool {
+    if s.query.answer is .None && s.query.trial is .None { return false }
+    let c = s.prints ?? return true
+    !current_answer(s, c)
+}
+
+priv fn focused_record(s: RowView, focused: ui.Id) -> bool {
+    let records = ui.key("root").child("scroll").child("samples")
+    for row in s.o.table.rows {
+        if focused == records.child("choice ${row.key}").child("select") { return true }
+    }
+    false
+}
+
+/// Only follow a button that was in view. A new answer can replace a
+/// question button under a new generation. Capture its old position while
+/// the old layout is still available, then reveal the target in the new one.
+priv fn follow_button(mut s: RowView, scene: ui.Scene<Msg>, old: ui.Id, target: ui.Id) {
+    if scene.control(old) is .None { return }
+    let .Some(area) = scene.rect_of(ui.key("root").child("scroll")) else { return }
+    let .Some(button) = scene.rect_of(old) else { return }
+    if button.y < area.y + area.h && button.y + button.h > area.y {
+        s.reveal_focus = .Some(target)
+    }
+}
+
 impl Desktop for RowView {
+    fn after_layout(mut s: RowView, mut scene: ui.Scene<Msg>) -> bool {
+        let .Some(target) = s.reveal_focus.take() else { return false }
+        if scene.focused() != target { return false }
+        let id = ui.key("root").child("scroll")
+        let area = scene.rect_of(id) ?? return false
+        let button = scene.rect_of(target) ?? return false
+        let distance = if button.y < area.y { button.y - area.y }
+            else { std.num.max(0.0f32, button.y + button.h - area.y - area.h) }
+        if distance == 0.0 { return false }
+        let range = scene.scroll_range(area.x + area.w * 0.5, area.y + area.h * 0.5) ?? return false
+        if range.key != id.bits { return false }
+        let now = scene.now_ns
+        if !scene.eph.scroll_by(id, distance, range.most, now) { return false }
+        scene.invalidate()
+        true
+    }
     fn night(s: RowView) -> bool { glide.dark_theme(s.theme, s.hint) ?? false }
-    fn announcement(s: RowView) -> str { s.notice.clone() }
+    fn announcement(s: RowView) -> str {
+        if stale_question(s) { return QUESTION_STALE }
+        if invalid_answer(s) { return "" }
+        s.notice.clone()
+    }
     fn can_capture(s: RowView, scene: ui.Scene<Msg>) -> bool {
+        if stale_question(s) || s.query.pending is .Some(_) || s.query.message != "" { return false }
+        if invalid_answer(s) { return false }
         s.problem == "" && (s.prints is .None || scene.rect_of(ui.key("root").child("scroll").child("prints")) is .Some(_))
     }
-    fn after_input(mut s: RowView, mut scene: ui.Scene<Msg>, _interrupted: bool) {
-        if s.show_art {
-            s.show_art = false
+    fn after_input(mut s: RowView, mut scene: ui.Scene<Msg>, turn: InputTurn) {
+        // Keep keyboard focus on resize. Cancel a press made in the old coordinates.
+        let interrupted = turn != InputTurn.Ordinary
+        if turn == InputTurn.Resize && scene.pressed() != ui.Id.none() { scene.input(mut s, .Cancel) }
+        if stale_question(s) {
+            if s.query.message != QUESTION_STALE {
+                invalidate_question(mut s)
+                scene.invalidate()
+            }
+            return
+        }
+        if s.query.pending is .Some(_) {
+            let panel = ui.key("root").child("scroll").child("question")
+            let prior = panel.child(goal_row(s.query.generation))
+            let focused = scene.focused()
+            let starting = s.query.starting
+            let stopping = focused == panel.child("cancel ${s.query.generation}")
+            let goal = s.query.goal
+            // Give the new question a draw before the first candidate.
+            // Even an immediate refusal needs a mounted focus target.
+            if starting && !interrupted { s.query.starting = false }
+            else { continue_question(mut s, interrupted) }
+            if s.query.pending is .None {
+                if s.scroll is .Some(.Page { .. }) { s.scroll = .None }
+                let next = panel.child(goal_row(s.query.generation))
+                // Move focus from the expired controls only. A person can
+                // tab to a different question while the search finishes.
+                if (starting || stopping) && goal is .Some(g) {
+                    reveal_start(mut s)
+                    let _ = scene.eph.focus_to(next.child(glide.goal_name(g)))
+                } else {
+                    let target = focused
+                    for name in ["change", "all", "none"] {
+                        if focused == prior.child(name) {
+                            target = next.child(name)
+                            break
+                        }
+                    }
+                    follow_button(mut s, scene, focused, target)
+                    if target != focused { let _ = scene.eph.focus_to(target) }
+                }
+            }
+            scene.invalidate()
+        } else if invalid_answer(s) {
+            dismiss(mut s)
+            scene.invalidate()
+        } else if turn == InputTurn.Resize {
+            let focused = scene.focused()
+            follow_button(mut s, scene, focused, focused)
+        }
+        let .Some(scroll) = s.scroll.take() else { return }
+        if scroll is .Start {
             let id = ui.key("root").child("scroll")
             let .Some(r) = scene.rect_of(id) else { return }
             let .Some(area) = scene.scroll_range(r.x + r.w * 0.5, r.y + r.h * 0.5) else { return }
@@ -107,7 +290,7 @@ impl Desktop for RowView {
                 let now = scene.now_ns
                 let _ = scene.eph.scroll_by(id, 0.0 - area.most, area.most, now)
             }
-        } else if s.page_down.take() is .Some(down) {
+        } else if scroll is .Page { down } {
             let id = ui.key("root").child("scroll")
             let before = scene.scroll_of(id)
             scroll_page(mut scene, down)
@@ -117,12 +300,17 @@ impl Desktop for RowView {
             let .Some(view) = scene.rect_of(id) else { return }
             let .Some(button) = scene.rect_of(focused) else { return }
             if button.y - distance >= view.y && button.y + button.h - distance <= view.y + view.h { return }
-            for row in s.o.table.rows {
-                if focused == id.child("samples").child("choice ${row.key}").child("select") {
-                    let next = ui.key("root").child("navigation").child("next")
-                    if scene.eph.focus_to(next) { scene.invalidate() }
-                    return
-                }
+            // A comparison can also have controls in the scrolling viewport.
+            // Only move focus if paging hides a button in that part of the page.
+            if button.y + button.h > view.y && button.y < view.y + view.h &&
+               scene.rect_of(id.child("question")) is .Some(panel) &&
+               button.y >= panel.y && button.y + button.h <= panel.y + panel.h {
+                if scene.eph.focus_to(ui.key("root").child("model").child("higher")) { scene.invalidate() }
+                return
+            }
+            if focused_record(s, focused) {
+                let next = ui.key("root").child("navigation").child("next")
+                if scene.eph.focus_to(next) { scene.invalidate() }
             }
         }
     }

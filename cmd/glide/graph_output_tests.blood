@@ -1,0 +1,113 @@
+namespace glidecli
+
+priv fn graph_reports(source: str, pic: glide.Picture, accepted: bool) -> bool {
+    (inspection(source, pic) is .Some(_)) == accepted &&
+    (inspection(source, pic, true) is .Some(_)) == accepted
+}
+
+priv fn rejects_chain(source: str, pic: glide.Picture, graph: glide.Graph) -> bool {
+    let bad = pic.clone()
+    bad.panels[0].output = .Chain(graph.clone())
+    graph_reports(source, bad, false)
+}
+
+test "both readings reject substitutions between identical arrows" {
+    let source = "glide 1\r\n# Café\r\na -> b\r\na -> b"
+    let doc = glide.read(source)
+    let pic = glide.evaluate(doc, glide.Selection {})
+    if !pic.ok() || pic.panels.len() != 1 || doc.blocks.len() != 1 { assert false; return }
+    let .Chain(g) = pic.panels[0].output else { assert false; return }
+    if g.nodes.len() != 2 || g.edges.len() != 2 { assert false; return }
+    let first = g.edges[0]
+    let second = g.edges[1]
+    assert first.arrow_span.start == 20 && second.arrow_span.start == 28
+    assert graph_reports(source, pic, true)
+
+    let bad = g.clone()
+    bad.edges[1].from.span = first.from.span
+    assert rejects_chain(source, pic, bad)
+    bad.edges[1] = second
+    bad.edges[1].to.span = first.to.span
+    assert rejects_chain(source, pic, bad)
+    bad.edges[1] = second
+    bad.edges[1].arrow_span = first.arrow_span
+    assert rejects_chain(source, pic, bad)
+    bad.edges[1] = second
+    bad.edges[1].arrow_span.line = first.arrow_span.line
+    assert rejects_chain(source, pic, bad)
+    bad.edges[1] = second
+    bad.edges[1].to.span.column += 1
+    assert rejects_chain(source, pic, bad)
+    bad.edges[1] = second
+    // Byte 15 is inside é. Never slice this range to check its spelling.
+    bad.edges[1].arrow_span = glide.Span { start: 15, end: 17, line: 2, column: 7 }
+    assert rejects_chain(source, pic, bad)
+    bad.edges[1] = second
+    bad.edges[1].from.node = second.to.node
+    assert rejects_chain(source, pic, bad)
+    bad.edges[1] = second
+    bad.edges[1].from.node = g.nodes.len()
+    assert rejects_chain(source, pic, bad)
+    bad.edges[1] = second
+    bad.edges[1].to.node = std.u64.MAX
+    assert rejects_chain(source, pic, bad)
+    bad.edges[1] = second
+    bad.nodes[0].span = second.from.span
+    assert rejects_chain(source, pic, bad)
+    bad = g.clone()
+    bad.nodes[0].name = "c"
+    assert rejects_chain(source, pic, bad)
+
+    // Both caches agree on the wrong order. Only the source can correct it.
+    bad = g.clone()
+    bad.edges = [second, first]
+    doc.blocks[0].content = .Chain(bad.clone())
+    assert rejects_chain(doc.source, pic, bad)
+    assert graph_reports(doc.source, glide.evaluate(doc, glide.Selection {}), true)
+}
+
+test "a comment and a blank swap the middle arrow between two panels without moving a token" {
+    let left = "glide 1\n# Café\na->b\n#\na->b\n \na->b"
+    let right = "glide 1\n# Café\na->b\n \na->b\n#\na->b"
+    let a = glide.evaluate(glide.read(left), glide.Selection {})
+    let b = glide.evaluate(glide.read(right), glide.Selection {})
+    assert a.panels.len() == 2 && b.panels.len() == 2
+    assert graph_reports(left, a, true) && graph_reports(right, b, true)
+    assert graph_reports(left, b, false) && graph_reports(right, a, false)
+}
+
+test "a caption cannot add a graph heading on a new line in either inspection" {
+    let source = "glide 1\nsay \"Notes\""
+    let pic = glide.evaluate(glide.read(source), glide.Selection {})
+    if pic.panels.len() != 1 { assert false; return }
+    assert graph_reports(source, pic, true)
+    for separator in ["\r", "\n", "\u{85}", "\u{2028}", "\u{2029}"] {
+        let bad = pic.clone()
+        bad.panels[0].output = .Caption { text: "Notes${separator}Graph · panel 2", uses: [] }
+        assert graph_reports(source, bad, false)
+    }
+    for invalid in ["\n", "\r", "\u{85}", "\u{2028}", "\u{2029}", "\\n", "\\r"] {
+        assert !glide.read("glide 1\nsay \"Notes${invalid}Graph · panel 2\"").ok()
+    }
+}
+
+test "graph inspection checks each panel kind and span and requires the last panel" {
+    let source = "glide 1\nsay \"Same\"\na -> b\n\na -> b"
+    let pic = glide.evaluate(glide.read(source), glide.Selection {})
+    if !pic.ok() || pic.panels.len() != 3 { assert false; return }
+    assert graph_reports(source, pic, true)
+    let bad = pic.clone()
+    bad.panels[1].output = pic.panels[2].output.clone()
+    assert graph_reports(source, bad, false)
+    bad = pic.clone()
+    bad.panels[1].span = pic.panels[2].span
+    assert graph_reports(source, bad, false)
+    bad = pic.clone()
+    bad.panels[1].output = pic.panels[0].output.clone()
+    assert graph_reports(source, bad, false)
+    bad = pic.clone()
+    bad.panels[0].output = pic.panels[1].output.clone()
+    assert graph_reports(source, bad, false)
+    bad.panels = [pic.panels[0].clone(), pic.panels[1].clone()]
+    assert graph_reports(source, bad, false)
+}

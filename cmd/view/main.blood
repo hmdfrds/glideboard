@@ -6,6 +6,7 @@ priv struct Launch {
     selection: glide.Selection = glide.Selection {}
     scene_given: bool = false, pick: glide.RowPick = glide.RowPick {}
     sample: Option<glide.Setting> = .None
+    question: str = "", goal: glide.Goal = .Change, try_value: Option<i64> = .None
     theme: str = "auto"
     w: f32 = 960.0, h: f32 = 720.0
     compare: bool = false
@@ -42,6 +43,21 @@ priv fn arguments(words: Vec<str>) -> Option<Launch> {
                 out.pick = glide.RowPick { name: arg.clone(), key: words[i].clone() }
                 i += 1
             }
+            "--question" => {
+                if !glide.valid_name(arg) || i == words.len() { return .None }
+                out.question = arg.clone()
+                out.goal = match words[i] {
+                    "change" => glide.Goal.Change
+                    "all" => glide.Goal.All
+                    "none" => glide.Goal.None
+                    _ => return .None
+                }
+                i += 1
+            }
+            "--try" => {
+                let value = glide.decimal(arg) ?? return .None
+                out.try_value = .Some(value)
+            }
             "--sample" => {
                 if !glide.valid_name(arg) || i == words.len() { return .None }
                 let value = glide.decimal(words[i]) ?? return .None
@@ -72,16 +88,22 @@ priv fn arguments(words: Vec<str>) -> Option<Launch> {
         }
     }
     if seen.contains("--frames") && out.capture == "" { return .None }
-    if (out.pick.name != "" || out.sample is .Some(_)) && (out.scene_given || out.compare || out.selection.preview is .Some(_)) { return .None }
+    if out.try_value is .Some(_) && out.question == "" { return .None }
+    if (out.pick.name != "" || out.sample is .Some(_) || out.question != "") && (out.scene_given || out.compare || out.selection.preview is .Some(_)) { return .None }
     .Some(out)
 }
+
+// Both interruptions cancel a search. Only a resize can move a completed reading.
+@derive(Copy, Eq)
+priv enum InputTurn { Ordinary, Blur, Resize }
 
 /// Share only window operations. A table never constructs an editable snapshot.
 priv trait Desktop {
     fn can_capture(s: Self, scene: ui.Scene<Msg>) -> bool
     fn night(s: Self) -> bool
     fn announcement(s: Self) -> str
-    fn after_input(mut s: Self, mut scene: ui.Scene<Msg>, interrupted: bool)
+    fn after_layout(mut s: Self, mut scene: ui.Scene<Msg>) -> bool
+    fn after_input(mut s: Self, mut scene: ui.Scene<Msg>, turn: InputTurn)
 }
 
 priv fn chrome<A: Desktop>(s: A) -> ui.tokens.Theme { if Desktop.night(s) { .Dark } else { .Light } }
@@ -129,6 +151,9 @@ priv fn display<A: ui.App<Msg> + Desktop>(mut s: A, launch: Launch) -> u8 needs 
             scene.invalidate()
         }
         let kind = scene.step_host(s, mut window)
+        // A result or resize may have displaced a focused button. Apply
+        // at most one scroll correction before presenting or polling again.
+        if Desktop.after_layout(mut s, mut scene) { kind = scene.step_host(s, mut window) }
         let _ = window.present(mut scene, kind, scene.wants_frame())
         let notice = Desktop.announcement(s)
         if notice != last && notice != "" {
@@ -137,8 +162,10 @@ priv fn display<A: ui.App<Msg> + Desktop>(mut s: A, launch: Launch) -> u8 needs 
         }
         events[0].kind = 0
         if !window.poll_inputs(16, mut events, mut scene, mut s, ui.OutlineText {}) { break }
-        let interrupted = events[0].kind == ui.engine.EV_BLUR || events[0].kind == ui.engine.EV_RESIZE
-        Desktop.after_input(mut s, mut scene, interrupted)
+        let turn = if events[0].kind == ui.engine.EV_RESIZE { InputTurn.Resize }
+            else if events[0].kind == ui.engine.EV_BLUR { InputTurn.Blur }
+            else { InputTurn.Ordinary }
+        Desktop.after_input(mut s, mut scene, turn)
     }
     0
 }
@@ -154,11 +181,13 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         }
         args.push(word)
     }
-    let usage = "glideview FILE.glide [--scene NAME] [--preview NAME VALUE] [--compare] [--pick PICK KEY] [--sample NAME VALUE] [--theme auto|light|dark] [--width 320..1600] [--height 320..1600] [--headless-render NEW.png [--frames 1..10]]"
+    let usage = "glideview FILE.glide [--scene NAME] [--preview NAME VALUE] [--compare] [--pick PICK KEY] [--sample NAME VALUE] [--question NAME change|all|none [--try VALUE]] [--theme auto|light|dark] [--width 320..1600] [--height 320..1600] [--headless-render NEW.png [--frames 1..10]]"
     if args.len() == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help") {
         let help = "$usage\n"
         help.push("Use --pick for named observations and table-driven prints. Choose by name or use Previous and Next.\n")
         help.push("For a model, use --sample NAME VALUE. On Less or More, arrows step, Home and End jump to the limits.\n")
+        help.push("Use --question NAME change|all|none for a classification. Use --try VALUE for a nearest setting.\n")
+        help.push("Escape returns from a preview, stops a search or dismisses its result. The starting input stays selected.\n")
         help.push("Tab to a button. Enter or Space activates it. Left and Right change the focused value.\n")
         help.push("Page Up and Page Down scroll. Escape cancels a drag or clears a trial. The source stays unchanged.\n")
         return try {
@@ -190,8 +219,18 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
             return 1
         }
         let source = try { std.text.from_utf8_slice(bytes.view_of())? } catch { _ => return 1 }
-        let s = RowView { source, o: print_reading(c), theme: launch.theme.clone(), hint, prints: .Some(c) }
+        let s = print_view(source, c, launch.theme, hint)
+        if !load_question(mut s, launch) {
+            let why = if s.query.message == "" { "Could not finish the requested comparison." }
+                else { s.query.message.clone() }
+            std.sys.Stdio.eprintln(why)
+            return 1
+        }
         provide { ui.WindowHost } { return display(mut s, launch) }
+    }
+    if launch.question != "" {
+        std.sys.Stdio.eprintln("Use --question only with a classification in a glide trial 1 document.")
+        return 1
     }
     if launch.sample is .Some(_) {
         std.sys.Stdio.eprintln("Use --sample only with a model input in a glide trial 1 document.")

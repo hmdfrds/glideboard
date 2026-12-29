@@ -49,8 +49,8 @@ priv fn chain_links(mut c: ui.canvas.Ctx, graph: glide.Graph, spots: Vec<glide.G
     let mid = if down { plan.width * 0.5 } else { plan.height * 0.5 }
     let pitch = LANE_GAP + (if down { plan.node_w } else { NODE_H })
     for edge in graph.edges {
-        let a = spots[edge.0]
-        let b = spots[edge.1]
+        let a = spots[edge.from.node]
+        let b = spots[edge.to.node]
         let start = a.level.to_f32() * (step + LINK_GAP) + step + 5.0
         let end = b.level.to_f32() * (step + LINK_GAP) - 6.0
         let from_side = mid + lane_offset(a) * pitch + lane_offset(b) * 14.0
@@ -130,8 +130,8 @@ priv fn chain(mut v: ui.View<Msg>, graph: glide.Graph, available: f32, dark: boo
     for node in graph.nodes { node_w = std.num.max(node_w, v.measure_text(node.name, font) + 32.0) }
     let spoken = ""
     for edge in graph.edges {
-        if edge.0 >= graph.nodes.len() || edge.1 >= graph.nodes.len() { return }
-        spoken.push("${graph.nodes[edge.0].name} to ${graph.nodes[edge.1].name}. ")
+        if edge.from.node >= graph.nodes.len() || edge.to.node >= graph.nodes.len() { return }
+        spoken.push("${graph.nodes[edge.from.node].name} to ${graph.nodes[edge.to.node].name}. ")
     }
     let area = ui.Box { w: .Fixed(available), h: .Hug, gap: 12.0, align: .Center, pad: ui.Insets.xy(0.0, 6.0) }
     if glide.graph_layers(graph) is .Some(spots) {
@@ -148,8 +148,8 @@ priv fn chain(mut v: ui.View<Msg>, graph: glide.Graph, available: f32, dark: boo
         let direction = v.style(ui.Style { font: ui.Font { align: .Center, ..ui.Font.sized(14.0, ui.FACE_SEMIBOLD) }, color: .Some(accent) })
         for i in 0..graph.edges.len() {
             let edge = graph.edges[i]
-            let a = graph.nodes[edge.0].name
-            let b = graph.nodes[edge.1].name
+            let a = graph.nodes[edge.from.node].name
+            let b = graph.nodes[edge.to.node].name
             v.row_at("link", i, ui.Box { w: .Fixed(w * 2.0 + 44.0), h: .Hug, align: .Center }) { mut v =>
                 v.describe(0u8, "$a to $b")
                 chain_word(mut v, "from", a, w, card, text, font)

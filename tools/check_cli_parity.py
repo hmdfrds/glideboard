@@ -11,6 +11,8 @@ sys.dont_write_bytecode = True
 from check_rows import lock_geometry, spelling, trace
 from check_rows_svg import check_readings, check_samples, check_selection
 from check_svg import NS, ROLES, page as svg_page
+from graph_limit import check_limit
+from graph_occurrences import check_occurrences
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples"
@@ -104,6 +106,8 @@ def check(program, folder):
         ("push", "build"), ("build", "browser"), ("browser", "ready"),
         ("build", "database"), ("database", "ready")]
     require_same(svg, expected)
+    check_occurrences(run)
+    check_limit(program, folder)
 
     wheel = (EXAMPLES / "composition/wheels.glide").read_bytes()
     report, _, svg, expected = export(wheel, "glide-trial/1", "wheels-dark-960.svg", "dark", 960,
