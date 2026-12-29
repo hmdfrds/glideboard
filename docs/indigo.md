@@ -98,4 +98,6 @@ For PNG use `glideview FILE` with the arguments below followed by `--width W --h
 
 The [models group](verification.md) also uses 1600-pixel-tall windows at both widths in Light and Dark. It checks the original dot, then challenges the grey drawing with a second dot at 46 cm while the seam still reads 42 cm. Removing a number or shifting it off its tick must also fail.
 
+In the SVG, the centre of the dot can still read `145` while a transform shifts it one whole tick. The [print check](../tools/indigo/print.py) follows the frame, clip and scale to the dot. It also moves just the backing of the number 42 over the dot. Both damaged copies must fail even though all the words are unchanged.
+
 </details>

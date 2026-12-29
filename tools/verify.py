@@ -87,7 +87,7 @@ EXACT_REPORTS = {
     "check_atlas": "PASS  Five atlas edits, both themes, source traces and wrong answers.",
     "check_accounts": "PASS  340 commands, two accounts, 184 altered prints and the borrowed sky.",
     "check_question_view": "PASS  59 commands, startup previews, printed scale, missing and incomplete questions.",
-    "check_indigo": "PASS  220 commands, two seam drawings, three editions and 224 altered prints.",
+    "check_indigo": "PASS  220 commands, two seam drawings, three editions and 336 altered prints.",
     "check_questions": "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.",
 }
 

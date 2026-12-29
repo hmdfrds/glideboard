@@ -1,6 +1,5 @@
 """An author starting from the question alone chose a different position and scale."""
 
-import json
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -19,17 +18,6 @@ MS = ("Jahitan berada pada tanda {seam}. Garis putus-putus menunjukkan kedudukan
       "ialah {record.low} dan had atasnya ialah {record.high}. Sentuhan tepat pada jahitan pun "
       "dikira. Corak beralun di tepi kain hanyalah hiasan. Jika satu bacaan hilang, kita perlu "
       "mendapatkannya semula sebelum meminta cadangan.")
-
-
-def refusal(run, data, code, *args):
-    p = run.invoke(data, run.cli, "inspect", run.path, *args)
-    assert p.returncode == 1 and not p.stdout and set(run.folder.iterdir()) == {run.path}
-    result = json.loads(p.stderr)
-    assert result["schema"] == "glide-trial/1" and result["ok"] is False
-    assert "frames" not in result and "comparison" not in result
-    issue = result["diagnostics"][0]
-    assert issue["code"] == code, issue
-    return issue
 
 
 def pointer(frame, x):
@@ -73,7 +61,7 @@ def strip(run, data, words, key, value, x, answer):
         caption = ET.fromstring(svg).findall(f"{NS}text[@font-size='18']")
         assert "".join(line.text for line in caption) == r["caption"]
     if key == "faded":
-        refusal(run, data, "missing_evidence", *args, "--compare", "contact", "change")
+        run.refusal(data, "inspect", "missing_evidence", *args, "--compare", "contact", "change")
         return
     for goal, nearest in (("change", "38"), ("all", "38"), ("none", "47")):
         report = run.inspect(data, *args, "--compare", "contact", goal)
@@ -87,7 +75,7 @@ def check_strip(run):
     original = path.read_bytes()
     # Isolate the first draft's unit error without changing anything else.
     wrong = replace(original, b"stitch() at (x,0)", b"stitch() at (seam,0)")
-    failure = refusal(run, wrong, "formula_unit")
+    failure = run.refusal(wrong, "inspect", "formula_unit")
     assert failure["span"] == span(wrong, "seam", wrong.index(b"needle ="))
     # The anchor stays at 42 while both lines point at 43.
     tip = b"(0,106) stroke ink"

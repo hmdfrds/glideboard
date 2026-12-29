@@ -1,7 +1,6 @@
 """Follow the seam from its source cells to the marker and every proposed setting."""
 
 from functools import partial
-import json
 
 from check_choices import check_table as check_records
 from check_conditions import span
@@ -90,12 +89,7 @@ def _missing(run, data, caption):
         traced(r, data, caption, value, "missing", "faded", low=None, temporary=True)
         assert "comparison" not in r
     for verb in ("inspect", "render"):
-        p = run.invoke(data, run.cli, verb, run.path, *pick, "--compare", "reach", "change")
-        assert p.returncode == 1 and not p.stdout and set(run.folder.iterdir()) == {run.path}
-        error = json.loads(p.stderr)
-        assert error["schema"] == "glide-trial/1" and error["ok"] is False
-        assert error["diagnostics"][0]["code"] == "missing_evidence"
-        assert not {"frames", "sample", "comparison", "nearest", "rows"}.intersection(error)
+        run.refusal(data, verb, "missing_evidence", *pick, "--compare", "reach", "change")
     refuse(run, data, *pick, "--question", "reach", "all", "--try", "38", reason="endpoint is missing")
 
 

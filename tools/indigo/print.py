@@ -1,11 +1,13 @@
 """Check the wash reading and all ten seam settings in a printed SVG."""
 
 from copy import deepcopy
-from xml.etree import ElementTree as ET
+from math import isclose
 
-from check_art_svg import NS, PALETTE, frame_checks
+from check_art_svg import NS, PALETTE, coords, frame_checks
 from check_print_view import rgb
 from check_questions import cell_nodes, check_positions, heading_nodes, reject
+from check_single_frame import fitted
+from static_svg import static_svg
 from .readings import EN, GREY, INKS, KEY, MS, prepared
 
 
@@ -29,11 +31,11 @@ def _before(root, size):
     return [n for n in children[:children.index(frame)] if n.get("font-size") == str(size)]
 
 
-def _words(nodes, expected, size, weight, ink, top, reason):
+def _words(nodes, expected, size, weight, ink, top, reason, x=24):
     assert "".join(n.text or "" for n in nodes) == expected, reason
     for n in nodes:
         assert n.tag == NS + "text" and not len(n)
-        assert n.attrib == {"x": "24", "y": str(top + size), "font-size": str(size),
+        assert n.attrib == {"x": str(x), "y": str(top + size), "font-size": str(size),
                             "font-weight": str(weight), "fill": ink,
                             "{http://www.w3.org/XML/1998/namespace}space": "preserve"}, reason
         top += size + 8
@@ -49,6 +51,57 @@ def fixed_inks(report, inks):
         if inks == GREY:
             assert len(set(rgb(paint["hex"]))) == 1, "colour on grey cloth"
     assert {p["name"] for p in used} == inks.keys()
+
+
+def _legend(nodes, colours, theme, width, height, top):
+    """Hold every visible chip and its two lines to the same place and colour."""
+    assert len(nodes) == 1 + 3 * len(colours)
+    ink = PALETTE[theme]["ink"]
+    reason = "wrong visible legend"
+    bottom = _words(nodes[:1], "Fixed inks", 16, 600, PALETTE[theme]["teal"], top + 14, reason)
+    columns = {320: 2, 960: 4}[width]
+    for i, (name, code) in enumerate(colours):
+        column = i % columns
+        if column == 0:
+            row = bottom + 8
+        chip, label, hexcode = nodes[1 + 3 * i:4 + 3 * i]
+        x = 24 + (width - 48) * column // columns
+        assert chip.tag == NS + "rect" and chip.get("fill") == code, "wrong swatch"
+        assert coords(chip, "x", "y", "width", "height") == [x, row + 2, 27, 34], "off-page swatch"
+        at = _words([label], name, 14, 600, ink, row, reason, x + 36)
+        bottom = _words([hexcode], code, 13, 400, ink, at, reason, x + 36)
+    assert bottom + 24 == height
+
+
+def placement(root, frame, width, top, value):
+    """Only the frame translates. Only the shapes scale. The labels paint last."""
+    clip = frame[2]
+    shapes = clip[0]
+    zoom = min((width - 48) / 320, 540 / 274)
+    assert [n for n in root.iter() if "transform" in n.attrib] == [frame, shapes], "moved cloth mark"
+    position = frame.get("transform")
+    assert position.startswith("translate(") and position.endswith(")")
+    left, y = map(float, position[10:-1].split())
+    assert y == top and isclose(left, (width - zoom * 320) / 2, abs_tol=1e-6), "moved cloth frame"
+    assert clip.attrib == {"clip-path": "url(#clip-1)"}
+    assert fitted(frame, 320 * zoom, 274 * zoom, zoom), "wrong cloth clip"
+
+    dot, = shapes.findall(f"{NS}circle[@data-path='marker.point']")
+    x = 25 + (value - 38) * 30
+    assert dot.attrib.keys() == {"id", "data-path", "cx", "cy", "r", "fill"}, "overpainted seam dot"
+    assert coords(dot, "cx", "cy", "r") == [x, 202, 4]
+    later = shapes[list(shapes).index(dot) + 1:]
+    assert [n.get("data-path") for n in later] == ["leftRule", "rightRule"]
+    for line, ends in zip(later, ((25, 254, 130, 254), (190, 254, 295, 254))):
+        start, end = line.get("d").split(" L")
+        assert start.startswith("M") and tuple(map(float, (start[1:] + " " + end).split())) == ends
+        assert float(line.get("stroke-width")) == 2
+    # All eleven opaque backings must keep clear of the visible seam dot.
+    for rect in list(clip)[1::2]:
+        assert rect.attrib.keys() == {"x", "y", "width", "height", "fill"}
+        a, b, w, h = coords(rect, "x", "y", "width", "height")
+        assert (a + w <= (x - 4) * zoom or a >= (x + 4) * zoom or
+                b + h <= 198 * zoom or b >= 206 * zoom), "covered seam dot"
 
 
 def _sheet(root, report, inks, theme, width, value, high, grid=None):
@@ -95,38 +148,28 @@ def _sheet(root, report, inks, theme, width, value, high, grid=None):
     top = _words([n for n in details if n.get("font-weight") == "600"], sample, 15, 600, ink, top, "wrong sample")
     top = _words(_before(root, 18), report["caption"], 18, 400, ink, top, "wrong visible caption")
     top = _words(_before(root, 16), sentence, 16, 600, ink, top, "wrong visible classification")
-    assert frame.get("transform").endswith(f" {top + 14})")
+    placement(root, frame, width, top + 14, value)
+    bottom = top + 14 + min(540, ((width - 48) * 274 + 319) // 320)
     described = [banner, selected, fields, sample, report["caption"], sentence, "Frame 1.", *[s + "." for s in labels]]
     tail = frame
     if grid:
         heading, cells = grid
         assert not missing
         lines = heading_nodes(root)
-        drawing = min(540, ((width - 48) * 274 + 319) // 320)
-        top = _words(lines, heading, 17, 600, ink, top + 14 + drawing + 20, "wrong visible seam heading")
+        top = _words(lines, heading, 17, 600, ink, bottom + 20, "wrong visible seam heading")
         check_positions(root, cells, width, theme)
         tail = root.find(f"{NS}g[@id='comparison']")
+        bottom = int(tail[-1].get("y")) + 10
         note = "Value in cm. Steps from the current input. Best marks each nearest match."
         notes = children[children.index(frame) + 1 + len(lines):children.index(tail)]
         _words(notes, note, 14, 400, ink, top, "wrong seam note")
         described.extend([heading, note, *cells])
 
-    # Each legend chip has a visible name and RGB code, even in the grey edition.
     colours = [(name, "#" + inks[name]) for name in INKS]
     assert [(s["name"], s["hex"]) for s in report["swatches"]] == colours
-    legend = children[children.index(tail) + 1:]
-    assert legend[0].text == "Fixed inks" and len(legend) == 1 + 3 * len(colours)
+    _legend(children[children.index(tail) + 1:], colours, theme, width, height, bottom)
     described.append("Fixed inks")
-    for i, (name, code) in enumerate(colours):
-        chip, label, hexcode = legend[1 + 3 * i:4 + 3 * i]
-        assert chip.tag == NS + "rect" and chip.get("fill") == code, "wrong swatch"
-        x, y = int(chip.get("x")), int(chip.get("y"))
-        assert 24 <= x and x + 27 <= width and 0 <= y and y + 34 <= height, "off-page swatch"
-        assert (chip.get("width"), chip.get("height")) == ("27", "34")
-        for line, baseline in ((label, y + 12), (hexcode, y + 33)):
-            assert line.tag == NS + "text" and line.get("x") == str(x + 36) and x + 36 < width
-            assert line.get("y") == str(baseline)
-        assert (label.text, hexcode.text) == (name, code) and label.get("fill") == hexcode.get("fill") == ink
+    for name, code in colours:
         described.extend([name, code])
     desc = root.findtext(NS + "desc")
     assert desc.rstrip() == " ".join(described), "wrong seam description"
@@ -134,7 +177,7 @@ def _sheet(root, report, inks, theme, width, value, high, grid=None):
 
 def plain(svg, report, inks, theme, width):
     """Check a print without a question, including faded or the changed result at 46 cm."""
-    root = ET.fromstring(svg)
+    root = static_svg(svg)
     fixed_inks(report, inks)
     assert "comparison" not in report and root.find(f".//{NS}g[@id='comparison']") is None
     high = int(report["classification"]["high"]["value"])
@@ -143,6 +186,39 @@ def plain(svg, report, inks, theme, width):
 
 
 def _changes(root, inks):
+    changed = deepcopy(root)
+    changed[-1].set("font-size", "0")
+    yield "wrong visible legend", changed
+    changed = deepcopy(root)
+    changed.find(f".//{NS}circle[@data-path='marker.point']").set("transform", "translate(30 0)")
+    yield "moved cloth mark", changed
+    changed = deepcopy(root)
+    frame = changed.find(f"{NS}g[@id='frame-1']")
+    frame.set("transform", "translate(0 " + frame.get("transform").split()[1])
+    yield "moved cloth frame", changed
+    changed = deepcopy(root)
+    changed.find(f"{NS}g[@id='frame-1']")[2].set("transform", "translate(30 0)")
+    yield "moved cloth mark", changed
+    changed = deepcopy(root)
+    changed.find(f"{NS}g[@id='frame-1']")[0][0][0].set("height", "1")
+    yield "wrong cloth clip", changed
+    changed = deepcopy(root)
+    clip = changed.find(f"{NS}g[@id='frame-1']")[2]
+    label = clip.find(f"{NS}text[@data-path='label42']")
+    rect = clip[list(clip).index(label) - 1]
+    zoom = float(clip[0].get("transform")[6:-1])
+    left = float(rect.get("x"))
+    assert left <= 141 * zoom and left + float(rect.get("width")) >= 149 * zoom
+    assert float(rect.get("height")) >= 8 * zoom
+    rect.set("y", str(202 * zoom - float(rect.get("height")) / 2))
+    yield "covered seam dot", changed
+    # A thick stroke can hide every pixel of the original fill at radius four.
+    changed = deepcopy(root)
+    frame = changed.find(f"{NS}g[@id='frame-1']")
+    point = frame.find(f".//{NS}circle[@data-path='marker.point']")
+    point.set("stroke", frame[1].get("fill"))
+    point.set("stroke-width", "10")
+    yield "overpainted seam dot", changed
     changed = deepcopy(root)
     last = _before(changed, 20)[-1]
     last.text = last.text.replace("loom", "faded") if "loom" in last.text else last.text.replace("faded", "loom")
@@ -195,7 +271,7 @@ def _changes(root, inks):
 
 def printed(svg, report, inks, theme, width, *, tie=False, guarantee=False):
     """Read a comparison at 42 cm and count the damaged copies rejected."""
-    root = ET.fromstring(svg)
+    root = static_svg(svg)
     fixed_inks(report, inks)
     args = report, inks, theme, width, 42, 45 if tie else 46, _grid(tie, guarantee)
     _sheet(root, *args)

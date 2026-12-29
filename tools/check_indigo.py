@@ -1,6 +1,7 @@
 """Compare two authors' seam drawings with the same interval in centimetres."""
 
 from collections import Counter
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -20,6 +21,14 @@ QUESTION = ("--question", "reach", "change")
 COMPARE = ("--compare", "reach", "change")
 
 
+def diagnostic(result, code):
+    assert result["schema"] == "glide-trial/1" and result["ok"] is False
+    assert set(result) == {"schema", "ok", "diagnostics"}, "partial answer on refusal"
+    first = result["diagnostics"][0]
+    assert first["code"] == code, first
+    return first
+
+
 class Checks(Run):
     def __init__(self, viewer, cli, folder):
         super().__init__(viewer, cli, folder)
@@ -28,6 +37,14 @@ class Checks(Run):
     def invoke(self, data, *args):
         self.commands["viewer" if args[0] == self.viewer else args[1]] += 1
         return super().invoke(data, *args)
+
+    def refusal(self, data, verb, code, *args):
+        p = self.invoke(data, self.cli, verb, self.path, *args)
+        assert p.returncode == 1 and not p.stdout and set(self.folder.iterdir()) == {self.path}
+        result = json.loads(p.stderr)
+        first = diagnostic(result, code)
+        reject("partial answer on refusal", diagnostic, dict(result, nearest=["38"]), code)
+        return first
 
     def render(self, data, args, width, theme):
         p = self.invoke(data, self.cli, "render", self.path, *args, "--width", str(width), "--theme", theme)
@@ -109,7 +126,7 @@ def check(run):
         rejected += boundaries(run, data, width, "dark" if width == 320 else "light")
 
     assert path.read_bytes() == data
-    assert rejected == 224, rejected
+    assert rejected == 336, rejected
     assert run.commands == {"inspect": 115, "render": 32, "viewer": 73}, run.commands
     print(f"PASS  {run.calls} commands, two seam drawings, three editions and {rejected} altered prints.")
 

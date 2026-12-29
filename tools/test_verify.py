@@ -22,7 +22,7 @@ RULERS = "PASS  Journey scales, keyed readings, paint origins, contrast and prin
 ATLAS = "PASS  Five atlas edits, both themes, source traces and wrong answers.\n"
 ACCOUNTS = "PASS  340 commands, two accounts, 184 altered prints and the borrowed sky.\n"
 PREVIEWS = "PASS  59 commands, startup previews, printed scale, missing and incomplete questions.\n"
-INDIGO = "PASS  220 commands, two seam drawings, three editions and 224 altered prints.\n"
+INDIGO = "PASS  220 commands, two seam drawings, three editions and 336 altered prints.\n"
 QUESTIONS = "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.\n"
 FRAMES = "PASS  72 candidate calls for frame identity, fitting, readings and refusals.\n"
 EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
@@ -209,7 +209,7 @@ class Verification(unittest.TestCase):
             ("models", "check_indigo", ""),
             ("models", "check_indigo", "PASS  fixture"),
             ("models", "check_indigo", INDIGO.replace("220 ", "219 ")),
-            ("models", "check_indigo", INDIGO.replace("224 ", "223 ")),
+            ("models", "check_indigo", INDIGO.replace("336 ", "335 ")),
             ("models", "check_indigo", INDIGO * 2),
             ("models", "check_questions", ""),
             ("models", "check_questions", "PASS  fixture"),
