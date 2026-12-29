@@ -38,7 +38,7 @@ For a README replacement, a local preview and an open PR both leave delivery pen
 
 ## Hand off for review
 
-When Codex coordinates an implementation, use [the team roles](docs/review.md#divide-the-work). The [repository skill](.agents/skills/glideboard-review/SKILL.md) gives contributors a shared way to report results. A human contributor can use the same issue and review process without running Codex.
+When an agent leads an implementation, [divide the work](docs/review.md#divide-the-work) by its parts and keep the three independent reviews. The [repository skill](.agents/skills/glideboard-review/SKILL.md) gives contributors a shared way to report results. A human contributor can use the same issue and review process without running Codex.
 
 Inspect the staged diff before committing and the full branch diff against the intended base before opening a pull request. Include only the linked change. Use a short title describing the result. Omit attribution trailers.
 
