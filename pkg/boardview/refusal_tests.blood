@@ -139,16 +139,34 @@ test "another text or scene ends the line about a refused change, and the same t
     let next = s.clone()
     next.take("${text}\nc: Cat")
     assert next.refused is .None && next.at == ID
+    // Another card says these words already. That is an answer too, though nothing is written.
+    let other = s.clone()
+    other.at = "b"
+    assert other.on(.Name { words: "Bud" }) is .None && other.refused is .None
     for msg in [Msg.Scene(1), Msg.Leave, Msg.Close, Msg.Escape] { let z = s.clone(); let _ = z.on(msg.clone()); assert z.refused is .None }
     for msg in [Msg.Fit, Msg.Look(Cam { zoom: 2.0 }), Msg.Ask] { let z = s.clone(); let _ = z.on(msg.clone()); assert z.refused == .Some("Pot") }
 }
 
+test "a refused pull is told also when only one side of the place would change" {
+    for (x, y, told) in [(30.0f32, 0.0f32, true), (0.0, 50.0, true), (6.0, 0.0, true), (0.0, 0.0, false)] {
+        let s = State.of("${STUCK}\n6\" C#.left: 30\n6\" C#.top: 50")
+        assert s.on(.Hold { id: ID.clone(), x: 0.0, y: 0.0, left: 30.0, top: 50.0, cam: Cam {} }) is .None
+        // Away and back, so that it is a pull and no click.
+        assert s.on(.Pull { x: 100.0, y: 100.0 }) is .None && s.on(.Pull { x, y }) is .None
+        assert s.on(.Drop) is .None && (s.refused == .Some("Pot")) == told
+    }
+}
+
 test "nobody is told of a refusal when nothing was refused" {
-    // The card went away between the press and the release, and the text with it.
+    // The text changed between the press and the release. It ended the pull, so the release asks for no change.
     let gone = State.of(STUCK)
     assert gone.on(.Hold { id: ID.clone(), x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None && gone.on(.Pull { x: 30.0, y: 50.0 }) is .None
     gone.take("b: Bud")
     assert gone.on(.Drop) is .None && gone.refused is .None
+    // A host can choose a card that is not there. Nobody can miss its change.
+    let lost = State.of("b: Bud")
+    lost.at = "a"
+    for msg in [Msg.Name { words: "New" }, Msg.Paint { color: "blue" }] { assert lost.on(msg.clone()) is .None && lost.refused is .None }
     // A click only chooses.
     let click = State.of(STUCK)
     assert click.on(.Hold { id: ID.clone(), x: 0.0, y: 0.0, left: 0.0, top: 0.0, cam: Cam {} }) is .None && click.on(.Drop) is .None && click.at == ID && click.refused is .None
