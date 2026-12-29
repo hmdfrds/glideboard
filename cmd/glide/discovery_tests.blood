@@ -353,3 +353,38 @@ test "a term from another formula cannot explain the original circle" {
         assert art_inspection(text, stale, full) is .None
     }
 }
+
+test "an omitted row cannot retain a notice about the previous measurement" {
+    let source = row_output_example()
+    let other = source.replace("late 6 1", "late 7 1")
+    let old = glide.observe(source, glide.RowPick {})
+    let fresh = glide.observe(other, glide.RowPick {})
+    assert source.len == other.len && old.ok() && fresh.ok() && old.caption() == fresh.caption()
+    let stale = old.clone()
+    stale.origin = fresh.origin.clone()
+    stale.table = fresh.table.clone()
+    for full in [false, true] {
+        let .Some(first) = row_inspection(source, old, full) else { assert false; return }
+        let .Some(second) = row_inspection(other, fresh, full) else { assert false; return }
+        assert first.contains("6 min") && second.contains("7 min")
+        assert row_inspection(other, stale, full) is .None
+    }
+}
+
+test "an equal height cannot move a mark to a different column" {
+    let source = row_output_example().replace("time min", "reach m").replace("r.time", "r.reach").replace("0..5 min", "0..5 m").replace("late 6", "late 5")
+    let other = source.replace("y(now.level)", "y(now.reach)")
+    let old = glide.observe(source, glide.RowPick {})
+    let fresh = glide.observe(other, glide.RowPick {})
+    assert source.len == other.len && old.ok() && fresh.ok() && old.caption() == fresh.caption()
+    assert old.table == fresh.table && old.pick == fresh.pick
+    assert old.frames[0].marks[0].uses[0].column == "level"
+    assert fresh.frames[0].marks[0].uses[0].column == "reach"
+    let stale = old.clone()
+    stale.origin = fresh.origin.clone()
+    for full in [true, false] {
+        assert row_inspection(source, old, full) is .Some(_)
+        assert row_inspection(other, fresh, full) is .Some(_)
+        assert row_inspection(other, stale, full) is .None
+    }
+}

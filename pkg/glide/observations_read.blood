@@ -22,7 +22,8 @@ pub fn observe(source: str, selection: RowPick) -> Observations {
     let result = Observations { pick, initial: spec.pick.key.clone() }
     resolve_observations(spec, index, mut result)
     if result.errors.len() > 0 { return Observations { errors: result.errors } }
-    result.origin = .Some(row_origin(source, spec.table, result.pick, result.initial, result.words))
+    result.origin = .Some(row_origin(source, spec.table, result.pick, result.initial,
+                                    result.words, result.frames, result.notices))
     result.table = spec.table
     result
 }

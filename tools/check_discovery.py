@@ -401,6 +401,7 @@ def caption_control(client, trial, unitless):
     """An author can write the same line as the reader. Use the declaration in JSON."""
     claim = "q · 0 to 0 · >= 0. All values qualify."
     term = "  x = 1  •  line 3"
+    readings = []
     for declaration, caption, present in [("let x = 1", claim, False),
                                           ("classify q = 0 .. 0 >= h", term, True)]:
         source = unitless.replace(b"classify high = 0 .. 0 >= h", declaration.encode())
@@ -409,6 +410,7 @@ def caption_control(client, trial, unitless):
         assert reader == trial and report["caption"] == caption
         words = client.invoke("inspect", "--text", source=source)
         assert claim in words and term in words
+        readings.append(words)
         flag = reader["commands"]["inspect"]["flags"]["--compare"]
         assert available(report, flag) is present
         if present:
@@ -417,6 +419,7 @@ def caption_control(client, trial, unitless):
                                error=None if present else "unknown_classification")
         if present:
             assert result["comparison"]["nearest"] == ["1"]
+    assert readings[0] == readings[1]
 
 
 def check(client):

@@ -40,6 +40,7 @@ pub struct Scene { name: str, span: Span, target: str, amount: Quantity }
 /// A literal coordinate or one named scale applied to a named source value.
 pub struct Coord { span: Span, value: i64 = 0, scale: str = "", fact: str = "" }
 pub struct Point { x: Coord, y: Coord }
+@derive(Eq)
 pub struct Scale { domain: Interval, first: i64, last: i64 }
 pub enum Shape {
     Scale(Scale)

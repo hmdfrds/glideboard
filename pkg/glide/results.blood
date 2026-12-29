@@ -9,7 +9,7 @@ pub struct Binding {
     name: str, owner: str, original: Quantity, value: i64, temporary: bool = false
     grid: Option<Grid> = .None
 }
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct Position { x: f64, y: f64 }
 
 /// Bounds on evaluated geometry apply before any choice of renderer.
@@ -19,6 +19,7 @@ priv fn drawing_position(p: Position) -> bool {
 
 priv fn drawing_size(x: f64) -> bool { x.is_finite() && x >= 0.001 && x <= 1000000.0 }
 
+@derive(Eq)
 pub enum Geometry {
     Rect { a: Position, b: Position, fill: str }
     Line { a: Position, b: Position, ink: str, width: f64 }
