@@ -120,8 +120,13 @@ priv fn write_art_instance(mut w: std.json.Writer, source: str, c: glide.Composi
     if !art_position(mut w, "origin", item.origin) { return false }
     w.key("arguments")
     w.begin_array()
+    // A second call can supply the very same paint. Its argument cannot
+    // account for this mark, even if the spelling and colour agree.
+    let previous = item.call.end
     for arg in item.arguments {
-        if !write_art_argument(mut w, source, c, arg) { return false }
+        if arg.argument.start <= previous || arg.argument.end > item.statement.end ||
+           !write_art_argument(mut w, source, c, arg) { return false }
+        previous = arg.argument.end
     }
     w.end_array()
     for use_ref in item.uses { if use_ref.key != c.pick.key { return false } }
@@ -279,7 +284,7 @@ priv fn write_art_details(mut w: std.json.Writer, source: str, c: glide.Composit
 /// A focused result keeps the document and frame counts, so callers can
 /// distinguish a single returned item from a single-item drawing.
 priv fn art_inspection(source: str, c: glide.Composition, full: bool, frame: u64 = 0, path: str = "",
-                       query: Option<Query> = .None) -> Option<str> {
+                       query: Option<Query> = .None, paints: Vec<PaintUse> = []) -> Option<str> {
     if !c.matches_source(source) || c.frames.len() > glide.MAX_ART_FRAMES ||
        c.swatches.len() > glide.MAX_SWATCHES || c.words.len() == 0 || c.words.len() > glide.MAX_ITEMS ||
        frame > c.frames.len() || (frame == 0) != (path == "") ||
@@ -318,6 +323,8 @@ priv fn art_inspection(source: str, c: glide.Composition, full: bool, frame: u64
         w.end_object()
     }
     w.end_array()
+    let sites = paint_sites(source, c, frame, path, paints) ?? return .None
+    if sites.len() > 0 { write_paint_scope(mut w, source, frame, path, sites, paints) }
     w.end_object()
     .Some(w.finish())
 }

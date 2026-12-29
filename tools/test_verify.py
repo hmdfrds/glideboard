@@ -26,6 +26,9 @@ INDIGO = "PASS  220 commands, two seam drawings, three editions and 368 altered 
 QUESTIONS = "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.\n"
 DISCOVERY = "PASS  200 calls, three readers, literal and observed comparisons, repair and missing evidence.\n"
 FRAMES = "PASS  84 candidate calls for frame identity, fitting, readings and refusals.\n"
+PAINT = "PASS  105 calls, 32 outlines, 60 strokes, 50 with a local paint and 16 SVGs.\n"
+LAYOUTS = ("PASS  16 print layouts, 358 text boxes, 4 paint renders, "
+           "12 cover images and 2 hollow covers rejected.\n")
 EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 
 # Independent expectation. Each argument names its build entry point, so swapping
@@ -38,7 +41,7 @@ REQUIRED = {
                ("check_cli_parity", CLI), ("check_view", VIEW), ("check_board_svg", "boardsvg.main")],
     "observations": [("check_rows", CLI), ("check_rows_svg", CLI), ("check_rows_view", VIEW, CLI),
                      ("check_choices", CLI), ("check_choices_view", VIEW, CLI), ("check_rulers", CLI)],
-    "print": [("check_composition", CLI), ("check_reuse", CLI),
+    "print": [("check_composition", CLI), ("check_paint_scope", CLI), ("check_reuse", CLI),
               ("check_lessons", CLI), ("check_art_svg", CLI),
               ("check_print_view", VIEW, CLI), ("check_label_edges", VIEW, CLI), ("check_frame_edges", VIEW, CLI),
               ("check_weave", CLI), ("check_weave_view", VIEW),
@@ -94,7 +97,7 @@ class Verification(unittest.TestCase):
             known = {"check_mechanism": CRANK + LANTERN, "check_cli_parity": EXPORTS,
                      "check_rulers": RULERS, "check_atlas": ATLAS, "check_accounts": ACCOUNTS,
                      "check_questions": QUESTIONS, "check_question_view": PREVIEWS,
-                     "check_indigo": INDIGO,
+                     "check_indigo": INDIGO, "check_paint_scope": PAINT, "check_print_browser": LAYOUTS,
                      "check_discovery": DISCOVERY, "check_single_frame": FRAMES}
             text = self.reports.get(name, known.get(name, default))
         else:
@@ -232,7 +235,15 @@ class Verification(unittest.TestCase):
             ("native", "test_board_headers", UNIT.replace("OK", "OK (skipped=1)")),
             ("native", "test_verify", UNIT * 2),
             ("print", "check_lessons", ""),
+            ("print", "check_paint_scope", ""),
+            ("print", "check_paint_scope", "PASS  fixture"),
+            ("print", "check_paint_scope", PAINT.replace("105 calls", "104 calls")),
+            ("print", "check_paint_scope", PAINT * 2),
             ("print", "check_print_browser", ""),
+            ("print", "check_print_browser", "PASS  16 image decodes, inline pages and 358 text boxes."),
+            ("print", "check_print_browser", LAYOUTS.replace("12 cover", "11 cover")),
+            ("print", "check_print_browser", LAYOUTS.replace("2 hollow", "1 hollow")),
+            ("print", "check_print_browser", LAYOUTS * 2),
             ("print", "check_rows_browser", ""),
             ("print", "check_board_pictures", ""),
         ]:

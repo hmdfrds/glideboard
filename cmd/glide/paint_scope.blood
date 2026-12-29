@@ -1,0 +1,117 @@
+/// One selected drawing, in frame and paint order. A use is a mark, even
+/// when a later shape covers it. Neither spelling nor RGB identifies a site.
+namespace glidecli
+
+priv const PAINT_SCOPE: str = "all_frames_current_pick_and_sample"
+priv struct PaintUse { frame: u64, path: str, ink: glide.ArtInk }
+priv struct PaintSite { span: glide.Span, readers: Vec<u64> }
+
+/// Keep just the ordered addresses for a focused mark. The trial reader
+/// already resolved forwarding and checked every row. Do not run it again.
+priv fn paint_trace(c: glide.Composition, frame: u64, path: str) -> Vec<PaintUse> {
+    let uses: Vec<PaintUse> = []
+    if frame == 0 || frame > c.frames.len() ||
+       c.frames[frame - 1].marks.find_index(|m| m.path == path) is .None { return uses }
+    for i in 0..c.frames.len() {
+        for m in c.frames[i].marks {
+            if uses.len() == glide.MAX_ITEMS { return [] }
+            uses.push(PaintUse { frame: i + 1, path: m.path.clone(), ink: m.ink.clone() })
+        }
+    }
+    uses
+}
+
+/// Check the omitted neighbours too. An otherwise valid focused mark can
+/// have a different reader list if a sibling was removed or moved.
+priv fn paint_sites(source: str, c: glide.Composition, frame: u64, path: str,
+                    uses: Vec<PaintUse>) -> Option<Vec<PaintSite>> {
+    let sites: Vec<PaintSite> = []
+    if frame > c.frames.len() || (frame == 0) != (path == "") || uses.len() > glide.MAX_ITEMS { return .None }
+    if uses.len() == 0 {
+        if frame > 0 && (!has_occurrence(c, frame, path) ||
+                         c.frames[frame - 1].marks.find_index(|m| m.path == path) is .Some(_)) { return .None }
+        return .Some(sites)
+    }
+    let at = uses.find_index(|u| u.frame == frame && u.path == path) ?? return .None
+    let ink = uses[at].ink
+    if !trace_name(source, ink.origin, ink.name) || !trace_span(source, ink.span) ||
+       !glide.valid_name(source[ink.span.start..ink.span.end]) { return .None }
+    let written: Vec<u64> = []
+    let supplied: Vec<u64> = []
+    let n = 0u64
+    for i in 0..c.frames.len() {
+        for m in c.frames[i].marks {
+            if n >= uses.len() { return .None }
+            let u = uses[n]
+            if u.frame != i + 1 || u.path != m.path || u.ink.span != m.ink.span ||
+               u.ink.origin != m.ink.origin || u.ink.name != m.ink.name || u.ink.rgb != m.ink.rgb { return .None }
+            if u.ink.span == ink.span { written.push(n) }
+            if ink.span != ink.origin && u.ink.origin == ink.origin { supplied.push(n) }
+            n += 1
+        }
+    }
+    if n != uses.len() { return .None }
+    sites.push(PaintSite { span: ink.span, readers: written })
+    if ink.span != ink.origin { sites.push(PaintSite { span: ink.origin, readers: supplied }) }
+    .Some(sites)
+}
+
+priv fn write_paint_scope(mut w: std.json.Writer, source: str, frame: u64, path: str,
+                          sites: Vec<PaintSite>, uses: Vec<PaintUse>) {
+    w.key("paint_scope")
+    w.begin_object()
+    w.field_str("scope", PAINT_SCOPE)
+    w.field_u64("frame", frame)
+    w.field_str("path", path)
+    w.key("sites")
+    w.begin_array()
+    for i in 0..sites.len() {
+        let s = sites[i]
+        w.begin_object()
+        if sites.len() == 1 { string_list(mut w, "roles", ["token", "origin"]) }
+        else if i == 0 { string_list(mut w, "roles", ["token"]) }
+        else { string_list(mut w, "roles", ["origin"]) }
+        w.field_str("spelling", source[s.span.start..s.span.end])
+        write_span(mut w, s.span)
+        w.key("readers")
+        w.begin_array()
+        for n in s.readers {
+            w.begin_object()
+            w.field_u64("frame", uses[n].frame)
+            w.field_str("path", uses[n].path)
+            w.end_object()
+        }
+        w.end_array()
+        w.end_object()
+    }
+    w.end_array()
+    w.end_object()
+}
+
+priv fn paint_reading(source: str, sites: Vec<PaintSite>, uses: Vec<PaintUse>) -> str {
+    let out = "  Paint in this selection, including this mark\n"
+    for i in 0..sites.len() {
+        let s = sites[i]
+        let role = if sites.len() == 1 { "Direct" } else if i == 0 { "Written" } else { "Supplied" }
+        let word = source[s.span.start..s.span.end]
+        let total = s.readers.len()
+        let noun = if total == 1 { "mark" } else { "marks" }
+        out.push("    $role $word · line ${s.span.line}, byte ${s.span.column} · $total $noun")
+        let first = 0u64
+        while first < total {
+            let frame = uses[s.readers[first]].frame
+            let end = first + 1
+            while end < total && uses[s.readers[end]].frame == frame { end += 1 }
+            if first == 0 && end == total {
+                out.push(" in frame $frame")
+            } else {
+                out.push(if first == 0 { " (" } else { ", " })
+                out.push("${end - first} in frame $frame")
+                if end == total { out.push(")") }
+            }
+            first = end
+        }
+        out.push("\n")
+    }
+    out
+}

@@ -1,0 +1,161 @@
+namespace glidecli
+
+test "four readers of a stroke differ from four readers of its supplied paint" {
+    let src = art_trace_example().replace(" anchor tip =", " spot = circle (1,-2) radius 1 fill tone\n anchor tip =")
+    let c = glide.compose(src, glide.RowPick {})
+    assert c.ok()
+    let path = "tool.vane[1].edge"
+    let proof = paint_trace(c, 1, path)
+    let .Some(raw) = art_inspection(src, c, true, 1, path, .None, proof) else { assert false; return }
+    let result = std.json.Value.parse(raw)?
+    let scope = result.get("paint_scope")?
+    assert scope.get("frame")?.as_u64() == .Some(1) && scope.get("path")?.as_str() == .Some(path)
+    assert scope.get("scope")?.as_str() == .Some("all_frames_current_pick_and_sample")
+    let frames = result.get("frames")?
+    assert frames.len() == 1 && frames.at(0)?.get("marks")?.len() == 1
+    let sites = scope.get("sites")?
+    assert sites.len() == 2
+    let token = sites.at(0)?
+    let origin = sites.at(1)?
+    assert token.get("roles")?.encode() == "[\"token\"]" && token.get("spelling")?.as_str() == .Some("tone")
+    assert origin.get("roles")?.encode() == "[\"origin\"]" && origin.get("spelling")?.as_str() == .Some("blue")
+    assert token.get("span")?.get("start")?.as_u64() == .Some(src.find("tone width 2")?)
+    assert origin.get("span")?.get("start")?.as_u64() == .Some(src.find("blue) at (20,20)")?)
+    let strokes = token.get("readers")?
+    let supplied = origin.get("readers")?
+    let edges: Vec<str> = ["tool.vane[0].edge", "tool.vane[1].edge", "root.edge", "rooted.edge"]
+    let fan: Vec<str> = ["tool.vane[0].edge", "tool.vane[0].spot", "tool.vane[1].edge", "tool.vane[1].spot"]
+    assert strokes.len() == 4 && supplied.len() == 4
+    for i in 0..4u64 {
+        assert strokes.at(i)?.get("frame")?.as_u64() == .Some(i / 2 + 1)
+        assert strokes.at(i)?.get("path")?.as_str() == .Some(edges[i].clone())
+        assert supplied.at(i)?.get("frame")?.as_u64() == .Some(1)
+        assert supplied.at(i)?.get("path")?.as_str() == .Some(fan[i].clone())
+    }
+}
+
+test "a local ink parameter and the supplied ink role occupy separate sites" {
+    let src = art_trace_example().replace("tone paint", "ink paint").replace("stroke tone", "stroke ink")
+    let c = glide.compose(src, glide.RowPick {})
+    assert c.ok()
+    let proof = paint_trace(c, 2, "root.edge")
+    let .Some(raw) = art_inspection(src, c, true, 2, "root.edge", .None, proof) else { assert false; return }
+    let sites = std.json.Value.parse(raw)?.get("paint_scope")?.get("sites")?
+    assert sites.len() == 2
+    let local = sites.at(0)?
+    let role = sites.at(1)?
+    assert local.get("spelling")?.as_str() == .Some("ink") && role.get("spelling")?.as_str() == .Some("ink")
+    assert local.get("span")?.get("start")?.as_u64() == .Some(src.find("ink width 2")?)
+    assert role.get("span")?.get("start")?.as_u64() == .Some(src.find("ink) at (20,20)")?)
+    let readers = role.get("readers")?
+    assert local.get("readers")?.len() == 4 && readers.len() == 1
+    assert readers.at(0)?.get("frame")?.as_u64() == .Some(2)
+    assert readers.at(0)?.get("path")?.as_str() == .Some("root.edge")
+}
+
+test "a repeated direct colour has one site and its readers follow the current pick" {
+    let src = art_trace_example().replace("stroke tone width", "stroke blue width")
+    let c = glide.compose(src, glide.RowPick { name: "here", key: "b" })
+    let initial = glide.compose(src, glide.RowPick {})
+    assert c.ok() && initial.ok()
+    let .Some(full) = art_inspection(src, c, true) else { assert false; return }
+    assert std.json.Value.parse(full)?.get_view("paint_scope") is .None
+    let path = "root.edge"
+    let proof = paint_trace(c, 2, path)
+    let .Some(raw) = art_inspection(src, c, true, 2, path, .None, proof) else { assert false; return }
+    let sites = std.json.Value.parse(raw)?.get("paint_scope")?.get("sites")?
+    assert sites.len() == 1 && sites.at(0)?.get("roles")?.encode() == "[\"token\",\"origin\"]"
+    let readers = sites.at(0)?.get("readers")?
+    assert readers.len() == 6
+    for i in 0..4u64 {
+        assert readers.at(i)?.get("frame")?.as_u64() == .Some(1)
+        assert readers.at(i)?.get("path")?.as_str() == .Some("tool.vane[$i].edge")
+    }
+    assert readers.at(4)?.get("frame")?.as_u64() == .Some(2) && readers.at(5)?.get("frame")?.as_u64() == .Some(2)
+    assert readers.at(4)?.get("path")?.as_str() == .Some("root.edge")
+    assert readers.at(5)?.get("path")?.as_str() == .Some("rooted.edge")
+    // The focus still exists at a. Two of its readers do not.
+    let fresh = paint_trace(initial, 2, path)
+    let .Some(other) = art_inspection(src, initial, true, 2, path, .None, fresh) else { assert false; return }
+    let direct = std.json.Value.parse(other)?.get("paint_scope")?.get("sites")?.at(0)?
+    assert direct.get("readers")?.len() == 4
+    assert art_reading(src, initial, 2, path, .None, fresh) is .Some(_)
+    assert art_inspection(src, initial, true, 2, path, .None, proof) is .None
+    assert art_reading(src, initial, 2, path, .None, proof) is .None
+}
+
+test "a focused paint trace rejects shifted, reordered or misbound siblings in another frame" {
+    let src = art_trace_example().replace("root = leaf(ink)", "root = leaf(blue)")
+    let c = glide.compose(src, glide.RowPick {})
+    if !c.ok() || c.frames.len() != 2 || c.frames[1].marks.len() != 2 { assert false; return }
+    let path = "tool.vane[1].edge"
+    let proof = paint_trace(c, 1, path)
+    assert art_inspection(src, c, true, 1, path, .None, proof) is .Some(_)
+    assert art_reading(src, c, 1, path, .None, proof) is .Some(_)
+    let siblings = c.frames[1].marks
+    assert siblings[0].path == "root.edge" && siblings[1].path == "rooted.edge"
+    assert siblings[0].ink.name == "blue" && siblings[1].ink.name == "blue"
+    assert siblings[0].ink.origin != siblings[1].ink.origin
+    let bad = c.clone()
+    bad.frames[1].marks[1].ink.span.column += 1
+    assert art_inspection(src, bad, true, 1, path, .None, proof) is .None
+    assert art_reading(src, bad, 1, path, .None, proof) is .None
+    bad = c.clone()
+    bad.frames[1].marks[0] = siblings[1].clone()
+    bad.frames[1].marks[1] = siblings[0].clone()
+    assert art_inspection(src, bad, true, 1, path, .None, proof) is .None
+    assert art_reading(src, bad, 1, path, .None, proof) is .None
+    bad = c.clone()
+    bad.frames[1].marks[1].ink.origin = siblings[0].ink.origin
+    assert art_inspection(src, bad, true, 1, path, .None, proof) is .None
+    assert art_reading(src, bad, 1, path, .None, proof) is .None
+}
+
+test "the same paint in the next call cannot stand for this argument" {
+    let src = art_trace_example().replace("root = leaf(ink)", "root = leaf(blue)")
+    let c = glide.compose(src, glide.RowPick {})
+    if !c.ok() || c.frames.len() != 2 || c.frames[1].instances.len() != 2 { assert false; return }
+    let proof = paint_trace(c, 2, "root.edge")
+    assert art_reading(src, c, 2, "top") is .Some(_)
+    assert art_reading(src, c, 2, "gone") is .None
+    assert art_inspection(src, c, true, 2, "root.edge", .None, proof) is .Some(_)
+    let bad = c.clone()
+    bad.frames[1].instances[0].arguments = c.frames[1].instances[1].arguments.clone()
+    assert art_inspection(src, bad, true, 2, "root.edge", .None, proof) is .None
+}
+
+test "two identical words in one call must still have two argument positions" {
+    let src = "glide trial 1\npart pair(a paint,b paint) {\n"
+    src.push(" west = circle (3,5) radius 1 fill a\n east = circle (7,5) radius 1 fill b\n}\n")
+    src.push("frame 10 10 fill paper {\n both = pair(teal,teal)\n}\nsay \"Pair.\"")
+    let c = glide.compose(src, glide.RowPick {})
+    if !c.ok() || c.frames[0].instances.len() != 1 { assert false; return }
+    let proof = paint_trace(c, 1, "both.west")
+    let .Some(raw) = art_inspection(src, c, true, 1, "both.west", .None, proof) else { assert false; return }
+    let site = std.json.Value.parse(raw)?.get("paint_scope")?.get("sites")?.at(1)?
+    assert site.get("readers")?.len() == 1
+    assert site.get("span")?.get("start")?.as_u64() == .Some(src.find("teal,teal")?)
+    let args = c.frames[0].instances[0].arguments
+    if args.len() != 2 { assert false; return }
+    // Keep the first parameter name but substitute all of the second word's evidence.
+    let bad = c.clone()
+    bad.frames[0].instances[0].arguments[0].argument = args[1].argument
+    bad.frames[0].instances[0].arguments[0].origin = args[1].origin
+    bad.frames[0].instances[0].arguments[0].value = args[1].value.clone()
+    assert art_inspection(src, bad, true, 1, "both.west", .None, proof) is .None
+}
+
+test "an identical paint argument in the unchosen arm stays outside this call" {
+    let src = "glide trial 1\ndrive x = 1 in 0..1 step 1\ntest on = x == 1\n"
+    src.push("part lamp(tone paint) {\n dot = circle (5,5) radius 2 fill tone\n}\n")
+    src.push("frame 10 10 fill paper {\n bulb = if on then lamp(teal) else lamp(teal)\n}\nsay \"Light.\"")
+    let c = glide.compose(src, glide.RowPick {})
+    let other = glide.compose(src.replace("x = 1 in", "x = 0 in"), glide.RowPick {})
+    if !c.ok() || !other.ok() || c.frames[0].instances.len() != 1 ||
+       other.frames[0].instances.len() != 1 { assert false; return }
+    let proof = paint_trace(c, 1, "bulb.dot")
+    assert art_inspection(src, c, true, 1, "bulb.dot", .None, proof) is .Some(_)
+    let bad = c.clone()
+    bad.frames[0].instances[0].arguments = other.frames[0].instances[0].arguments.clone()
+    assert art_inspection(src, bad, true, 1, "bulb.dot", .None, proof) is .None
+}

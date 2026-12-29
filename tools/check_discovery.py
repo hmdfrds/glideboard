@@ -101,19 +101,25 @@ class Client:
         self.readers = [read(self.spec, path) for path in self.spec["reader_pointers"]]
         assert len(self.readers) == len({r["schema"] for r in self.readers}) == 3
 
-    def invoke(self, verb, *args, source=None, error=None):
+    def exchange(self, verb, *args, source=None):
+        """Use one transport for JSON, human readings and the original SVG bytes."""
         cmd = [self.cli, verb]
         if source is not None:
             cmd.extend([self.spec["stdin"], *args])
         p = subprocess.run(cmd, input=source or b"", cwd=self.folder, capture_output=True, timeout=30)
         self.calls += 1
         assert not list(self.folder.iterdir()), "unexpected file"
+        return p
+
+    def invoke(self, verb, *args, source=None, error=None):
+        p = self.exchange(verb, *args, source=source)
         if error:
             assert not p.stdout and p.returncode == 1, (args, p.stderr[:240])
             out = json.loads(p.stderr)
             assert out["ok"] is False and out["diagnostics"]
             assert out["diagnostics"][0]["code"] == error, out
-            assert not {"nearest", "frames", "comparison", "sample", "classification", "pick", "rows"}.intersection(out)
+            assert not {"nearest", "frames", "comparison", "sample", "classification", "pick", "rows",
+                        "paint_scope"}.intersection(out)
             return out
         assert p.returncode == 0 and not p.stderr, (args, p.stderr[:240])
         if "--text" in args:

@@ -12,7 +12,7 @@ priv fn has_occurrence(c: glide.Composition, frame: u64, path: str) -> bool {
 }
 
 priv fn art_reading(source: str, c: glide.Composition, frame: u64, path: str,
-                    query: Option<Query> = .None) -> Option<str> {
+                    query: Option<Query> = .None, paints: Vec<PaintUse> = []) -> Option<str> {
     if !c.matches_source(source) { return .None }
     let out = "Composition  •  ${c.frames.len()} frames\n"
     if c.pick.name != "" {
@@ -72,6 +72,8 @@ priv fn art_reading(source: str, c: glide.Composition, frame: u64, path: str,
             out.push("  ${mark.path}  ${mark.ink.name}$painted  •  line ${mark.span.line}\n")
         }
     }
+    let sites = paint_sites(source, c, frame, path, paints) ?? return .None
+    if sites.len() > 0 { out.push(paint_reading(source, sites, paints)) }
     .Some(out)
 }
 
@@ -90,6 +92,9 @@ priv fn run_art(cmd: Request, bytes: [u8]) -> u8 needs { std.sys.Env, std.sys.St
     let source = try { std.text.from_utf8_slice(bytes)? } catch {
         std.Malformed { .. } => return fault("invalid_utf8", "Use UTF-8.", false, 1, TRIAL_SCHEMA)
     }
+    // A focused reading can refer to other frames. Take the ordered paint
+    // addresses here, while this is still the original, unfiltered result.
+    let paints = paint_trace(c, cmd.frame, cmd.focus)
     let query: Option<Query> = .None
     if cmd.compare != "" {
         let request = glide.Question { name: cmd.compare.clone(), goal: cmd.goal, generation: 1,
@@ -112,8 +117,8 @@ priv fn run_art(cmd: Request, bytes: [u8]) -> u8 needs { std.sys.Env, std.sys.St
         }
         return emit(svg, false, TRIAL_SCHEMA)
     }
-    let output = if cmd.text { art_reading(source, c, cmd.frame, cmd.focus, query) }
-        else { art_inspection(source, c, cmd.verb == "inspect", cmd.frame, cmd.focus, query) }
+    let output = if cmd.text { art_reading(source, c, cmd.frame, cmd.focus, query, paints) }
+        else { art_inspection(source, c, cmd.verb == "inspect", cmd.frame, cmd.focus, query, paints) }
     let .Some(report) = output else {
         return fault("invalid_output", "Check the source and the selected occurrence.", cmd.text, 1, TRIAL_SCHEMA)
     }

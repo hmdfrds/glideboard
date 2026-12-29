@@ -50,7 +50,7 @@ GROUPS = {
                "check_cli_parity": CLI, "check_view": VIEW, "check_board_svg": ("boardsvg",)},
     "observations": {"check_rows": CLI, "check_rows_svg": CLI, "check_rows_view": BOTH,
                      "check_choices": CLI, "check_choices_view": BOTH, "check_rulers": CLI},
-    "print": {"check_composition": CLI, "check_reuse": CLI,
+    "print": {"check_composition": CLI, "check_paint_scope": CLI, "check_reuse": CLI,
               "check_lessons": CLI, "check_art_svg": CLI,
               "check_print_view": BOTH, "check_label_edges": BOTH, "check_frame_edges": BOTH,
               "check_weave": CLI, "check_weave_view": VIEW,
@@ -85,6 +85,9 @@ EXACT_REPORTS = {
     "check_cli_parity": "PASS  Three CLI exports matched and the changed lock was rejected.",
     "check_single_frame": "PASS  84 candidate calls for frame identity, fitting, readings and refusals.",
     "check_rulers": "PASS  Journey scales, keyed readings, paint origins, contrast and print legends.",
+    "check_paint_scope": "PASS  105 calls, 32 outlines, 60 strokes, 50 with a local paint and 16 SVGs.",
+    "check_print_browser": "PASS  16 print layouts, 358 text boxes, 4 paint renders, "
+                           "12 cover images and 2 hollow covers rejected.",
     "check_atlas": "PASS  Five atlas edits, both themes, source traces and wrong answers.",
     "check_accounts": "PASS  340 commands, two accounts, 184 altered prints and the borrowed sky.",
     "check_question_view": "PASS  59 commands, startup previews, printed scale, missing and incomplete questions.",

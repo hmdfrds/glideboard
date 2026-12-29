@@ -71,6 +71,8 @@ Read the pointer names below from the chosen flag in `commands`. Bind each selec
 | `--at FRAME PATH` | Use `frames_from` and `frame_field`. Choose a `path_field` from an entry in `path_collections`. Frame numbers start at 1 and repeat indices at 0. |
 | `--frame NUMBER WIDTH HEIGHT` | [Export one drawing](single-frame.md). Count drawings from 1 and check both side limits. Omit `--width` and `--compare`. |
 
+For a mark, follow the `--at` flag’s `paint_scope` descriptor to [find other marks that share its paint](paint-scope.md).
+
 Before a comparison, count the candidates in `sample.steps`, including the two ends. Check `max_candidates`. Multiply the count by the source byte length for `max_comparison_bytes` and separately by the number of rows, at least one, for `max_comparison_rows`. Read all equally near answers in order. In the [kite](compare-settings.md), `--pick view park --sample ribbon 42 --compare coverage none` gives 46 m. Change the goal to `change` and both 38 and 46 m are four steps away.
 
 A drive alone, as in the [crank](inspect-models.md), permits sampling. A comparison requires a declared question. An `off_grid` diagnostic can point at the author’s domain. Correct the argument and keep the source intact. Spans are zero-based, half-open UTF-8 byte ranges in the revision that produced the report.
