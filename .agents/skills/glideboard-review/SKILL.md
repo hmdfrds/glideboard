@@ -13,7 +13,7 @@ Before branch creation, follow [the issue workflow](../../../CONTRIBUTING.md#pic
 
 Identify the owner, issue branch, base and head, changed files and the user-visible failure. Check the live PR, worktrees, outstanding requests and current queue owner. If an earlier run stopped, establish the last completed step before resuming. Preserve dirty files and unique evidence.
 
-If assigned one part, work only on that part. Return the findings and stop. For implementation, the lead dispatches [the project team](../../../docs/review.md#divide-the-work) from the same session. Review-only tasks use the requested reviewers. Keep file owners separate and name the integration point. Send each contributor the scope, input revision, permitted paths, expected result, counterexample and stop condition. The lead controls Git, GitHub and the sole compiler queue.
+If assigned one part, work only on that part. Return the findings and stop. For implementation, the lead arranges the three reviews and [any other parts worth a helper](../../../docs/review.md#divide-the-work) from the same session. Review-only tasks use the requested reviewers. Keep file owners separate and name the integration point. Send each contributor the scope, input revision, permitted paths, expected result, counterexample and stop condition. The lead controls Git, GitHub and the sole compiler queue.
 
 ## Run an independent review
 
