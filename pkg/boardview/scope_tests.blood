@@ -157,6 +157,8 @@ priv fn typed_behind(name: str, steps: Vec<(str, str)>) needs { std.test.Asserts
 test "each step stays while somebody types behind a quotation mark, deletes it and takes that back" {
     typed_behind("6\" Pot", [("s", "6\" Pots"), (" ", "6\" Pots "), ("\"", "6\" Pots \"")])
     typed_behind("Tom's", [(" ", "Tom's "), ("\"", "Tom's \""), ("s", "Tom's \"s")])
+    // Words that begin with a mark, from the first letter on.
+    typed_behind("\"\"", [("\"", "\""), ("B", "\"B"), ("\"", "\"B\"")])
     let d = room("a: 6\" Pot")
     d.into_name()
     for seen in ["6\" Po", "6\" P", "6\" ", "6\"", "6"] {
@@ -226,12 +228,17 @@ test "another package finds the same card among ids that no reader writes" {
 test "undo and redo bring a quotation mark back as it was typed" {
     let d = room("a: 6\" Pot\nb: Bud")
     d.into_name()
-    // From the end through `6\" ` and the mark itself, and back again.
-    for _ in 0..5 { d.key(.Backspace) }
-    std.test.assert_eq_str("gone", each(d.s.s, "label"), "6")
-    let seen: Vec<str> = []
-    for _ in 0..5 { d.history(false); seen.push(each(d.s.s, "label")) }
-    assert seen[4] == "6\" Pot" && !seen.any(|x| x.contains("'"))
+    // The field takes changes that come within 750 ms for one step of its history (Blood 0.0.25, pkg/ui/field/field.blood:70). So each one waits longer.
+    let less = ["6\" Po", "6\" P", "6\" ", "6\"", "6"]
+    for seen in less { d.key(.Backspace); std.test.assert_eq_str("less", each(d.s.s, "label"), seen); d.wait(800) }
+    for seen in ["6\"", "6\" ", "6\" P", "6\" Po", "6\" Pot"] { d.history(false); std.test.assert_eq_str("undo", each(d.s.s, "label"), seen) }
+    for seen in less { d.history(true); std.test.assert_eq_str("redo", each(d.s.s, "label"), seen) }
+    // A mark that was typed goes and comes back as well.
+    d.wait(800)
+    d.types("\"")
+    std.test.assert_eq_str("typed", each(d.s.s, "label"), "6\"")
+    d.history(false)
+    std.test.assert_eq_str("typed, undo", each(d.s.s, "label"), "6")
     d.history(true)
-    assert !each(d.s.s, "label").contains("'")
+    std.test.assert_eq_str("typed, redo", each(d.s.s, "label"), "6\"")
 }

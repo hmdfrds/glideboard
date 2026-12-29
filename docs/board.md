@@ -172,7 +172,7 @@ Card `a` says `5"; 6"; 7"`. The editor writes this form by itself when plain wor
 - The first closing bars end the words, and no more of them may follow in the line. A `;`, `}` or remark may.
 - A block that names `glideboard` as the label of a card in another form, such as `|glideboard Bud|`, gives no words and is reported.
 
-**Decision ([#163](https://github.com/hmdfrds/glideboard/issues/163)).** D2 has `\"` inside of quotation marks for this. Here a `\` has always been a letter, so boards hold `"C:\"` and `"6\" Pot; b: Bud"`, and no reader can tell which of the two their writers meant. Reading `\"` as D2 does would change such boards without a word. A flag of the host or a mark at the top of the file would give the same bytes two meanings, or lose them when a part is copied. The language of a block says it for this one value. D2 takes any language.
+**Decision ([#163](https://github.com/hmdfrds/glideboard/issues/163)).** D2 has `\"` inside of quotation marks for this. Here a `\` has always been a letter, so boards hold `"C:\"` and `"6\" Pot; b: Bud"`, and no reader can tell which of the two their writers meant. Reading `\"` as D2 does would change such boards without a word. A flag of the host or a mark at the top of the file would give the same bytes two meanings, or lose them when a part is copied. The language of a block says it for this one value. D2 takes any language, but it draws such words as code.
 
 An older release of `board`, v0.1.2 too, shows a label in this form as an empty one, and its text stays. So take the new release in every program that shows or edits the same boards before a person types such words.
 
@@ -186,7 +186,9 @@ An older release of `board`, v0.1.2 too, shows a label in this form as an empty 
 | `[spare]`, `@shed`, `suspend` | As typed | A list, an import, a keyword |
 | `${size}` | `"${size}"` | A variable, between bars too |
 
-White space at the ends that is not of ASCII is lost there as well. It was so before, and is a matter of [#190](https://github.com/hmdfrds/glideboard/issues/190). For a board that D2 has to read, choose other words, or write these between bars by hand. That does not help for `${…}` and for white space at the ends.
+White space at the ends that is not of ASCII is lost there as well. A `\` can also reach further than its own label. In `a: Shelf\; b.label: Bud` D2 has one card, whose words go on behind the `;`, and a new line that an edit puts below a line with a `\` at its end belongs to that line. So there an edit of `b` changes the words of `a` for D2. It was so before, and is a matter of [#190](https://github.com/hmdfrds/glideboard/issues/190). For a board that D2 has to read, choose other words.
+
+**Between bars D2 keeps the words and changes the look.** A block with a language is code for D2 0.12.0 (`d2compiler/compile.go:2962`, `d2renderers/d2svg/d2svg.go:2069`). So it draws the words as code, and a card without a `shape` of its own becomes a code box. With `a.shape: rectangle` the card keeps its box, and the words are still drawn as code. This editor writes bars only for words that need them, and that can also be one step on the way: `6" ` while somebody types `6" Pot`. The next step writes plain words again. Bars that a person writes, or an accepted [offer](#a-line-that-can-be-read-in-two-ways), stay. This was read in the source of D2 and not drawn with it.
 
 **Before you take this release**, look for boards that hold this form already. Until now their cards had no words there. Now they have, and a search can find them:
 
@@ -194,21 +196,23 @@ White space at the ends that is not of ASCII is lost there as well. It was so be
 BAR='(\||\\u007[cC]|\\u\{0*7[cC]\}|\\x7[cC]|&#(124|[xX]7[cC]);|&(vert|verbar|VerticalLine);|%7[cC])'
 GAP='([[:space:]]|\\[tfr]|\\u00(09|20)|%(09|20))*'
 END='([[:space:]]|\\|\||&|%|["'"'"'`]|$)'
-git grep -InE "$BAR${GAP}glideboard$END"
+git grep -InE "$BAR${GAP}glideboard$END" -- ':/'
 ```
 
-No line means that no tracked file of this repository changes. For each line, decide whether the card shall show these words. If not, give the block another language. Where a program writes boards, look for a language that is put in at run time too:
+No line means that no tracked file of this repository holds this form. For each line, decide whether the card shall show these words. If not, give the block another language. Where a program writes boards, look for a language that is put in at run time too:
 
 ```sh
-git grep -InE "[\"'\`]glideboard([[:space:]\"'\`]|\\\\)"
-git grep -InE "$BAR(\\\$|\{|%[sv]|[\"'\`][[:space:]]*[+.,&])"
+git grep -InE "[\"'\`]glideboard([[:space:]\"'\`]|\\\\)" -- ':/'
+git grep -InE "$BAR(\\\$|\{|%[sv]|[\"'\`][[:space:]]*[+.,&])" -- ':/'
 ```
 
 The last one also finds ordinary text with a bar in it, so read its lines. No search sees a language that comes from a setting or a database, untracked files or boards elsewhere. For such boards compare the words of every card in the old and in the new release.
 
+These searches do not find a second change: a line that [can be read in two ways](#a-line-that-can-be-read-in-two-ways) is reported now, and `boardsvg` gives no picture of a board with a report. So read each board with both releases and compare `board.read(text).bad`.
+
 ## A line that can be read in two ways
 
-`a.label: 6" Pot; b: Bud` is one card for this reader, which counts every `"` of the line, and two cards for D2. A person can mean either. So the reading stays what it was, and the line is reported: "a quotation mark leaves open where these words end". This holds when words with a `"`, or words that begin with a `'`, hide a `;`, `{` or `}`, when a string of D2 ends in another place, or when `\"` stands in one, as in `"6\" Pot"`. A `"` that hides nothing is a letter: `6" Pot` is not reported. Neither is a name without words, as `6" a; b`, which is one card here and two in D2 ([#179](https://github.com/hmdfrds/glideboard/issues/179)).
+`a.label: 6" Pot; b: Bud` is one card for this reader, which counts every `"` of the line, and two cards for D2. A person can mean either. So the reading stays what it was, and the line is reported: "a quotation mark leaves open where these words end". This holds when words with a `"`, or words that begin with a `'`, hide a `;`, `{` or `}`, when a string of D2 ends in another place, or when `\"` stands in one, as in `"6\" Pot"`. Only what stands before a remark counts, for D2 reads nothing behind it: `a: Oak # was "Elm; Ash"` is not reported. When this reader cannot be sure of the remark, the line is reported all the same: behind a `\` or a `$`, a block, an array or an import, a string without an end or with other words behind it, as in `"6" x`, a mark or a bar in the middle of a name, as in `Tom's: Oak`, a `#;` where a value begins, and in a line with a web address, unless white space follows the `#`. It looks at one line only. So a `#` in a string that goes on from the line above, behind a `\` at its end, can pass for a remark. A `"` that hides nothing is a letter: `6" Pot` is not reported. Neither is a name without words, as `6" a; b`, which is one card here and two in D2 ([#179](https://github.com/hmdfrds/glideboard/issues/179)).
 
 No edit and no Tidy changes such a line. An edit adds a line behind it, and the next edit changes that one. To end the report, write the words between bars or put the second statement on a line of its own.
 
@@ -220,7 +224,7 @@ pipe.label: |glideboard 6" Pot; long |; can
 
 It saves nothing. The same signs can also be two cards that an earlier version of the editor wrote, as in `a.label: "6\" Pot; b.label: Bud"`. So show a person the original, the difference and a preview. Compare the text again before you save it, and keep the old one for undo. Labels that stand inside of the words today go with the offer, here that of `b`. Nothing else changes: no place, colour, arrow or other card. The one card that goes is there only because this reader cut the line inside of the words, here `long"; can`. There is no offer when another setting stands inside of the words, when what follows them would change another card, when a bracket would move, for a `\` before another sign, for a variable `${…}`, for a statement that is no label of a card, and in a remark of D2. `None` means that there is no safe automatic offer, not that D2 cannot read the line. Keep the original, show the report of the line, and let the person edit it by hand. A reason as a typed value is a matter of [#97](https://github.com/hmdfrds/glideboard/issues/97).
 
-**What stands behind a remark of D2** is protected in the same way, but not reported. In `a: Oak # keep; b.label: Bud` this reader sees `b`, and for D2 all of it from the `#` on is a remark. The board reads as it did ([#180](https://github.com/hmdfrds/glideboard/issues/180)). An edit of `b` adds `b.label: …` below, and words between bars do not count there. A line with a `#` in words between apostrophes, as `a: 'x # y'; b: Bud`, is left alone too, though D2 has no remark there. The new line below says the value, and the old one stays byte for byte. The same holds behind a web address with a `#`, as in `a.link: https://x.example/y#z; b: Bud`. In the link of a card that `#` is a letter for D2, but below `vars` or in `classes` it begins a remark, and which of them is open can hang on every line above. So write such an address between quotation marks, or in a line of its own, and what stands beside it can be changed in its place.
+**What stands behind a remark of D2** is protected in the same way, but not reported. In `a: Oak # keep; b.label: Bud` this reader sees `b`, and for D2 all of it from the `#` on is a remark. The board reads as it did ([#180](https://github.com/hmdfrds/glideboard/issues/180)). An edit of `b` adds `b.label: …` below, and words between bars do not count there. A line with a `#` in words between apostrophes, as `a: 'x # y'; b: Bud`, is left alone too, though D2 has no remark there. The new line below says the value, and the old one stays byte for byte. The same holds behind a web address with a `#`, as in `a.link: https://x.example/y#z; b: Bud`. In the link of a card that `#` is a letter for D2, but below `vars` or in `classes` it begins a remark, and which of them is open can hang on every line above. So write such an address between quotation marks, or in a line of its own, and what stands beside it can be changed in its place. Where D2 cuts the line in another way than this reader, all this holds only when the remark [is sure](#a-line-that-can-be-read-in-two-ways). In `x.'p; '#'; b.left: 5` D2 has one name and a remark, and a change of `b` is still written into it ([#180](https://github.com/hmdfrds/glideboard/issues/180)).
 
 The scene of such a line can end on it, as in `later: { a: Oak # keep }` or `later: { a.link: https://x.example/y#z; a: Oak }`. Then no place is left for a new line, and the edit is refused.
 
@@ -407,7 +411,7 @@ A change of a value keeps every remark. Tidy takes a line away when it is nothin
 
 `board.placed` says whether Tidy would change a text. It reads the text several times, so ask once for each new text. `boardview` does that in `State.of`, `State.both` and `State.take`. So a host must not put a text into the fields of `State` itself.
 
-`board.applied` writes every label without a line break exactly, or refuses it for some [names with a quotation mark](#names-in-quotation-marks): `6" Pot` as it is, and `6"; c` between bars. In v0.1.2 a `"` became `'`, and until [#163](https://github.com/hmdfrds/glideboard/issues/163) the name field turned a typed `"` into `'` too. Now each letter stays as it is typed, on every step to the whole name, and undo brings a deleted `"` back.
+`board.applied` writes every label without a line break exactly, or [refuses it](#which-scene-an-edit-changes): `6" Pot` as it is, and `6"; c` between bars. In v0.1.2 a `"` became `'`, and until [#163](https://github.com/hmdfrds/glideboard/issues/163) the name field turned a typed `"` into `'` too. Now each letter stays as it is typed, on every step to the whole name, and undo brings a deleted `"` back.
 
 **When no try works**, `edited` returns the text as it was and `applied` returns `.None`. This holds for all edits of one call together, so pulling a card never writes only one side of its place. `State.on` gives no `Write` then, and the large view says in a line under its bar "Not changed. Edit the text of the board." It names the card as far as there is room. It goes with the next change that can be written, with another scene or text, and when you press Escape or close the view. A click on another card does not end it. `State.refused` holds it for a host that draws its own. `State.on` gives no `Write` either when the text says so already, and then nothing is said. So after a save that failed, call `s.take` with the text of the file. Then the same action gives a `Write` again. These are refused:
 
@@ -436,7 +440,7 @@ A change of a value keeps every remark. Tidy takes a line away when it is nothin
 | `a.left: null` beside `a.left -> b` | Takes the card `left` in `a` away | Changes nothing. Write `a."left": null`. The same holds for `top`, `label`, `icon`, `shape` and `link`. |
 | `a.style: Blue` | The id `a.style` | The id `a."style"` |
 | `a.label: \|glideboard Bud \|` | A card without words | The words Bud, and a search finds them |
-| `19" rack: Rack { a }`, `a.label: 6" Pot; b: Bud` | One card. Nothing is reported. | The same card, and the line is reported. `boardsvg` gives no picture of such a board. |
+| `19" rack: Rack { a }`, `a.label: 6" Pot; b: Bud`, `a: "6\" Pot"`, `a: 'Oak; Elm'` | Nothing is reported | The same cards, and the line [is reported](#a-line-that-can-be-read-in-two-ways). `boardsvg` gives no picture of such a board. |
 | `"title": Shed`, `"scenarios": { … }` outside of every card | The title, scenes | Cards |
 | `a: { style: { "fill": red } }`, `a -> b: { "label": x }` | A colour, the words of the arrow | Reported. D2 refuses both. |
 | `style . x: int` in a table | A column | A style, and no column. Write `"style . x"`. |

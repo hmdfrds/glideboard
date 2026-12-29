@@ -68,6 +68,7 @@ priv fn spellings(key: str, value: str) -> Vec<(str, bool)> {
 /// Whether the new statements are all the old ones in their order, and beside them only the one that sets this value. The board alone does not show it.
 /// The bars of a new block at the end of a line can end a block that begins further left in it: `vars: |md x |; a.label: |glideboard 6"; |` is one
 /// statement. When another line says these words already, the board is the wanted one, and what stood in this line is lost (#163).
+/// In every case that we know the number of statements tells it already. Each one is compared all the same, for a lost one would not be seen on the board.
 /// `nth`: the number of the one that was written over. Test: "a new block does not swallow what stands before it in its line".
 priv fn only_one(was: Vec<Part>, now: Vec<Part>, nth: Option<u64>, id: str, key: str) -> bool {
     let left = [was[k].clone() for k in 0..was.len() if nth != .Some(k)]
@@ -269,8 +270,8 @@ priv fn tidy(text: str) -> Option<str> {
         // `left` in the card's own brackets names no card.
         let .Some((card, _)) = setting(all[k].head) else { continue }
         if !alone(all, all[k]) { continue }
-        // Behind it may be a remark.
-        if other_in_d2(all[k].head) || !ends_after(line, all[k].at) { continue }
+        // Behind it may be a remark, or for D2 it is a part of one.
+        if all[k].hidden || other_in_d2(all[k].head) || !ends_after(line, all[k].at) { continue }
         if made.contains(all[k].line) && !stands(card) { continue }
         gone.push(k)
     }

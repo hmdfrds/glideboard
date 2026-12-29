@@ -540,18 +540,28 @@ fn parts(text: str, mut bad: Vec<(u64, str)>) -> Vec<Part> {
         all.push(Part { head: trimmed(words[0..words.len - 1].clone()), value: "", opens: false, closes: false, line, last, from: begin, at: lines[line].len, block: unindented(block), tongue, words: words_of, to, barred: true })
         if row < lines.len() { from = behind(lines[row], row, from, mut all, mut bad) }
     }
-    hide(mut all)
+    hide(mut all, lines)
     all
 }
 
 /// Marks each statement and bracket that stands behind a remark of D2 in its line, as `b.label: Bud` in `a: Oak # keep; b.label: Bud`, and each one whose
 /// own name begins a remark, as `C#.label: Bud`. This reader goes on there, as before, and for D2 it is all remark. So an edit there would write over a part of the remark, and words there cannot choose our language
 /// (#163, #180). Nothing is reported: the board reads as it always did. Tests: "a line with something behind a remark …".
-priv fn hide(mut all: Vec<Part>) {
+/// The statements are those of this reader, and D2 can cut the line in another way: `'p; '#'; b.left: 5` is one name and a remark. So `sure_remark` is asked
+/// too, and a line in which this reader has a statement that reaches behind that remark is protected. One that ends before it is not, also where D2 has it
+/// inside of a name, as in `'p; b.label: x; q': Oak # 6" y`: that name is cut here with and without a remark (#180).
+priv fn hide(mut all: Vec<Part>, lines: Vec<str>) {
     let row: Option<u64> = .None
+    // The line that was looked at last, and where its sure remark begins.
+    let last: Option<u64> = .None
+    let sure: Option<u64> = .None
     for k in 0..all.len() {
-        if row == .Some(all[k].line) || remark_in(all[k].head) is .Some(_) { all[k].hidden = true; all[k].words = .None }
-        if all[k].begins_remark() { row = .Some(all[k].line) }
+        if last != .Some(all[k].line) { last = .Some(all[k].line); sure = sure_remark(lines[all[k].line]) }
+        let begins = all[k].begins_remark()
+        // D2 has a remark in this statement or before it, and the statement itself shows none.
+        let other = if sure is .Some(at) { all[k].at > at && !begins } else { false }
+        if row == .Some(all[k].line) || other || remark_in(all[k].head) is .Some(_) { all[k].hidden = true; all[k].words = .None }
+        if begins { row = .Some(all[k].line) }
     }
 }
 
@@ -669,6 +679,8 @@ fn cut(l: str, line: u64, begin: u64, mut all: Vec<Part>) -> Option<(u64, u64)> 
     // Whether this statement has its `:`, and whether only white stands behind that, or behind its beginning.
     let named = false
     let bare = true
+    // Behind a sure remark nothing can be cut in two ways, for D2 reads no more of the line. Looked for in the whole line, for it can stand before a block.
+    let sure = sure_remark(l) ?? l.len
     for at in begin..l.len + 1 {
         let c: u8 = if at < l.len { b[at] } else { ';' }
         if c == '"' && at < l.len { quoted = !quoted; bare = false }
@@ -686,7 +698,8 @@ fn cut(l: str, line: u64, begin: u64, mut all: Vec<Part>) -> Option<(u64, u64)> 
             let (colon, _) = outside(words, [":"]) ?? (words.len, "")
             let value = if colon < words.len { words[colon + 1..words.len].trim().clone() } else { "" }
             // The value ends where the words of the statement end, so that is where it is counted from.
-            let doubt = in_doubt(l, from + l[from..at].trim_end().len - value.len, value)
+            let start = from + l[from..at].trim_end().len - value.len
+            let doubt = start < sure && in_doubt(l, start, l[start..std.num.min(start + value.len, sure)].trim_end())
             all.push(Part { head: trimmed(words[0..colon].clone()), value: unquoted(value), opens: c == '{', closes: false, line, last: line, from, at, block: [], tongue: "", quoted: unquoted(value) != value, to: at, doubt })
         }
         if c == '}' { all.push(Part { head: "", value: "", opens: false, closes: true, line, last: line, from: at, at, block: [], tongue: "" }) }
@@ -701,7 +714,8 @@ fn cut(l: str, line: u64, begin: u64, mut all: Vec<Part>) -> Option<(u64, u64)> 
 /// Whether nobody can tell where these words end, because of a quotation mark: `cut` counts each one of the line, a person can mean inches, and D2 knows
 /// `\\"`. So in `a.label: 6" Pot; b: Bud` there is one card here, and D2 has two. True when the words hide a `;`, `{` or `}`, or when a string of D2 that
 /// begins them ends behind them or holds a mark. Such a line is read as before, but reported, and no edit and no Tidy touches it (#163).
-/// `from`: where the words begin in the line. Tests: "a line whose words may end somewhere else …".
+/// `value`: the words up to a sure remark, for a mark in a remark hides nothing from D2. `from`: where they begin in the line.
+/// Tests: "a line whose words may end somewhere else …".
 priv fn in_doubt(l: str, from: u64, value: str) -> bool {
     // Without a mark in them only one in the name can hide a sign, as in `19" rack: Rack { a }`. Most words have neither, and this is asked for each statement.
     if !value.contains("\"") && !value.starts_with("'") { return hides(value) }
@@ -715,6 +729,46 @@ priv fn in_doubt(l: str, from: u64, value: str) -> bool {
     let inner = unquoted(value)
     if inner != value && !inner.contains("\"") { return false }
     hides(rest)
+}
+
+/// Where D2 surely begins its remark in this line, as before `was` in `a: Oak # was "Elm; Ash"`. It reads the line from the left as D2 does and asks nothing
+/// of `cut`, which can see other statements: for D2 `'no. #1: x'` is one name (v0.12.0, d2parser/parse.go:1244-1271, 1376-1405, 1906-1926). None also when a
+/// remark is only likely: then the line is reported rather once too often. `remarked` asks the other way round, whether there may be one, for there the careful
+/// answer is yes. It knows only this line, not a string or an array that began above (#180). Test: "a line whose words may end somewhere else is reported …".
+priv fn sure_remark(l: str) -> Option<u64> {
+    // Asked for each line, and most have none.
+    if !l.contains("#") { return .None }
+    let b: [u8] = l
+    // In the link of a card the first `#` of a web address is a letter, unless white space follows. Which box is open is not known here.
+    let web = l.contains("://")
+    // Whether a name or a value begins here, and whether the `:` of this statement stands further left.
+    let fresh = true
+    let named = false
+    // Where the last string ends.
+    let past = 0u64
+    for (at, sign) in l.char_indices() {
+        if at < past || std.text.is_whitespace(sign) { continue }
+        let c = b[at]
+        // A block, an array and an import have rules of their own. And inside of a name a string can begin too, behind a dot or an arrow.
+        if fresh && (c == '|' || c == '[' || c == '@') || !fresh && !named && (c == '"' || c == '\'' || c == '|') { return .None }
+        // Where a value begins, a `#` with a letter behind it is a letter too, as in `#ff0000`.
+        if c == '#' && (white_at(l, at + 1) || !fresh && !web) {
+            // Behind a `\` or in a variable every sign so far can have been something else. D2 takes `$ {` for a variable too (2008-2016).
+            return if l[0..at].contains("\\") || l[0..at].contains("$") { .None } else { .Some(at) }
+        }
+        if fresh && (c == '"' || c == '\'') {
+            past = closed(l, at) ?? return .None
+            // Behind a string D2 refuses other words, so nobody knows what the rest is. An arrow may stand there, and that line is only reported too often.
+            let next = filled(l, past)
+            if next < l.len && !parts_here(b[next]) && b[next] != ':' && b[next] != '.' { return .None }
+            fresh = false
+            continue
+        }
+        let colon = c == ':' && !named
+        fresh = colon || c == ';' || c == '{' || c == '}'
+        if fresh { named = colon }
+    }
+    .None
 }
 
 priv fn hides(words: str) -> bool { words.contains(";") || words.contains("{") || words.contains("}") }

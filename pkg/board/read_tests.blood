@@ -461,7 +461,17 @@ test "a line whose words may end somewhere else is reported, and read as before"
         // A doubled apostrophe is a letter for D2, so its string goes on behind the `;`. And D2 refuses words behind a string, so nobody knows what the `;` is.
         ("a.label: 'it''s; x'; b", "a='it''s / x'=x' / b=b"), ("a.label: \"6;\" x\"", "a=6;\" x"),
         // The mark stands in the name and hides a sign of the words.
-        ("19\" rack.label: Rack; b: Bud", "19\" rack=Rack; b: Bud"), ("a.label: 6\" Pot {\nb", "a=6\" Pot { / b=b")
+        ("19\" rack.label: Rack; b: Bud", "19\" rack=Rack; b: Bud"), ("a.label: 6\" Pot {\nb", "a=6\" Pot { / b=b"), ("6\" p: 'x; y", "6\" p='x; y"),
+        // Before a remark it is as open as anywhere. And here D2 has no remark, or not surely: in its string, behind a `\`, at the beginning, in a web address.
+        ("a: 6\" Pot; b: Bud # keep", "a=6\" Pot; b: Bud # keep"), ("a.label: \"a \\\" # b; c\"", "a=\"a \\\" # b / c\"=c\""), ("a.label: \"6\\\" Pot # z; long\"; can", "a=\"6\\\" Pot # z / long\"; can=long\"; can"), ("a.label: 'x \"y'; z\" # n", "a='x \"y'; z\" # n"),
+        ("a.label: 6\" \\# y; b", "a=6\" \\# y; b"), ("a.label: #6\" x; b", "a=#6\" x; b"), ("a.link: https://x.example/y#6\" ; b", "a=a"), ("a.link: https://x.example/y#; b: 6\" Pot; c", "a=a / b=6\" Pot; c"), ("a: 'C#'; b: 6\" x; y", "a='C#' / b=6\" x; y"),
+        // Nor surely where it reads names and values in another way than this reader: a string or a block in a name, an array, an import, a variable, an escape, or words behind a string.
+        ("'Bed: no. #1': Oak; c: 6\" Pot; d", "'Bed=no. #1': Oak / c=6\" Pot; d"), ("x.\"p #1\": 6\" a; b", "x=x / x.\"p #1\"=6\" a; b"), ("x.'p: k #1': 6\" a; b", "x=x / x.'p=k #1': 6\" a; b"),
+        ("x.|p: k #1|: 6\" a; b", "x=x / x.|p=k #1|: 6\" a; b"), ("|p: k #1|: 6\" a; b", "|p=k #1|: 6\" a; b"), ("a.class: [\"x#1\"]; b: 6\" Pot; c", "a=a / a.class=[\"x#1\"] / b=6\" Pot; c"),
+        ("a: @\"x#1\"; b: 6\" Pot; c", "a=@\"x#1\" / b=6\" Pot; c"), ("a: \"$${\"#1\"}\"; b: 6\" Pot; c", "a=$${\"#1\"} / b=6\" Pot; c"), ("a: \"$ {\"#1\"}\"; b: 6\" Pot; c", "a=$ {\"#1\"} / b=6\" Pot; c"),
+        ("a.link: https:\\/\\/x.example/y#z; b: 6\" Pot; c", "a=a / b=6\" Pot; c"), ("a: x; 'p: k #1': 6\" a; b", "a=x / 'p=k #1': 6\" a; b"), ("a: x; c: #6\" p; q", "a=x / c=#6\" p; q"),
+        ("k: { 'p: k #1': 6\" a; b\" }", "k=k / k.'p=k #1': 6\" a; b\""), ("k: { a: x }'p: k #1': 6\" a; b", "k=k / k.a=x / 'p=k #1': 6\" a; b"), ("a: ' # 6\" p; q", "a=' # 6\" p; q"),
+        ("a:\u{a0}'k #1'; b: 6\" p; q", "a=\u{a0}'k #1' / b=6\" p; q"), ("a: \"x\" y; b: Oak # \"p; q\"", "a=\"x\" y / b=Oak # \"p; q\""), ("'é: k #1': 6\" a; b", "'é=k #1': 6\" a; b")
     ] {
         let b = read(text)
         std.test.assert_eq_str(text, listed(b.scenes[0]), says)
@@ -469,7 +479,21 @@ test "a line whose words may end somewhere else is reported, and read as before"
         std.test.assert_eq_str(text, b.bad[0].1, "a quotation mark leaves open where these words end")
     }
     // A mark that hides nothing is a letter, and nobody has to hear of it.
-    for text in ["a.label: 6\" Pot", "a.label: 6\" Pot # keep", "a.label: \"x; y\"", "a.label: \"x; y\" # keep", "a.label: '6\" # keep'", "a.label: \"C:\\\"; b: Bud", "a.label: \"6;\\\"\nb", "a.label: \" z\" ", "a.label: 'x\\'; y'", "a.label: \"He said \"\"hi\"\"\"", "a: Tom's; b"] { assert read(text).bad.len() == 0 }
+    for text in ["a.label: 6\" Pot", "a.label: 6\" Pot # keep", "a.label: \"x; y\"", "a.label: \"x; y\" # keep", "a.label: '6\" # keep'", "a.label: \"C:\\\"; b: Bud", "a.label: \"6;\\\"\nb", "a.label: \" z\" ", "a.label: \"x; y\" ", "a.label: 'x\\'; y'", "a.label: \"He said \"\"hi\"\"\"", "a: Tom's; b"] { assert read(text).bad.len() == 0 }
+    // What a mark hides in a remark is hidden from nobody: D2 reads none of it. The words stay what they were (#180).
+    for (text, says) in [
+        ("a: Oak # was \"Elm; Ash\"", "a=Oak # was \"Elm; Ash\""), ("a: Oak # 6\" deep; keep dry\r\nb", "a=Oak # 6\" deep; keep dry / b=b"), ("a: \"x; y\" # 6\" keep; z", "a=\"x; y\" # 6\" keep; z"), ("a: \"x\" # \"p; q\"; b.left: 5", "a=x\" # \"p; q / b=b"),
+        ("a: #ff0000 # was \"p; q\"", "a=#ff0000 # was \"p; q\""), ("a.link: https://x.example/y#z # was \"p; q\"", "a=a"), ("\"a # b\": Oak # \"p; q\"", "\"a # b\"=Oak # \"p; q\""), ("a: Tom's # \"p; q\"", "a=Tom's # \"p; q\""),
+        // Also in a later statement of the line, behind a block, and when the remark begins in a name.
+        ("a: Oak # dry; size: 6\" deep; keep", "a=Oak # dry / size=6\" deep; keep"),
+        ("C#: 6\" Pot; b", "C#=6\" Pot; b"), ("a: Oak # k; b: |md x |; c: 6\" p; q", "a=Oak # k / b= / c=6\" p; q"), ("a: b:#x \"p; q\"", "a=b:#x \"p; q\""),
+        ("a.link: https://x.example/y # was \"p; q\"", "a=a"), ("a.link: \"https://x.example/y#z\" # was \"p; q\"", "a=a"), ("a: \"é; y\" # was \"p; q\"", "a=é; y\" # was \"p; q"),
+        ("\"v1.2\".label: Oak # \"p; q\"", "\"v1.2\"=Oak # \"p; q\""), ("a: \"x\"#y \"p; q\"", "a=x\"#y \"p; q"), ("'a#b': Oak # \"p; q\"", "'a#b'=Oak # \"p; q\"")
+    ] {
+        let b = read(text)
+        std.test.assert_eq_str(text, listed(b.scenes[0]), says)
+        assert b.bad.len() == 0
+    }
     // A name without words that hides a sign is one card without a report, as before. Whether that is right is a question of #179.
     for (text, says) in [("6\" a; b", "6\" a; b=6\" a; b"), ("19\" rack { a }", "19\" rack { a }=19\" rack { a }")] {
         let b = read(text)
@@ -484,6 +508,8 @@ test "words in a remark of D2 are nobody's choice of our language" {
         // The name of the card itself begins the remark, so its own words lie in it.
         ("a#keep.label: |glideboard Bud |\nc: Bud", "a#keep", "", "c"), ("a#keep.label: |glideboard Bud|\nc: Bud", "a#keep", "", "c"), ("a#keep: { label: |glideboard Bud | }\nc: Bud", "a#keep", "", "c"),
         ("\"a#keep\".label: |glideboard Bud |\nc: Bud", "a#keep", "Bud", "a#keep"), ("\"a#keep\": { label: |glideboard Bud | }\nc: Bud", "a#keep", "Bud", "a#keep"),
+        // Where D2's remark is not sure, the statement itself still says that there may be one.
+        ("Tom's C#: Cat; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("Tom's: #\u{a0}x; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"),
         // White space behind the `#`, whichever Unicode has, makes it a remark, and another letter does not.
         ("a: #\u{a0}x; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("a: #x; b.label: |glideboard Bud |\nc: Bud", "b", "Bud", "b"), ("a: #; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("a: ##x; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"),
         // A web address counts like every value, whichever words the text has: which box is open for D2 can hang on every line above. Between marks it hides nothing.
