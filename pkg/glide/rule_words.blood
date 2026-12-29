@@ -56,23 +56,24 @@ priv fn reading_size(parts: Vec<Words>) -> u64 {
 
 /// Reserve space for either sentence, the separator and a possible
 /// notice. An unseen branch must fit even when the short one wins.
+/// Return the number of words common to every frame.
 priv fn add_sentences(spec: ArtSpec, row: u64, decisions: Vec<Decision>, frames: Vec<ArtFrame>,
-                      mut words: Vec<Words>, mut errors: Vec<Diagnostic>) -> bool {
+                      mut words: Vec<Words>, mut errors: Vec<Diagnostic>) -> Option<u64> {
     let left = MAX_READING - reading_size(words)
     let room = MAX_ITEMS - words.len()
     for sentence in spec.sentences {
         let name = sentence.name
-        let .Some(choice) = decide(decisions, name, sentence.yes.span, sentence.no.span) else { return false }
+        let choice = decide(decisions, name, sentence.yes.span, sentence.no.span) ?? return .None
         let a = ReadingSite { span: sentence.yes.span, rule: name.text.clone(), arm: "then" }
         let b = ReadingSite { span: sentence.no.span, rule: name.text.clone(), arm: "else" }
-        let .Some(yes) = row_words(spec.table, spec.pick, sentence.a, row, spec.sample, .Some(a), mut errors) else { return false }
-        let .Some(no) = row_words(spec.table, spec.pick, sentence.b, row, spec.sample, .Some(b), mut errors) else { return false }
+        let yes = row_words(spec.table, spec.pick, sentence.a, row, spec.sample, .Some(a), mut errors) ?? return .None
+        let no = row_words(spec.table, spec.pick, sentence.b, row, spec.sample, .Some(b), mut errors) ?? return .None
         let missing = Words { text: "Missing evidence for '${name.text}'.", span: name.span }
         let bytes = 1 + std.num.max(missing.text.len, std.num.max(reading_size(yes), reading_size(no)))
         let count = 1 + std.num.max(yes.len(), no.len())
         if bytes > left || count > room {
             report(mut errors, name.span, "limit_reading", "Leave room for either sentence and any missing observations.")
-            return false
+            return .None
         }
         left -= bytes
         room -= count
@@ -85,17 +86,18 @@ priv fn add_sentences(spec: ArtSpec, row: u64, decisions: Vec<Decision>, frames:
             words.push(Words { decision: .Some(choice.clone()), ..part.clone() })
         }
     }
-    explain_missing(spec, frames, left, room, mut words, mut errors)
+    if !explain_missing(spec, frames, mut left, mut room, mut words, mut errors) { return .None }
+    let shared = words.len()
+    if !add_directions(frames, left, room, mut words, mut errors) { return .None }
+    .Some(shared)
 }
 
 /// A rule that only controls art must still explain why the call is
 /// unavailable. Report each missing rule at most once over all frames.
-priv fn explain_missing(spec: ArtSpec, frames: Vec<ArtFrame>, left: u64, room: u64,
+priv fn explain_missing(spec: ArtSpec, frames: Vec<ArtFrame>, mut bytes: u64, mut items: u64,
                          mut words: Vec<Words>, mut errors: Vec<Diagnostic>) -> bool {
     let seen: Vec<str> = []
     for sentence in spec.sentences { seen.push(sentence.name.text.clone()) }
-    let bytes = left
-    let items = room
     for f in frames {
         for branch in f.branches {
             let link = branch.decision

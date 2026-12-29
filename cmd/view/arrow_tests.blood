@@ -1,0 +1,165 @@
+namespace glideview
+
+test "a changed preview cannot keep the picture from the other nearest setting" {
+    let frame = "frame 90 70 fill paper {"
+    let source = question_demo().replace(frame, "part peg() {\n anchor tip = (0,0)\n}\n$frame")
+    let link = " fixed = peg() at (10,32)\n moving = peg() at (x,32)\n reachLine = fixed.tip -> moving.tip stroke ink width 2"
+    source = source.replace(" pin = circle (x,28) radius 6 fill coral", link)
+    let s = question_state(source)
+    complete_query(mut s, .Change)
+    assert try_nearest(mut s, s.query.generation, 46000)
+    let .Some(preview) = s.query.trial.clone() else { assert false; return }
+    let old = glide.sample(source, s.o.pick, .Some(glide.Setting { name: "ribbon", value: 38000 }))
+    assert old.ok() && old.frame_caption(1) == .Some("Ribbon at 38 m. reachLine from fixed.tip to moving.tip.")
+    let scene = ui.Scene.new<Msg>(960.0, 1800.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert question_test_table(s) is .Some(_) && Desktop.can_capture(s, scene)
+    // Keep the table, formula, caption, request, class and sample at 46.
+    let mixed = preview.clone()
+    mixed.frames = old.frames.clone()
+    assert mixed.caption() == preview.caption() && mixed.frames != preview.frames
+    s.query.trial = .Some(mixed)
+    scene.invalidate()
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert question_test_table(s) is .None && Desktop.announcement(s) == ""
+    assert !Desktop.can_capture(s, scene)
+    s.query.trial = .Some(preview)
+    scene.invalidate()
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    assert question_test_table(s) is .Some(_) && Desktop.can_capture(s, scene)
+}
+
+test "a full print keeps both wings and refuses an extra line before opening the canvas" {
+    let source = "glide trial 1\npart tip() {\n anchor end = (0,0)\n}\nframe 360 240 fill paper {\n"
+    for x in 20..269u64 {
+        source.push(" thread$x = line ($x,15) ($x,45) stroke ink width 1\n")
+    }
+    let link = " first = tip() at (40,100)\n second = tip() at (300,100)\n"
+    link.push(" feed = first.end -> second.end stroke ink width 3\n}\nsay \"Threads.\"")
+    let c = glide.compose(source.concat(link), glide.RowPick {})
+    assert c.ok() && c.frames[0].marks.len() == 250
+    let f = c.frames[0]
+    for dark in [false, true] {
+        let v = ui.View.empty<Msg>(360.0, 240.0)
+        let .Some(plan) = print_plan(mut v, c, dark, 360.0) else { assert false; return }
+        print_tile(mut v, "full", f, plan.frames[0], c.caption())
+        v.finish_build()
+        let d = v.decl
+        assert d.canvases.len() == 1 && d.canvases[0].dropped == 0
+        assert d.strokes.len() == ui.canvas.CTX_STROKES && d.strokes.len() == 256
+        assert d.canvas_clip.len() == 256 && recorded_ink(d.strokes[0], tone(dark, "paper"))
+        for i in 1..250u64 {
+            let start = std.simd.f32x4.to_array(d.strokes[i].ctrl)
+            let end = std.simd.f32x4.to_array(d.strokes[i].end_w)
+            assert start[0] == (i + 19).to_f32() && start[1] == 15.0 && end[0] == start[0] && end[1] == 45.0
+        }
+        // Read the six records independently of the geometry returned by the library.
+        for (base, role, width) in [(250u64, "paper", 9.0f32), (253u64, "ink", 3.0f32)] {
+            for (offset, x, y) in [(0u64, 40.0f32, 100.0f32), (1u64, 288.0f32, 94.0f32), (2u64, 288.0f32, 106.0f32)] {
+                let line = d.strokes[base + offset]
+                let meta = std.simd.u32x4.to_array(line.meta)
+                let start = std.simd.f32x4.to_array(line.ctrl)
+                let tip = std.simd.f32x4.to_array(line.end_w)
+                assert meta[3] == ui.engine.STROKE_LINE && (meta[2] & ui.CAP_ROUND) == ui.CAP_ROUND
+                assert recorded_ink(line, tone(dark, role))
+                assert d.canvas_clip[base + offset] == ui.Rect.new(0.0, 0.0, 360.0, 240.0)
+                assert start[0] == x && start[1] == y
+                assert tip[0] == 300.0 && tip[1] == 100.0 && tip[2] * 2.0 == width
+            }
+        }
+    }
+    // An off-canvas line still spends a slot in preflight.
+    for x in ["269", "400"] {
+        let extra = source.concat(" extra = line ($x,15) ($x,45) stroke ink width 1\n").concat(link)
+        let over = glide.compose(extra, glide.RowPick {})
+        let .Some(plan) = glide.art_layout(over, false, 360) else { assert false; return }
+        let v = ui.View.empty<Msg>(360.0, 240.0)
+        assert print_plan(mut v, over, false, 360.0) is .None
+        print_tile(mut v, "over", over.frames[0], plan.frames[0], over.caption())
+        v.finish_build()
+        assert v.decl.canvases.len() == 0 && v.decl.strokes.len() == 0
+    }
+}
+
+test "the native stroke keeps an exact 1.25 point width at a fractional scale" {
+    let source = "glide trial 1\npart tip() {\n anchor end = (0,0)\n}\nframe 816 472 fill paper {\n"
+    source.push(" first = tip() at (40,100)\n second = tip() at (300,100)\n")
+    source.push(" feed = first.end -> second.end stroke ink width 2.55\n}\nsay \"Thread.\"")
+    let c = glide.compose(source, glide.RowPick {})
+    let v = ui.View.empty<Msg>(400.0, 236.0)
+    // A second comparison using 2.55 * (400 / 816) would refuse this print.
+    let .Some(plan) = print_plan(mut v, c, false, 400.0) else { assert false; return }
+    print_tile(mut v, "thread", c.frames[0], plan.frames[0], c.caption())
+    v.finish_build()
+    assert v.decl.canvases.len() == 1 && v.decl.canvases[0].dropped == 0 && v.decl.strokes.len() == 7
+    for i in 1..7u64 {
+        let expected = if i < 4 { 3.75f32 } else { 1.25f32 }
+        assert std.simd.f32x4.to_array(v.decl.strokes[i].end_w)[2] * 2.0 == expected
+    }
+}
+
+priv fn check_feed(s: RowView, scene: ui.Scene<Msg>, station: u64, scale: f32) {
+    let scroll = ui.key("root").child("scroll")
+    let prints = scroll.child("prints")
+    let intro = "Reed, station $station."
+    let forward = " feed from warp.end to loom.top."
+    let reverse = " feed from loom.top to warp.end."
+    let reading = "$intro Frame 1.$forward Frame 2.$reverse"
+    assert market_lines(scene, scroll.child("caption")) == reading && s.o.caption() == reading
+    let details = " Model · station = $station · $station of 2. Range 1 to 2, step 1. Selected room."
+    let names = ["Frame 1 of 3. $intro$forward$details", "Frame 2 of 3. $intro$reverse$details Loom $station.",
+                 "Frame 3 of 3. $intro$details"]
+    assert Desktop.can_capture(s, scene) && image_count(scene) == 3
+    for i in 0..3u64 {
+        let tile = if scale == 1.0 { prints.child("picture $i") } else { prints.child("slot $i").child("picture") }
+        let art = tile.child("art")
+        assert image_name(scene, art) == names[i] && scene.control(art) is .None
+        let d = scene.slab.v.decl
+        let .Some(canvas) = account_canvas(d, art) else { assert false; return }
+        let cost = if i == 0 { 7u64 } else if i == 1 { 8u64 } else { 2u64 }
+        assert canvas.dropped == 0 && canvas.to.to_u64() == canvas.from.to_u64() + cost
+        if i == 2 { continue }
+        let shaft = d.strokes[canvas.from.to_u64() + 4]
+        let a = std.simd.f32x4.to_array(shaft.ctrl)
+        let b = std.simd.f32x4.to_array(shaft.end_w)
+        let y = if station == 1 { 32.0f32 } else { 56.0f32 }
+        if i == 0 {
+            assert a[0] == 30.0 * scale && a[1] == 32.0 * scale && b[0] == 242.0 * scale && b[1] == y * scale
+        } else {
+            assert a[0] == 242.0 * scale && a[1] == y * scale && b[0] == 30.0 * scale && b[1] == 32.0 * scale
+            let label = tile.child("label").index(1).child("text")
+            assert shown_text(scene, label) == "Loom $station" && scene.a11y.speak(label) == ""
+        }
+    }
+}
+
+test "each image names only its own direction through a sample change and reset" {
+    let source = "glide trial 1\nrows rooms(place text) {\n room \"Reed\"\n}\npick site from rooms at room\n"
+    source.push("drive station = 1 in 1..2 step 1\nlet loomY = 32 + 24 * (station - 1)\n")
+    source.push("part spool() {\n anchor end = (0,0)\n}\npart rack() {\n anchor top = (0,0)\n}\n")
+    let page = "frame 272 128 fill paper {\n warp = spool() at (30,32)\n loom = rack() at (242,loomY)\n"
+    source.push("$page feed = warp.end -> loom.top stroke ink width 3\n}\n")
+    source.push("$page feed = loom.top -> warp.end stroke ink width 3\n")
+    source.push(" tag = text \"Loom {station}\" at (136,100) size 18 fill ink\n}\n")
+    source.push("$page feed = line warp.end loom.top stroke ink width 3\n}\nsay \"{site.place}, station {station}.\"")
+    let c = glide.compose(source, glide.RowPick {})
+    assert c.ok()
+    for theme in ["light", "dark"] {
+        // A stack at 1x and a strip with three 408-point slots at 1.5x.
+        for (width, scale) in [(320.0f32, 1.0f32), (1304.0f32, 1.5f32)] {
+            let s = print_view(source, c, theme, .None)
+            let scene = ui.Scene.new<Msg>(width, 1200.0)
+            scene.prefer(.Instant)
+            let shell = ui.FakeShell {}
+            let _ = scene.step(s, mut shell, ui.OutlineText {})
+            check_feed(s, scene, 1, scale)
+            account_click(mut s, mut scene, mut shell, ui.key("root").child("model").child("higher"))
+            check_feed(s, scene, 2, scale)
+            row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+            check_feed(s, scene, 1, scale)
+            assert s.source == source
+        }
+    }
+}

@@ -1,0 +1,110 @@
+/// Directed strokes use the two published anchors in frame coordinates.
+namespace glide
+
+/// The nearer wing must clear the inset by the tip's margin. In doubled
+/// ticks this is margin * sqrt(squared) >= 2 * width * reach.
+priv fn arrow_clear(margin: i64, reach: i64, width: i64, squared: i64) -> bool {
+    if reach <= 0 { return true }
+    // Compare margin^2 / distance >= distance / squared without forming
+    // either cross product. Equal whole parts leave two fractions. Swap
+    // sides when taking reciprocals. The sum of denominators decreases,
+    // and a zero remainder settles the comparison without division.
+    let distance = 2 * width * reach
+    let p = margin * margin
+    let q = distance
+    let r = distance
+    let s = squared
+    while p / q == r / s {
+        let a = p % q
+        let b = r % s
+        if a == 0 || b == 0 { return b == 0 }
+        p = s
+        r = q
+        q = b
+        s = a
+    }
+    p / q > r / s
+}
+
+/// Equal coordinates have zero displacement even off the source grid.
+priv fn arrow_delta(a: f64, b: f64) -> Option<i64> {
+    if a == b { return .Some(0) }
+    let start = art_ticks(a) ?? return .None
+    let end = art_ticks(b) ?? return .None
+    .Some(end - start)
+}
+
+priv fn arrow_squared(x: i64, y: i64, w: i64) -> Option<i64> {
+    let minimum = 6 * w
+    // A displacement beyond LIMIT cannot fit even the largest frame.
+    // Check before squaring so minimum^2 and 2*w*reach are <= 4*LIMIT^2.
+    if !bounded(x) || !bounded(y) || minimum > x.abs() + y.abs() { return .None }
+    let squared = x * x + y * y
+    if squared < minimum * minimum { return .None }
+    .Some(squared)
+}
+
+@derive(Copy)
+priv struct ArrowAxis { along: i64, across: i64, width: i64, squared: i64 }
+
+/// The inset rectangle is convex. On each axis check both anchors and
+/// the worse of the two wing displacements towards either edge.
+priv fn arrow_wings(a: f64, b: f64, size: f64, half: f64, along: f64, across: f64,
+                    grid: Option<ArrowAxis>) -> Option<(f64, f64)> {
+    let base = b - 4.0 * along
+    let left = base + 2.0 * across
+    let right = base - 2.0 * across
+    if grid is .Some(g) && art_ticks(b) is .Some(tip) && art_ticks(size) is .Some(limit) {
+        let start = tip - g.along
+        let w = g.width
+        if 2 * start < w || 2 * (limit - start) < w || 2 * tip < w || 2 * (limit - tip) < w { return .None }
+        let side = 2 * g.across.abs()
+        if !arrow_clear(2 * tip - w, side + 4 * g.along, w, g.squared) ||
+           !arrow_clear(2 * (limit - tip) - w, side - 4 * g.along, w, g.squared) { return .None }
+        if g.along == 0 || g.across == 0 {
+            // A horizontal or vertical arrow has exact decimal wing tips.
+            let length = g.along.abs() + g.across.abs()
+            let back = tip - 4 * w * (g.along / length)
+            let offset = 2 * w * (g.across / length)
+            return .Some((local_units(back + offset), local_units(back - offset)))
+        }
+        // Only clamp rounded wing coordinates after proving clearance.
+        return .Some((std.num.clamp(left, half, size - half), std.num.clamp(right, half, size - half)))
+    }
+    for p in [a, b, left, right] {
+        if p < half || size - p < half { return .None }
+    }
+    .Some((left, right))
+}
+
+priv fn arrow_shape(a: Position, b: Position, width: f64, fw: f64, fh: f64, arrow_span: Span) -> Option<Artwork> {
+    if !drawing_position(a) || !drawing_position(b) || !drawing_size(width) ||
+       !drawing_size(fw) || !drawing_size(fh) { return .None }
+    let horizontal = arrow_delta(a.x, b.x)
+    let vertical = arrow_delta(a.y, b.y)
+    let stroke = art_ticks(width)
+    let grid_x: Option<ArrowAxis> = .None
+    let grid_y: Option<ArrowAxis> = .None
+    let x = if horizontal is .Some(tx) { local_units(tx) } else { b.x - a.x }
+    let y = if vertical is .Some(ty) { local_units(ty) } else { b.y - a.y }
+    if horizontal is .Some(u) && vertical is .Some(v) && stroke is .Some(w) {
+        let squared = arrow_squared(u, v, w) ?? return .None
+        grid_x = .Some(ArrowAxis { along: u, across: v, width: w, squared })
+        grid_y = .Some(ArrowAxis { along: v, across: -u, width: w, squared })
+        x = u.to_f64()
+        y = v.to_f64()
+    }
+    let length = std.f64.hypot(x, y)
+    if grid_x is .None {
+        let minimum = if stroke is .Some(ticks) { local_units(6 * ticks) } else { 6.0 * width }
+        if length < minimum { return .None }
+    }
+    // In a y-down frame the left normal to (dx, dy) points along (dy, -dx).
+    let dx = width * (x / length)
+    let dy = width * (y / length)
+    let (lx, rx) = arrow_wings(a.x, b.x, fw, width * 0.5, dx, dy, grid_x) ?? return .None
+    let (ly, ry) = arrow_wings(a.y, b.y, fh, width * 0.5, dy, -dx, grid_y) ?? return .None
+    let left = Position { x: lx, y: ly }
+    let right = Position { x: rx, y: ry }
+    .Some(Artwork.Arrow { a, b, left, right, width, arrow_span })
+}

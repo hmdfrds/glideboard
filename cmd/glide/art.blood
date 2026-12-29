@@ -69,7 +69,13 @@ priv fn art_reading(source: str, c: glide.Composition, frame: u64, path: str,
         for mark in p.marks {
             if path != "" && path != mark.path { continue }
             let painted = if mark.ink.rgb is .Some(rgb) { " ${glide.rgb_hex(rgb)}" } else { "" }
-            out.push("  ${mark.path}  ${mark.ink.name}$painted  •  line ${mark.span.line}\n")
+            out.push("  ${mark.path}  ")
+            if mark.shape is .Arrow { arrow_span, .. } {
+                let a = mark.links[0]
+                let b = mark.links[1]
+                out.push("${a.path} → ${b.path}  •  from ${byte_range(a.span)}  arrow ${byte_range(arrow_span)}  to ${byte_range(b.span)}  •  ")
+            }
+            out.push("${mark.ink.name}$painted  •  line ${mark.span.line}\n")
         }
     }
     let sites = paint_sites(source, c, frame, path, paints) ?? return .None

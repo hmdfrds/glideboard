@@ -1,0 +1,142 @@
+namespace glide
+
+test "a glued arrow preserves the sign and both original anchor spans" {
+    let prefix = "\u{feff}# étoffe\r\n"
+    let before = "  feed = if . end"
+    let source = prefix.concat(before).concat("->text.top stroke ink width 3 # ->")
+    let input = scan_art(source)
+    assert input.errors.len() == 0 && input.lines.len() == 2
+    let errors: Vec<Diagnostic> = []
+    let left = 0u64 // The statement has paid for its one mark.
+    let .Some(line) = parse_art_line(input.lines[1].tokens, mut left, mut errors) else { assert false; return }
+    assert errors.len() == 0 && left == 0 && line.name.text == "feed"
+    let .Arrow { from, to, arrow_span, ink, width } = line.shape else { assert false; return }
+    assert from.object == "if" && from.anchor == "end" && to.object == "text" && to.anchor == "top"
+    assert ink.text == "ink" && width == 3000
+    expect_span(source, line.statement, "feed = if . end->text.top stroke ink width 3")
+    expect_span(source, from.span, "if . end")
+    expect_span(source, arrow_span, "->")
+    assert arrow_span.start == prefix.len + before.len && arrow_span.line == 2 && arrow_span.column == before.len + 1
+    expect_span(source, to.span, "text.top")
+}
+
+test "only a qualified source introduces an arrow" {
+    for name in ["if", "line", "quad", "circle", "text", "anchor", "repeat", "arrow"] {
+        let s = "repeat = ".concat(name).concat(".end -> loom . top stroke ink width 3")
+        let .Some(mark) = art_line_example(s) else { assert false; return }
+        assert mark.shape is .Arrow { from, .. } && from.object == name
+    }
+    let .Some(empty) = art_line_example("a = arrow()") else { assert false; return }
+    assert empty.shape is .Call(c) && c.part.text == "arrow" && c.args.len() == 0
+    let .Some(pair) = art_line_example("b = arrow (2,3)") else { assert false; return }
+    assert pair.shape is .Call(p) && p.args.len() == 2 && p.args[1].value is .Number(3000)
+    let .Some(label) = art_line_example("c = text \"-> {n}\" at (4,5) size 12 fill ink") else { assert false; return }
+    let .Label { runs, .. } = label.shape else { assert false; return }
+    assert runs.len() == 2 && runs[0].text == "-> " && runs[1].fact == "n"
+}
+
+test "one named link needs two complete anchors and a stroke" {
+    art_line_problem("f =", "syntax_name", "")
+    art_line_problem("f = -> b.tip", "syntax_name", "->")
+    art_line_problem("f = (1,2) -> b.tip", "syntax_name", "(")
+    art_line_problem("f = arrow a.end b.tip stroke ink width 3", "syntax_expected", "a")
+    art_line_problem("f = a.->b.tip", "syntax_name", "->")
+    art_line_problem("f = a.end b.tip", "syntax_expected", "b")
+    art_line_problem("f = a.end \"->\" b.tip", "syntax_expected", "\"->\"")
+    art_line_problem("f = a.end ->", "syntax_name", "")
+    art_line_problem("f = a.end->>b.tip", "syntax_name", ">")
+    art_line_problem("f = a.end -> (3,4)", "arrow_anchor", "(3,4)")
+    art_line_problem("f = a.end -> b.", "syntax_name", "")
+    art_line_problem("f = a.end -> b.child.tip", "syntax_expected", ".")
+    art_line_problem("f = a.end -> b.tip stroke ink width 0", "art_size", "0")
+    art_line_problem("f = a.end -> b.tip stroke ink width 3 extra", "syntax_trailing", "extra")
+    let first = "f = a.end -> b.tip "
+    let chain = first.concat("-> c.tip stroke ink width 3")
+    let input = scan_art(chain)
+    assert input.errors.len() == 0 && input.lines.len() == 1
+    let left = MAX_ITEMS
+    let errors: Vec<Diagnostic> = []
+    assert parse_art_line(input.lines[0].tokens, mut left, mut errors) is .None
+    assert errors.len() == 1 && errors[0].code == "syntax_expected" && errors[0].message.contains("separate mark")
+    assert errors[0].span.start == first.len
+    expect_span(chain, errors[0].span, "->")
+}
+
+priv fn arrow_syntax_source() -> str {
+    let source = "glide trial 1\npart pin() {\n anchor tip = (0,0)\n}\n"
+    source.push("part arrow() {\n child = pin()\n anchor end = child.tip\n}\n")
+    source.push("frame 100 60 fill paper {\n warp = arrow() at (20,20)\n loom = pin() at (80,20)\n")
+    source.push(" feed = warp.end -> loom.tip stroke ink width 3\n}\nsay \"Weave.\"")
+    source
+}
+
+test "arrow endpoints must be exposed by earlier permanent single calls" {
+    let s = arrow_syntax_source()
+    let named = s.replace("warp", "if").replace("loom", "text").replace("feed", "repeat")
+    let c = compose(named, RowPick {})
+    assert c.ok() && c.frames[0].marks.len() == 1
+    let m = c.frames[0].marks[0]
+    assert m.path == "repeat" && m.links.len() == 2 && m.links[0].path == "if.end" && m.links[1].path == "text.tip"
+    model_refusal(s.replace("warp.end", "warp.child"), .None, "unknown_anchor", "warp.child")
+    model_refusal(s.replace("loom.tip", "missing . tip"), .None, "unknown_anchor", "missing . tip")
+    let call = "loom = pin() at (80,20)"
+    model_refusal(s.replace(call, "loom = circle (80,20) radius 4 fill ink"), .None, "unknown_anchor", "loom.tip")
+    let late = s.replace(call, "").replace("3\n}", "3\n $call\n}")
+    model_refusal(late, .None, "unknown_anchor", "loom.tip")
+    model_refusal(s.replace(call, "repeat i in 1 {\n $call\n }"), .None, "ambiguous_anchor", "loom.tip")
+    let tested = s.replace("part pin", "drive x = 1 in 0..1 step 1\ntest held = x == 1\npart pin")
+    let branch = "loom = if held then pin() at (80,20) else pin() at (70,20)"
+    model_refusal(tested.replace(call, branch), .None, "conditional_anchor", "loom.tip")
+}
+
+test "a directed mark belongs directly to a frame and shares mark and paint checks" {
+    let s = arrow_syntax_source()
+    let hidden = "part hidden() {\n extra = warp.end -> loom.tip stroke ink width 3\n}\n"
+    model_refusal(s.replace("frame 100", hidden.concat("frame 100")), .None, "arrow_scope", "extra")
+    let repeated = s.replace("feed =", "repeat i in 2 {\n feed =").replace("3\n}", "3\n }\n}")
+    model_refusal(repeated, .None, "syntax_repeat", "feed")
+    model_refusal(s.replace("feed =", "warp ="), .None, "duplicate_mark", "warp")
+    model_refusal(s.replace("stroke ink", "stroke coal"), .None, "unknown_paint", "coal")
+    model_refusal(s.replace("->", "- >"), .None, "number", "-")
+    model_refusal(s.replace("warp.end", "warp-end"), .None, "number", "-")
+}
+
+test "an arrow reserves its layer across nested calls and both arms of a question" {
+    let model = "drive x = 0 in 0..1 step 1\nclassify able = 1..1 == x\ntest held = x == 1\npart pin"
+    let s = arrow_syntax_source().replace("part pin", model)
+    let patch = "part patch() {\n spot = circle (0,0) radius 3 fill coral\n}\n"
+    let nested = "part stamp() {\n inset = patch()\n}\n"
+    let text = "part phrase() {\n note = text \"Cloth\" at (50,45) size 12 fill ink\n}\n"
+    let src = s.replace("frame 100", patch.concat(nested).concat(text).concat("frame 100"))
+    let dot = " print = stamp() at (30,40)\n"
+    let branch = " print = if held then stamp() at (30,40) else omit\n"
+    let tag = " label = if held then phrase() else omit\n"
+    let good = src.replace(" feed =", branch.concat(" feed =")).replace("3\n}", "3\n$tag}")
+    for v in [0i64, 1000] {
+        let setting = Setting { name: "x", value: v }
+        assert sample(good, RowPick {}, .Some(setting.clone())).ok()
+        for later in [dot.clone(), branch.clone()] {
+            model_refusal(src.replace("3\n}", "3\n$later}"), .Some(setting.clone()), "arrow_order", "spot")
+        }
+        model_refusal(src.replace(" feed =", tag.concat(" feed =")), .Some(setting.clone()), "label_order", "feed")
+    }
+}
+
+test "the first arrow beyond 32 across frames fails before the pick is applied" {
+    let s = "glide trial 1\npart pin() {\n anchor tip = (0,0)\n}\n"
+    let page = "frame 100 60 fill paper {\n a = pin() at (20,20)\n b = pin() at (80,20)\n"
+    for i in 0..16u64 { page.push(" f$i = a.tip -> b.tip stroke ink width 2\n") }
+    s.push(page)
+    s.push("}\n")
+    s.push(page)
+    let end = "}\nsay \"A sequence.\""
+    let c = compose(s.concat(end), RowPick {})
+    assert MAX_ART_ARROWS == 32 && c.ok() && c.frames.len() == 2
+    assert c.frames[0].marks.len() == 16 && c.frames[1].marks.len() == 16
+    s.push(" extra = a.tip -> b.tip stroke ink width 2\n")
+    let excess = s.concat(end)
+    model_refusal(excess, .None, "limit_arrows", "extra")
+    let bad = compose(excess, RowPick { name: "absent", key: "wrong" })
+    assert !bad.ok() && bad.frames.len() == 0 && bad.errors[0].code == "limit_arrows"
+    expect_span(excess, bad.errors[0].span, "extra")
+}

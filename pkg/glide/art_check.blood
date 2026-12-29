@@ -55,6 +55,14 @@ priv fn check_art_shape(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, i: u
         .Line { from, to, ink, .. } =>
             check_art_point(spec, body, i, from, mut errors) && check_art_point(spec, body, i, to, mut errors) &&
             art_ink(spec, scope, ink, mut errors) is .Some(_)
+        .Arrow { from, to, ink, .. } => {
+            if scope.before != spec.parts.len() {
+                report(mut errors, item.name.span, "arrow_scope", "Place an arrow directly in a frame.")
+                return false
+            }
+            check_art_point(spec, body, i, from, mut errors) && check_art_point(spec, body, i, to, mut errors) &&
+            art_ink(spec, scope, ink, mut errors) is .Some(_)
+        }
         .Quad { from, control, to, ink, .. } =>
             check_art_point(spec, body, i, from, mut errors) && check_art_point(spec, body, i, control, mut errors) &&
             check_art_point(spec, body, i, to, mut errors) && art_ink(spec, scope, ink, mut errors) is .Some(_)
@@ -135,9 +143,20 @@ priv fn check_art_spec(spec: ArtSpec, mut errors: Vec<Diagnostic>) -> bool {
         if !check_art_block(spec, scope, part.body, mut errors) { return false }
     }
     let scope = ArtScope { before: spec.parts.len(), selected: 0, checking: true }
+    // Only direct frame marks can be arrows, so the count is independent of selection.
+    let arrows = 0u64
     for page in spec.pages {
         if art_ink(spec, scope, page.ground, mut errors) is .None ||
            !check_art_block(spec, scope, page.body, mut errors) { return false }
+        for item in page.body {
+            if item.shape is .Arrow { .. } {
+                if arrows >= MAX_ART_ARROWS {
+                    report(mut errors, item.name.span, "limit_arrows", "Use at most $MAX_ART_ARROWS arrows across all frames.")
+                    return false
+                }
+                arrows += 1
+            }
+        }
     }
     true
 }

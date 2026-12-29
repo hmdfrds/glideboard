@@ -14,9 +14,11 @@ pub struct Evidence {
     cell: Option<CellRef> = .None, selected: bool = false
     driver: Option<SampleRef> = .None
 }
+@derive(Eq)
 pub struct Comparison {
     left: Evidence, right: Evidence, op: str, span: Span, result: Verdict
 }
+@derive(Eq)
 pub struct Decision {
     name: str, span: Span, statement: Span, result: Verdict
     comparisons: Vec<Comparison> = []

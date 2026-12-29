@@ -1,0 +1,94 @@
+glide trial 1
+# Two positions for the same loom in the fictional Reed Room.
+drive station = 1 in 1..2 step 1
+let loomY = 94 + 24 * (station - 1)
+
+part spool() {
+  axle = line (0,-30) (0,30) stroke ink width 10
+  top = line (-24,-23) (24,-23) stroke ink width 6
+  base = line (-24,23) (24,23) stroke ink width 6
+  yarn = line (-19,0) (19,0) stroke coral width 36
+  a = quad (-19,-12) (0,-6) (19,-12) stroke paper width 2
+  b = quad (-19,-5) (0,1) (19,-5) stroke paper width 2
+  c = quad (-19,2) (0,8) (19,2) stroke paper width 2
+  d = quad (-19,9) (0,15) (19,9) stroke paper width 2
+  tail = quad (13,-9) (24,-12) (28,-2) stroke coral width 3
+  anchor end = (34,0)
+  anchor baseLine = (0,30)
+}
+
+part boat() {
+  upper = quad (-34,0) (0,-30) (34,0) stroke ink width 4
+  lower = quad (-34,0) (0,30) (34,0) stroke ink width 4
+  stern = circle (-34,0) radius 2 fill ink
+  bow = circle (34,0) radius 2 fill ink
+  rod = line (-25,0) (25,0) stroke gold width 3
+  weft = line (-14,0) (14,0) stroke teal width 15
+  a = line (-9,-7.5) (-9,7.5) stroke paper width 2
+  b = line (-3,-7.5) (-3,7.5) stroke paper width 2
+  c = line (3,-7.5) (3,7.5) stroke paper width 2
+  d = line (9,-7.5) (9,7.5) stroke paper width 2
+  anchor nose = (42,0)
+  anchor baseLine = (0,17)
+}
+
+part handloom() {
+  left = line (-30,-40) (-30,41) stroke ink width 6
+  right = line (30,-40) (30,41) stroke ink width 6
+  a = line (-20,-32) (-20,32) stroke coral width 3
+  b = line (-10,-32) (-10,32) stroke coral width 3
+  c = line (0,-32) (0,32) stroke coral width 3
+  d = line (10,-32) (10,32) stroke coral width 3
+  e = line (20,-32) (20,32) stroke coral width 3
+  reed = line (-25,-12) (25,-12) stroke gold width 5
+  first = line (-23,5) (23,5) stroke teal width 4
+  second = line (-23,12) (23,12) stroke teal width 4
+  third = line (-23,19) (23,19) stroke teal width 4
+  fourth = line (-23,26) (23,26) stroke teal width 4
+  overLeft = line (-10,1) (-10,9) stroke coral width 3
+  overRight = line (10,1) (10,9) stroke coral width 3
+  overCentre = line (0,8) (0,16) stroke coral width 3
+  beam = line (-35,-33) (35,-33) stroke ink width 7
+  roller = line (-35,33) (35,33) stroke ink width 7
+  pegL = circle (-30,-33) radius 2 fill paper
+  pegR = circle (30,-33) radius 2 fill paper
+  anchor top = (-40,-22)
+  anchor side = (-40,22)
+  anchor exit = (40,0)
+  anchor baseLine = (0,41)
+}
+
+part rug() {
+  a = line (-21,25) (-21,36) stroke coral width 3
+  b = line (-14,25) (-14,36) stroke coral width 3
+  c = line (-7,25) (-7,36) stroke coral width 3
+  d = line (0,25) (0,36) stroke coral width 3
+  e = line (7,25) (7,36) stroke coral width 3
+  f = line (14,25) (14,36) stroke coral width 3
+  g = line (21,25) (21,36) stroke coral width 3
+  fabric = line (-24,-2) (24,-2) stroke teal width 60
+  upper = line (-24,-21) (24,-21) stroke paper width 3
+  lower = line (-24,17) (24,17) stroke paper width 3
+  diamond = line (-7,-9) (7,5) stroke paper width 19.799
+  jewel = line (-4,-6) (4,2) stroke coral width 11.314
+  selvedge = line (-24,24) (24,24) stroke paper width 2
+  anchor edge = (-32,0)
+  anchor baseLine = (0,36)
+}
+
+frame 336 214 fill paper {
+  warp = spool() at (50,46)
+  shuttle = boat() at (50,154)
+  loom = handloom() at (168,loomY)
+  cloth = rug() at (286,106)
+
+  feed = warp.end -> loom.top stroke ink width 3
+  pass = shuttle.nose -> loom.side stroke ink width 3
+  draw = loom.exit -> cloth.edge stroke ink width 3
+
+  yarnLabel = text "Warp" at warp.baseLine offset (0,27) size 18 fill ink
+  boatLabel = text "Shuttle" at shuttle.baseLine offset (0,27) size 18 fill ink
+  loomLabel = text "Loom" at loom.baseLine offset (0,27) size 18 fill ink
+  rugLabel = text "Cloth" at cloth.baseLine offset (0,27) size 18 fill ink
+}
+say "Reed Room, station {station}. The loom centre is {loomY} units below the top. The warp runs lengthwise. The shuttle carries the crosswise thread."

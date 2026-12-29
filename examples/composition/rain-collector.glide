@@ -1,0 +1,111 @@
+glide trial 1
+# A night shower at the fictional Moonwell Nursery.
+swatch dusk = rgb(12,32,53)
+swatch slate = rgb(58,101,132)
+swatch chalk = rgb(248,245,212)
+swatch clay = rgb(242,144,94)
+swatch rain = rgb(87,208,227)
+swatch mint = rgb(171,223,143)
+
+part cottage() {
+  wall = line (-29,10) (29,10) stroke slate width 32
+  sill = line (-32,26) (32,26) stroke chalk width 3
+  window = line (-14,10) (14,10) stroke chalk width 18
+  post = line (0,1) (0,19) stroke dusk width 3
+  pane = line (-14,10) (14,10) stroke dusk width 2
+  chimney = line (-19,-11) (-19,-25) stroke clay width 7
+  left = line (-39,0) (0,-29) stroke clay width 6
+  right = line (0,-29) (39,0) stroke clay width 6
+  ridge = circle (0,-29) radius 3 fill clay
+  attic = circle (0,-14) radius 4 fill chalk
+  eave = line (32,3) (43,3) stroke rain width 4
+  pipe = line (37,3) (37,28) stroke rain width 4
+  a = line (22,-32) (17,-24) stroke rain width 2
+  b = line (35,-30) (29,-20) stroke rain width 2
+  c = line (44,-22) (39,-14) stroke rain width 2
+  anchor gutter = (37,35)
+  anchor ridgeTop = (0,-29)
+}
+
+part shelter() {
+  post = line (35,-18) (35,27) stroke chalk width 5
+  brace = line (35,22) (-24,-8) stroke slate width 4
+  foot = line (25,27) (45,27) stroke chalk width 4
+  sail = line (-42,-9) (42,-9) stroke chalk width 18
+  stripeA = line (-42,-9) (-30,-9) stroke clay width 18
+  stripeB = line (-18,-9) (-6,-9) stroke clay width 18
+  stripeC = line (6,-9) (18,-9) stroke clay width 18
+  stripeD = line (30,-9) (42,-9) stroke clay width 18
+  a = circle (-36,0) radius 6 fill clay
+  b = circle (-24,0) radius 6 fill chalk
+  c = circle (-12,0) radius 6 fill clay
+  d = circle (0,0) radius 6 fill chalk
+  e = circle (12,0) radius 6 fill clay
+  f = circle (24,0) radius 6 fill chalk
+  g = circle (36,0) radius 6 fill clay
+  spout = line (-42,9) (-30,9) stroke rain width 4
+  pipe = line (-36,9) (-36,28) stroke rain width 4
+  showerA = line (-29,-34) (-35,-24) stroke rain width 2
+  showerB = line (-16,-32) (-21,-24) stroke rain width 2
+  showerC = line (-3,-34) (-9,-24) stroke rain width 2
+  anchor drain = (-36,35)
+  anchor crown = (0,-18)
+}
+
+part cistern() {
+  inletL = line (-27,-39) (-27,-29) stroke rain width 7
+  inletR = line (27,-39) (27,-29) stroke rain width 7
+  shell = line (-36,0) (36,0) stroke chalk width 60
+  inside = line (-32,0) (32,0) stroke dusk width 52
+  pool = line (-29,7) (29,7) stroke rain width 32
+  waveL = quad (-29,-7) (-15,-15) (0,-7) stroke rain width 6
+  waveR = quad (0,-11) (15,-3) (29,-11) stroke dusk width 6
+  light = line (-22,11) (-5,11) stroke dusk width 2
+  gleam = line (-2,11) (4,11) stroke dusk width 2
+  lid = line (-40,-29) (40,-29) stroke chalk width 5
+  plinth = line (-40,29) (40,29) stroke chalk width 5
+  outlet = line (35,0) (50,0) stroke clay width 6
+  valve = line (43,-10) (43,0) stroke clay width 3
+  handle = line (38,-10) (48,-10) stroke clay width 3
+  anchor west = (-27,-45)
+  anchor east = (27,-45)
+  anchor tap = (56,0)
+  anchor base = (0,32)
+}
+
+part planter() {
+  sprout = line (-23,7) (-23,-12) stroke mint width 3
+  leafA = quad (-23,-6) (-25,-17) (-37,-17) stroke mint width 6
+  leafB = quad (-23,-4) (-22,-14) (-13,-15) stroke mint width 6
+  stem = line (0,7) (0,-24) stroke mint width 3
+  leafC = quad (0,-18) (-5,-30) (-15,-30) stroke mint width 7
+  leafD = quad (0,-10) (4,-24) (14,-24) stroke mint width 7
+  shoot = line (23,7) (23,-10) stroke mint width 3
+  leafE = quad (23,-3) (21,-11) (14,-11) stroke mint width 6
+  leafF = quad (23,-6) (26,-18) (37,-19) stroke mint width 6
+  box = line (-36,21) (36,21) stroke clay width 26
+  rim = line (-43,6) (43,6) stroke chalk width 6
+  lip = line (-36,13) (36,13) stroke dusk width 3
+  grooveA = line (-24,20) (-24,29) stroke dusk width 3
+  grooveB = line (0,20) (0,29) stroke dusk width 3
+  grooveC = line (24,20) (24,29) stroke dusk width 3
+  anchor inlet = (-52,6)
+  anchor base = (0,34)
+}
+
+frame 338 270 fill dusk {
+  roof = cottage() at (63,75)
+  awning = shelter() at (257,75)
+  tank = cistern() at (113,195)
+  bed = planter() at (261,189)
+
+  gather = roof.gutter -> tank.west stroke chalk width 3
+  divert = awning.drain -> tank.east stroke chalk width 3
+  water = tank.tap -> bed.inlet stroke chalk width 3
+
+  roofLabel = text "Roof" at roof.ridgeTop offset (0,-19) size 18 fill chalk
+  awningLabel = text "Awning" at awning.crown offset (0,-30) size 18 fill chalk
+  tankLabel = text "Tank" at tank.base offset (0,28) size 18 fill chalk
+  bedLabel = text "Herb bed" at bed.base offset (0,32) size 18 fill chalk
+}
+say "Moonwell Nursery collects rain for its herb bed. Each arrow shows the direction of flow."

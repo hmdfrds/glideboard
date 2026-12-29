@@ -1,0 +1,159 @@
+namespace glidecli
+
+test "the arrow example discovered through the catalog renders and leads to both ends" {
+    let arrow = std.json.Value.parse(schema())?.get("trial")?.get("arrow")?
+    assert arrow.get("max_per_drawing")?.as_u64() == .Some(32)
+    assert arrow.get("min_stroke")?.as_f64() == .Some(1.25)
+    assert arrow.get("min_length_in_widths")?.as_u64() == .Some(6)
+    let .Some(source) = arrow.get("source_example")?.as_str() else { assert false; return }
+    let .Some(line) = arrow.get("example")?.as_str() else { assert false; return }
+    assert source.contains(line)
+    let c = glide.compose(source, glide.RowPick {})
+    assert c.ok() && c.frame_caption(1) == .Some("Follow the thread. feed from warp.end to loom.top.")
+    let proof = paint_trace(c, 1, "feed")
+    let .Some(text) = art_reading(source, c, 1, "feed", .None, proof) else { assert false; return }
+    assert text.contains("warp.end → loom.top")
+    for dark in [false, true] {
+        let .Some(page) = glide.art_svg(c, dark, 320) else { assert false; return }
+        assert page.contains("data-path=\"feed\"")
+    }
+}
+
+priv fn loom_report_input(twice: bool = false) -> str {
+    let s = "\u{feff}glide trial 1\n# Café -> cloth\nrows log(depth cm) {\n a 4\n b +4.000\n}\npick batch from log at a\n"
+    s.push("part pin() {\n anchor end = (0,0)\n anchor top = (0,0)\n anchor rim = (0,0)\n}\n")
+    let page = "frame 240 144 fill paper {\n warp = pin() at (30,35)\n loom = pin() at (210,35)\n"
+    page.push("  feed = warp . end -> loom.top stroke ink width 3 # ->\n")
+    page.push(" tag = text \"{{depth}} {batch.depth}\" at (120,106) size 14 fill ink\n}\n")
+    s.push(page)
+    if twice { s.push(page) }
+    s.push("say \"Cloth.\"")
+    s.replace("\n", "\r\n")
+}
+
+test "the full and focused readings keep the exact two references and arrow between them" {
+    let source = loom_report_input()
+    let c = glide.compose(source, glide.RowPick {})
+    let .Some(raw) = art_inspection(source, c, true) else { assert false; return }
+    let report = std.json.Value.parse(raw)?
+    let caption = "Cloth. feed from warp.end to loom.top."
+    assert report.get("caption")?.as_str() == .Some(caption)
+    let marks = report.get("frames")?.at(0)?.get("marks")?
+    let m = marks.at(0)?
+    assert m.get("path")?.as_str() == .Some("feed") && m.get("kind")?.as_str() == .Some("arrow")
+    assert m.get("width")?.as_f64() == .Some(3.0)
+    for (field, x, y) in [("a", 30.0, 35.0), ("b", 210.0, 35.0), ("left", 198.0, 29.0), ("right", 198.0, 41.0)] {
+        let point = m.get(field)?
+        assert point.get("x")?.as_f64() == .Some(x) && point.get("y")?.as_f64() == .Some(y)
+    }
+    let start = source.find("feed =")?
+    let links = m.get("links")?
+    assert links.len() == 2 && links.at(0)?.get("path")?.as_str() == .Some("warp.end")
+    assert links.at(1)?.get("path")?.as_str() == .Some("loom.top")
+    let from = links.at(0)?.get("span")?
+    let arrow = m.get("arrow_span")?
+    let to = links.at(1)?.get("span")?
+    assert from.get("start")?.as_u64() == .Some(start + 7) && from.get("end")?.as_u64() == .Some(start + 17)
+    assert arrow.get("start")?.as_u64() == .Some(start + 18) && arrow.get("end")?.as_u64() == .Some(start + 20)
+    assert arrow.get("line")?.as_u64() == .Some(16) && arrow.get("column")?.as_u64() == .Some(21)
+    assert to.get("start")?.as_u64() == .Some(start + 21) && to.get("end")?.as_u64() == .Some(start + 29)
+    let words = report.get("words")?
+    assert words.len() == 2 && words.at(1)?.get("text")?.as_str() == .Some(" feed from warp.end to loom.top.")
+    let statement = m.get("statement")?
+    assert words.at(1)?.get("span")?.encode() == statement.encode()
+    assert statement.get("start")?.as_u64() == .Some(start) && statement.get("end")?.as_u64() == .Some(start + 48)
+    let tag = marks.at(1)?
+    assert tag.get("text")?.as_str() == .Some("{depth} 4 cm")
+    assert tag.get("words")?.at(1)?.get("cell")?.get("column")?.as_str() == .Some("depth")
+    let proof = paint_trace(c, 1, "feed")
+    let .Some(one) = art_inspection(source, c, true, 1, "feed", .None, proof) else { assert false; return }
+    let focused = std.json.Value.parse(one)?
+    let selected = focused.get("frames")?.at(0)?.get("marks")?
+    assert selected.len() == 1 && selected.at(0)?.encode() == m.encode()
+    assert focused.get("paint_scope")?.get("sites")?.at(0)?.get("readers")?.len() == 1
+    let .Some(full) = art_reading(source, c, 0, "") else { assert false; return }
+    let .Some(text) = art_reading(source, c, 1, "feed", .None, proof) else { assert false; return }
+    for reading in [full, text] {
+        assert reading.contains(caption) && reading.contains("warp.end → loom.top")
+        assert reading.contains("from [${start + 7},${start + 17})")
+        assert reading.contains("arrow [${start + 18},${start + 20})")
+        assert reading.contains("to [${start + 21},${start + 29})")
+    }
+    assert glide.art_svg(c, false, 448) is .Some(_) && glide.art_svg(c, true, 448) is .Some(_)
+}
+
+test "reversing the source swaps the named endpoints and puts the wings near the new tip" {
+    let s = loom_report_input().replace("warp . end -> loom.top", "loom.top -> warp . end")
+    let c = glide.compose(s, glide.RowPick {})
+    let proof = paint_trace(c, 1, "feed")
+    let .Some(raw) = art_inspection(s, c, true, 1, "feed", .None, proof) else { assert false; return }
+    let m = std.json.Value.parse(raw)?.get("frames")?.at(0)?.get("marks")?.at(0)?
+    assert m.get("links")?.at(0)?.get("path")?.as_str() == .Some("loom.top")
+    assert m.get("links")?.at(1)?.get("path")?.as_str() == .Some("warp.end")
+    assert m.get("a")?.get("x")?.as_f64() == .Some(210.0) && m.get("b")?.get("x")?.as_f64() == .Some(30.0)
+    assert m.get("left")?.get("x")?.as_f64() == .Some(42.0) && m.get("left")?.get("y")?.as_f64() == .Some(41.0)
+    assert m.get("right")?.get("y")?.as_f64() == .Some(29.0)
+    let .Some(text) = art_reading(s, c, 1, "feed", .None, proof) else { assert false; return }
+    assert text.contains("Cloth. feed from loom.top to warp.end.") && !text.contains("feed from warp.end")
+    assert text.contains("loom.top → warp.end")
+}
+
+priv fn reject_loom_report(s: str, bad: glide.Composition, proof: PaintTrace) {
+    assert !bad.matches_source(s)
+    assert art_inspection(s, bad, false) is .None && glide.art_svg(bad, false, 848) is .None
+    assert art_inspection(s, bad, true) is .None && art_reading(s, bad, 0, "") is .None
+    assert art_inspection(s, bad, true, 1, "feed", .None, proof) is .None
+    assert art_reading(s, bad, 1, "feed", .None, proof) is .None
+}
+
+test "even a focused direction must retain the decisions that came with its caption" {
+    let tests = "test held = batch.depth == 4 cm\r\ntest extra = batch.depth > 3 cm\r\npart pin"
+    let s = loom_report_input(false).replace("part pin", tests)
+    s.push("\r\nsay if held then \"Held.\" else \"Loose.\"")
+    let c = glide.compose(s, glide.RowPick {})
+    assert c.ok() && c.decisions.len() == 2 && c.caption().contains("Held.")
+    let proof = paint_trace(c, 1, "feed")
+    assert art_reading(s, c, 1, "feed", .None, proof) is .Some(_)
+    assert art_inspection(s, c, true, 1, "feed", .None, proof) is .Some(_)
+    let bad = c.clone()
+    bad.decisions[0].result = .No
+    reject_loom_report(s, bad, proof)
+    bad = c.clone()
+    bad.decisions = [c.decisions[0].clone()]
+    reject_loom_report(s, bad, proof)
+}
+
+test "focus cannot hide substituted declarations, a detached pick or stale words" {
+    let s = loom_report_input(true)
+    let c = glide.compose(s, glide.RowPick {})
+    let proof = paint_trace(c, 1, "feed")
+    assert art_inspection(s, c, true, 1, "feed", .None, proof) is .Some(_)
+    assert art_reading(s, c, 1, "feed", .None, proof) is .Some(_)
+    assert art_inspection(s, c, false) is .Some(_) && glide.art_svg(c, false, 848) is .Some(_)
+    let first = c.frames[0].marks[0]
+    let second = c.frames[1].marks[0]
+    // Identical numbers. Only the two-byte operator came from a different frame.
+    let .Arrow { arrow_span: a, .. } = first.shape else { assert false; return }
+    let .Arrow { arrow_span: b, .. } = second.shape else { assert false; return }
+    assert a != b && s[a.start..a.end] == "->" && s[b.start..b.end] == "->"
+    let bad = c.clone()
+    bad.frames[1].marks[0].shape = first.shape.clone()
+    reject_loom_report(s, bad, proof)
+    bad = c.clone()
+    bad.frames[1].marks[0].links[0].span = first.links[0].span
+    reject_loom_report(s, bad, proof)
+    bad = c.clone()
+    bad.frames[1].marks[0].links[1].span.column += 1
+    reject_loom_report(s, bad, proof)
+    bad = c.clone()
+    bad.frames[0].marks[0].links[1].path = "loom.rim"
+    reject_loom_report(s, bad, proof)
+    bad = c.clone()
+    bad.words[2].text = " Frame 2. feed from loom.top to warp.end."
+    reject_loom_report(s, bad, proof)
+    let other = glide.compose(s, glide.RowPick { name: "batch", key: "b" })
+    assert other.matches_source(s) && other.caption() == c.caption()
+    bad = c.clone()
+    bad.pick = other.pick.clone()
+    reject_loom_report(s, bad, proof)
+}

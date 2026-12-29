@@ -78,6 +78,8 @@ Each run checks the Blood version, fetches locked dependencies, type-checks the 
 
 For [shared paint](../tools/check_paint_scope.py), expect 105 calls including 16 SVG exports. Check that a second identical `rose` argument reaches only the halo and eye. The [print browser](../tools/check_print_browser.py) measures 358 text boxes across 16 layouts. Four additional renders produce 12 images with the cover solid, removed or hollow. Both hollow covers must fail the solid-cover check.
 
+For [illustrated links](illustrated-links.md), [check arrows](../tools/check_arrows.py) expects 129 commands including 27 SVG and PNG pairs. Check two frame exports, three reversed connections, ten refusal pairs, 12 changed SVGs, four stale heads, six leftover wings and eight covered wings. The browser also checks a horizontal arrow in both themes and rejects six obscured strokes. The [native print check](../tools/check_print_view.py) keeps 28 calls and four stale wheels, then uses four calls to compare SVG and native output at 256 and 257 native strokes.
+
 ## Check that the verifier notices a wrong answer
 
 Run `python tools/verify.py --group store --group models --group print` through the same queue. Each check starts with a real result and changes one part of a copy in memory. The original must pass. The copy must fail for the expected reason. Check the three result lines for six altered store reports, nine distinct model errors and four stale wheels.

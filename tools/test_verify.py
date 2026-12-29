@@ -27,8 +27,13 @@ QUESTIONS = "PASS  111 commands, 30 park questions, 26 printed tables and a refu
 DISCOVERY = "PASS  200 calls, three readers, literal and observed comparisons, repair and missing evidence.\n"
 FRAMES = "PASS  84 candidate calls for frame identity, fitting, readings and refusals.\n"
 PAINT = "PASS  105 calls, 32 outlines, 60 strokes, 50 with a local paint and 16 SVGs.\n"
+PRINTS = ("PASS  28 print and inspection calls, 4 stale wheels detected, "
+          "4 arrow budget probes at 256 and 257 strokes.\n")
+ARROWS = ("PASS  129 calls, 27 SVG/PNG pairs, 2 frame SVGs, 3 reversals, 10 paired refusals. "
+          "Rejected 12 SVG changes, 4 stale heads, 6 leftover wings and 8 covered wings. "
+          "One link 46 bytes vs three lines 171 bytes. Fixed wings missed by 24 units.\n")
 LAYOUTS = ("PASS  16 print layouts, 358 text boxes, 4 paint renders, "
-           "12 cover images and 2 hollow covers rejected.\n")
+           "12 cover images and 2 hollow covers rejected. 2 arrow renders and 6 obscured strokes rejected.\n")
 EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 
 # Independent expectation. Each argument names its build entry point, so swapping
@@ -43,7 +48,8 @@ REQUIRED = {
                      ("check_choices", CLI), ("check_choices_view", VIEW, CLI), ("check_rulers", CLI)],
     "print": [("check_composition", CLI), ("check_paint_scope", CLI), ("check_reuse", CLI),
               ("check_lessons", CLI), ("check_art_svg", CLI),
-              ("check_print_view", VIEW, CLI), ("check_label_edges", VIEW, CLI), ("check_frame_edges", VIEW, CLI),
+              ("check_print_view", VIEW, CLI), ("check_arrows", VIEW, CLI),
+              ("check_label_edges", VIEW, CLI), ("check_frame_edges", VIEW, CLI),
               ("check_weave", CLI), ("check_weave_view", VIEW),
               ("check_order", "glideorder.main"), ("check_atlas", "glideatlas.main", CLI)],
     "models": [("check_sampling", CLI), ("check_mechanism", CLI), ("check_sampling_view", VIEW, CLI),
@@ -98,6 +104,7 @@ class Verification(unittest.TestCase):
                      "check_rulers": RULERS, "check_atlas": ATLAS, "check_accounts": ACCOUNTS,
                      "check_questions": QUESTIONS, "check_question_view": PREVIEWS,
                      "check_indigo": INDIGO, "check_paint_scope": PAINT, "check_print_browser": LAYOUTS,
+                     "check_print_view": PRINTS, "check_arrows": ARROWS,
                      "check_discovery": DISCOVERY, "check_single_frame": FRAMES}
             text = self.reports.get(name, known.get(name, default))
         else:
@@ -239,10 +246,28 @@ class Verification(unittest.TestCase):
             ("print", "check_paint_scope", "PASS  fixture"),
             ("print", "check_paint_scope", PAINT.replace("105 calls", "104 calls")),
             ("print", "check_paint_scope", PAINT * 2),
+            ("print", "check_print_view", ""),
+            ("print", "check_print_view", "PASS  fixture\n"),
+            ("print", "check_print_view", PRINTS.replace("28 print", "27 print")),
+            ("print", "check_print_view", PRINTS.replace("4 stale", "3 stale")),
+            ("print", "check_print_view", PRINTS.replace("4 arrow", "3 arrow")),
+            ("print", "check_print_view", PRINTS * 2),
+            ("print", "check_print_view", PRINTS + PRINTS.replace("4 stale", "3 stale")),
+            ("print", "check_print_view", PRINTS.replace("4 stale", "3 stale") + PRINTS),
+            ("print", "check_arrows", ""),
+            ("print", "check_arrows", ARROWS.replace("129 calls", "128 calls")),
+            ("print", "check_arrows", ARROWS.replace("27 SVG", "26 SVG")),
+            ("print", "check_arrows", ARROWS.replace("10 paired", "9 paired")),
+            ("print", "check_arrows", ARROWS.replace("4 stale", "3 stale")),
+            ("print", "check_arrows", ARROWS.replace("6 leftover", "5 leftover")),
+            ("print", "check_arrows", ARROWS.replace("8 covered", "7 covered")),
+            ("print", "check_arrows", ARROWS * 2),
             ("print", "check_print_browser", ""),
             ("print", "check_print_browser", "PASS  16 image decodes, inline pages and 358 text boxes."),
             ("print", "check_print_browser", LAYOUTS.replace("12 cover", "11 cover")),
             ("print", "check_print_browser", LAYOUTS.replace("2 hollow", "1 hollow")),
+            ("print", "check_print_browser", LAYOUTS.replace("2 arrow", "1 arrow")),
+            ("print", "check_print_browser", LAYOUTS.replace("6 obscured", "5 obscured")),
             ("print", "check_print_browser", LAYOUTS * 2),
             ("print", "check_rows_browser", ""),
             ("print", "check_board_pictures", ""),

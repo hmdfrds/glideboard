@@ -1,0 +1,80 @@
+/// An endpoint can be re-exposed through several calls. A drawing from
+/// another sample can keep every name and word and still move the tip.
+/// Keep the selected expansion once, including the nested calls, only
+/// when the reader added directions. Other rows leave no copy behind.
+namespace glide
+
+priv struct DirectedPrint {
+    shared: u64, frames: Vec<ArtFrame>, inks: Vec<Swatch>, decisions: Vec<Decision>
+}
+
+priv fn has_directions(frames: Vec<ArtFrame>) -> bool {
+    for frame in frames {
+        for mark in frame.marks {
+            if mark.shape is .Arrow { .. } { return true }
+        }
+    }
+    false
+}
+
+/// A detached set of ordinary marks has no generated reading. A directed
+/// print, including an export of just one frame, must retain the whole
+/// selection that produced both its marks and its words.
+priv fn same_directions(c: Composition) -> bool {
+    let .Some(saved) = c.directed else { return !has_directions(c.frames) }
+    same_reading(c) && c.frames == saved.frames && c.swatches == saved.inks && c.decisions == saved.decisions
+}
+
+priv fn direction(mark: ArtMark) -> str {
+    " ${mark.path} from ${mark.links[0].path} to ${mark.links[1].path}."
+}
+
+/// Keep one word per statement. Mention the frame once per group, only
+/// on a page with more than one drawing.
+priv fn add_directions(frames: Vec<ArtFrame>, bytes: u64, items: u64,
+                       mut words: Vec<Words>, mut errors: Vec<Diagnostic>) -> bool {
+    let left = bytes
+    let room = items
+    for i in 0..frames.len() {
+        let first = true
+        for mark in frames[i].marks {
+            if !(mark.shape is .Arrow { .. }) { continue }
+            if mark.links.len() != 2 { return false }
+            let phrase = if first && frames.len() > 1 { " Frame ${i + 1}." } else { "" }
+            first = false
+            phrase.push(direction(mark))
+            if room == 0 || phrase.len > left {
+                report(mut errors, mark.statement, "limit_reading", "Leave room for the reading of each arrow and both its endpoints.")
+                return false
+            }
+            room -= 1
+            left -= phrase.len
+            words.push(Words { text: phrase, span: mark.statement })
+        }
+    }
+    true
+}
+
+/// A page and a single frame share the same bound, including for a
+/// detached print assembled by the caller.
+priv fn print_caption(c: Composition) -> Option<str> {
+    let words = ""
+    for part in c.words {
+        if part.text.len > MAX_READING - words.len { return .None }
+        words.push(part.text)
+    }
+    .Some(words)
+}
+
+/// Use the one-based frame number from inspection. Keep every shared
+/// word, even if the author wrote something that sounds like a direction.
+pub fn Composition.frame_caption(c: Composition, number: u64) -> Option<str> {
+    if !c.ok() || number == 0 || number > c.frames.len() || !same_directions(c) { return .None }
+    let .Some(saved) = c.directed else { return print_caption(c) }
+    let text = ""
+    for i in 0..saved.shared { text.push(c.words[i].text) }
+    for mark in c.frames[number - 1].marks {
+        if mark.shape is .Arrow { .. } { text.push(direction(mark)) }
+    }
+    .Some(text)
+}

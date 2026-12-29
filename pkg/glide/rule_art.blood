@@ -31,7 +31,7 @@ priv fn parse_alternative(label: Token, tokens: Vec<Token>, mut at: u64,
 /// Evaluate each arm privately, passing in only its requested attachment
 /// point. Expanding the losing arm cannot publish marks or anchors.
 priv fn arm_frame(spec: ArtSpec, scope: ArtScope, item: ArtLine, call: ArtCall,
-                  prior: ArtFrame, mut labelled: bool, mut spare: u64, mut errors: Vec<Diagnostic>) -> Option<ArtFrame> {
+                  prior: ArtFrame, mut layer: ArtLayer, mut spare: u64, mut errors: Vec<Diagnostic>) -> Option<ArtFrame> {
     let delta = ArtFrame { width: prior.width, height: prior.height, span: prior.span, ground: prior.ground.clone() }
     let site = call.clone()
     if site.at.object != "" {
@@ -40,7 +40,7 @@ priv fn arm_frame(spec: ArtSpec, scope: ArtScope, item: ArtLine, call: ArtCall,
         let i = prior.anchors.find_index(|a| a.path == target) ?? return .None
         delta.anchors.push(prior.anchors[i].clone())
     }
-    if !expand_call(spec, scope, item, site, mut delta, mut labelled, mut spare, mut errors) { return .None }
+    if !expand_call(spec, scope, item, site, mut delta, mut layer, mut spare, mut errors) { return .None }
     .Some(delta)
 }
 
@@ -56,20 +56,20 @@ priv fn extend_frame(mut frame: ArtFrame, delta: ArtFrame, attached: bool) {
 /// Only a frame can have these sites, so validation does at most twice
 /// the usual expansion work and never branches recursively.
 priv fn expand_branch(spec: ArtSpec, scope: ArtScope, item: ArtLine, call: ArtCall, branch: Alternative,
-                      decisions: Vec<Decision>, mut frame: ArtFrame, mut labelled: bool, mut left: u64,
+                      decisions: Vec<Decision>, mut frame: ArtFrame, mut layer: ArtLayer, mut left: u64,
                       mut errors: Vec<Diagnostic>) -> bool {
     let .Some(choice) = decide(decisions, branch.name, branch.yes, branch.no) else { return false }
     // Both alternatives start with the same earlier layers. Reserve a
     // label layer even when this selection emits no marks at the site.
-    let first_label = labelled
-    let second_label = labelled
+    let first_layer = layer
+    let second_layer = layer
     let first = left
     let second = left
-    let .Some(yes) = arm_frame(spec, scope, item, call, frame, mut first_label, mut first, mut errors) else { return false }
+    let .Some(yes) = arm_frame(spec, scope, item, call, frame, mut first_layer, mut first, mut errors) else { return false }
     let before = frame.marks.len()
     let drawn = false
     if branch.other is .Some(alt) {
-        let .Some(no) = arm_frame(spec, scope, item, alt, frame, mut second_label, mut second, mut errors) else { return false }
+        let .Some(no) = arm_frame(spec, scope, item, alt, frame, mut second_layer, mut second, mut errors) else { return false }
         if choice.chosen == .Some(branch.no) {
             extend_frame(mut frame, no, alt.at.object != "")
             drawn = true
@@ -79,7 +79,9 @@ priv fn expand_branch(spec: ArtSpec, scope: ArtScope, item: ArtLine, call: ArtCa
         extend_frame(mut frame, yes, call.at.object != "")
         drawn = true
     }
-    labelled = first_label || second_label
+    // A part cannot introduce an arrow. Only a label can advance the
+    // layer, even when its arm was omitted at the selected setting.
+    if first_layer == .Labels || second_layer == .Labels { layer = .Labels }
     left = std.num.min(first, second)
     frame.branches.push(Branch { path: named_path(scope, item.name.text), span: item.name.span,
         before, decision: choice, drawn })

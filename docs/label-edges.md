@@ -27,7 +27,7 @@ Use the exact endpoint on equality. Retain the existing floating projection for 
 
 For a 448-unit page, call `art_svg(c, dark, 448)` or `art_layout(c, dark, 400)`. The layout takes the inner width after two 24-unit page margins. For a 448 × 240 frame with H at size 143.36, those 400 units give exactly 128. Passing 448 to the layout would put that H above the limit.
 
-Use the tile returned by `art_layout`. Each tile now carries `strip_width` and `columns`. Native preflight calls `art_labels_match` to check the projection, size, baseline, full backing, contrast, fixed ground and label inks, and overlap with earlier labels. A detached label size or frame dimension off the source decimal grid is rejected for labelled tiles. Keep the selected palette with its drawing. The validator checks contrast for theme colours.
+Use the tile returned by `art_layout`. Each tile now carries `strip_width` and `columns`. Native preflight calls `art_overlays_match` to check the projection, size, baseline, full backing, contrast, fixed ground and label inks, overlap with earlier labels and clearance for directed links. A detached label size or frame dimension off the source decimal grid is rejected for labelled tiles. Keep the selected palette with its drawing. The validator checks contrast for theme colours.
 
 ## Keep contact independent of drawing order
 
@@ -95,7 +95,7 @@ say "One narrow strip."
 
 The [layout](../pkg/glide/art_layout.blood) chooses one ratio `P/Q` for the frame and its labels. Using the thousandths and available width above, take the smaller of `A / (c × w)` and `540 / h`. Both `P × w` and `P × h` must reach `Q`. Set the corresponding bound to exactly one on equality. Keep the drawing transform for strokes and interior extents.
 
-Hosts that build their own tiles should call `art_layout` for the bounds. The public `art_labels_match` check now rejects a sub-point frame even when its dimensions are proportional and it has no labels. Native preflight recomputes the plan and rejects even a one-step change to the clip. Unlabelled frames supplied off the decimal grid retain their floating dimensions.
+Hosts that build their own tiles should call `art_layout` for the bounds. The public `art_overlays_match` check now rejects a sub-point frame even when its dimensions are proportional and it has no labels. Native preflight recomputes the plan and rejects even a one-step change to the clip. Unlabelled frames supplied off the decimal grid retain their floating dimensions.
 
 | Short side | Single frame at 320 | Beside four 272 × 100 frames at 1472 |
 | --- | --- | --- |

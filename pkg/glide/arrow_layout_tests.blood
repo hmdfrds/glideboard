@@ -1,0 +1,267 @@
+namespace glide
+
+priv fn overlay_parts() -> str {
+    "glide trial 1\npart shuttle() {\n anchor end = (0,0)\n}\npart reed() {\n anchor top = (0,0)\n}\n"
+}
+
+priv fn overlay_frame(size: str, stroke: str, before: str = "", after: str = "") -> str {
+    let s = "frame $size fill paper {\n warp = shuttle() at (40,80)\n loom = reed() at (340,80)\n"
+    s.push(before)
+    s.push(" feed = warp.end -> loom.top stroke ink width $stroke\n")
+    s.push(after)
+    s.push("}\n")
+    s
+}
+
+priv fn overlay_print(frame: str) -> Composition {
+    let source = overlay_parts()
+    source.push(frame)
+    source.push("say \"Thread the loom.\"")
+    let c = compose(source, RowPick {})
+    assert c.ok()
+    c
+}
+
+priv fn overlay_result(c: Composition, fits: bool) {
+    let box = FrameBox { number: 1, width: 400, height: 236 }
+    for dark in [false, true] {
+        let plan = art_layout(c, dark, 400)
+        let page = art_svg(c, dark, 448)
+        let single = art_frame_svg(c, dark, box)
+        if fits {
+            let .Some(layout) = plan else { assert false; return }
+            assert art_overlays_match(c.frames[0], layout.frames[0])
+            assert page is .Some(_) && single.ok()
+        } else {
+            assert plan is .None && page is .None
+            expect_frame_error(single, "render_limit")
+        }
+    }
+}
+
+test "an exact 1.25 point arrow fits both projections with adjacent thousandths distinct" {
+    for size in ["2.549", "2.55", "2.551"] {
+        let c = overlay_print(overlay_frame("816 472", size))
+        overlay_result(c, size != "2.549")
+    }
+    // Height controls the single drawing.
+    for size in ["2.499", "2.5", "2.501"] {
+        let c = overlay_print(overlay_frame("400 472", size))
+        assert art_layout(c, false, 400) is .Some(_)
+        let r = art_frame_svg(c, false, FrameBox { number: 1, width: 400, height: 236 })
+        if size == "2.499" { expect_frame_error(r, "render_limit") }
+        else { assert r.ok() }
+    }
+}
+
+test "a three column strip retries only below the exact arrow limit" {
+    let frames = ""
+    for _ in 0..3u64 { frames.push(overlay_frame("816 472", "2.55")) }
+    let c = overlay_print(frames)
+    for room in [1231u64, 1232, 1233] {
+        let .Some(plan) = art_layout(c, true, room) else { assert false; return }
+        assert (plan.frames[1].bounds.top > 0.0) == (room == 1231)
+        assert art_overlays_match(c.frames[2], plan.frames[2])
+    }
+}
+
+test "an opaque label may clear the shaft and still hide just one wing" {
+    // The wing ends at (324,72). A size 12 label extends 4.72 below
+    // its baseline. The shaft at y 80 stays clear of both upper boxes.
+    for point in ["(324,64)", "(324,68)", "(210,80)", "(324,106)"] {
+        let label = " note = text \"I\" at $point size 12 fill ink\n"
+        let c = overlay_print(overlay_frame("400 160", "4", "", label))
+        overlay_result(c, point == "(324,64)" || point == "(324,106)")
+    }
+}
+
+test "a label inside a diagonal's bounding rectangle can clear all three strokes" {
+    for y in ["94", "112"] {
+        let label = " note = text \"I\" at (100,$y) size 12 fill ink\n"
+        let frame = overlay_frame("400 160", "4", "", label).replace("(340,80)", "(340,140)")
+        overlay_result(overlay_print(frame), y == "112")
+    }
+}
+
+priv fn overlay_second(start: str, end: str, width: str, reverse: bool, fits: bool) {
+    let calls = " next = shuttle() at $start\n gate = reed() at $end\n"
+    let line = " pull = next.end -> gate.top stroke ink width $width\n"
+    let frame = if reverse { overlay_frame("400 160", "4", calls.concat(line)) }
+                else { overlay_frame("400 160", "4", calls, line) }
+    overlay_result(overlay_print(frame), fits)
+}
+
+test "either paint order protects shafts, wings and round caps from a second backing" {
+    for reverse in [false, true] {
+        overlay_second("(180,20)", "(180,140)", "2", reverse, false)
+        overlay_second("(324,20)", "(324,72)", "2", reverse, false)
+        overlay_second("(324,20)", "(324,64)", "2", reverse, true)
+        // A paper radius of 6 and an ink radius of 2 meet at 8.
+        overlay_second("(348,80)", "(390,80)", "4", reverse, false)
+        overlay_second("(348.001,80)", "(390,80)", "4", reverse, true)
+    }
+}
+
+priv fn overlay_gap(size: str, a: str, b: str, c: str, d: str, clear: bool) {
+    let first = " feed = warp.end -> loom.top stroke ink width 0.3\n"
+    let next = " pull = spool.end -> gate.top stroke ink width 0.3\n"
+    for reverse in [false, true] {
+        let page = "frame $size fill paper {\n warp = shuttle() at $a\n loom = reed() at $b\n"
+        page.push(" spool = shuttle() at $c\n gate = reed() at $d\n")
+        if reverse { page.push(next); page.push(first) }
+        else { page.push(first); page.push(next) }
+        page.push("}\n")
+        overlay_result(overlay_print(page), clear)
+    }
+}
+
+test "decimal cap clearance must exceed 0.6 in either order and on either axis" {
+    // Subtracting the two binary coordinates gives 0.6000000000000014.
+    for at in ["16.599", "16.600", "16.601"] {
+        overlay_gap("20 10", "(14,5)", "(16,5)", "($at,5)", "(19,5)", at == "16.601")
+        overlay_gap("10 20", "(5,14)", "(5,16)", "(5,$at)", "(5,19)", at == "16.601")
+    }
+    // A displacement of (0.36,0.48) has length 0.6.
+    for x in ["16.359", "16.360", "16.361"] {
+        overlay_gap("20 10", "(14,5)", "(16,5)", "($x,5.48)", "(18,7.5)", x == "16.361")
+    }
+}
+
+test "a wing over a parallel shaft and a perpendicular foot on a diagonal keep exact contact" {
+    for y in ["3.199", "3.200", "3.201"] {
+        // The upper wing of the second arrow at x 4.8 reaches y 2.6.
+        overlay_gap("20 10", "(2,2)", "(10,2)", "(3,$y)", "(6,$y)", y == "3.201")
+    }
+    for y in ["4.479", "4.480", "4.481"] {
+        // At contact the perpendicular from (4.64,4.48) lands at (5,4).
+        overlay_gap("20 10", "(1,1)", "(9,7)", "(4.64,$y)", "(2.84,6.88)", y == "4.481")
+    }
+}
+
+test "arrow ink must contrast against its actual ground in one coherent palette" {
+    let frame = overlay_frame("400 160", "4")
+    overlay_result(overlay_print(frame.replace("stroke ink", "stroke paper")), false)
+    let s = overlay_parts().replace("part shuttle", "swatch jet = rgb(0,0,0)\nswatch ice = rgb(255,255,255)\npart shuttle")
+    s.push(frame.replace("stroke ink", "stroke jet").replace("fill paper", "fill ice"))
+    s.push("say \"Dark thread.\"")
+    let fixed = compose(s, RowPick {})
+    assert fixed.ok()
+    overlay_result(fixed, true)
+    let .Some(layout) = art_layout(fixed, true, 400) else { assert false; return }
+    let tile = layout.frames[0].clone()
+    tile.colours[0] = 0x010101u32
+    assert !art_overlays_match(fixed.frames[0], tile)
+
+    let c = overlay_print(frame)
+    let .Some(plan) = art_layout(c, false, 400) else { assert false; return }
+    let bad = plan.frames[0].clone()
+    bad.colours[0] = 0x000000u32
+    assert !art_overlays_match(c.frames[0], bad)
+    bad = plan.frames[0].clone()
+    bad.ground = 0xffffffu32
+    assert !art_overlays_match(c.frames[0], bad)
+}
+
+test "a detached arrow needs its actual ordered points, both wings and the original clip" {
+    let c = overlay_print(overlay_frame("400 160", "4"))
+    let .Some(plan) = art_layout(c, false, 400) else { assert false; return }
+    let f = c.frames[0]
+    let tile = plan.frames[0]
+    assert art_overlays_match(f, tile)
+    let .Arrow { a, b, left, right, width, arrow_span } = f.marks[0].shape else { assert false; return }
+    let changed = f.clone()
+    changed.marks[0].shape = .Arrow { a, b, left: right, right, width, arrow_span }
+    assert !art_overlays_match(changed, tile)
+    changed = f.clone()
+    changed.marks[0].links = [f.marks[0].links[1].clone(), f.marks[0].links[0].clone()]
+    assert !art_overlays_match(changed, tile)
+    changed = f.clone()
+    changed.marks[0].links[0].path = "loom.top"
+    assert !art_overlays_match(changed, tile)
+    changed = f.clone()
+    changed.marks[0].path = "warp"
+    assert !art_overlays_match(changed, tile)
+    changed = f.clone()
+    changed.anchors[1].position.x += 1.0
+    assert !art_overlays_match(changed, tile)
+    changed = f.clone()
+    changed.anchors.push(f.anchors[0].clone())
+    assert !art_overlays_match(changed, tile)
+    changed = f.clone()
+    changed.instances[1].index = .Some(0)
+    assert !art_overlays_match(changed, tile)
+    changed = f.clone()
+    changed.instances = []
+    assert !art_overlays_match(changed, tile)
+    // The tip itself is inside the frame, but its round cap is outside.
+    changed = f.clone()
+    let tip = Position { x: 399.0, y: b.y }
+    changed.anchors[1].position = tip
+    changed.marks[0].shape = .Arrow { a, b: tip, width, arrow_span,
+        left: Position { x: 383.0, y: left.y }, right: Position { x: 383.0, y: right.y } }
+    assert !art_overlays_match(changed, tile)
+    let smaller = tile.clone()
+    smaller.bounds.height -= 1.0
+    assert !art_overlays_match(f, smaller)
+}
+
+test "detached arrow widths and dimensions never round to the nearest authored tick" {
+    let c = overlay_print(overlay_frame("400 160", "4"))
+    let .Some(plan) = art_layout(c, false, 400) else { assert false; return }
+    let f = c.frames[0]
+    let tile = plan.frames[0]
+    let .Arrow { a, b, width, arrow_span, .. } = f.marks[0].shape else { assert false; return }
+    let wider = std.f64.from_bits(width.to_bits() + 1)
+    let .Some(shape) = arrow_shape(a, b, wider, f.width, f.height, arrow_span) else { assert false; return }
+    let bad = f.clone()
+    bad.marks[0].shape = shape
+    assert !art_overlays_match(bad, tile)
+    bad = f.clone()
+    bad.height = std.f64.from_bits(f.height.to_bits() + 1)
+    let taller = tile.clone()
+    taller.bounds.height = bad.height
+    assert !art_overlays_match(bad, taller)
+}
+
+test "a detached tile cannot move a shape above an arrow or hide the tip with a backing" {
+    let dot = " dot = circle (340,80) radius 20 fill paper\n"
+    let note = " note = text \"I\" at (324,64) size 12 fill ink\n"
+    let c = overlay_print(overlay_frame("400 160", "4", dot, note))
+    let .Some(plan) = art_layout(c, false, 400) else { assert false; return }
+    let f = c.frames[0]
+    let tile = plan.frames[0]
+    assert art_overlays_match(f, tile)
+    let changed = f.clone()
+    changed.marks = [f.marks[1].clone(), f.marks[0].clone(), f.marks[2].clone()]
+    let moved = tile.clone()
+    moved.colours[0] = tile.colours[1]
+    moved.colours[1] = tile.colours[0]
+    assert !art_overlays_match(changed, moved)
+    moved = tile.clone()
+    moved.labels[0].bounds.top += 4.0
+    assert !art_overlays_match(f, moved)
+}
+
+test "a detached tile cannot add a thirty-third clear, fully anchored arrow" {
+    let page = "frame 400 540 fill paper {\n"
+    let directions = ""
+    for i in 0..MAX_ART_ARROWS {
+        let y = (i + 1) * 15
+        page.push(" start$i = shuttle() at (40,$y)\n stop$i = reed() at (340,$y)\n")
+        directions.push(" thread$i = start${i}.end -> stop${i}.top stroke ink width 2\n")
+    }
+    page.push(directions)
+    page.push("}\n")
+    let c = overlay_print(page)
+    let .Some(plan) = art_layout(c, false, 400) else { assert false; return }
+    let f = c.frames[0].clone()
+    let tile = plan.frames[0].clone()
+    assert art_overlays_match(f, tile) && f.marks.len() == 32
+    let extra = overlay_print(overlay_frame("400 540", "2").replace(",80)", ",510)"))
+    let last = extra.frames[0]
+    for call in last.instances { f.instances.push(call.clone()) }
+    for point in last.anchors { f.anchors.push(point.clone()) }
+    f.marks.push(last.marks[0].clone())
+    tile.colours.push(plan.frames[0].colours[0])
+    assert !art_overlays_match(f, tile)
+}
