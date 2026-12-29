@@ -38,6 +38,7 @@ priv enum Msg {
     EscapeQuestion { generation: u64 }
     Theme
     Page { down: bool }
+    PageQuestion { generation: u64, down: bool }
     Step { name: str, up: bool }
     Press { track: glide.Track, y: f64, area: Fit }
     Move { track: glide.Track, y: f64, done: bool }
@@ -116,7 +117,7 @@ priv fn restore(mut s: State) {
 priv fn update(mut s: State, move msg: Msg) {
     if msg is .Pick { .. } || msg is .Visit { .. } || msg is .Model(_) || msg is .Ask { .. } ||
        msg is .TryAnswer { .. } || msg is .ReturnTo { .. } || msg is .StopQuestion { .. } ||
-       msg is .EscapeQuestion { .. } { return }
+       msg is .EscapeQuestion { .. } || msg is .PageQuestion { .. } { return }
     if msg is .Move { .. } {
         let .Move { track, y, done } = msg else { return }
         if s.drag is .None { return }
@@ -182,7 +183,7 @@ priv fn update(mut s: State, move msg: Msg) {
             })
         }
         .Move { .. } | .Pick { .. } | .Visit { .. } | .Model(_) |
-        .Ask { .. } | .TryAnswer { .. } | .ReturnTo { .. } | .StopQuestion { .. } | .EscapeQuestion { .. } => {}
+        .Ask { .. } | .TryAnswer { .. } | .ReturnTo { .. } | .StopQuestion { .. } | .EscapeQuestion { .. } | .PageQuestion { .. } => {}
     }
 }
 

@@ -2,9 +2,12 @@
 /// Resolve a new snapshot only for a named choice, never on a redraw.
 namespace glideview
 
+@derive(Copy, Eq)
+priv enum ReadingScroll { Start, Page { down: bool } }
+
 priv struct RowView {
     source: str, o: glide.Observations, theme: str, hint: Option<bool>
-    notice: str = "", page_down: Option<bool> = .None, show_art: bool = false
+    notice: str = "", scroll: Option<ReadingScroll> = .None
     prints: Option<glide.Composition> = .None
     problem: str = "", query: QuestionView = QuestionView {}
 }
@@ -12,8 +15,7 @@ priv struct RowView {
 /// A page request belongs to the view in which the key was pressed.
 /// Discard it when a new result takes focus. A later page key still works.
 priv fn reveal_start(mut s: RowView) {
-    s.page_down = .None
-    s.show_art = true
+    s.scroll = .Some(.Start)
 }
 
 priv fn next_key(o: glide.Observations, forward: bool) -> str {
@@ -74,13 +76,18 @@ impl ui.App<Msg> for RowView {
             if generation != s.query.generation { return }
             ask(mut s, goal, generation)
             if s.query.generation != generation {
+                s.query.starting = s.query.pending is .Some(_)
                 cmds.focus(question.child(goal_row(s.query.generation)).child(glide.goal_name(goal)))
             }
             return
         }
         if msg is .TryAnswer { generation, value } {
+            if generation != s.query.generation { return }
             if try_nearest(mut s, generation, value) {
                 cmds.focus(question.child("return ${s.query.generation}"))
+            } else if s.query.generation != generation {
+                reveal_start(mut s)
+                cmds.focus(question.child(goal_row(s.query.generation)).child(selected))
             }
             return
         }
@@ -151,7 +158,11 @@ impl ui.App<Msg> for RowView {
                 }
                 return
             }
-            .Page { down } => { s.page_down = .Some(down); return }
+            .PageQuestion { generation, down } => {
+                if generation == s.query.generation { s.scroll = .Some(.Page { down }) }
+                return
+            }
+            .Page { down } => { s.scroll = .Some(.Page { down }); return }
             _ => return
         }
         if !visit(mut s, key) { return }
@@ -196,8 +207,12 @@ impl Desktop for RowView {
             let focused = scene.focused()
             let stopping = focused == panel.child("cancel ${s.query.generation}")
             let goal = s.query.goal
-            continue_question(mut s, interrupted)
+            // Give the new question a draw before the first candidate.
+            // Even an immediate refusal needs a mounted focus target.
+            if s.query.starting && !interrupted { s.query.starting = false }
+            else { continue_question(mut s, interrupted) }
             if s.query.pending is .None {
+                if s.scroll is .Some(.Page { .. }) { s.scroll = .None }
                 let next = panel.child(goal_row(s.query.generation))
                 // Move focus from the expired controls only. A person can
                 // tab to a different question while the search finishes.
@@ -218,8 +233,8 @@ impl Desktop for RowView {
             dismiss(mut s)
             scene.invalidate()
         }
-        if s.show_art {
-            s.show_art = false
+        let .Some(scroll) = s.scroll.take() else { return }
+        if scroll is .Start {
             let id = ui.key("root").child("scroll")
             let .Some(r) = scene.rect_of(id) else { return }
             let .Some(area) = scene.scroll_range(r.x + r.w * 0.5, r.y + r.h * 0.5) else { return }
@@ -227,7 +242,7 @@ impl Desktop for RowView {
                 let now = scene.now_ns
                 let _ = scene.eph.scroll_by(id, 0.0 - area.most, area.most, now)
             }
-        } else if s.page_down.take() is .Some(down) {
+        } else if scroll is .Page { down } {
             let id = ui.key("root").child("scroll")
             let before = scene.scroll_of(id)
             scroll_page(mut scene, down)

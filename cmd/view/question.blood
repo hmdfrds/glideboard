@@ -11,6 +11,7 @@ priv struct QuestionView {
     request: Option<glide.Question> = .None
     goal: Option<glide.Goal> = .None
     pending: Option<glide.GridSearch> = .None
+    starting: bool = false
     answer: Option<glide.Answer> = .None
     // Keep the chosen value independent of the cached picture, including at a tie.
     preview_value: Option<i64> = .None
@@ -42,7 +43,11 @@ priv fn dismiss(mut s: RowView) {
 }
 
 priv fn ask_problem(mut s: RowView, message: str) {
+    let requested = s.query.goal
     dismiss(mut s)
+    // Retain only the invoking goal for focus. No prior answer or request
+    // survives a failure, and a new document has no active goal.
+    if message != QUESTION_STALE { s.query.goal = requested }
     s.query.message = message.clone()
     s.notice = message.clone()
 }
@@ -231,7 +236,10 @@ priv fn load_question(mut s: RowView, launch: Launch) -> bool {
             ask_problem(mut s, "For --try, choose a nearest setting. ${s.notice}")
             return false
         }
-        return try_nearest(mut s, s.query.generation, n)
+        if !try_nearest(mut s, s.query.generation, n) { return false }
     }
+    // No earlier viewport exists on launch. The first key belongs to the
+    // drawing the window just opened.
+    s.scroll = .None
     true
 }

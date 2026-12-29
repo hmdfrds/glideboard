@@ -95,9 +95,13 @@ priv fn draw_prints(s: RowView, c: glide.Composition, mut v: ui.View<Msg>) {
     v.col("root", ui.Box { w: .Fill, h: .Fill, align: .Center, style: bg }) { mut v =>
         if c.classification() is .Some(_) {
             v.key(.Escape, ui.Mods {}, .EscapeQuestion { generation: s.query.generation })
-        } else if table || c.sample is .Some(_) { v.key(.Escape, ui.Mods {}, .Cancel) }
-        v.key(.PageDown, ui.Mods {}, .Page { down: true })
-        v.key(.PageUp, ui.Mods {}, .Page { down: false })
+            v.key(.PageDown, ui.Mods {}, .PageQuestion { generation: s.query.generation, down: true })
+            v.key(.PageUp, ui.Mods {}, .PageQuestion { generation: s.query.generation, down: false })
+        } else {
+            if table || c.sample is .Some(_) { v.key(.Escape, ui.Mods {}, .Cancel) }
+            v.key(.PageDown, ui.Mods {}, .Page { down: true })
+            v.key(.PageUp, ui.Mods {}, .Page { down: false })
+        }
         top(mut v, night, s.theme, wide, pad)
         divider(mut v, "edge", night)
         if table {

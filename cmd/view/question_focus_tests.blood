@@ -346,6 +346,7 @@ test "missing evidence and its dismissal keep the invoking goal in reach" {
     }
     assert scene.focused() == all
     row_event(mut s, mut scene, mut shell, .Key { key: .Enter })
+    assert s.query.pending is .Some(_) && scene.control(q.child("cancel ${s.query.generation}")) is .Some(_)
     for _ in 0..10 {
         if s.query.pending is .None { break }
         Desktop.after_input(mut s, mut scene, false)
