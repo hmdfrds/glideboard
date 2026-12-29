@@ -95,8 +95,8 @@ test "a pair is divided with the width and height that a single drawing really g
             // These ends are 16.2 apart at 852 and 15.6 at 824. They need 16.
             pond_source().replace("frame 100 100", "frame 400 100").replace("90..10", "50..41.8")
         } else {
-            // These are 14.1 apart at a height of 352 and 21.6 at the 540 of a page.
-            pond_source().replace("90..10", "50..46")
+            // These are 15.5 apart at 352, 16.7 at 380 with the insets and 23.8 at the 540 of a page.
+            pond_source().replace("90..10", "50..45.6")
         }
         let o = glide.observe(source, glide.RowPick {})
         assert o.ok()
@@ -116,6 +116,27 @@ test "a pair is divided with the width and height that a single drawing really g
             assert scene.rect_of(pair.child("frame 1")) is .Some(_)
             assert scene.rect_of(pair.child("frame 1").child("axis").index(0)) is .None
         }
+    }
+}
+
+test "two drawings stand side by side from a window of 848" {
+    // The figure leaves 740 for one drawing there, the same least width as on a page.
+    for width in [847.0f32, 848.0] {
+        let source = pond_source()
+        let o = glide.observe(source, glide.RowPick {})
+        assert o.ok()
+        let picture = glide.RowDrawing { width: 100.0, height: 100.0, span: o.frames[0].span }
+        o.frames = [picture, o.frames[0].clone()]
+        let s = RowView { source, o, theme: "light", hint: .None }
+        let scene = ui.Scene.new<Msg>(width, 720.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let figure = ui.key("root").child("scroll").child("figure")
+        let paired = scene.rect_of(figure.child("pair")) is .Some(_)
+        assert paired == (width == 848.0)
+        let parent = if paired { figure.child("pair") } else { figure }
+        assert scene.rect_of(parent.child("frame 1").child("axis").index(0)) is .Some(_)
     }
 }
 
