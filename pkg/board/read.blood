@@ -63,13 +63,14 @@ struct Part { head: str, value: str, opens: bool, closes: bool, line: u64, last:
 enum Within { Root, Node(u64), Edge(u64), Style, Scenes, Skip }
 
 /// A `null` inside a card may be a setting or a column instead of a removal.
+@derive(Eq)
 priv enum Removal { Other, Missing, Outside, Removed }
 
 /// What a change of the text has to know beside the board, and no caller of the package. `hands`: the number of each statement that gives a card a
 /// place (#88). `marked`: the ids of the cards whose own name stands between quotation marks somewhere. `Node.id` leaves out marks that this reader
 /// does not need, but D2 may need them (#146). `labels`: the number of each statement that gives a card its words as `label`, and the id of that card. Only there a block can be words,
 /// and only `take` knows it. `cards`: the number of each statement that names a card or gives it words and does nothing else, as `b`, `b: Bud` and `b.label: Bud`. `doubt`: the lines
-/// that are reported because nobody can tell where their words end (#163). `removals`: what each unquoted null inside a card did, in reading order.
+/// that are reported because nobody can tell where their words end (#163). `removals`: what each potential card removal inside a box did, in reading order.
 /// `targets`: where the cards it found were first named. Tidy can keep these names, even for cards that have since gone (#213).
 priv struct Notes {
     hands: Vec<u64> = []

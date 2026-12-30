@@ -177,7 +177,9 @@ The fifth line is reported. The card on the first line stays, the box says X and
 
 A later name can hide the effect of a removal. Suppose a line like `bed.bud.left: 7` first makes a card and a box below it removes that card. The last line can make it again. The last picture alone cannot tell whether the removal still worked. A warning can also move from one removal to the next on the same line.
 
-The reader records what each unquoted `null` inside a card did, in reading order. It can serve another purpose such as a table entry, have no card to remove, find one outside an open box or remove it. Tidy, a change of a value and the offer for an escaped label compare these results when they read the proposed text again. Tidy can keep the bare name of a card that a group tried to remove, even if the card is gone in the end. If no spelling preserves the results, the change is refused. This check concerns removals of cards inside boxes. Arrow deletion ([#91](https://github.com/hmdfrds/glideboard/issues/91)) and ambiguous names in other operations remain separate.
+Inside a card, the reader checks each potential removal in reading order. A bare `null` can be part of another statement such as a table entry, have no card to remove, find one outside an open box or remove a card. Tidy, a change of a value and the offer for an escaped label compare these outcomes when they read the proposed text again. Tidy can keep the bare name of a card a group tried to remove, even if that card is gone in the end. If neither form of Tidy preserves the outcomes, the text stays as it was.
+
+**Limit.** When two paths in the same box have the same printed id, both readings can remove a card inside that box and give the same final board. This check cannot tell whether the removed card had the same intermediate parents or children. Use distinct names first ([#179](https://github.com/hmdfrds/glideboard/issues/179)). [Arrow deletion](https://github.com/hmdfrds/glideboard/issues/91) has its own rules.
 
 ## Words between bars
 
