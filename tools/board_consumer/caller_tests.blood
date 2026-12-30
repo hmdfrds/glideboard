@@ -78,6 +78,15 @@ test "a closing line retains its neighbour" {
     assert s.board.scenes[0].nodes.len() == 2
     assert s.board.scenes[0].nodes[0].shape is .Note && s.board.scenes[0].nodes[0].lines == ["Example"]
     assert s.board.scenes[0].nodes[1].label == "Two" && s.light("b") && s.at == "b"
+    // A shared indent ends before the first byte of a nonbreaking space.
+    for space in ["", " "] {
+        let mixed = board.read("n:${space}|js\r\n a\r\n\u{a0}b\r\n|; z: End")
+        assert mixed.bad.len() == 0 && mixed.scenes[0].nodes.len() == 2
+        assert mixed.scenes[0].nodes[0].lines == [" a", "\u{a0}b"]
+        assert mixed.scenes[0].nodes[1].label == "End"
+        let ordinary = board.read("n:${space}|js\r\n a\r\n  b\r\n|; z: End")
+        assert ordinary.bad.len() == 0 && ordinary.scenes[0].nodes[0].lines == ["a", " b"]
+    }
 }
 
 test "a comparison rejects a paint request" {
@@ -149,9 +158,8 @@ test "renaming the card with a quoted dot keeps its neighbour and its arrow" {
     }
 }
 
-/// A caller that embeds just the small view sees all fifteen tips and all
-/// the lines leading up to them. This measures the declaration before the
-/// operating system presents the window.
+/// Count the joined shafts and check each tip against the last piece of
+/// its own arrow, in painting order, before the window is presented.
 priv struct ArrowPage { state: boardview.State, dark: bool }
 
 priv fn draw_connections(page: ArrowPage, mut v: ui.View<boardview.Msg>) {
@@ -194,11 +202,24 @@ priv fn expect_connections(text: str, dark: bool, cards: u64, links: u64, count:
     let quiet: u32 = if dark { 0x9e9e9e } else { 0x656565 }
     assert palette.style().ink.quiet == quiet && quiet != palette.quiet && quiet != palette.page
     let expected = ui.Color.from_rgb(quiet, 1.0)
-    for line in scene.slab.v.decl.strokes {
+    // These drawings use one tip per arrow. Each shaft is a consecutive
+    // run of joined pieces, even if an extra canvas holds the rest of it.
+    let ends: Vec<(f32, f32)> = []
+    for i in 0..scene.slab.v.decl.strokes.len() {
+        let line = scene.slab.v.decl.strokes[i]
+        let start = std.simd.f32x4.to_array(line.ctrl)
         let end = std.simd.f32x4.to_array(line.end_w)
         assert end[2u64] > 0.0 && end[2u64].is_finite()
         assert route_ink(line.ink, expected)
+        assert start[0u64].is_finite() && start[1u64].is_finite() && start[2u64].is_finite() && start[3u64].is_finite()
+        assert end[0u64].is_finite() && end[1u64].is_finite()
+        if i + 1 < scene.slab.v.decl.strokes.len() {
+            let next = std.simd.f32x4.to_array(scene.slab.v.decl.strokes[i + 1].ctrl)
+            if end[0u64] == next[0u64] && end[1u64] == next[1u64] { continue }
+        }
+        ends.push((end[0u64], end[1u64]))
     }
+    assert ends.len() == links
     let points: Vec<(f32, f32)> = []
     for tip in scene.slab.v.decl.tris {
         assert route_ink(tip.tri.ink_a, expected)
@@ -220,14 +241,10 @@ priv fn expect_connections(text: str, dark: bool, cards: u64, links: u64, count:
         points.push((x, y))
         let join_x = x + 0.4 * ((b[0u64] - x) + (c[0u64] - x))
         let join_y = y + 0.4 * ((b[1u64] - y) + (c[1u64] - y))
-        let found = false
-        for line in scene.slab.v.decl.strokes {
-            let end = std.simd.f32x4.to_array(line.end_w)
-            let dx = end[0u64] - join_x
-            let dy = end[1u64] - join_y
-            if dx * dx + dy * dy < 0.0001 { found = true; break }
-        }
-        assert found
+        let (last_x, last_y) = ends[points.len() - 1]
+        let gap_x = last_x - join_x
+        let gap_y = last_y - join_y
+        assert gap_x * gap_x + gap_y * gap_y < 0.0001
     }
 }
 
@@ -310,6 +327,51 @@ test "the host keeps undo with the author of the words" {
     assert page.writes == 3 && page.saved == "$typed\nb.label: Oaks" && page.view.text == page.saved
 }
 
+/// Compare the saved bytes and the request. The same text can be visible in two scenes while only one owns the label.
+priv fn label_change(mut view: boardview.State, card: str, area: str, words: str, expected: str) needs { std.test.Asserts } {
+    let before = view.text.clone()
+    assert view.light(card) && view.at == card
+    let .Some(.Write(changes)) = view.on(.Name { words: words.clone() }) else { assert false; return }
+    assert changes.len() == 1
+    let .Some(next) = board.applied(before, changes) else { assert false; return }
+    std.test.assert_eq_str("one label", next, expected)
+    assert next == view.text
+    let .Set { scene, id, key, value } = changes[0] else { assert false; return }
+    assert scene == area && id == card && key == "label" && value == words
+}
+
+priv fn dotted_owner(local: str) needs { std.test.Asserts } {
+    let literal = "\"v1.2\""
+    let child = "v1.2"
+    let top = "\"v1.2\": One\nv1.2: One\nv1.2.left: 40"
+    let late = "scenarios: { late: { ${local}.label: One } }"
+    let view = boardview.State.of("${top}\n${late}")
+    assert view.on(.Scene(1)) is .None && view.scene == 1
+    if local == literal {
+        let changed = late.replace("One", "Two")
+        label_change(mut view, literal, "late", "Two", "${top}\n${changed}")
+        label_change(mut view, child, "", "Three", "${top}\nv1.2.label: Three\n${changed}")
+    } else {
+        let changed = "${top}\n\"v1.2\".label: Two"
+        label_change(mut view, literal, "", "Two", "${changed}\n${late}")
+        label_change(mut view, child, "late", "Three", "${changed}\nscenarios: { late: { v1.2.label: Three } }")
+    }
+    assert view.scene == 1
+    let b = board.read(view.text)
+    assert b.bad.len() == 0 && b.scenes.len() == 2
+    for j in 0..2u64 {
+        let ns = b.scenes[j].nodes
+        assert [n.id.clone() for n in ns] == [literal.clone(), "v1", child.clone()]
+        assert ns[0].up is .None && ns[0].left is .None && ns[2].up == .Some(1) && ns[2].left == .Some(40.0)
+        assert ns[0].label == (if j == 0 && local == literal { "One" } else { "Two" })
+        assert ns[2].label == (if j == 0 && local == child { "One" } else { "Three" })
+        if j == 1 {
+            assert ns[0].local("label") == (local == literal)
+            assert ns[2].local("label") == (local == child)
+        }
+    }
+}
+
 test "the source keeps a literal dotted name apart from an address in a box" {
     let old = "\"v1.2\": One\nv1.2.left: 40"
     let s = boardview.State.of(old)
@@ -330,11 +392,20 @@ test "the source keeps a literal dotted name apart from an address in a box" {
     assert saved.scenes[0].nodes[0].label == "Two" && saved.scenes[0].nodes[0].left is .None
     assert saved.scenes[0].nodes[2].label == "Three" && saved.scenes[0].nodes[2].left == .Some(40.0)
     for (id, ix) in [("\"v1.2\"", 0u64), ("v1.2", 1)] {
-        let repaired = board.read("${id}: One\n${id}.left: 40")
-        assert repaired.bad.len() == 0 && repaired.scenes[0].nodes.len() == ix + 1
-        let owner = repaired.scenes[0].nodes[ix]
-        assert owner.id == id && owner.label == "One" && owner.left == .Some(40.0)
-        assert (owner.up is .None) == (ix == 0)
+        let source = "${id}: One\n${id}.left: 40"
+        let view = boardview.State.of(source)
+        let parent: Option<u64> = if ix == 0 { .None } else { .Some(0) }
+        for name in ["One", "Two", "Three"] {
+            if name != "One" {
+                label_change(mut view, id, "", name, "${source}\n${id}.label: ${name}")
+            }
+            let repaired = board.read(view.text)
+            assert repaired.bad.len() == 0 && repaired.scenes[0].nodes.len() == ix + 1
+            let owner = repaired.scenes[0].nodes[ix]
+            assert owner.id == id && owner.label == name && owner.left == .Some(40.0) && owner.up == parent
+            if ix == 1 { assert repaired.scenes[0].nodes[0].id == "v1" }
+        }
+        dotted_owner(id)
     }
 }
 
@@ -528,7 +599,42 @@ test "a typed quotation mark survives Backspace and Undo with an inherited label
     assert p.writes == 5
 }
 
+/// Start the redo on a label back at Oak. Another field saying Oak must leave both texts alone.
+priv fn pending_redo(card: str, local: bool) {
+    let last = if local { "scenarios: { late: { a.label: Oak } }" } else { "scenarios: { late: { a.style.fill: red } }" }
+    let source = "a: Oak\nb: Oak\n$last"
+    let page = Page { view: boardview.State.of(source), saved: source }
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.new<boardview.Msg>(1000.0, 700.0)
+    scene.prefer(.Instant)
+    assert page.view.light("a")
+    let before = name_at_end(mut page, mut scene, mut shell)
+    scene.input(mut page, .Commit { text: "s" })
+    let _ = scene.step(page, mut shell, ui.OutlineText {})
+    let typed = "a: Oak\nb: Oak\na.label: Oaks\n$last"
+    let back = "a: Oak\nb: Oak\na.label: Oak\n$last"
+    assert page.writes == 1 && page.saved == typed
+    scene.input(mut page, .Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true } })
+    let _ = scene.step(page, mut shell, ui.OutlineText {})
+    assert page.writes == 2 && page.saved == back && page.view.text == back
+    if card == "a" {
+        ui.dispatch(mut scene, mut page, .Scene(1))
+        let _ = scene.step(page, mut shell, ui.OutlineText {})
+        assert page.view.scene == 1
+    } else { assert page.view.light(card) && page.view.scene == 0 }
+    assert page.view.at == card
+    let owner = name_at_end(mut page, mut scene, mut shell)
+    let inherited = card == "a" && !local
+    assert (owner == before) == inherited
+    scene.input(mut page, .Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true, shift: true } })
+    let _ = scene.step(page, mut shell, ui.OutlineText {})
+    assert scene.focused() == owner && scene.key_handled && page.view.text == page.saved
+    if inherited { assert page.writes == 3 && page.saved == typed } else { assert page.writes == 2 && page.saved == back }
+}
+
 test "undo follows the writer across scenes and leaves an equally named override alone" {
+    pending_redo("b", false)
+    for local in [false, true] { pending_redo("a", local) }
     for local in [false, true] {
         let last = if local { "scenarios: { late: { a.label: Oaks } }" } else { "scenarios: { late: { a.style.fill: red } }" }
         let source = "a: Oak\n$last"
@@ -637,6 +743,24 @@ test "a caller can inspect a proposed reading without changing a stored revision
 }
 
 test "the lookup keeps a spelling collision distinct from a removal of the child" {
+    let id = "5\".\"p.b\""
+    let tail = "\n5\".\"p {\nlabel: Pine\nchild: Seed\nb\": null\nlabel: X\n}"
+    let before = "${id}.left: 7${tail}"
+    let s = boardview.State.of(before)
+    let .Some(.Write(remove)) = s.on(.Tidy) else { assert false; return }
+    let .Some(tidy) = board.applied(before, remove) else { assert false; return }
+    assert tidy == "${id}${tail}" && s.text == tidy
+    assert s.light(id) && s.at == id
+    let .Some(.Write(write)) = s.on(.Name { words: "Elm" }) else { assert false; return }
+    let .Some(last) = board.applied(tidy, write) else { assert false; return }
+    assert last == "${tidy}\n${id}.label: Elm" && s.text == last
+    let reopened = boardview.State.of(last)
+    let saved = reopened.board
+    assert saved.bad.len() == 1 && saved.bad[0].0 == 4
+    let kept = saved.scenes[0].nodes
+    assert kept.len() == 4 && kept[1].id == id && kept[1].up == .Some(0) && kept[1].label == "Elm"
+    assert kept[2].label == "X" && kept[3].up == .Some(2) && kept[3].label == "Seed"
+
     let a = "5\".\"p { \"a.#.c\" }\n5\".\"p.\"a.#.c\": null"
     let b = "5\".\"p { \"a.x.c\" }\n5\".\"p.\"a.x.c\": null"
     for (source, count) in [(a, 3u64), (b, 2)] {
