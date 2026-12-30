@@ -169,3 +169,42 @@ test "a measured circle keeps the selected frame and both coordinate uses even o
         check_measured_seed(source, duplicate, false)
     }
 }
+
+priv fn check_borrowed_seed(source: str, donor: str, pick: glide.RowPick) {
+    let fixed = glide.compose(source, glide.RowPick {})
+    let moved = glide.compose(donor, pick)
+    assert fixed.ok() && moved.ok() && fixed.caption() == moved.caption()
+    assert fixed.sample is .Some(_) && fixed.table.rows.len() == 0
+    let a = fixed.frames[0].marks[0]
+    let b = moved.frames[0].marks[0]
+    assert a.shape is .Disc { centre, .. } && centre.x == 35.0 && centre.y == 35.0
+    assert b.shape is .Disc { centre: other, .. } && other.x == 45.0 && other.y == 35.0
+    assert a.terms.len() == 2 && a.terms == b.terms && a.ink == b.ink
+    check_measured_seed(source, fixed, true)
+    check_measured_seed(donor, moved, true)
+
+    let swapped = fixed.clone()
+    swapped.frames = moved.frames.clone()
+    check_measured_seed(source, swapped, false)
+    swapped.frames = fixed.frames.clone()
+    check_measured_seed(source, swapped, true)
+}
+
+test "a drive without a table cannot borrow the measured position of a different record" {
+    let table = "glide trial 1\nrows beds(left number, top number) {\n a 35 35\n b 45 35\n}\npick p from beds at a\n"
+    // Replace just the first byte on each of the five lines. The positions
+    // of the later references are identical, even at the byte level.
+    let plain = "glide trial 1\n#ows beds(left number, top number) {\n#a 35 35\n#b 45 35\n#\n#ick p from beds at a\n"
+    let body = "drive d = 1 in 0..2 step 1\nlet x = p.left\nlet y = p.top\n"
+    body.push("frame 100 80 fill paper {\n seed = circle (x,y) radius 3 fill ink\n}\nsay \"Seed.\"")
+    table.push(body)
+    plain.push(body.replace("p.left", "035.00").replace("p.top", "35.00"))
+    assert plain.len == table.len
+    check_borrowed_seed(plain, table, glide.RowPick { name: "p", key: "b" })
+}
+
+test "two drive drawings with no table can give the same spans and a different point" {
+    let source = "glide trial 1\ndrive d = 1 in 0..2 step 1\nlet x = 35\nlet y = 35\n"
+    source.push("frame 100 80 fill paper {\n seed = circle (x,y) radius 3 fill ink\n}\nsay \"Seed.\"")
+    check_borrowed_seed(source, source.replace("x = 35", "x = 45"), glide.RowPick {})
+}
