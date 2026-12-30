@@ -334,8 +334,9 @@ priv fn alone(all: Vec<Part>, p: Part) -> bool { !p.opens && p.tongue == "" && p
 /// The white space before a statement, as Unicode counts it: `trimmed` takes the same off a name. With that of ASCII alone a no-break space got lost, and a
 /// name behind it that begins with a U+FEFF became the first one of the text (#164). Tests: "white space before a name stays …", "words with an escaped …".
 priv fn indent(line: str) -> str {
-    for (at, c) in line.char_indices() { if !std.text.is_whitespace(c) { return line[0..at].clone() } }
-    line.clone()
+    let to = line.len
+    for (at, c) in line.char_indices() { if !std.text.is_whitespace(c) { to = at; break } }
+    line[0..to].clone()
 }
 
 /// Words so that the reader gives back exactly them. Inside of other words `"` is a letter, here and in D2 (v0.12.0, d2parser/parse.go, parseValue).
