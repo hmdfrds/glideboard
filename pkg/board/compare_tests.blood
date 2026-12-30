@@ -196,3 +196,77 @@ test "a column is its name and what stands behind it, each on its own" {
     assert order == "t||-x=1,y=2,+x=1|" || order == "t||+y=2,x=1,-y=2|"
     assert !differs("t { shape: sql_table; zone: east }", "t { shape: sql_table; zone: east; left: 5 }")
 }
+
+/// Each line that could not be read with its sign, its number as a person counts, its words and the reason.
+priv fn unreads(old: str, new: str) -> str { std.text.join(["${sign(x.mark)}${x.line + 1} ${x.words}: ${x.why}" for x in both(read(old), read(new)).bad], "; ") }
+
+const SIDES: str = "an arrow needs a name on both sides"
+
+test "a line that could not be read is told of either text, with its own number and words" {
+    // The two texts of #206, in both directions. The card alone does not tell that the older text names it too.
+    let (before, after) = ("-> pot\nbud: Bud", "pot\nbud: Bud")
+    std.test.assert_eq_str("older", unreads(before, after), "-1 -> pot: $SIDES")
+    std.test.assert_eq_str("newer", unreads(after, before), "+1 -> pot: $SIDES")
+    // Both directions once more with nothing else that is another one, so only the report can say it.
+    std.test.assert_eq_str("came", unreads("bud: Bud", "bud: Bud\n  -> pot"), "+2 -> pot: $SIDES")
+    std.test.assert_eq_str("order", unreads("-> pot\n-> tin\nbud", "bud"), "-1 -> pot: $SIDES; -2 -> tin: $SIDES")
+    std.test.assert_eq_str("went", unreads("\u{feff}bud: Bud\r\n  -> pot\r\n", "bud: Bud"), "-2 -> pot: $SIDES")
+    assert differs("bud: Bud", "bud: Bud\n-> pot") && differs("bud: Bud\n-> pot", "bud: Bud")
+}
+
+test "a line that could not be read in both texts is told once, wherever it stands" {
+    std.test.assert_eq_str("moved", unreads("-> pot\nbud: Bud", "bud: Bud\n\n  -> pot"), "3 -> pot: $SIDES")
+    assert !differs("-> pot\nbud: Bud", "bud: Bud\n\n  -> pot")
+    // The reason is the same and the words are not, so these are two lines.
+    std.test.assert_eq_str("words", unreads("bud: Bud\n-> pot", "bud: Bud\n-> tin"), "+2 -> tin: $SIDES; -2 -> pot: $SIDES")
+    assert differs("bud: Bud\n-> pot", "bud: Bud\n-> tin")
+    // The words and the scene are the same and the reason is not. The older text has two reports with these words, and the one that went is named.
+    let open = "this \"{\" has no \"}\""
+    std.test.assert_eq_str("reason", unreads("scenarios: { late: {\nsteps: {", "scenarios: { late: {\nsteps: {\n}\n} }"),
+        "2 steps: {: a scene cannot hold \"steps\"; -1 scenarios: {: $open; -1 late: {: $open; -2 steps: {: $open")
+    // As often as both have it. Of the older ones the last is the one too many.
+    std.test.assert_eq_str("fewer", unreads("-> pot\n-> pot\nbud", "bud\n-> pot"), "2 -> pot: $SIDES; -2 -> pot: $SIDES")
+    std.test.assert_eq_str("more", unreads("bud\n-> pot", "-> pot\n-> pot\nbud"), "1 -> pot: $SIDES; +2 -> pot: $SIDES")
+}
+
+test "the same words in another card or scene are another line that could not be read" {
+    let wide = "\"width\" needs a number"
+    for (what, old, new, says) in [
+        // One of two was repaired, or came. The sign stands on that one, on one line and on several.
+        ("repaired", "oak: Oak { width: wide }\nelm: Elm { width: wide }", "oak: Oak { width: 90 }\nelm: Elm { width: wide }", "2 width: wide: $wide; -1 width: wide: $wide"),
+        ("came", "oak: Oak\nelm: Elm { width: wide }", "oak: Oak { width: wide }\nelm: Elm { width: wide }", "+1 width: wide: $wide; 2 width: wide: $wide"),
+        ("lines", "oak: Oak {\nwidth: wide\n}\nelm: Elm {\nwidth: wide\n}", "oak: Oak {\n}\nelm: Elm {\nwidth: wide\n}", "4 width: wide: $wide; -2 width: wide: $wide"),
+        // One went and another came.
+        ("card", "oak: Oak { width: wide }\nelm: Elm", "oak: Oak\nelm: Elm { width: wide }", "+2 width: wide: $wide; -1 width: wide: $wide"),
+        ("scene", "bud\nsteps: { early: { -> pot }; late: { bud } }", "bud\nsteps: { early: { bud }; late: { -> pot } }", "+2 -> pot: $SIDES; -2 -> pot: $SIDES"),
+        ("out", "shed: { oak: { width: wide } }", "oak: { width: wide }", "+1 width: wide: $wide; -1 width: wide: $wide"),
+        // Behind a block, whose bracket stands in its last line.
+        ("block", "a: |md\n x\n| { width: wide }\nb: Bud", "a: |md\n x\n|\nb: Bud { width: wide }", "+4 width: wide: $wide; -3 width: wide: $wide"),
+        // What stands before the bracket in that last line is outside of the card, with the bracket and without it.
+        ("before", "a: |md\n x\n| loose {\n}", "a: |md\n x\n| loose", "3 loose: text behind the end of a block needs a \";\" before it"),
+        // The same card, on another line, with another place and in the other way to write its path.
+        ("same", "oak: Oak { width: wide }", "\n\"oak\": Oak { left: 5; width: wide }", "2 width: wide: $wide"),
+        ("path", "shed: { oak: { width: wide } }", "shed.oak: { width: wide }", "1 width: wide: $wide"),
+        // Behind the end of a card its name counts no more.
+        ("behind", "oak { b }; -> pot", "oak { b }\n-> pot", "2 -> pot: $SIDES")
+    ] {
+        std.test.assert_eq_str(what, unreads(old, new), says)
+        assert differs(old, new) == (says.starts_with("+") || says.contains("; -"))
+    }
+}
+
+test "what could not be read is compared and not the rest of its line" {
+    // A new place in the same line is no difference, and an edit writes it there.
+    let (was, now) = ("a: Oak { width: wide; left: 5 }", "a: Oak { width: wide; left: 6 }")
+    std.test.assert_eq_str("place", unreads(was, now), "1 width: wide: \"width\" needs a number")
+    assert !differs(was, now) && !differs(now, was)
+    // Each of two in one line is told once when both texts have them, also with the same words and with two reasons.
+    for (text, told) in [("-> a; -> b\nc", "1 -> a: $SIDES; 1 -> b: $SIDES"), ("-> a; -> a\nc", "1 -> a: $SIDES; 1 -> a: $SIDES"),
+        ("-> a; c { width: wide }", "1 -> a: $SIDES; 1 width: wide: \"width\" needs a number")] {
+        std.test.assert_eq_str(text, unreads(text, text), told)
+        assert !differs(text, text)
+    }
+    std.test.assert_eq_str("one of two", unreads("-> a; -> b", "-> a; b"), "1 -> a: $SIDES; -1 -> b: $SIDES")
+    // The empty line behind the last line end is protected with the open block above it. There is nothing to tell of it.
+    assert read("a.label: |glideboard x").bad.len() > 0 && !differs("a.label: |glideboard x", "a.label: |glideboard x\n")
+}

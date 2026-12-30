@@ -22,7 +22,7 @@ priv fn run(cmd: Request, source: str) -> u8 needs { ui.WindowHost, std.sys.Stdi
     if !writable(normalized) { return refuse("The board has a control character.", 1) }
     let b = board.read(normalized)
     if b.bad.len() > 0 {
-        for line in b.bad { std.sys.Stdio.eprintln("Line ${line.0 + 1}: ${line.1}") }
+        for x in b.bad { std.sys.Stdio.eprintln("Line ${x.line + 1}: ${x.why}") }
         return refuse("Nothing was exported. Correct the lines above.", 1)
     }
     let .Some(at) = scene_at(b, cmd.scene) else {

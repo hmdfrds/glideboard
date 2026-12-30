@@ -31,7 +31,7 @@ test "a scene is the board with some lines changed" {
 
 test "what cannot be read is named with its line, and the rest is still there" {
     let b = read("a\n-> b\nc")
-    assert b.bad.len() == 1 && b.bad[0].0 == 1 && b.scenes[0].nodes.len() == 2
+    assert b.bad.len() == 1 && b.bad[0].line == 1 && b.scenes[0].nodes.len() == 2
 }
 
 test "a box is found by its whole name, by the last part of it, and by its words, in this order" {
@@ -43,15 +43,15 @@ test "a box is found by its whole name, by the last part of it, and by its words
 test "each line that cannot be read is named with its reason, in the order of the text, and the rest is there" {
     for (text, line, why) in [("a: One {\nb: Two", 0u64, "this \"{\" has no \"}\""), ("a: One\n}\nb: Two", 1, "this \"}\" has no \"{\""), ("a: One\nb: Two\na.left: here", 2, "\"left\" needs a number"), ("a: One { width: wide }\nb: Two", 0, "\"width\" needs a number"), ("a: One\nb: Two { shape: sequence_diagram }", 1, "there is no shape \"sequence_diagram\""), ("a: One\n-> b\nb: Two", 1, "an arrow needs a name on both sides")] {
         let b = read(text)
-        assert b.bad.len() == 1 && b.bad[0].0 == line
-        std.test.assert_eq_str(text, b.bad[0].1, why)
+        assert b.bad.len() == 1 && b.bad[0].line == line
+        std.test.assert_eq_str(text, b.bad[0].why, why)
         for name in ["One", "Two"] { assert b.scenes[0].nodes.any(|n| n.label == name) }
     }
     let b = read("a: One\na.top: x\n-> a\na.shape: blob\n: b")
-    assert [x.0 for x in b.bad] == [1, 2, 3, 4]
+    assert [x.line for x in b.bad] == [1, 2, 3, 4]
     // Brackets are counted before the rest is read.
     let b = read("a.top: x\nb: Two {\nb.left: y")
-    assert [x.0 for x in b.bad] == [0, 1, 2]
+    assert [x.line for x in b.bad] == [0, 1, 2]
     for shape in ["rectangle", "oval", "cylinder", "c4-person", "sql_table"] { assert read("a { shape: ${shape} }").bad.len() == 0 }
 }
 
@@ -72,19 +72,19 @@ test "behind the end of a block the line goes on like any other" {
     // The arrow before is gone, and the next block begins where another one ended.
     let b = read("a -> b\nnote: |md\n Seeds\n|; a -> b: null; code: |js\n if (x) { }\n| }; pot: Pot")
     assert told(b.scenes[0]) == "a b note code pot | " && b.scenes[0].nodes[3].lines == ["if (x) { }"]
-    assert b.bad.len() == 1 && b.bad[0].0 == 5
+    assert b.bad.len() == 1 && b.bad[0].line == 5
     assert read("tray: { note: |md\n Seeds\n| } }").bad.len() == 1
     for (text, line) in [("note: |md\n Seeds\n| {", 2u64), ("note: |md\n Seeds\n| }", 2), ("a: One\nnote: |md\n Seeds", 1)] {
         let b = read(text)
-        assert b.bad.len() == 1 && b.bad[0].0 == line
+        assert b.bad.len() == 1 && b.bad[0].line == line
     }
 }
 
 test "words behind the end of a block are named, and the brackets still count" {
     for ending in ["| extra: Leaf }", "| extra }", "| extra: { x } }", "|| }", "| \"a; } b\" }"] {
         let b = read("tray: {\n note: |md\n Seeds\n${ending}\nleaf: Leaf")
-        assert b.bad.len() == 1 && b.bad[0].0 == 3
-        std.test.assert_eq_str(ending, b.bad[0].1, "text behind the end of a block needs a \";\" before it")
+        assert b.bad.len() == 1 && b.bad[0].line == 3
+        std.test.assert_eq_str(ending, b.bad[0].why, "text behind the end of a block needs a \";\" before it")
         std.test.assert_eq_str(ending, homes(b), if ending.contains("x") && ending.contains("{") { "tray< tray.note<tray tray.note.x<tray.note leaf<" } else { "tray< tray.note<tray leaf<" })
     }
 }
@@ -103,9 +103,9 @@ test "code with bars in the first line of a longer block does not end it" {
 
 test "behind words that cannot be read, a statement and a remark are what they are" {
     let b = read("tray: {\n note: |md\n Seeds\n| loose; jar: Jar }\nleaf: Leaf")
-    assert homes(b) == "tray< tray.note<tray tray.jar<tray leaf<" && [x.0 for x in b.bad] == [3]
+    assert homes(b) == "tray< tray.note<tray tray.jar<tray leaf<" && [x.line for x in b.bad] == [3]
     let b = read("tray: {\n note: |md\n Seeds\n| loose # }\nleaf: Leaf")
-    assert homes(b) == "tray< tray.note<tray tray.leaf<tray" && [x.0 for x in b.bad] == [0, 3]
+    assert homes(b) == "tray< tray.note<tray tray.leaf<tray" && [x.line for x in b.bad] == [0, 3]
 }
 
 test "a block may begin behind a bracket, and may end in its own line" {
@@ -148,14 +148,14 @@ test "more bars begin a block only before its language, and are named when they 
     assert homes(b) == "a< b<" && b.bad.len() == 0
     let b = read("a: ||md\n | x |")
     assert b.bad.len() == 1
-    std.test.assert_eq_str("||", b.bad[0].1, "the block has no \"||\" at its end")
+    std.test.assert_eq_str("||", b.bad[0].why, "the block has no \"||\" at its end")
 }
 
 test "lines that end in CR LF give the same words and the same line numbers" {
     let text = "tray: {\n note: |md\n  Seeds\n\n  Pots\n | extra }\nleaf: Leaf"
     let (a, b) = (read(text), read(text.replace("\n", "\r\n")))
     assert homes(a) == homes(b) && a.scenes[0].nodes[1].lines == ["Seeds", "", "Pots"] && b.scenes[0].nodes[1].lines == a.scenes[0].nodes[1].lines
-    assert a.bad.len() == 1 && b.bad.len() == 1 && b.bad[0].0 == 5 && a.bad[0].0 == 5 && b.scenes[0].nodes[2].line == 6
+    assert a.bad.len() == 1 && b.bad.len() == 1 && b.bad[0].line == 5 && a.bad[0].line == 5 && b.scenes[0].nodes[2].line == 6
 }
 
 test "arrows join names with letters outside ASCII, and a `-` alone stays in its name" {
@@ -176,7 +176,7 @@ test "arrows join names with letters outside ASCII, and a `-` alone stays in its
         assert b.bad.len() == 0
     }
     let b = read("ö ->")
-    assert b.bad.len() == 1 && b.bad[0].1 == "an arrow needs a name on both sides" && told(b.scenes[0]) == "ö | "
+    assert b.bad.len() == 1 && b.bad[0].why == "an arrow needs a name on both sides" && told(b.scenes[0]) == "ö | "
 }
 
 test "inside a card the words of the scenes are names like any other, and what is behind them stays in its card" {
@@ -209,13 +209,13 @@ test "a card without its closing bracket holds the scene words below it, and sce
     for word in ["scenarios", "steps"] {
         let b = read("a: One\nb: {\n${word}: { late: { a: null } }\nc: Two")
         std.test.assert_eq_str(word, told(b.scenes[0]), "a b b.${word} b.${word}.late b.c | ")
-        assert b.scenes.len() == 1 && b.bad.len() == 1 && b.bad[0].0 == 1
-        std.test.assert_eq_str("reason", b.bad[0].1, "this \"{\" has no \"}\"")
+        assert b.scenes.len() == 1 && b.bad.len() == 1 && b.bad[0].line == 1
+        std.test.assert_eq_str("reason", b.bad[0].why, "this \"{\" has no \"}\"")
         // Somebody types a new card below the scenes, one bracket open and then two, or the brackets of an arrow.
         for (rest, says) in [("b: {\n  c: Two", "a b b.c |  / b b.c | "), ("b: {\n  c: {\n    d", "a b b.c b.c.d |  / b b.c b.c.d | "), ("a -> b: {", "a b | a>b: / b | ")] {
             let b = read("${word}: { late: { a: null } }\na: One\n${rest}")
             std.test.assert_eq_str(rest, std.text.join([told(z) for z in b.scenes], " / "), says)
-            assert b.bad.len() > 0 && b.bad[0].0 == 2
+            assert b.bad.len() > 0 && b.bad[0].line == 2
         }
     }
 }
@@ -224,8 +224,8 @@ test "scene words directly in a scene are left out, and reported when they have 
     for word in ["scenarios", "steps"] {
         let b = read("a: One\nscenarios: {\n  late: {\n    ${word}: More { more: { a: null } }\n    c: Two\n    ${word}\n  }\n  next: { d; ${word}: { e } }\n}")
         std.test.assert_eq_str(word, std.text.join([told(z) for z in b.scenes], " / "), "a |  / a c |  / a d | ")
-        assert [x.0 for x in b.bad] == [3, 7]
-        for x in b.bad { std.test.assert_eq_str("reason", x.1, "a scene cannot hold \"${word}\"") }
+        assert [x.line for x in b.bad] == [3, 7]
+        for x in b.bad { std.test.assert_eq_str("reason", x.why, "a scene cannot hold \"${word}\"") }
     }
     // Outside of the scenes: without brackets the word says nothing. Both words may begin scenes in one board, also with words behind them.
     let b = read("a: One\nsteps\nscenarios: { late: { c } }\nsteps: Views { last: { d } }")
@@ -260,7 +260,7 @@ test "names in quotation marks are names of any signs, and marks that nothing ne
     for (text, why) in [("\"\": x", "a name is missing before \":\" or beside a \".\""), ("\"\".b: x", "a name is missing before \":\" or beside a \".\""), (".b: x", "a name is missing before \":\" or beside a \".\""), ("a.\"\": x", "a name is missing before \":\" or beside a \".\""), ("a..left: 5", "a name is missing before \":\" or beside a \".\""), ("a -> b.", "an arrow needs a name on both sides"), ("a -> \"\"", "an arrow needs a name on both sides"), ("Seeds etc. -- pot: needs", "an arrow needs a name on both sides"), ("a -- .b", "an arrow needs a name on both sides")] {
         let b = read(text)
         assert b.bad.len() == 1 && !b.scenes[0].nodes.any(|n| gap_in(names(n.id)))
-        std.test.assert_eq_str(text, b.bad[0].1, why)
+        std.test.assert_eq_str(text, b.bad[0].why, why)
     }
     assert read("\u{a0}\na").bad.len() == 0
     std.test.assert_eq_str("words", read("shop.\"East; West\": |md Beans |").scenes[0].nodes[1].words(), "shop.East; West")
@@ -388,7 +388,7 @@ test "a name stands between quotation marks only when the second one is its end"
 test "a setting between quotation marks is reported where no card can have its name" {
     for text in ["a -> b: { \"label\": carries }", "a -> b: {\n  \"style\": { stroke: red }\n}", "a: { style: { \"fill\": red } }", "a.style.\"fill\": red", "a: { style.\"fill\": red }", "a -> b: { style.\"stroke\": red }"] {
         let b = read(text)
-        std.test.assert_eq_str(text, std.text.join([x.1.clone() for x in b.bad], " / "), "a setting stands without quotation marks here")
+        std.test.assert_eq_str(text, std.text.join([x.why.clone() for x in b.bad], " / "), "a setting stands without quotation marks here")
         for n in b.scenes[0].nodes { assert n.color == "" }
         for e in b.scenes[0].edges { assert e.label == "" && e.color == "" }
     }
@@ -441,8 +441,8 @@ test "a removal cannot reach a card outside the open box" {
         assert ns[2].up == .Some(0) && ns[3].up == .Some(2)
         assert b.bad.len() == reports
         if reports > 0 {
-            assert b.bad[0].0 == 4
-            std.test.assert_eq_str("removal", b.bad[0].1, "this card lies outside an open box and was not removed")
+            assert b.bad[0].line == 4
+            std.test.assert_eq_str("removal", b.bad[0].why, "this card lies outside an open box and was not removed")
         }
     }
 }
@@ -454,13 +454,13 @@ test "the immediate parent can agree while the outer box disagrees" {
     assert ns.any(|n| n.id == "5\".\".child" && n.label == "Seed")
     assert ns.len() == 6 && ns[3].id == "5\".\".\".\".bud" && ns[3].up == .Some(2)
     assert ns[2].up == .Some(1) && ns[4].up == .Some(0) && ns[5].up == .Some(4)
-    assert b.bad.len() == 1 && b.bad[0].0 == 5
+    assert b.bad.len() == 1 && b.bad[0].line == 5
 }
 
 test "the first and last boxes can agree while a middle one disagrees" {
     let b = read("room: {\n5\".\".\".\".bud\n5\".\": {\nlabel: Outer\nchild: Seed\n\".\": {\nbud: null\n}\nlabel: Pine\n}\n}")
     let ns = b.scenes[0].nodes
-    assert b.bad.len() == 1 && b.bad[0].0 == 6 && ns.len() == 7
+    assert b.bad.len() == 1 && b.bad[0].line == 6 && ns.len() == 7
     assert ns[5].label == "Pine" && ns[6].label == "Seed" && ns[4].up == .Some(3)
 }
 
@@ -469,15 +469,15 @@ test "a removal still needs the right parent when no open card would move" {
     let ns = b.scenes[0].nodes
     assert ns.len() == 4 && ns[3].id == "5\".\"p.b\"" && ns[3].up == .Some(0)
     assert ns[1].label == "X" && ns[2].label == "Seed" && ns[2].up == .Some(1)
-    assert b.bad.len() == 1 && b.bad[0].0 == 6
+    assert b.bad.len() == 1 && b.bad[0].line == 6
 }
 
 test "a conflicting removal keeps the card, its own children and their arrows" {
     let plain = read("5\".\".\".\"\n5\".\": { \".\": null }")
-    assert plain.scenes[0].nodes.len() == 4 && plain.bad.len() == 1 && plain.bad[0].0 == 1
+    assert plain.scenes[0].nodes.len() == 4 && plain.bad.len() == 1 && plain.bad[0].line == 1
     let b = read("5\".\".\".\".bud -> leaf\n5\".\": { \".\": null }")
     let s = b.scenes[0]
-    assert b.bad.len() == 1 && b.bad[0].0 == 1 && s.nodes.len() == 6 && s.edges.len() == 1
+    assert b.bad.len() == 1 && b.bad[0].line == 1 && s.nodes.len() == 6 && s.edges.len() == 1
     assert s.nodes[s.edges[0].from].id == "5\".\".\".\".bud" && s.nodes[s.edges[0].to].id == "leaf"
 }
 
@@ -518,7 +518,7 @@ test "words between bars are the words of a card, with every sign" {
         let b = read(text)
         assert b.scenes[0].nodes[0].label == ""
         // The fourth has no end, and that is reported beside this.
-        assert b.bad.any(|x| x.0 == 0 && x.1 == "words between bars count in a line of their own that nothing above goes on in, as in: |glideboard Seed bed |")
+        assert b.bad.any(|x| x.line == 0 && x.why == "words between bars count in a line of their own that nothing above goes on in, as in: |glideboard Seed bed |")
     }
     // A board that held exactly this form before #163 gives words now, and a search finds them (docs/board.md, "Words between bars").
     std.test.assert_eq_str("find", found(read("a.label: |glideboard Bud |\nb: Bud"), "Bud"), "0 a")
@@ -545,8 +545,8 @@ test "a line whose words may end somewhere else is reported, and read as before"
     ] {
         let b = read(text)
         std.test.assert_eq_str(text, listed(b.scenes[0]), says)
-        assert b.bad.len() == 1 && b.bad[0].0 == 0
-        std.test.assert_eq_str(text, b.bad[0].1, "a quotation mark leaves open where these words end")
+        assert b.bad.len() == 1 && b.bad[0].line == 0
+        std.test.assert_eq_str(text, b.bad[0].why, "a quotation mark leaves open where these words end")
     }
     // A mark that hides nothing is a letter, and nobody has to hear of it.
     for text in ["a.label: 6\" Pot", "a.label: 6\" Pot # keep", "a.label: \"x; y\"", "a.label: \"x; y\" # keep", "a.label: '6\" # keep'", "a.label: \"C:\\\"; b: Bud", "a.label: \"6;\\\"\nb", "a.label: \" z\" ", "a.label: \"x; y\" ", "a.label: 'x\\'; y'", "a.label: \"He said \"\"hi\"\"\"", "a: Tom's; b"] { assert read(text).bad.len() == 0 }
@@ -687,6 +687,37 @@ test "a byte order mark before the text is no part of the first name" {
     // A scene that names the first card without the mark means that card.
     std.test.assert_eq_str("scene", listed(read("${mark}a: One\nscenarios: { late: { a } }").scenes[1]), "a=One")
     let b = read("${mark}title: Shed\na: Oak }")
-    assert b.scenes[0].label == "Shed" && b.bad.len() == 1 && b.bad[0].0 == 1
+    assert b.scenes[0].label == "Shed" && b.bad.len() == 1 && b.bad[0].line == 1
     assert without_byte_order_mark("${mark}${mark}a") == "${mark}a" && without_byte_order_mark("a${mark}") == "a${mark}" && without_byte_order_mark("") == ""
+}
+
+test "each thing that could not be read comes with its own words" {
+    for (text, words) in [
+        ("a: Oak; -> b # keep", "-> b"),
+        ("a: { shape: blob; left: 5 }", "shape: blob"),
+        ("a { b: Bud } }; c", "}"),
+        ("a; tray: Tray {", "tray: Tray {"),
+        ("a; : Oak; b", ": Oak"),
+        ("a -> b: { \"label\": Bud; label: x }", "\"label\": Bud"),
+        ("a; note: |md\n Seeds", "note: |md"),
+        ("note: |md\n Seeds\n| more; b", "more"),
+        ("note: |md\n Seeds\n| {", "| {"), ("note: |md\n Seeds\n| { left: 5", "| {"), ("x: |md Seeds | {", "x: |md Seeds | {"),
+        ("x: |md Seeds |; -> b", "-> b"),
+        ("5\".\"p.b\"\n5\".\"p {\nlabel: X; b\": null\n}", "b\": null"),
+        // Nobody can tell where these words end, so it is the whole line.
+        ("b; a.label: 6\" Pot; c: Bud", "b; a.label: 6\" Pot; c: Bud"),
+    ] {
+        std.test.assert_eq_str(text, std.text.join([x.words.clone() for x in read(text).bad], " / "), words)
+        std.test.assert_eq_str("mark and CRLF", std.text.join([x.words.clone() for x in read("\u{feff}${text.replace("\n", "\r\n")}\r\n").bad], " / "), words)
+    }
+}
+
+test "a long line with many of them is not kept once for each" {
+    // The whole line for each one would be 4 MB and 12 MB here.
+    for (part, words) in [("}", "}"), ("->;", "->")] {
+        let line = ""
+        for _ in 0..2000u64 { line.push(part) }
+        let bad = read(line).bad
+        assert bad.len() == 2000 && bad.all(|x| x.line == 0 && x.words == words)
+    }
 }

@@ -73,3 +73,34 @@ test "store identifiers and quantities follow the Glide grammar" {
         assert options(["set", OPTION_DOC, "1", "op", "base", "x", "0", bad.clone()]) is .None
     }
 }
+
+test "version one records keep the same names and signed thousandths as the writer" {
+    let longest = "A".concat("_9".repeat(31)).concat("0")
+    assert longest.len == 64
+    assert session_name(longest) && !session_name(longest.concat("x"))
+    assert options(["receipt", OPTION_DOC, longest.clone()]) is .Some(_)
+    for name in ["a", "Base", "x_0", "scene", "in", "z", "Z", "x9"] {
+        assert session_name(name) && glide.valid_name(name)
+    }
+    for name in ["", "0a", "_a", "a-", "a.", "x y", "3", "a:", "ç", "Xé"] {
+        assert !session_name(name) && !glide.valid_name(name)
+    }
+
+    assert glide.ONE == 1000
+    for old in ["0", "-0", "-0.000", "+0.010", "10.10", "01", "001.20", "1000000",
+                "-1000000.000", "+000000001.005", "999999.999", "-0.001"] {
+        let .Some(value) = session_amount(old) else { assert false; return }
+        assert glide.decimal(old) == .Some(value)
+        let after = session_text(value)
+        assert after == glide.number_text(value)
+        assert session_amount(after) == .Some(value)
+    }
+    for text in ["", "-", "+", "-.", ".1", "0.", "00.00.", "1.2.3", "-0.0001", "10x", " 1",
+                 "2 m", "1000001", "-1000000.001", "+1000000.100", "1e2"] {
+        assert session_amount(text) is .None && glide.decimal(text) is .None
+    }
+    let zeros = "0".repeat(262143)
+    let edge = zeros.concat("1")
+    assert session_amount(edge) == .Some(1000)
+    assert session_amount(edge.concat("0")) is .None
+}

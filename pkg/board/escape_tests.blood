@@ -10,7 +10,7 @@ priv fn offered(before: str, line: str, after: str, want: str, says: str) needs 
     std.test.assert_eq_str(text, offer, "${before}${want}${after}")
     std.test.assert_eq_str(text, listed(read(offer).scenes[0]), says)
     // The statements of all other lines are the same as before, in the same order.
-    let none: Vec<(u64, str)> = []
+    let none: Vec<Told> = []
     let old = [p.clone() for p in parts(text, mut none) if p.line != row]
     let new = [p.clone() for p in parts(offer, mut none) if p.line != row]
     assert old.len() == new.len()
@@ -43,7 +43,7 @@ test "words with an escaped quotation mark are offered as D2 reads them, and eve
 
 test "an offer cannot clear a refusal by hiding the card that a group tried to remove" {
     let text = "5\".\".\".\" {\na: \"6\\\" x; bud.label: Scarlet\"\n}\n5\".\": {\n\".\": { bud: null }\n}\n5\".\".\".\".bud: null"
-    assert read(text).bad.any(|x| x.0 == 4) && escaped_label(text, 1) is .None
+    assert read(text).bad.any(|x| x.line == 4) && escaped_label(text, 1) is .None
     let ordinary = "bed {\na: \"6\\\" x\"\nmissing: null\n}"
     assert escaped_label(ordinary, 1) == .Some("bed {\na.label: |glideboard 6\" x |\nmissing: null\n}")
 }

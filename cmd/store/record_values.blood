@@ -1,0 +1,61 @@
+/// Request spellings and sizes belong to glide-store/1. The drawing
+/// reader may have different limits when an old receipt is queried.
+namespace glidestore
+
+priv const SOURCE_BYTES: u64 = 262144
+priv const NAME_BYTES: u64 = 64
+priv const MAX_AMOUNT: i64 = 1000000000
+
+priv fn session_name(word: str) -> bool {
+    if word.len == 0 || word.len > NAME_BYTES { return false }
+    let b: [u8] = word
+    for i in 0..b.len {
+        let c = b[i]
+        if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') { continue }
+        if i == 0 || (c != '_' && (c < '0' || c > '9')) { return false }
+    }
+    true
+}
+
+/// Signed thousandths. Many leading zeroes can make an old numeric
+/// argument longer than an entire document accepted by today's reader.
+priv fn session_amount(text: str) -> Option<i64> {
+    if text.len == 0 || text.len > SOURCE_BYTES { return .None }
+    let b: [u8] = text
+    let negative = b[0] == '-'
+    let first = if negative || b[0] == '+' { 1u64 } else { 0u64 }
+    let at = first
+    let value = 0i64
+    while at < b.len && b[at] >= '0' && b[at] <= '9' {
+        value = value * 10 + (b[at] - '0').to_i64()
+        if value > MAX_AMOUNT / 1000 { return .None }
+        at += 1
+    }
+    if at == first { return .None }
+    value *= 1000
+    if at < b.len {
+        if b[at] != '.' || at + 1 == b.len || b.len - at > 4 { return .None }
+        let place = 100i64
+        for i in (at + 1)..b.len {
+            if b[i] < '0' || b[i] > '9' { return .None }
+            value += (b[i] - '0').to_i64() * place
+            place = place / 10
+        }
+    }
+    if value > MAX_AMOUNT { return .None }
+    .Some(if negative { -value } else { value })
+}
+
+/// Keep the compact spelling used for the result of a stored set.
+priv fn session_text(value: i64) -> str {
+    let n = value.unsigned_abs()
+    let whole = n / 1000
+    let f = n % 1000
+    let out = if value < 0 { "-$whole" } else { "$whole" }
+    if f != 0 {
+        out.push(".${f / 100}")
+        if f % 100 != 0 { out.push("${f / 10 % 10}") }
+        if f % 10 != 0 { out.push("${f % 10}") }
+    }
+    out
+}

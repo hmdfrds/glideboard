@@ -39,6 +39,7 @@ priv struct Decision {
 /// operation. A later read might already be at a newer revision.
 priv struct Reply {
     status: str, document: str = "", revision: u64 = 0, editing: bool = false
+    needs_correction: bool = false
     can_undo: bool = false, can_compare: bool = false, op: str = "", applied: u64 = 0
     source: str = "", delta: Inverse = Inverse {}, code: str = "", exit: u8 = 0
 }

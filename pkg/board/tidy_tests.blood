@@ -15,7 +15,7 @@ test "Tidy and a later edit keep the card that a different group could not remov
     let elm = "${plain}\n${id}.label: Elm"
     assert applied(plain, [.Set { scene: "", id: id.clone(), key: "label", value: "Elm" }]) == .Some(elm.clone())
     let b = read(elm)
-    assert b.bad.len() == 1 && b.bad[0].0 == 4
+    assert b.bad.len() == 1 && b.bad[0].line == 4
     let ns = b.scenes[0].nodes
     assert ns.len() == 4 && ns[1].id == id && ns[1].label == "Elm" && ns[1].up == .Some(0)
     assert ns[2].label == "X" && ns[3].label == "Seed" && ns[3].up == .Some(2)
@@ -29,7 +29,7 @@ test "Tidy keeps the same grouped removals even when later statements hide them"
     let want = "${start}${line}"
     tidied_to(first, want)
     let b = read(want)
-    assert b.bad.len() == 1 && b.bad[0].0 == 4 && b.scenes[0].nodes[2].label == "Scarlet"
+    assert b.bad.len() == 1 && b.bad[0].line == 4 && b.scenes[0].nodes[2].label == "Scarlet"
     // Without both names there is still one refusal, but on c instead of b.
     let more = "\n5\".\"p {\nc\""
     let end = "\n}\n5\".\"p.c\"\n5\".\"p {\nc\": null\n}\n5\".\"p.c\""
@@ -45,7 +45,7 @@ test "Tidy cannot move a refusal between two removals on the same line" {
     tidied_to(text, want)
     for source in [text, want] {
         let b = read(source)
-        assert b.bad.len() == 1 && b.bad[0].0 == 5
+        assert b.bad.len() == 1 && b.bad[0].line == 5
         assert read(source.replace("\".b.\": null; ", "")).bad.len() == 0
         assert read(source.replace("; \".c.\": null", "")).bad.len() == 1
     }

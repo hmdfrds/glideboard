@@ -17,7 +17,9 @@ priv fn report(r: Reply) -> str {
         w.field_bool("editing", r.editing)
         w.field_bool("can_undo", r.can_undo)
         w.field_bool("can_compare", r.can_compare)
+        w.field_bool("needs_correction", r.needs_correction)
         w.field_bool("can_write", r.editing && r.revision < LIMIT)
+        w.field_bool("can_set", r.editing && r.revision < LIMIT && !r.needs_correction)
         w.field_str("op", r.op)
         w.field_u64("applied", r.applied)
         w.field_u64("limit", LIMIT)
@@ -51,7 +53,7 @@ priv fn dispatch() -> Reply needs { std.sys.Env, std.sys.Fs, std.sys.Random, std
     if r.verb == "schema" { return Reply { status: "schema" } }
     if spec.stdin == "source" {
         r.source = try {
-            let bytes = std.sys.Stdio.read_all_bytes(glide.MAX_BYTES)?
+            let bytes = std.sys.Stdio.read_all_bytes(SOURCE_BYTES)?
             std.text.from_utf8_slice(bytes.view_of())?
         } catch { _ => return failed("input", 1) }
     }

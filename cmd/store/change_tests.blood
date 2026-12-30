@@ -2,6 +2,12 @@ namespace glidestore
 
 priv const CHANGE_DOC: str = "01234567-89ab-4cde-8234-56789abcdef0"
 
+/// The conditions for publishing a new source are stricter than for rereading.
+priv fn valid_state(s: State) -> bool {
+    let .Some(view) = read_state(s) else { return false }
+    fresh_source(s, view)
+}
+
 priv fn change_gauge(amount: str) -> str {
     let text = "\u{feff}glide 1\r\n# 水 3.5 +002.000\r\n"
     text.push("east = input 2 m in 0..5 m step 0.5 m\r\nwest = 2 m\r\n")
@@ -25,8 +31,13 @@ priv fn change_request(s: State, verb: str) -> Request {
     r
 }
 
+priv fn apply_checked(s: State, r: Request) -> Decision {
+    let .Some(view) = read_state(s) else { return Decision { code: "invalid_store" } }
+    decide(s, r, view)
+}
+
 priv fn change_ok(s: State, r: Request) -> State {
-    let result = decide(s, r)
+    let result = apply_checked(s, r)
     assert result.code == ""
     let .Some(next) = result.next else { assert false; return s.clone() }
     assert next.document == s.document && next.revision == s.revision + 1 && valid_state(next)
@@ -35,7 +46,7 @@ priv fn change_ok(s: State, r: Request) -> State {
 }
 
 priv fn change_denied(s: State, r: Request, code: str) {
-    let result = decide(s, r)
+    let result = apply_checked(s, r)
     assert result.next is .None && result.code == code
 }
 
@@ -143,6 +154,20 @@ test "storage rejects malformed state and stops source changes at the edit limit
     s.undo = Inverse {}
     s.source = "glide 1\nx="
     assert !valid_state(s)
+    recoverable(s)
+
+    // A later reader might accept more bytes. A fresh set must still fit
+    // the store format. Crossing the boundary leaves this revision intact.
+    let near = State { document: CHANGE_DOC, source: "glide 1\nx=2\n#" }
+    let room = SOURCE_BYTES - 1 - near.source.len
+    near.source.push(" ".repeat(room))
+    let two = change_request(near, "set")
+    two.owner = "base"
+    two.name = "x"
+    two.value = 22000
+    assert change_ok(near, two).source.len == SOURCE_BYTES
+    two.value = 222000
+    change_denied(near, two, "limit_bytes")
 }
 
 test "the source budget never prevents pause from clearing the exact comparison" {
@@ -175,7 +200,8 @@ test "an active store always has room for one final pause" {
 
 priv fn bad_inverse(s: State) {
     assert !valid_state(s)
-    change_denied(s, change_request(s, "undo"), "undo")
+    assert read_state(s) is .None
+    change_denied(s, change_request(s, "undo"), "invalid_store")
 }
 
 test "undo verifies the owner when base and override have identical replacement bytes" {
@@ -212,7 +238,13 @@ test "undo refuses invalid offsets, altered spelling, wrong ownership or an inva
     bad.undo.after = "3"
     bad_inverse(bad)
     bad.undo.after = "3.5"
-    for old in ["", "3.500", "2.25", "2 m", "2 # decoy"] {
+    // A valid decimal can fail today's grid. Without the matching receipt
+    // this layer has no authority to undo. The journal checks expected too.
+    bad.undo.before = "2.25"
+    let .Some(view) = read_state(bad) else { assert false; return }
+    assert !view.needs_correction && view.prior is .None
+    change_denied(bad, change_request(bad, "undo"), "undo")
+    for old in ["", "3.500", "2 m", "2 # decoy"] {
         bad.undo.before = old.clone()
         bad_inverse(bad)
     }
