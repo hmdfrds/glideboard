@@ -75,7 +75,8 @@ pub fn read(text: str) -> Board {
 
 /// The text without the byte order mark that some editors write before it. This one mark belongs to the file and not to the first name (Unicode FAQ,
 /// "UTF-8, UTF-16, UTF-32 & BOM"). Each function that takes a whole text asks here, and `applied` puts the mark back. A second one, and one anywhere
-/// else, is a letter. The numbers of the lines stay the same. Tests: "a byte order mark before the text …" (#164).
+/// else, is a letter: so give the other functions the text as the file has it, and not this one. The numbers of the lines stay the same.
+/// Tests: "a byte order mark before the text …" (#164).
 pub fn unmarked(text: str) -> str {
     let from = if text.starts_with(MARK) { MARK.len } else { 0 }
     text[from..text.len].clone()
