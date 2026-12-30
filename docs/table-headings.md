@@ -53,7 +53,7 @@ The Dark title uses half opacity when Stock is selected. The Light title needs f
 
 ## Repeat the comparison
 
-Use the [one-core queue](../HANDOFF.md#working-on-this-pc) for each command. Use Blood 0.0.25 and a new output folder for the current four pictures.
+Use the [one-core queue](../HANDOFF.md#working-on-this-pc) for each command. Use Blood 0.0.28 and a new output folder for the current four pictures.
 
 ```sh
 blood test pkg/boardview

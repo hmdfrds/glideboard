@@ -6,9 +6,9 @@ To put one scene on a page, [export a static SVG](board-svg.md) from this checko
 
 ## Use the released packages
 
-Use Blood 0.0.25 and pin `board` and `boardview` together. Check [the v0.1.3 release record](https://github.com/hmdfrds/glideboard/issues/174) for the published tag, full merge commit, both package hashes and fresh installations by commit and tag. Until both checks are recorded, keep your current pair. Review the [caller changes](#upgrade-from-v012) before adopting the new version. These packages read `.board` files. The `.glide` programs remain experimental.
+Use the Blood version of your pair, 0.0.25 for v0.1.3, and pin `board` and `boardview` together. The `main` branch builds with 0.0.28. Check [the v0.1.3 release record](https://github.com/hmdfrds/glideboard/issues/174) for the published tag, full merge commit, both package hashes and fresh installations by commit and tag. Until both checks are recorded, keep your current pair. Review the [caller changes](#upgrade-from-v012) before adopting the new version. These packages read `.board` files. The `.glide` programs remain experimental.
 
-The [small external caller](../tools/board_consumer/package.blood.in) imports both packages. Take it from the same tag that you pin, because the caller on `main` also tests what is newer. Replace each `PIN` with `tag: "v0.1.3"`. Keep the UI dependency and explicit grants in that example. A host using both can put these declarations in its `deps` list.
+The [small external caller](../tools/board_consumer/package.blood.in) imports both packages. Take it from the same tag that you pin, because the caller on `main` also tests what is newer. Replace each `PIN` with `tag: "v0.1.3"`. Keep the UI dependency and explicit grants in that example. With Blood 0.0.28 each `Grant` also names its source, `source: .Blood`, as the caller on `main` does. A host using both can put these declarations in its `deps` list.
 
 ```blood
 Dep { name: "board", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", tag: "v0.1.3", path: "pkg/board" } }
@@ -713,7 +713,7 @@ A checked edit, `Set` or `Tidy`, preserves scene order. The view keeps the selec
 
 ## Changes since 0.1.1
 
-The v0.1.2 pair keeps the public calls and the [readable table headings](table-headings.md) from [v0.1.1](https://github.com/hmdfrds/glideboard/issues/72). Move the caller's toolchain to 0.0.25, update both pins and run `blood pkg lock`. Check the resulting lock before committing it. Keep the UI and diff grants shown in the [caller manifest](../tools/board_consumer/package.blood.in).
+The v0.1.2 pair keeps the public calls and the [readable table headings](table-headings.md) from [v0.1.1](https://github.com/hmdfrds/glideboard/issues/72). Move the caller's toolchain to 0.0.25, update both pins and run `blood pkg lock`. Check the resulting lock before committing it. Keep the UI and diff grants shown in that tag's [caller manifest](https://github.com/hmdfrds/glideboard/blob/v0.1.2/tools/board_consumer/package.blood.in).
 
 Blood moved its spring tokens into the pure `motion` package. The view now declares that dependency and uses `motion.REFLOW` with the existing spring keys. The column marker is a private function in the view. Extending `board.Node` there passed a local build but failed when a separate project downloaded the package. Moving that helper into the public reader would expose a display detail to every caller.
 
@@ -748,7 +748,7 @@ These are the transferred view's **Now** scene, 880 × 472 at 1× on Windows. We
 
 ## Check a pinned consumer
 
-Use Blood 0.0.25, a configured Git client with read access, Clang and a native linker. On the shared PC place the following command inside the [one-core queue](../HANDOFF.md#working-on-this-pc). Replace `COMMIT` with the complete 40-character candidate commit already pushed to GitHub. Use only a reviewed commit you trust. The check builds and runs its code.
+Use Blood 0.0.28, a configured Git client with read access, Clang and a native linker. On the shared PC place the following command inside the [one-core queue](../HANDOFF.md#working-on-this-pc). Replace `COMMIT` with the complete 40-character candidate commit already pushed to GitHub. Use only a reviewed commit you trust. The check builds and runs its code.
 
 ```sh
 python tools/check_consumer.py COMMIT --version 0.1.3 --match-checkout

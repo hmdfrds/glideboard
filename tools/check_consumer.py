@@ -26,7 +26,7 @@ WINDOWS_2022 = {
 
 
 def check_lock(lock, commit, version, tag, hashes):
-    # Only inspect fields of the flat LockedDep records Blood 0.0.25 emitted.
+    # Only inspect fields of the flat LockedDep records Blood 0.0.28 emitted.
     seen = {}
     for item in lock.decode("utf-8").split("LockedDep {")[1:]:
         fields = re.findall(r'^\s*(\w+): "([^"\r\n]*)"', item, re.MULTILINE)
@@ -182,8 +182,8 @@ def exercise(folder, commit, version, tag, hashes, windows_2022, match_checkout)
         return output
 
     banner = run("blood", "--version").strip()
-    if len(banner.splitlines()) != 1 or banner.split()[:2] != ["blood", "0.0.25"]:
-        raise SystemExit("Use Blood 0.0.25.")
+    if len(banner.splitlines()) != 1 or banner.split()[:2] != ["blood", "0.0.28"]:
+        raise SystemExit("Use Blood 0.0.28.")
     run("blood", "pkg", "lock")
     initial = lock.read_bytes()
     resolved = check_lock(initial, commit, version, tag, hashes)

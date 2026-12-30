@@ -2,7 +2,7 @@
 
 [Gallery](README.md) · [Language](language.md) · [Test and rollout plan](plan.md) · [What ran](evidence.md)
 
-**Decision to test.** Keep a small, deterministic reader and evaluator in Blood. The [workspace](../../workspace.blood) pins Blood 0.0.25. Let the view measure and draw through Blood UI. The host owns storage, access and undo. The first target is Windows. Measurements and links for Blood 0.0.21 below describe the earlier experiment. Recheck those limits on the current version before relying on them.
+**Decision to test.** Keep a small, deterministic reader and evaluator in Blood. The [workspace](../../workspace.blood) pins Blood 0.0.28. Let the view measure and draw through Blood UI. The host owns storage, access and undo. The first target is Windows. Measurements and links for Blood 0.0.21 below describe the earlier experiment. Recheck those limits on the current version before relying on them.
 
 [The agreed direction](https://github.com/hmdfrds/glideboard/issues/182) is one editable `.glide` language. A grammar or API can change. Before retiring `.board`, demonstrate editing and host adoption, compare the meaning of each converted drawing, leave the original recoverable and test rollback. Conversion requires an explicit choice. Keep the [Glide](../glide.md) and [board](../board.md) readers separate in the meantime. The architecture below is a proposal. The [two-copy experiment](../edit-openings.md) tests one part of it.
 

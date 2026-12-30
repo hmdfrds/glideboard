@@ -26,7 +26,7 @@ A busy store can also return `unavailable`. An old revision never gains authorit
 
 ## Try the example
 
-Build from the repository with Blood 0.0.25. Use the [shared PC queue](../HANDOFF.md#working-on-this-pc) on this machine. See [the verification script](../tools/verify.py) for a complete temporary build.
+Build from the repository with Blood 0.0.28. Use the [shared PC queue](../HANDOFF.md#working-on-this-pc) on this machine. See [the verification script](../tools/verify.py) for a complete temporary build.
 
 ```sh
 blood pkg fetch

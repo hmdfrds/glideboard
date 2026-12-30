@@ -1,6 +1,6 @@
 /// Run the board's own painter off screen. The capture depends on its layer
 /// layout and the pinned engine. Refuse unsupported paints instead of guessing.
-/// Reads Decl of Blood 0.0.25 as tools/board_code/capture.blood does.
+/// Reads Decl of Blood 0.0.28 as tools/board_code/capture.blood does.
 /// Tests in frame_tests.blood.
 namespace boardsvg
 

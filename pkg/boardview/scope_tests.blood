@@ -228,7 +228,7 @@ test "another package finds the same card among ids that no reader writes" {
 test "undo and redo bring a quotation mark back as it was typed" {
     let d = room("a: 6\" Pot\nb: Bud")
     d.into_name()
-    // The field takes changes that come within 750 ms for one step of its history (Blood 0.0.25, pkg/ui/field/field.blood:70). So each one waits longer.
+    // The field takes changes that come within 750 ms for one step of its history (Blood 0.0.28, pkg/ui/field/field.blood:51). So each one waits longer.
     let less = ["6\" Po", "6\" P", "6\" ", "6\"", "6"]
     for seen in less { d.key(.Backspace); std.test.assert_eq_str("less", each(d.s.s, "label"), seen); d.wait(800) }
     for seen in ["6\"", "6\" ", "6\" P", "6\" Po", "6\" Pot"] { d.history(false); std.test.assert_eq_str("undo", each(d.s.s, "label"), seen) }

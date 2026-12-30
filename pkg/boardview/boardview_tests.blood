@@ -357,9 +357,24 @@ test "one gets into a box by two clicks, by the button, and by the wheel when it
         let d = with_inner()
         let (x, y) = middle_of(mut d, id)
         let turns = 0u64
-        while d.s.outs.len() == 0 && turns < 30 { d.give(.Wheel { x, y, dy: -24.0 }); d.wait(300); turns += 1 }
+        while d.s.outs.len() == 0 && turns < 30 { d.give(.Wheel { x, y, dy: -100.0, notch: true }); d.wait(300); turns += 1 }
         assert (d.s.outs.len() == 1) == enters && turns > 1
         if enters { assert d.s.outs[0] is .Enter { link } && link == "in.board" && d.s.s.fit }
+    }
+}
+
+test "one step of the wheel brings the board closer by a quarter and keeps what is under the mouse" {
+    // What Windows sends for one step (Blood 0.0.28, pkg/ui/win/shell_win.c:1894), not the constant of the drawing: a change of the engine has to be seen here.
+    for (dy, zoom) in [(-100.0f32, 1.25f32), (100.0, 0.8)] {
+        let d = with_inner()
+        let (x, y) = middle_of(mut d, "a")
+        d.send(.Look(Cam { x: 40.0, y: 30.0, zoom: 1.0 }))
+        d.show()
+        d.give(.Wheel { x, y, dy, notch: true })
+        let cam = d.s.s.cam
+        assert (cam.zoom - zoom).abs() < 0.001 && !d.s.s.fit
+        // The room begins below the bar.
+        assert (x - cam.x - (x - 40.0) * zoom).abs() < 0.01 && (y - BAR - cam.y - (y - BAR - 30.0) * zoom).abs() < 0.01
     }
 }
 

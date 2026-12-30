@@ -1,35 +1,5 @@
 namespace glideorder
 
-/// Replay the original, unscaled bounds. Blood 0.0.21 assigns triangles
-/// rank 1 and strokes rank 3 inside each 8-bit band.
-priv fn order_bands(extra: f32) -> (u32, u32, u32, u32) {
-    let clip = ui.Rect.new(0.0, 0.0, 200.0, 10.0)
-    let bands = ui.engine.DrawBands {}
-    let same = ui.Rect.new(180.0, 1.0, 2.0, 2.0)
-    for i in 0..254u64 {
-        let before = ui.engine.band_place_rect(mut bands, false, 3u8, same, clip)
-        let after = ui.engine.band_place_rect(mut bands, false, 1u8, same, clip)
-        assert before == i.to_u32() && after == before + 1
-    }
-    for i in 0..15u64 {
-        let at = ui.Rect.new(10.0 * i.to_f32(), 1.0, 2.0, 2.0)
-        assert ui.engine.band_place_rect(mut bands, false, 3u8, at, clip) == 254
-    }
-    let tail = ui.Rect.new(extra, 1.0, 2.0, 2.0)
-    let opening = ui.Rect.new(145.0, 1.0, 2.0, 2.0)
-    let overlap = ui.Rect.new(160.0, 1.0, 2.0, 2.0)
-    let host = ui.engine.band_place_rect(mut bands, false, 3u8, tail, clip)
-    let first = ui.engine.band_place_rect(mut bands, false, 1u8, opening, clip)
-    let line = ui.engine.band_place_rect(mut bands, false, 3u8, overlap, clip)
-    let face = ui.engine.band_place_rect(mut bands, false, 1u8, overlap, clip)
-    (host, first, line, face)
-}
-
-test "equal host counts leave different room for a later overlapping face" {
-    assert order_bands(150.0) == (254u32, 255u32, 255u32, 255u32)
-    assert order_bands(5.0) == (254u32, 254u32, 254u32, 255u32)
-}
-
 test "the two actual drawings encode the predicted bands and expose no hidden controls" {
     for separate in [false, true] {
         let scene = ui.Scene.new<u64>(960.0, 240.0)
@@ -40,6 +10,10 @@ test "the two actual drawings encode the predicted bands and expose no hidden co
         fb.ensure_for(scene.slab.v.decl, scene.slab.shown)
         ui.engine.encode_gpu(scene.slab.v.decl, scene.slab.shown, .Light, mut fb)
         assert order_encoded(fb, separate)
+        // Every pair takes the next band: a stroke the lower one, its triangle the one above. The 15 strokes after them lie side by side and share a band.
+        // Blood 0.0.28 keeps the function that places them private (pkg/ui/gpu/encode.blood:710), so this reads what it wrote.
+        for i in 0..254u64 { assert order_stroke_band(fb.strokes[i]) == i.to_u32() && order_tri_band(fb.tris[i]) == i.to_u32() + 1 }
+        for i in 254..269u64 { assert order_stroke_band(fb.strokes[i]) == 254 }
         assert shell.hits == 0 && scene.focused().is_none()
         for item in scene.slab.v.decl.canvases { assert item.dropped == 0 }
     }
