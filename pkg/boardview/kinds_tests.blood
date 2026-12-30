@@ -216,6 +216,60 @@ test "all that a card shows now stands above the strip" {
     }
 }
 
+priv const LONG_FILE: str = "a photo of the raised bed at the northern fence in spring.png"
+
+/// A view of two texts with a photo for every file of the tests below.
+priv fn pictured(old: str, new: str, zoom: f32, style: Style) -> Trial {
+    let held = Held { style }
+    for file in ["x/old.png", "x/new.png", "y/new.png", "x/${LONG_FILE}"] { held.photos.insert(file, Photo { image: ui.ImageId { raw: 1 }, w: 220.0, h: 110.0 }) }
+    let s = State.both(old, new)
+    s.fit = false
+    s.cam = Cam { x: 40.0, y: 40.0, zoom }
+    trial(Room { s: move s, held })
+}
+
+test "the file of a picture that came or went is read, below the picture and on nothing else" {
+    let plain = "a: Raised bed north of the path"
+    let old = "${plain} { shape: image; icon: x/old.png }"
+    for (before, new, gone, came) in [
+        (old.clone(), plain.clone(), "− old.png", ""),
+        (old.clone(), "${plain} { shape: image; icon: x/new.png }", "− old.png", "+ new.png"),
+        (old.clone(), "a: Raised bed south of the path { shape: image; icon: x/new.png }", "− Raised bed north of the path − old.png", "+ Raised bed south of the path + new.png"),
+        (old.clone(), "a: \"\" { shape: image; icon: x/old.png }", "− Raised bed north of the path", ""),
+        (old.clone(), "${plain} { shape: sql_table; beans: 3 }", "− old.png", "+ beans 3"),
+        // Nothing went into the strip here, and the two names are wider than the picture.
+        (plain.clone(), "a: Raised bed south of the path { shape: image; icon: x/new.png }", "− Raised bed north of the path", "+ Raised bed south of the path + new.png"),
+        // A file whose name is wider than all else in the card.
+        ("a: Bed { shape: image; icon: x/${LONG_FILE} }", "a: Bed", "− ${LONG_FILE}", ""),
+        ("a: Bed", "a: Bed { shape: image; icon: x/${LONG_FILE} }", "", "+ ${LONG_FILE}")
+    ] {
+        for (zoom, style) in [(1.0f32, DARK.style()), (0.75f32, LIGHT.style())] {
+            let d = pictured(before, new, zoom, style)
+            check_card(mut d, new)
+            let all = letters(mut d)
+            std.test.assert_eq_str("${new}, gone", std.text.join([w.text.clone() for w in all if w.red], " "), gone)
+            std.test.assert_eq_str("${new}, new", std.text.join([w.text.clone() for w in all if w.green], " "), came)
+            if new.contains("image") {
+                // `set_at` makes a box from the corner of the board to the end of the picture. The picture keeps its own width.
+                let end = d.at(board_id().child("ground").child("cards").child("at").index(0)).h
+                let picture = d.at(board_id().child("ground").child("cards").child("at").index(0).child("c"))
+                assert end > card_of(d).y + 60.0 * zoom && (picture.w - (220.0 * zoom - 2.0)).abs() < 0.01 && (picture.h - (110.0 * zoom - 2.0)).abs() < 0.01
+                for w in all { assert w.y >= end }
+            }
+        }
+    }
+}
+
+test "two files with the same last word are written in full, and a box says its files in the title" {
+    let folders = pictured("a: Bed { shape: image; icon: x/new.png }", "a: Bed { shape: image; icon: y/new.png }", 1.0, DARK.style())
+    let all = letters(mut folders)
+    assert all.any(|w| w.red && w.text == "− x/new.png") && all.any(|w| w.green && w.text == "+ y/new.png")
+    let group = pictured("a: Bed { shape: image; icon: x/${LONG_FILE}; c: One }", "a: Bed { shape: image; icon: x/new.png; c: One }", 1.0, DARK.style())
+    check_card(mut group, "a box with a picture")
+    let title = letters(mut group)
+    assert title.any(|w| !w.red && w.text == "Bed") && title.any(|w| w.red && w.text == "− ${LONG_FILE}") && title.any(|w| w.green && w.text == "+ new.png")
+}
+
 test "a person has round ends only without a strip, which they would cut" {
     let person = "a: Bed { shape: person }"
     for (old, round) in [(person.clone(), true), (BED_TABLE, false)] {
