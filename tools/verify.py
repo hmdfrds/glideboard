@@ -61,7 +61,7 @@ GROUPS = {
                "check_accounts": BOTH,
                "check_questions": CLI, "check_question_view": BOTH, "check_indigo": BOTH},
     "store": {"check_store": ("glidestore",), "check_session": ("glidestore", "glide"),
-              "check_recovery": ("glidestore",)},
+              "check_recovery": ("glidestore",), "check_store_language": ("glidestore",)},
 }
 
 
@@ -82,6 +82,9 @@ def native_count(report):
 
 
 EXACT_REPORTS = {
+    "check_store": "PASS  12 store verbs, 8 recovery rules, 9 altered reports, creation effect, undo rule, byte and revision limits, fence replay, competing creators and writers.",
+    "check_recovery": "PASS  Real process interruption before and after writes, closed output, output exclusion, delayed writes with and without a fence, final pause. 254 real fences, last set and old receipts at revision 258.",
+    "check_store_language": "PASS  204 store calls, 3 programs, exact source, receipts, correction and a refused prior.",
     "check_discovery": "PASS  200 calls, three readers, literal and observed comparisons, repair and missing evidence.",
     "check_cli_parity": "PASS  Three CLI exports matched and the changed lock was rejected.",
     "check_single_frame": "PASS  84 candidate calls for frame identity, fitting, readings and refusals.",

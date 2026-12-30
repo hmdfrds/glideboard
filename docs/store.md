@@ -2,6 +2,8 @@
 
 `glidestore` is a separate Blood experiment for [Glide 1](glide.md). An agent and a person can work from the same revision in a private local session. The [viewer](viewer.md) still previews changes in memory. [`glide set`](cli.md#which-scenes-change) still returns a proposal. Neither program writes an existing drawing.
 
+If this reader refuses a previously saved drawing, [recover the text](#when-the-drawing-needs-a-correction) before trying another edit.
+
 Use a new private working directory on a local disk, under one trusted account. Keep an independent copy of the import. All participants must use this protocol. There is no path argument, server, account boundary or protection from another program changing the database. Use only fictional drawings for this pilot.
 
 ```mermaid
@@ -97,8 +99,35 @@ This example stops on failure. For a long-lived, operator-approved session, keep
 - `DOC` is the canonical lower-case UUIDv4 returned by creation. `REV` is a positive decimal integer without padding. Use a fresh operation name (`OP`) for each intent, such as `edit_271`. It follows the [name rules](glide.md). Keep the entire original request, including replacement bytes, until the result is settled.
 - `OWNER` is `base` or the explicit scene that declares the value. Review every scene in `read_by` before sending the change. Compare the new `source` against the proposal and recheck the affected scenes. A local preview or a successful proposal has saved nothing.
 - A first successful change or control action returns `saved`. `applied` records its revision. `revision` is the current revision observed under that lock. An identical retry can return `duplicate` with an older `applied`. Decimal arguments compare by value. Replacement bodies compare byte for byte.
-- Each successful change and control action consumes one revision and clears any previous comparison and undo. Only a new `set` creates another inverse. Source changes stop at revision 256. At that point `can_compare` can still be true while `can_undo` is false. Check `can_write` before saving. `editing` alone does not imply capacity.
+- Each successful change and control action consumes one revision and clears any previous comparison and undo. Only a new `set` creates another inverse. Source changes stop at revision 256. At that point `can_compare` can still be true while `can_undo` is false. Check `can_write` for replacement and `can_set` before submitting a numeric edit. `editing` alone does not imply capacity.
 - Controls have a separate upper bound of 9007199254740991, the largest exact safe JSON integer. One final pause stays available while active. Inspect `can_pause`, `pause_reversible`, `can_resume` and `can_fence`. The final pause may be permanent.
+
+## When the drawing needs a correction
+
+A reader update can make a stored drawing invalid. The session still holds the original text. Check the **current** document and revision on every result, even a receipt for an older edit.
+
+| What the host sees | What it can do |
+| --- | --- |
+| `needs_correction` is true | Show a correction notice. `set`, `compare` and `undo` refuse with `correction` on an active revision with room to edit. |
+| `editing` is true | Request `source` at this revision. Preserve the exact UTF-8 bytes, including any file mark and line endings. |
+| `can_write` is true | Review a complete corrected copy. Use `replace` with this revision and a new operation name. A fresh invalid input is refused. |
+| `can_set` is true | The current reading, editing permission and revision budget allow a proposal. The owner, value and resulting text still need their own checks. |
+| `can_compare` or `can_undo` is false | Do not reconstruct a previous spelling from its number. A valid current drawing can have a previous version which the editor now refuses. |
+
+For example, a session may hold this text.
+
+```glide
+glide 1
+a -> b
+say "x"
+b -> c
+```
+
+If a new reader requires the arrows to be together, export the original first. Review the intended grouping with the author. A blank line can change meaning across readers even when both accept the file. After a successful `replace`, read the new revision and compare it byte for byte with the reviewed correction.
+
+A paused session still withholds text and edits. Resume only at the owner's request. Resolve outstanding requests before issuing a new one. An identical retry of a committed replacement can return `duplicate` even if a new import of those bytes would now fail. It never writes the old text back. At revision 256 or later, preserve the original and start a separately reviewed session with a valid copy if further edits are needed.
+
+If `invalid_store` is reported, stop and keep the directory for inspection. An inconsistent saved state is different from an unreadable drawing. Never use a second `init` to repair it.
 
 ## Resolve a lost reply
 
@@ -124,4 +153,18 @@ The [Blood host](../cmd/store/) uses an exclusive `kv` handle. It checks identit
 
 [Command checks](../tools/check_store.py) exercise competing creators and writers, byte limits, same-path replacement and missing store files. [Native tests](../cmd/store/change_tests.blood) reject malformed state. [The end-to-end test](../tools/check_session.py) checks a proposal and both scenes. [Recovery checks](../tools/check_recovery.py) instrument a disposable build and interrupt processes before and after submission, then reopen with the unmodified executable. They also send a change to a closed output pipe and reconcile the result against its receipt. The actual host has no interruption switches.
 
+[The language comparison](../tools/check_store_language.py) exercises cold reopens across a change in the reader, including the case where only the previous version is too long. It changes the reader's actual bounds on text, names and numeric values. A previous import with a 1,201-digit spelling of `2` still has to replay even when the current text says `3`.
+
 These tests cover cooperating clients and process termination. Filesystem rollback, disk failure, power interruption, untrusted directory writers, network shares, multiple accounts and arbitrary file saves remain outside the evidence. Keep other locations in proposal mode. See [#15](https://github.com/hmdfrds/glideboard/issues/15) and [#6](https://github.com/hmdfrds/glideboard/issues/6).
+
+### Why the reader and the session are checked separately
+
+[#209](https://github.com/hmdfrds/glideboard/issues/209) starts with a lost reply. The writer has saved a replacement. On reopening, the current reader refuses that drawing. Checking the drawing first hid the receipt and blocked export. Skipping every check of the inverse would allow a comparison at the wrong number. Instead, [read the stored state](../cmd/store/change.blood), verify the address in the recorded bytes, and require a full successful editor replay before offering a comparison or undo. A fresh import still has to pass the current reader.
+
+The [version one request rules](../cmd/store/record_values.blood) also govern old receipts. The store accepts names up to 64 ASCII bytes, signed thousandths up to 1,000,000 in magnitude and source data up to 262,144 bytes. A later drawing reader can use smaller limits. If the store inherited those smaller limits, a retry could lose its original operation name or a long numeric spelling before the host checked its receipt. For this reason the small request parser has its own bounds and [tests against the writer](../cmd/store/options_tests.blood). This keeps the drawing grammar out of receipt lookup. A change in the scale of stored numbers or in how edits address declarations would need an explicit decision on the storage format.
+
+The [history check](../cmd/store/receipt.blood) relies on the head and receipt being written in the same batch. One initial record and two per committed change determine the expected sequence. Through revision 256 the host checks at most 255 successful operations, including controls. It checks their stored spelling, document, key, revision and order, then checks [the values since the last replacement](../cmd/store/history.blood) against the current text. Operation names sort independently of revision numbers. The check keeps only the newest replacement body and the facts needed from the other operations. Looking up one name would leave gaps or two operations claiming the same revision undetected. An extra index on new writes would leave older sessions without that evidence.
+
+There are limits to what this proves. The initial input has no receipt. If its first overwritten number was `+2.000`, the number alone cannot establish its exact spelling. An intact inverse keeps that spelling. The host checks all available evidence for it, including the replacement bytes when present. The host does not reconstruct superseded drawings. After revision 256 only controls can advance. Check the sequence and any requested receipt without scanning an unbounded history of controls. This cannot detect every inconsistency between unrelated old records.
+
+These choices follow two useful observations. A retry needs a check for changed intent under the same operation name ([AWS Builders’ Library](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)). Recovering state from ordered records has a reading cost that grows with history ([Azure Architecture Center](https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing)). Reading a full history of large replacements can take longer than reading the current drawing.

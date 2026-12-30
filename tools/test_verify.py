@@ -24,6 +24,9 @@ ACCOUNTS = "PASS  340 commands, two accounts, 184 altered prints and the borrowe
 PREVIEWS = "PASS  59 commands, startup previews, printed scale, missing and incomplete questions.\n"
 INDIGO = "PASS  220 commands, two seam drawings, three editions and 368 altered prints.\n"
 QUESTIONS = "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.\n"
+STORE_RECOVERY = "PASS  Real process interruption before and after writes, closed output, output exclusion, delayed writes with and without a fence, final pause. 254 real fences, last set and old receipts at revision 258.\n"
+STORE_COMMANDS = "PASS  12 store verbs, 8 recovery rules, 9 altered reports, creation effect, undo rule, byte and revision limits, fence replay, competing creators and writers.\n"
+STORE_LANGUAGE = "PASS  204 store calls, 3 programs, exact source, receipts, correction and a refused prior.\n"
 DISCOVERY = "PASS  200 calls, three readers, literal and observed comparisons, repair and missing evidence.\n"
 FRAMES = "PASS  84 candidate calls for frame identity, fitting, readings and refusals.\n"
 PAINT = "PASS  105 calls, 32 outlines, 60 strokes, 50 with a local paint and 16 SVGs.\n"
@@ -60,7 +63,8 @@ REQUIRED = {
                ("check_conditions", CLI), ("check_branches_view", VIEW, CLI),
                ("check_accounts", VIEW, CLI),
                ("check_questions", CLI), ("check_question_view", VIEW, CLI), ("check_indigo", VIEW, CLI)],
-    "store": [("check_store", STORE), ("check_session", STORE, CLI), ("check_recovery", STORE)],
+    "store": [("check_store", STORE), ("check_session", STORE, CLI), ("check_recovery", STORE),
+              ("check_store_language", STORE)],
 }
 EXPECTED_PLAN = {name: ["check", *(step[0] for step in steps)] for name, steps in REQUIRED.items()}
 
@@ -104,7 +108,10 @@ class Verification(unittest.TestCase):
         if args[0] == sys.executable:
             name = Path(args[1]).stem
             default = UNIT if name.startswith("test_") else "PASS  fixture\n"
-            known = {"check_mechanism": CRANK + LANTERN, "check_cli_parity": EXPORTS,
+            known = {"check_store": STORE_COMMANDS,
+                     "check_recovery": STORE_RECOVERY,
+                     "check_store_language": STORE_LANGUAGE,
+                     "check_mechanism": CRANK + LANTERN, "check_cli_parity": EXPORTS,
                      "check_rulers": RULERS, "check_atlas": ATLAS, "check_accounts": ACCOUNTS,
                      "check_questions": QUESTIONS, "check_question_view": PREVIEWS,
                      "check_indigo": INDIGO, "check_paint_scope": PAINT, "check_print_browser": LAYOUTS,
@@ -203,6 +210,20 @@ class Verification(unittest.TestCase):
             ("author", "check_cli_parity", ""),
             ("author", "check_cli_parity", "PASS  fixture"),
             ("author", "check_cli_parity", EXPORTS * 2),
+            ("store", "check_recovery", ""),
+            ("store", "check_recovery", "PASS  fixture"),
+            ("store", "check_recovery", STORE_RECOVERY.replace("254 real", "253 real")),
+            ("store", "check_recovery", STORE_RECOVERY * 2),
+            ("store", "check_store", ""),
+            ("store", "check_store", "PASS  fixture"),
+            ("store", "check_store", STORE_COMMANDS.replace("8 recovery", "7 recovery")),
+            ("store", "check_store", STORE_COMMANDS.replace("9 altered", "8 altered")),
+            ("store", "check_store", STORE_COMMANDS * 2),
+            ("store", "check_store_language", ""),
+            ("store", "check_store_language", "PASS  fixture"),
+            ("store", "check_store_language", STORE_LANGUAGE.replace("204 ", "203 ")),
+            ("store", "check_store_language", STORE_LANGUAGE.replace("3 programs", "2 programs")),
+            ("store", "check_store_language", STORE_LANGUAGE * 2),
             ("author", "check_discovery", ""),
             ("author", "check_discovery", "PASS  fixture"),
             ("author", "check_discovery", DISCOVERY.replace("200 calls", "199 calls")),
@@ -300,6 +321,9 @@ class Verification(unittest.TestCase):
         verify.confirm_client("test_board_headers", UNIT + "dark.png changed pixels\n")
         verify.confirm_client("check_mechanism", CRANK + LANTERN)
         verify.confirm_client("check_cli_parity", EXPORTS)
+        verify.confirm_client("check_recovery", STORE_RECOVERY)
+        verify.confirm_client("check_store", STORE_COMMANDS)
+        verify.confirm_client("check_store_language", STORE_LANGUAGE)
         verify.confirm_client("check_discovery", DISCOVERY)
         verify.confirm_client("check_single_frame", FRAMES)
         verify.confirm_client("check_rulers", RULERS)
