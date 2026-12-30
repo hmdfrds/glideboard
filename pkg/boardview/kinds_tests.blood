@@ -301,7 +301,8 @@ test "a closed box shows its name alone, and a round sign when its picture is an
         assert all.len() == 1 && all[0].text == "Bed"
         let card = card_of(d)
         assert all[0].x >= card.x && all[0].right <= card.x + card.w
-        assert sign_disks(d).len() == signs
+        let yellow = ui.Color.from_rgb(LIGHT.style().ink.yellow, 1.0)
+        assert sign_disks(d).len() == signs && [p.mark.fill for p in d.scene.slab.v.decl.paints if p.mark.fill == yellow].len() == signs
         // Open, the title names the files, so there is no such sign.
         assert sign_disks(pictured(old, new, 1.0, LIGHT.style())).len() == 0
     }
