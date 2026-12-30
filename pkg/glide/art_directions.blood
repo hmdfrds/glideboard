@@ -1,7 +1,7 @@
 /// An endpoint can be re-exposed through several calls. A drawing from
 /// another sample can keep every name and word and still move the tip.
 /// Keep one selected expansion, including nested calls, for directions
-/// and sampled tables. Every other row is checked and discarded.
+/// and sampled drawings. Every other row is checked and discarded.
 namespace glide
 
 priv struct BoundPrint {
@@ -26,8 +26,7 @@ priv fn uses_cells(pose: Option<Sample>) -> bool {
 /// Check a single-frame export against the same selection as the full page.
 priv fn same_print(c: Composition) -> bool {
     let .Some(saved) = c.bound_print else {
-        if c.sample is .Some(_) && c.table.rows.len() > 0 { return false }
-        return !uses_cells(c.sample) && !has_directions(c.frames)
+        return c.sample is .None && !has_directions(c.frames)
     }
     same_reading(c) && c.frames == saved.frames && c.swatches == saved.inks && c.decisions == saved.decisions
 }

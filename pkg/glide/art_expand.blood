@@ -141,10 +141,9 @@ priv fn art_result(source: str, lines: Vec<SourceLine>, selection: RowPick, requ
         let frames = art_frames(spec, row, decisions, mut errors) ?? return .None
         let shared = add_sentences(spec, row, decisions, frames, mut words, mut errors) ?? return .None
         if row == index {
-            // A fixed formula and a measured one can have identical
-            // spans. Keep the chosen frame on both sides of that swap.
-            let sampled_rows = spec.sample is .Some(_) && spec.table.rows.len() > 0
-            if sampled_rows || shared < words.len() {
+            // A literal and a cell can have the same span. Even a sample
+            // without a table needs its own copy of the chosen frames.
+            if spec.sample is .Some(_) || shared < words.len() {
                 out.bound_print = .Some(BoundPrint { shared, frames: frames.clone(), inks: spec.paints.clone(),
                                                      decisions: decisions.clone() })
             }
