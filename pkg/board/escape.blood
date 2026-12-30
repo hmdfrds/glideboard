@@ -13,11 +13,13 @@ namespace board
 /// - something else than a label of a card stands inside of the words today, or a card, an arrow or any other value would change. One card goes: that whose
 ///   name holds the last mark of the words, for it is there only because the line was cut inside of them.
 pub fn escaped_label(text: str, line: u64) -> Option<str> {
-    let lines = [l.clone() for l in text.split("\n")]
+    let inner = unmarked(text)
+    let mark = text[0..text.len - inner.len].clone()
+    let lines = [l.clone() for l in inner.split("\n")]
     if line >= lines.len() { return .None }
     let l = lines[line].clone()
     let bad: Vec<(u64, str)> = []
-    let all = parts(text, mut bad)
+    let all = parts(inner, mut bad)
     let notes = Notes {}
     let was = read_parts(mut all, bad, [], mut notes)
     if all.any(|p| p.line == line && p.last != line) { return .None }
@@ -40,7 +42,7 @@ pub fn escaped_label(text: str, line: u64) -> Option<str> {
         let next = lines.clone()
         next[line] = "${l[0..p.from]}${indent(l[p.from..p.at])}${head}: ${ways[ways.len() - 1].0}${rest}"
         let offer = std.text.join(next, "\n")
-        return if only_labels(was, notes, all, k, end, words, offer) { .Some(offer) } else { .None }
+        return if only_labels(was, notes, all, k, end, words, offer) { .Some("${mark}${offer}") } else { .None }
     }
     .None
 }

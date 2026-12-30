@@ -164,3 +164,14 @@ test "there is no offer when it would take or move something else" {
         if escaped_label(text, line) is .Some(offer) { std.test.assert_eq_str(text, offer, "no offer") }
     }
 }
+
+test "a byte order mark before the text stays before the offer" {
+    for text in ["pipe: \"6\\\" Pot; long\"; can", "b\na: \"6\\\" x; y\"", "a: \"x; y\"", "\"pipe; one\": \"6\\\" Pot; long\"; can"] {
+        for line in [0u64, 1] {
+            match escaped_label(text, line) {
+                .Some(offer) => assert escaped_label("\u{feff}${text}", line) == .Some("\u{feff}${offer}")
+                .None => assert escaped_label("\u{feff}${text}", line) is .None
+            }
+        }
+    }
+}

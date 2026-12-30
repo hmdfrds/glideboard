@@ -606,3 +606,15 @@ test "words in a remark of D2 are nobody's choice of our language" {
         std.test.assert_eq_str(text, found(b, "Bud"), "0 ${card}")
     }
 }
+
+test "a byte order mark before the text is no part of the first name" {
+    let mark = "\u{feff}"
+    for (text, says) in [
+        ("seed: Seed bed\nseed -> pot", "seed=Seed bed / pot=pot / seed>pot="), ("\"v1.2\": One", "\"v1.2\"=One"), ("# keep\na", "a=a"), ("title: Shed\na", "a=a"),
+        // Only the first one is the mark. A second one, and one further in, is a letter.
+        ("${mark}a: One", "${mark}a=One"), ("b\n${mark}b: Two", "b=b / ${mark}b=Two")
+    ] { std.test.assert_eq_str(text, listed(read("${mark}${text}").scenes[0]), says) }
+    let b = read("${mark}title: Shed\na: Oak }")
+    assert b.scenes[0].label == "Shed" && b.bad.len() == 1 && b.bad[0].0 == 1
+    assert unmarked("${mark}${mark}a") == "${mark}a" && unmarked("a${mark}") == "a${mark}" && unmarked("") == ""
+}

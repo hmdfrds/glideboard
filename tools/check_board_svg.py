@@ -345,6 +345,8 @@ def refusals(program):
         path.write_bytes(source)
         from_file, _ = export(program, str(path))
         assert from_file == export(program, "-", data=source.replace(b"\r\n", b"\n"))[0], "line ends change the page"
+        assert from_file == export(program, "-", data=b"\xef\xbb\xbf" + source)[0], "a byte order mark changes the page"
+        refused(program, 1, "control character", "-", data=b"\xef\xbb\xbf" * 2 + source)
         assert path.read_bytes() == source and len(list(Path(folder).iterdir())) == 1, "the input was touched"
 
 

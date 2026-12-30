@@ -92,19 +92,18 @@ test "Tidy never brings a byte order mark to the start of the text" {
     std.test.assert_eq_str("refused", edited(text, [.Tidy]), text)
 }
 
-test "a text that begins with a byte order mark is not tidied, and the same text without it is" {
+test "Tidy keeps the byte order mark before a text, and does what it does without it" {
     for (text, want) in [
-        ("a.left: 1\r\n# keep\r\na: One", "# keep\r\na: One"),
-        // With the mark the reader sees two cards here, and the column looks like a place (#164). No line of it may go, not even the real place.
-        ("t.shape: sql_table\nt: {\n  c.top: 3\n}\na: One\na.top: 1", "t.shape: sql_table\nt: {\n  c.top: 3\n}\na: One")
+        ("a.left: 1\r\n# keep\r\na: One", "# keep\r\na: One"), ("a.left: 1", "a"), ("a: One\na.top: 1", "a: One"),
+        // The table is on the marked line, so its column is no place.
+        ("t: { shape: sql_table }\nt: {\n  c.top: 3\n}\na: One\na.top: 1", "t: { shape: sql_table }\nt: {\n  c.top: 3\n}\na: One"), ("a: Laptop", "a: Laptop")
     ] {
         tidied_to(text, want)
-        let marked = "\u{feff}${text}"
-        assert applied(marked, [.Tidy]) is .None && !placed(marked)
-        std.test.assert_eq_str("refused", edited(marked, [.Tidy]), marked)
+        tidied_to("\u{feff}${text}", "\u{feff}${want}")
     }
-    // The first line and the mark in it would go, and nothing that the reader sees would be different.
-    for text in ["\u{feff}a.left: 1\r\n# keep\r\n\u{feff}a: One", "\u{feff}a.left: 1\nb: Two\n\u{feff}a: null"] { assert applied(text, [.Tidy]) is .None && !placed(text) }
-    // Where no line would go there is nothing to refuse, also when a word has the letters of a place in it.
-    for text in ["\u{feff}a: One", "\u{feff}a: Laptop", "\u{feff}a { left: 5 }"] { assert applied(text, [.Tidy]) == .Some(text.clone()) && !placed(text) }
+    // Another U+FEFF is a letter. The place goes and its card keeps its name, as it does without the mark before the text.
+    tidied_to("\u{feff}a.left: 1\n\u{feff}b: Two\na: One", "\u{feff}a\n\u{feff}b: Two\na: One")
+    // Also when the text itself begins with such a letter, and when the name of the place has one.
+    tidied_to("\u{feff}\u{feff}b: Two\n\u{feff}b.left: 5", "\u{feff}\u{feff}b: Two")
+    tidied_to("b: Two\n\u{feff}a.left: 1", "b: Two\n\u{feff}a")
 }

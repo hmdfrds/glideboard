@@ -14,10 +14,16 @@ pub fn edited(text: str, edits: Vec<Edit>) -> str { applied(text, edits) ?? text
 
 /// The same, and None when one of the edits cannot be made without changing something else (#79). A text that says it all already comes back as it is.
 pub fn applied(text: str, edits: Vec<Edit>) -> Option<str> {
-    let now = text.clone()
+    let now = unmarked(text)
+    let mark = text[0..text.len - now.len].clone()
     for e in edits { now = match e { .Set { scene, id, key, value } => set(now, scene, id, key, value) ?? return .None, .Tidy => tidy(now) ?? return .None } }
-    .Some(now)
+    .Some("${mark}${now}")
 }
+
+/// Whether a new text begins with a U+FEFF and the old one does not. Whoever reads the file next takes it for the mark of the file, and a name has lost
+/// its first letter. So the next place is tried (#88, #164).
+/// Tests: "no edit makes a letter of a name …", "Tidy never brings a byte order mark …".
+priv fn gains_mark(was: str, now: str) -> bool { now.starts_with(MARK) && !was.starts_with(MARK) }
 
 /// The same value can be said in many ways, and a later line wins. So no rule here guesses which place counts: each one is tried, and the
 /// text is read again. The first after which the board is the wanted one, and nothing else is different, is taken.
@@ -37,7 +43,7 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str>
             let told: Vec<(u64, str)> = []
             let now = parts(next, mut told)
             let seen = Notes {}
-            if only_one(all, now, at.nth, id, key) && same(read_parts(mut now, told, [], mut seen), want) { return .Some(next) }
+            if !gains_mark(text, next) && only_one(all, now, at.nth, id, key) && same(read_parts(mut now, told, [], mut seen), want) { return .Some(next) }
         }
     }
     .None
@@ -277,9 +283,6 @@ priv fn tidy(text: str) -> Option<str> {
         gone.push(k)
     }
     if gone.len() == 0 { return .Some(text.clone()) }
-    // The reader takes a mark at the start of the file for a letter of the first name, and other readers do not. Until it knows the mark (#164), a board
-    // that it reads proves nothing here: what it takes for a place can be a column.
-    if text.starts_with("\u{feff}") { return .None }
     let none = Notes {}
     let want = read_without(text, gone, mut none)
     // First without all of these lines. Then with a name where one of them made a card.
@@ -293,9 +296,7 @@ priv fn tidy(text: str) -> Option<str> {
             if ix + 1 == lines.len() && last > 0 && left[last - 1].ends_with("\r") { left[last - 1] = left[last - 1][0..left[last - 1].len - 1].clone() }
         }
         let next = std.text.join(left, "\n")
-        // Nor may Tidy bring such a mark to the start: a name would lose its first letter.
-        if next.starts_with("\u{feff}") { continue }
-        if same(read(next), want) { return .Some(next) }
+        if !gains_mark(text, next) && same(read_inside(next), want) { return .Some(next) }
     }
     .None
 }
@@ -319,10 +320,13 @@ priv fn ends_after(line: str, from: u64) -> bool {
 
 /// Whether this path alone makes that card, outside and inside of another one. `title` and `a.label` have a meaning by themselves. No list of such
 /// words here: it is tried.
-priv fn stands(card: str) -> bool { let id = path(card); read(card).scenes[0].nodes.any(|n| n.id == id) && read("x: {\n${card}\n}").scenes[0].nodes.any(|n| n.id == "x.${id}") }
+priv fn stands(card: str) -> bool { let id = path(card); read_inside(card).scenes[0].nodes.any(|n| n.id == id) && read_inside("x: {\n${card}\n}").scenes[0].nodes.any(|n| n.id == "x.${id}") }
 
 /// Whether Tidy would change this text. It reads the text up to four times: ask once for each new text, and not for each frame.
-pub fn placed(text: str) -> bool { tidy(text) is .Some(next) && next != text }
+pub fn placed(text: str) -> bool {
+    let now = unmarked(text)
+    tidy(now) is .Some(next) && next != now
+}
 
 /// Nothing else stands in the line of this statement, also not the end of a block.
 priv fn alone(all: Vec<Part>, p: Part) -> bool { !p.opens && p.tongue == "" && p.last == p.line && [o.line for o in all if o.line == p.line || o.last == p.line].len() == 1 }
