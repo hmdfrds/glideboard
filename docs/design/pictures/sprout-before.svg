@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="766" viewBox="0 0 960 766" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">pots · plant = basil · Model · target = 12 cm · 5 of 9</title>
+<desc id="desc">Illustration · Light pots · plant = basil minimum = 9 cm  ·  maximum = 14 cm Model · target = 12 cm · 5 of 9 The seedling is a sketch. Possible height runs from 9 cm to 14 cm. The square marks the upper bound. Growth goal 12 cm. pointer from key.start to crown.tip. height · 9 cm to 14 cm · &gt;= 12 cm. Some values qualify. Frame 1. Seedling. High. Low. cm. 16. 15. 14. 13. 12. 11. 10. 9. 8. Goal. </desc>
+<rect width="960" height="766" fill="#FAF9F4"/>
+<text x="24" y="30" font-size="14" font-weight="600" fill="#006967" xml:space="preserve">Illustration · Light</text>
+<text x="24" y="58" font-size="20" font-weight="600" fill="#152F38" xml:space="preserve">pots · plant = basil</text>
+<text x="24" y="81" font-size="15" font-weight="400" fill="#152F38" xml:space="preserve">minimum = 9 cm  ·  maximum = 14 cm</text>
+<text x="24" y="104" font-size="15" font-weight="600" fill="#152F38" xml:space="preserve">Model · target = 12 cm · 5 of 9</text>
+<text x="24" y="130" font-size="18" font-weight="400" fill="#152F38" xml:space="preserve">The seedling is a sketch. Possible height runs from 9 cm to 14 cm. The square </text>
+<text x="24" y="156" font-size="18" font-weight="400" fill="#152F38" xml:space="preserve">marks the upper bound. Growth goal 12 cm. pointer from key.start to crown.tip.</text>
+<text x="24" y="180" font-size="16" font-weight="600" fill="#152F38" xml:space="preserve">height · 9 cm to 14 cm · &gt;= 12 cm. Some values qualify.</text>
+<g id="frame-1" transform="translate(232.0408163265306 202)">
+<defs><clipPath id="clip-1"><rect width="495.9183673469388" height="540"/></clipPath></defs>
+<rect width="495.9183673469388" height="540" fill="#FAF9F4"/>
+<g clip-path="url(#clip-1)">
+<g transform="scale(1.3775510204081634)" stroke-linecap="butt" fill="none">
+<path id="mark-1-0" data-path="sun.horizontal" d="M18 90 L60 90" stroke="#8C590A" stroke-width="2"/>
+<path id="mark-1-1" data-path="sun.vertical" d="M39 69 L39 111" stroke="#8C590A" stroke-width="2"/>
+<path id="mark-1-2" data-path="sun.rise" d="M25 104 L53 76" stroke="#8C590A" stroke-width="2"/>
+<path id="mark-1-3" data-path="sun.fall" d="M25 76 L53 104" stroke="#8C590A" stroke-width="2"/>
+<circle id="mark-1-4" data-path="sun.halo" cx="39" cy="90" r="14" fill="#FAF9F4"/>
+<circle id="mark-1-5" data-path="sun.centre" cx="39" cy="90" r="10" fill="#8C590A"/>
+<path id="mark-1-6" data-path="shelf" d="M32 321 L130 321" stroke="#152F38" stroke-width="3"/>
+<path id="mark-1-7" data-path="pot.foot" d="M52 316 L110 316" stroke="#152F38" stroke-width="7"/>
+<path id="mark-1-8" data-path="pot.bowl" d="M52 292 L110 292" stroke="#A13F31" stroke-width="44"/>
+<path id="mark-1-9" data-path="pot.sideL" d="M47 272 L54 312" stroke="#A13F31" stroke-width="8"/>
+<path id="mark-1-10" data-path="pot.sideR" d="M115 272 L108 312" stroke="#A13F31" stroke-width="8"/>
+<path id="mark-1-11" data-path="pot.lip" d="M38 266 L124 266" stroke="#152F38" stroke-width="12"/>
+<path id="mark-1-12" data-path="pot.rim" d="M45 277 L117 277" stroke="#FAF9F4" stroke-width="3"/>
+<path id="mark-1-13" data-path="pot.stripe" d="M50 307 L112 307" stroke="#FAF9F4" stroke-width="3"/>
+<circle id="mark-1-14" data-path="pot.a" cx="61" cy="292" r="3" fill="#FAF9F4"/>
+<circle id="mark-1-15" data-path="pot.b" cx="101" cy="292" r="3" fill="#FAF9F4"/>
+<circle id="mark-1-16" data-path="pot.seal" cx="81" cy="292" r="9" fill="#FAF9F4"/>
+<circle id="mark-1-17" data-path="pot.dot" cx="81" cy="292" r="5" fill="#A13F31"/>
+<path id="mark-1-18" data-path="stem" d="M81 261 Q96 208 69 134" stroke="#152F38" stroke-width="4"/>
+<path id="mark-1-19" data-path="first.left" d="M85 225 Q46.95858424383296 233.114843637831 31.94159535647733 189.21165417787222" stroke="#006967" stroke-width="5"/>
+<path id="mark-1-20" data-path="first.right" d="M85 225 Q78.27338683819478 186.68873957474867 31.94159535647733 189.21165417787222" stroke="#006967" stroke-width="5"/>
+<path id="mark-1-21" data-path="first.bladeL" d="M81.68384970977984 222.76322838611702 Q51.74097927128754 220.65977648420323 36.08678321925254 192.00761869522594" stroke="#006967" stroke-width="11"/>
+<path id="mark-1-22" data-path="first.bladeR" d="M81.68384970977984 222.76322838611702 Q68.51676637540996 195.78864930755196 36.08678321925254 192.00761869522594" stroke="#006967" stroke-width="11"/>
+<path id="mark-1-23" data-path="first.core" d="M81.68384970977984 222.76322838611702 L36.08678321925254 192.00761869522594" stroke="#006967" stroke-width="6"/>
+<path id="mark-1-24" data-path="first.midrib" d="M84.17096242744496 224.44080709652926 L41.061008654582785 195.3627761160504" stroke="#FAF9F4" stroke-width="2.5"/>
+<path id="mark-1-25" data-path="first.veinL" d="M70.07732369400925 214.93452773752657 L54.53694378864128 216.514588621428" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-26" data-path="first.veinR" d="M61.78694796845883 209.3425987028191 L57.4304261325058 194.34190813561972" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-27" data-path="second.left" d="M84 199 Q87.36197000994277 160.2482625208592 133.73734153324614 158.72349497281039" stroke="#436A33" stroke-width="5"/>
+<path id="mark-1-28" data-path="second.right" d="M84 199 Q122.60391190873366 203.76843636244956 133.73734153324614 158.72349497281039" stroke="#436A33" stroke-width="5"/>
+<path id="mark-1-29" data-path="second.bladeL" d="M87.10858384582788 196.48271843580065 Q97.87457297796156 168.4631988466503 129.85161172596128 161.87009692805958" stroke="#436A33" stroke-width="11"/>
+<path id="mark-1-30" data-path="second.bladeR" d="M87.10858384582788 196.48271843580065 Q116.7541847094567 191.77757769035944 129.85161172596128 161.87009692805958" stroke="#436A33" stroke-width="11"/>
+<path id="mark-1-31" data-path="second.core" d="M87.10858384582788 196.48271843580065 L129.85161172596128 161.87009692805958" stroke="#436A33" stroke-width="6"/>
+<path id="mark-1-32" data-path="second.midrib" d="M84.77714596145697 198.37067960895016 L125.18873595721945 165.64601927435862" stroke="#FAF9F4" stroke-width="2.5"/>
+<path id="mark-1-33" data-path="second.veinL" d="M97.98862730622548 187.67223296110294 L101.02117493321074 172.34892865393516" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-34" data-path="second.veinR" d="M105.76008692079519 181.37902905060454 L121.37904236877722 181.5986439725762" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-35" data-path="third.left" d="M79 172 Q40.15749597453244 174.06394792364932 32.19336309637309 128.3521049560001" stroke="#436A33" stroke-width="5"/>
+<path id="mark-1-36" data-path="third.right" d="M79 172 Q78.34940413803236 133.10814063297576 32.19336309637309 128.3521049560001" stroke="#436A33" stroke-width="5"/>
+<path id="mark-1-37" data-path="third.bladeL" d="M76.07458519352332 169.27200655975 Q46.82941355048741 162.51035472241261 35.85013160446894 131.7620967563126" stroke="#436A33" stroke-width="11"/>
+<path id="mark-1-38" data-path="third.bladeR" d="M76.07458519352332 169.27200655975 Q67.28936435236236 140.56974367383748 35.85013160446894 131.7620967563126" stroke="#436A33" stroke-width="11"/>
+<path id="mark-1-39" data-path="third.core" d="M76.07458519352332 169.27200655975 L35.85013160446894 131.7620967563126" stroke="#436A33" stroke-width="6"/>
+<path id="mark-1-40" data-path="third.midrib" d="M78.26864629838083 171.3180016399375 L40.23825381418396 135.85408691668758" stroke="#FAF9F4" stroke-width="2.5"/>
+<path id="mark-1-41" data-path="third.veinL" d="M65.83563337085494 159.72402951887503 L50.2394053507999 158.85358621431675" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-42" data-path="third.veinR" d="M58.522096354663226 152.90404591825003 L56.56583553585817 137.40652858130835" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-43" data-path="bud.left" d="M69 138 Q58.051962411790335 110.95923497814553 88.52335886763841 94.14981803315516" stroke="#006967" stroke-width="5"/>
+<path id="mark-1-44" data-path="bud.right" d="M69 138 Q96.42087163277958 128.04217398732914 88.52335886763841 94.14981803315516" stroke="#006967" stroke-width="5"/>
+<path id="mark-1-45" data-path="bud.bladeL" d="M70.2202099292274 135.2593636270722 Q67.87418807072625 112.86943996843873 86.99809645610416 97.57561349931491" stroke="#006967" stroke-width="11"/>
+<path id="mark-1-46" data-path="bud.bladeR" d="M70.2202099292274 135.2593636270722 Q88.42896086768476 122.02101443764423 86.99809645610416 97.57561349931491" stroke="#006967" stroke-width="11"/>
+<path id="mark-1-47" data-path="bud.core" d="M70.2202099292274 135.2593636270722 L86.99809645610416 97.57561349931491" stroke="#006967" stroke-width="6"/>
+<path id="mark-1-48" data-path="bud.midrib" d="M69.30505248230685 137.31484090676804 L85.16778156226306 101.68656805870661" stroke="#FAF9F4" stroke-width="2.5"/>
+<path id="mark-1-49" data-path="bud.veinL" d="M74.4909446815233 125.66713632182488 L71.299983536886 114.39470237997298" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-50" data-path="bud.veinR" d="M77.5414695045918 118.81554538950539 L88.05369022459351 113.64416109379047" stroke="#FAF9F4" stroke-width="2"/>
+<path id="mark-1-51" data-path="divider" d="M155 76 L155 250" stroke="#006967" stroke-width="1.5"/>
+<path id="mark-1-52" data-path="range" d="M198 308 L198 128" stroke="#006967" stroke-width="6"/>
+<circle id="mark-1-53" data-path="foot.rim" cx="198" cy="308" r="9" fill="#152F38"/>
+<circle id="mark-1-54" data-path="foot.centre" cx="198" cy="308" r="5" fill="#FAF9F4"/>
+<path id="mark-1-55" data-path="crown.square" d="M190 128 L206 128" stroke="#152F38" stroke-width="16"/>
+<circle id="mark-1-56" data-path="key.dot" cx="141" cy="38" r="3" fill="#152F38"/>
+<path id="mark-1-57" data-path="rule" d="M222 56 L222 344" stroke="#152F38" stroke-width="2"/>
+<path id="mark-1-58" data-path="tick16.bar" d="M216 56 L228 56" stroke="#152F38" stroke-width="2"/>
+<path id="mark-1-59" data-path="tick15.bar" d="M216 92 L228 92" stroke="#152F38" stroke-width="2"/>
+<path id="mark-1-60" data-path="tick14.bar" d="M216 128 L228 128" stroke="#152F38" stroke-width="2"/>
+<path id="mark-1-61" data-path="tick13.bar" d="M216 164 L228 164" stroke="#152F38" stroke-width="2"/>
+<path id="mark-1-62" data-path="tick12.bar" d="M216 200 L228 200" stroke="#152F38" stroke-width="2"/>
+<path id="mark-1-63" data-path="tick11.bar" d="M216 236 L228 236" stroke="#152F38" stroke-width="2"/>
+<path id="mark-1-64" data-path="tick10.bar" d="M216 272 L228 272" stroke="#152F38" stroke-width="2"/>
+<path id="mark-1-65" data-path="tick9.bar" d="M216 308 L228 308" stroke="#152F38" stroke-width="2"/>
+<path id="mark-1-66" data-path="tick8.bar" d="M216 344 L228 344" stroke="#152F38" stroke-width="2"/>
+<path id="mark-1-67" data-path="marker.jewel" d="M278 195 L288 205" stroke="#A13F31" stroke-width="14.142"/>
+<circle id="mark-1-68" data-path="marker.dot" cx="283" cy="200" r="3" fill="#FAF9F4"/>
+<g id="mark-1-69" data-path="pointer" stroke-linecap="round">
+<path d="M150 38 L198 110 M196.3358994113243 96.6871952905945 L198 110 M186.3512958792702 103.34359764529725 L198 110" stroke="#FAF9F4" stroke-width="9"/>
+<path d="M150 38 L198 110 M196.3358994113243 96.6871952905945 L198 110 M186.3512958792702 103.34359764529725 L198 110" stroke="#152F38" stroke-width="3"/>
+</g>
+</g>
+<rect x="47.28877551020408" y="454.9142857142857" width="128.5857142857143" height="35.48826530612245" fill="#FAF9F4"/>
+<text id="mark-1-70" data-path="plantLabel" x="111.58163265306123" y="482.14285714285717" font-size="23.418367346938776" text-anchor="middle" xml:space="preserve" fill="#152F38">Seedling</text>
+<rect x="107.80459183673469" y="33.38367346938775" width="68.16632653061224" height="35.48826530612245" fill="#FAF9F4"/>
+<text id="mark-1-71" data-path="highLabel" x="141.8877551020408" y="60.61224489795919" font-size="23.418367346938776" text-anchor="middle" xml:space="preserve" fill="#152F38">High</text>
+<rect x="183.45280612244898" y="405.32244897959185" width="68.40051020408163" height="35.48826530612245" fill="#FAF9F4"/>
+<text id="mark-1-72" data-path="lowLabel" x="217.65306122448982" y="432.5510204081633" font-size="23.418367346938776" text-anchor="middle" xml:space="preserve" fill="#152F38">Low</text>
+<rect x="319.3826530612245" y="5.336734693877551" width="55.52040816326531" height="41.39795918367347" fill="#FAF9F4"/>
+<text id="mark-1-73" data-path="unit" x="347.14285714285717" y="37.193877551020414" font-size="27.551020408163268" text-anchor="middle" xml:space="preserve" fill="#152F38">cm</text>
+<rect x="324.53469387755104" y="50.46530612244898" width="45.21632653061221" height="45.337755102040816" fill="#FAF9F4"/>
+<text id="mark-1-74" data-path="label16" x="347.14285714285717" y="85.40816326530613" font-size="30.306122448979593" text-anchor="middle" xml:space="preserve" fill="#152F38">16</text>
+<rect x="324.53469387755104" y="100.05714285714286" width="45.21632653061221" height="45.337755102040816" fill="#FAF9F4"/>
+<text id="mark-1-75" data-path="label15" x="347.14285714285717" y="135" font-size="30.306122448979593" text-anchor="middle" xml:space="preserve" fill="#152F38">15</text>
+<rect x="324.53469387755104" y="149.64897959183673" width="45.21632653061221" height="45.3377551020408" fill="#FAF9F4"/>
+<text id="mark-1-76" data-path="label14" x="347.14285714285717" y="184.59183673469389" font-size="30.306122448979593" text-anchor="middle" xml:space="preserve" fill="#152F38">14</text>
+<rect x="324.53469387755104" y="199.24081632653062" width="45.21632653061221" height="45.337755102040816" fill="#FAF9F4"/>
+<text id="mark-1-77" data-path="label13" x="347.14285714285717" y="234.18367346938777" font-size="30.306122448979593" text-anchor="middle" xml:space="preserve" fill="#152F38">13</text>
+<rect x="324.53469387755104" y="248.83265306122448" width="45.21632653061221" height="45.337755102040816" fill="#FAF9F4"/>
+<text id="mark-1-78" data-path="label12" x="347.14285714285717" y="283.7755102040816" font-size="30.306122448979593" text-anchor="middle" xml:space="preserve" fill="#152F38">12</text>
+<rect x="324.53469387755104" y="298.42448979591836" width="45.21632653061221" height="45.337755102040816" fill="#FAF9F4"/>
+<text id="mark-1-79" data-path="label11" x="347.14285714285717" y="333.36734693877554" font-size="30.306122448979593" text-anchor="middle" xml:space="preserve" fill="#152F38">11</text>
+<rect x="324.53469387755104" y="348.0163265306122" width="45.21632653061221" height="45.337755102040816" fill="#FAF9F4"/>
+<text id="mark-1-80" data-path="label10" x="347.14285714285717" y="382.9591836734694" font-size="30.306122448979593" text-anchor="middle" xml:space="preserve" fill="#152F38">10</text>
+<rect x="334.8387755102041" y="397.60816326530613" width="24.60816326530612" height="45.337755102040816" fill="#FAF9F4"/>
+<text id="mark-1-81" data-path="label9" x="347.14285714285717" y="432.5510204081633" font-size="30.306122448979593" text-anchor="middle" xml:space="preserve" fill="#152F38">9</text>
+<rect x="334.8387755102041" y="447.2" width="24.60816326530612" height="45.337755102040816" fill="#FAF9F4"/>
+<text id="mark-1-82" data-path="label8" x="347.14285714285717" y="482.14285714285717" font-size="30.306122448979593" text-anchor="middle" xml:space="preserve" fill="#152F38">8</text>
+<rect x="412.2433673469388" y="256.5469387755102" width="68.16632653061224" height="35.4882653061224" fill="#FAF9F4"/>
+<text id="mark-1-83" data-path="goalLabel" x="446.32653061224494" y="283.7755102040816" font-size="23.418367346938776" text-anchor="middle" xml:space="preserve" fill="#A13F31">Goal</text>
+</g></g>
+</svg>

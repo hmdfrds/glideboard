@@ -241,7 +241,7 @@ priv fn print_source(c: Composition) -> bool {
             }
         }
     }
-    same_directions(c)
+    same_print(c)
 }
 
 pub fn art_layout(c: Composition, dark: bool, width: u64) -> Option<ArtLayout> {

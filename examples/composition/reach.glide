@@ -1,0 +1,144 @@
+glide trial 1
+# Three fictional rope records at Cedar Bend. Only the ruler is to scale.
+rows trip(low m, high m) {
+  bank 38 45
+  ridge 38 46
+  equal 38 45
+}
+pick view from trip at bank
+drive span = 42 m in 38..47 m step 1 m
+let lowerX = 32 + 30 * ((view.low - 38 m) / 1 m)
+let upperX = 32 + 30 * ((view.high - 38 m) / 1 m)
+let spanX = 32 + 30 * ((span - 38 m) / 1 m)
+classify coverage = view.low .. view.high >= span
+
+swatch canvas = rgb(255,248,226)
+swatch pine = rgb(12,54,55)
+swatch spruce = rgb(21,102,88)
+swatch river = rgb(25,126,147)
+swatch mist = rgb(184,229,217)
+swatch ridgeBlue = rgb(108,179,172)
+swatch sun = rgb(255,181,64)
+swatch poppy = rgb(180,55,32)
+
+part fir(tone paint) {
+  trunk = line (0,0) (0,-50) stroke tone width 6
+  crest = line (0,-60) (0,-29) stroke tone width 8
+  left = line (0,-59) (-12,-35) stroke tone width 6
+  right = line (0,-59) (12,-35) stroke tone width 6
+  west = line (0,-44) (-17,-20) stroke tone width 8
+  east = line (0,-44) (17,-20) stroke tone width 8
+  crown = line (0,-42) (0,-14) stroke tone width 16
+  lowL = line (0,-33) (-20,-11) stroke tone width 9
+  lowR = line (0,-33) (20,-11) stroke tone width 9
+}
+
+part swift() {
+  left = quad (-11,-4) (-3,-5) (0,1) stroke pine width 2
+  right = quad (0,1) (3,-5) (11,-4) stroke pine width 2
+}
+
+part coil() {
+  tail = quad (8,13) (29,21) (43,7) stroke sun width 4
+  curl = quad (43,7) (51,0) (59,9) stroke sun width 4
+  rim = circle (0,0) radius 20 fill pine
+  outside = circle (0,0) radius 18 fill sun
+  cut = circle (0,0) radius 14 fill pine
+  inside = circle (0,0) radius 12 fill sun
+  centre = circle (0,0) radius 8 fill pine
+  tie = line (0,-19) (0,-7) stroke poppy width 7
+}
+
+part openEnd() {
+  stem = line (0,-22) (0,-13) stroke pine width 2
+  edge = circle (0,0) radius 9 fill pine
+  hole = circle (0,0) radius 5 fill canvas
+  anchor label = (0,-33)
+}
+
+part squareEnd() {
+  block = line (-8,0) (8,0) stroke pine width 16
+  anchor tip = (0,-18)
+}
+
+part note() {
+  dot = circle (0,0) radius 3 fill pine
+  anchor start = (9,0)
+  anchor label = (-38,6)
+}
+
+part division() {
+  notch = line (0,-6) (0,6) stroke pine width 2
+  anchor centre = (0,0)
+}
+
+part diamond() {
+  stone = line (-6,-6) (6,6) stroke poppy width 16.971
+  eye = circle (0,0) radius 3 fill canvas
+  anchor label = (0,36)
+}
+
+frame 352 328 fill canvas {
+  sky = line (16,61) (336,61) stroke mist width 94
+  light = circle (188,54) radius 30 fill sun
+  cloud = line (105,33) (157,33) stroke canvas width 3
+  wisp = line (92,41) (125,41) stroke canvas width 2
+  foothills = line (33,70) (169,70) stroke ridgeBlue width 20
+  far = quad (111,97) (213,29) (328,84) stroke ridgeBlue width 24
+  hill = quad (30,91) (84,-2) (170,97) stroke ridgeBlue width 22
+  bluff = quad (26,96) (73,37) (157,95) stroke spruce width 25
+  cliff = quad (235,94) (277,44) (328,76) stroke spruce width 20
+  pool = line (16,103) (336,103) stroke river width 52
+  gleam = line (165,84) (210,84) stroke sun width 3
+  sparkle = line (176,92) (201,92) stroke sun width 2
+  glint = line (183,101) (194,101) stroke sun width 2
+  westerly = line (118,89) (147,89) stroke mist width 2
+  wake = line (210,114) (252,114) stroke mist width 2
+  ripple = line (221,121) (235,121) stroke mist width 2
+  near = quad (18,99) (78,96) (149,122) stroke pine width 19
+  shore = line (16,118) (142,118) stroke pine width 22
+  ledge = quad (268,122) (298,100) (332,100) stroke pine width 17
+  eastBank = line (272,124) (336,124) stroke pine width 10
+  eastRock = line (299,114) (336,114) stroke pine width 16
+  young = fir(spruce) stretch (0.65,0.65) at (79,100)
+  elder = fir(pine) at (45,96)
+  east = fir(pine) stretch (0.85,0.85) at (308,109)
+  bird = swift() at (251,35)
+  chick = swift() stretch (0.7,0.7) at (270,45)
+  rope = coil() at (79,110)
+
+  interval = line (lowerX,200) (upperX,200) stroke spruce width 6
+  lower = openEnd() at (lowerX,200)
+  upper = squareEnd() at (upperX,200)
+  guide = note() at (179,161)
+  rail = line (32,221) (302,221) stroke pine width 2
+  tick38 = division() at (32,221)
+  tick39 = division() at (62,221)
+  tick40 = division() at (92,221)
+  tick41 = division() at (122,221)
+  tick42 = division() at (152,221)
+  tick43 = division() at (182,221)
+  tick44 = division() at (212,221)
+  tick45 = division() at (242,221)
+  tick46 = division() at (272,221)
+  tick47 = division() at (302,221)
+  marker = diamond() at (spanX,274)
+
+  pointer = guide.start -> upper.tip stroke pine width 3
+
+  lowLabel = text "Low" at lower.label size 17 fill pine
+  highLabel = text "High" at guide.label size 17 fill pine
+  label38 = text "38" at tick38.centre offset (0,30) size 18 fill pine
+  label39 = text "39" at tick39.centre offset (0,30) size 18 fill pine
+  label40 = text "40" at tick40.centre offset (0,30) size 18 fill pine
+  label41 = text "41" at tick41.centre offset (0,30) size 18 fill pine
+  label42 = text "42" at tick42.centre offset (0,30) size 18 fill pine
+  label43 = text "43" at tick43.centre offset (0,30) size 18 fill pine
+  label44 = text "44" at tick44.centre offset (0,30) size 18 fill pine
+  label45 = text "45" at tick45.centre offset (0,30) size 18 fill pine
+  label46 = text "46" at tick46.centre offset (0,30) size 18 fill pine
+  label47 = text "47" at tick47.centre offset (0,30) size 18 fill pine
+  unit = text "m" at (333,251) size 20 fill pine
+  spanLabel = text "Span" at marker.label size 17 fill poppy
+}
+say "Cedar Bend. The rope could reach from {view.low} to {view.high}. The square marks the upper bound. River span {span}."

@@ -62,7 +62,7 @@ pub struct ArtFrame {
 }
 pub struct Composition {
     priv rows: RowOrigin = RowOrigin {}
-    priv directed: Option<DirectedPrint> = .None
+    priv bound_print: Option<BoundPrint> = .None
     // The same setting can give different terms after a formula changes.
     priv applied: Option<Sample> = .None
     priv statement: Option<Classification> = .None
@@ -77,15 +77,15 @@ pub fn Composition.ok(c: Composition) -> bool { c.errors.len() == 0 && c.frames.
 pub fn Composition.caption(c: Composition) -> str { words_text(c.words) }
 
 priv fn same_inputs(c: Composition) -> bool {
-    if c.directed is .Some(_) { return same_directions(c) }
-    same_reading(c) && !has_directions(c.frames)
+    if c.bound_print is .Some(_) { return same_print(c) }
+    same_reading(c) && same_print(c)
 }
 
 priv fn same_reading(c: Composition) -> bool {
     same_rows(c.rows, c.table, c.pick, c.initial, c.words) && c.applied == c.sample
 }
 
-/// Verify the source, table, selection, caption, evaluated sample and directed print.
+/// Verify the source, table, selection, caption, evaluated sample and any print bound to it.
 pub fn Composition.matches_source(c: Composition, source: str) -> bool {
     c.ok() && c.rows.source == source && same_inputs(c)
 }

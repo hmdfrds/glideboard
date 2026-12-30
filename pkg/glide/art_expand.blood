@@ -105,10 +105,13 @@ priv fn art_frames(spec: ArtSpec, selected: u64, decisions: Vec<Decision>, mut e
     .Some(frames)
 }
 
-priv fn art_result(source: str, spec: ArtSpec, selection: RowPick, mut errors: Vec<Diagnostic>) -> Option<Composition> {
-    if !check_art_spec(spec, mut errors) { return .None }
+priv fn art_result(source: str, lines: Vec<SourceLine>, selection: RowPick, request: Option<Setting>,
+                   mut errors: Vec<Diagnostic>) -> Option<Composition> {
+    let spec = read_art_spec(lines, request, mut errors) ?? return .None
+    let sites: Vec<StretchSite> = []
+    if !check_art_spec(spec, mut sites, mut errors) { return .None }
     let index = 0u64
-    let out = Composition { initial: spec.pick.key.clone(), sample: spec.sample.clone() }
+    let out = Composition { initial: spec.pick.key.clone() }
     if spec.table.rows.len() > 0 {
         index = selected_row(spec.table, spec.pick, selection, mut errors) ?? return .None
         out.pick = RowPick { name: spec.pick.name.clone(), key: spec.table.rows[index].key.clone() }
@@ -116,7 +119,16 @@ priv fn art_result(source: str, spec: ArtSpec, selection: RowPick, mut errors: V
         report(mut errors, Span {}, "unknown_pick", "This composition has no selectable table.")
         return .None
     }
+    // Models without cell operands keep their single evaluation. For a
+    // measured model install each row's own terms before any use, even
+    // validation of an unused part, a hidden branch or a short caption.
+    let measured = uses_cells(spec.sample)
     for row in 0..std.num.max(spec.table.rows.len(), 1u64) {
+        if measured && row != 0 {
+            let pose = sample_for_row(lines, spec, row, mut errors) ?? return .None
+            if !valid_stretches(pose, sites, spec.table.rows[row], mut errors) { return .None }
+            spec.sample = .Some(pose)
+        }
         if spec.range_rule is .Some(rule) {
             let result = classify_at(spec, rule, row, mut errors) ?? return .None
             if row == index {
@@ -129,10 +141,13 @@ priv fn art_result(source: str, spec: ArtSpec, selection: RowPick, mut errors: V
         let frames = art_frames(spec, row, decisions, mut errors) ?? return .None
         let shared = add_sentences(spec, row, decisions, frames, mut words, mut errors) ?? return .None
         if row == index {
-            if shared < words.len() {
-                out.directed = .Some(DirectedPrint { shared, frames: frames.clone(), inks: spec.paints.clone(),
+            // A literal and a cell can have the same span. Even a sample
+            // without a table needs its own copy of the chosen frames.
+            if spec.sample is .Some(_) || shared < words.len() {
+                out.bound_print = .Some(BoundPrint { shared, frames: frames.clone(), inks: spec.paints.clone(),
                                                      decisions: decisions.clone() })
             }
+            out.sample = spec.sample.clone()
             out.frames = frames
             out.words = words
             out.decisions = decisions
@@ -163,10 +178,8 @@ pub fn sample(source: str, selection: RowPick, request: Option<Setting>) -> Comp
     let input = scan_art(source)
     if input.errors.len() > 0 { return Composition { errors: input.errors } }
     let errors: Vec<Diagnostic> = []
-    if read_art_spec(input.lines, request, mut errors) is .Some(spec) {
-        if art_result(source, spec, selection, mut errors) is .Some(out) && errors.len() == 0 {
-            return out
-        }
+    if art_result(source, input.lines, selection, request, mut errors) is .Some(out) && errors.len() == 0 {
+        return out
     }
     if errors.len() == 0 { report(mut errors, Span {}, "art_input", "Check the parts, drawings and final reading.") }
     Composition { errors }

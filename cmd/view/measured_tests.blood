@@ -1,0 +1,148 @@
+namespace glideview
+
+priv fn measured_view(yard: str = "46") -> RowView {
+    let source = "glide trial 1\nrows sky(low m, high m) {\n park 38 +45.000\n yard 38 $yard\n}\n"
+    source.push("pick view from sky at park\ndrive ribbon = 42 m in 38..47 m step 1 m\n")
+    source.push("let gap = view.high - ribbon\nlet x = 40 + 8 * (gap / 1 m)\n")
+    source.push("classify coverage = view.low .. view.high >= ribbon\n")
+    source.push("frame 120 60 fill paper {\n pin = circle (x,30) radius 4 fill coral\n}\nsay \"Gap {gap}.\"")
+    let c = glide.compose(source, glide.RowPick {})
+    assert c.ok()
+    print_view(source, c, "light", .None)
+}
+
+priv fn measured_click(mut s: RowView, mut scene: ui.Scene<Msg>, mut shell: ui.FakeShell, path: Vec<str>) {
+    let id = ui.key("root")
+    for name in path { id = id.child(name) }
+    let .Some(r) = scene.rect_of(id) else { assert false; return }
+    let x = r.x + r.w * 0.5
+    let y = r.y + r.h * 0.5
+    row_event(mut s, mut scene, mut shell, .Down { x, y })
+    row_event(mut s, mut scene, mut shell, .Up { x, y })
+}
+
+priv fn measured_reading(s: RowView, scene: ui.Scene<Msg>, key: str, spelling: str,
+                         current: i64, temporary: bool, caption: str, x: f64) {
+    let .Some(c) = s.prints else { assert false; return }
+    let .Some(m) = c.sample else { assert false; return }
+    assert Desktop.can_capture(s, scene) && c.pick.key == key && s.o.pick.key == key
+    assert m.current == current && m.temporary == temporary
+    assert c.caption() == caption && s.o.caption() == caption
+    let next = ui.key("root").child("navigation").child("next")
+    assert scene.a11y.speak(next).contains(key) && scene.a11y.speak(next).contains(caption)
+    assert m.terms.len() == 3 && m.terms[1].name == "gap" && m.terms[1].cells.len() == 1
+    let operand = m.terms[1].cells[0]
+    assert operand.cell.key == key && operand.cell.column == "high"
+    assert s.source[operand.span.start..operand.span.end] == "view.high"
+    let .Some(row) = c.table.row(key) else { assert false; return }
+    assert operand.cell.span == c.table.rows[row].cells[1].span
+    assert s.source[operand.cell.span.start..operand.cell.span.end] == spelling
+    let .Some(q) = c.classification() else { assert false; return }
+    assert q.high.cell is .Some(high) && high.key == key && high.span == operand.cell.span
+    assert c.frames[0].marks[0].shape is .Disc { centre, .. } && centre.x == x
+}
+
+priv fn measured_change(mut s: RowView, mut scene: ui.Scene<Msg>, mut shell: ui.FakeShell) {
+    let goals = goal_row(s.query.generation)
+    measured_click(mut s, mut scene, mut shell, ["scroll", "question", goals, "change"])
+    for _ in 0..10 {
+        if s.query.pending is .None { break }
+        Desktop.after_input(mut s, mut scene, .Ordinary)
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+    }
+    assert s.query.pending is .None && s.query.goal == .Some(glide.Goal.Change)
+}
+
+test "stepping and resetting keep the gap, pin and measured cell on the same record" {
+    let s = measured_view()
+    let source = s.source.clone()
+    let scene = ui.Scene.new<Msg>(320.0, 1200.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    measured_reading(s, scene, "park", "+45.000", 42000, false, "Gap 3 m.", 64.0)
+    measured_click(mut s, mut scene, mut shell, ["model", "higher"])
+    measured_reading(s, scene, "park", "+45.000", 43000, true, "Gap 2 m.", 56.0)
+    measured_click(mut s, mut scene, mut shell, ["navigation", "next"])
+    // Same caption and pin as the first frame, with a different input and cell.
+    measured_reading(s, scene, "yard", "46", 43000, true, "Gap 3 m.", 64.0)
+    measured_click(mut s, mut scene, mut shell, ["navigation", "reset"])
+    measured_reading(s, scene, "park", "+45.000", 43000, true, "Gap 2 m.", 56.0)
+    measured_click(mut s, mut scene, mut shell, ["navigation", "next"])
+    measured_click(mut s, mut scene, mut shell, ["model", "initial"])
+    measured_reading(s, scene, "yard", "46", 42000, false, "Gap 4 m.", 72.0)
+    assert s.source == source
+}
+
+test "Escape restores the measured gap and the next record breaks the previous tie" {
+    let s = measured_view()
+    let source = s.source.clone()
+    assert load_question(mut s, Launch { path: "sky.glide", question: "coverage" })
+    assert question_test_table(s) is .Some(a) && a.nearest == [38000i64, 46000]
+    let scene = ui.Scene.new<Msg>(960.0, 1200.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let generation = s.query.generation
+    measured_click(mut s, mut scene, mut shell, ["scroll", "question", "nearest", "try $generation 46000"])
+    let .Some(t) = s.query.trial else { assert false; return }
+    assert t.caption() == "Gap -1 m." && t.frames[0].marks[0].shape is .Disc { centre, .. } && centre.x == 32.0
+    assert s.o.caption() == "Gap 3 m."
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.query.trial is .None && question_test_table(s) is .Some(_)
+    measured_reading(s, scene, "park", "+45.000", 42000, false, "Gap 3 m.", 64.0)
+    measured_click(mut s, mut scene, mut shell, ["navigation", "next"])
+    assert s.query.answer is .None
+    measured_reading(s, scene, "yard", "46", 42000, false, "Gap 4 m.", 72.0)
+    measured_change(mut s, mut scene, mut shell)
+    assert question_test_table(s) is .Some(b) && b.pick.key == "yard" && b.nearest == [38000i64]
+    assert s.source == source
+}
+
+test "switching equal measurements during a preview replaces the cell and clears the old answer" {
+    let s = measured_view("45")
+    let source = s.source.clone()
+    let scene = ui.Scene.new<Msg>(960.0, 1200.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    measured_click(mut s, mut scene, mut shell, ["model", "higher"])
+    measured_reading(s, scene, "park", "+45.000", 43000, true, "Gap 2 m.", 56.0)
+    measured_click(mut s, mut scene, mut shell, ["model", "lower"])
+    // The held input happens to equal the author's default.
+    measured_reading(s, scene, "park", "+45.000", 42000, true, "Gap 3 m.", 64.0)
+    measured_change(mut s, mut scene, mut shell)
+    let .Some(park) = question_test_table(s) else { assert false; return }
+    let .Some(first) = park.classification.high.cell else { assert false; return }
+    assert first.key == "park" && park.nearest == [38000i64, 46000]
+    assert park.question.setting is .Some(held) && held.value == 42000
+    let generation = s.query.generation
+    measured_click(mut s, mut scene, mut shell, ["scroll", "question", "nearest", "try $generation 46000"])
+    let .Some(t) = s.query.trial else { assert false; return }
+    assert t.pick.key == "park" && t.sample is .Some(m) && m.current == 46000 && m.temporary
+    assert t.caption() == "Gap -1 m." && t.frames[0].marks[0].shape is .Disc { centre, .. } && centre.x == 32.0
+    assert s.o.caption() == "Gap 3 m." && Desktop.can_capture(s, scene)
+    let panel = ui.key("root").child("scroll").child("question")
+    assert scene.rect_of(panel.child("summary")) is .Some(_) && scene.rect_of(panel.child("preview")) is .Some(_)
+
+    measured_click(mut s, mut scene, mut shell, ["navigation", "next"])
+    assert s.query.trial is .None && s.query.answer is .None && s.query.request is .None
+    assert s.query.preview_value is .None && question_test_table(s) is .None
+    assert scene.rect_of(panel.child("summary")) is .None && scene.rect_of(panel.child("preview")) is .None
+    measured_reading(s, scene, "yard", "45", 42000, true, "Gap 3 m.", 64.0)
+    measured_change(mut s, mut scene, mut shell)
+    let .Some(yard) = question_test_table(s) else { assert false; return }
+    let .Some(second) = yard.classification.high.cell else { assert false; return }
+    assert second.key == "yard" && second.span != first.span && yard.pick.key == "yard"
+    assert yard.current == 42000 && yard.question.setting is .Some(start) && start.value == 42000
+    assert yard.nearest == [38000i64, 46000] && yard.distance == .Some(4)
+    assert !try_nearest(mut s, generation, 46000) && s.query.trial is .None
+
+    // Reset input keeps the row. Escape with no question also resets the row.
+    measured_click(mut s, mut scene, mut shell, ["model", "initial"])
+    assert s.query.answer is .None
+    measured_reading(s, scene, "yard", "45", 42000, false, "Gap 3 m.", 64.0)
+    row_event(mut s, mut scene, mut shell, .Key { key: .Escape })
+    measured_reading(s, scene, "park", "+45.000", 42000, false, "Gap 3 m.", 64.0)
+    assert s.source == source
+}

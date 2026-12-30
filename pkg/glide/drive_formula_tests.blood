@@ -12,7 +12,7 @@ priv fn formula_accept(mut s: Sample, source: str) {
     let input = scan_art(source)
     assert input.errors.len() == 0 && input.lines.len() == 1
     let errors: Vec<Diagnostic> = []
-    assert evaluate_formula(input.lines[0].tokens, mut s, mut errors)
+    assert evaluate_formula(input.lines[0].tokens, mut s, mut errors) is .Some(_)
     assert errors.len() == 0
 }
 
@@ -22,7 +22,7 @@ priv fn formula_refuse(mut s: Sample, source: str, code: str, bad: str) {
     let errors: Vec<Diagnostic> = []
     let count = s.terms.len()
     let work = s.work
-    assert !evaluate_formula(input.lines[0].tokens, mut s, mut errors)
+    assert evaluate_formula(input.lines[0].tokens, mut s, mut errors) is .None
     assert s.terms.len() == count && s.work == work
     assert errors.len() == 1 && errors[0].code == code
     let span = errors[0].span

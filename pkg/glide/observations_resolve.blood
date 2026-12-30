@@ -39,9 +39,16 @@ priv fn field_index(t: Table, scope: str, name: str, span: Span, mut errors: Vec
 /// reading with a place in the drawing.
 priv struct ReadingSite { span: Span, rule: str = "", arm: str = "", label: bool = false }
 
-/// The row to name in an error, if any word so far came from the table.
-priv fn words_key(table: Table, words: Vec<Words>, row: u64) -> str {
-    if row < table.rows.len() && words.find_index(|w| w.cell is .Some(_)) is .Some(_) { table.rows[row].key.clone() } else { "" }
+/// Include the row in an error if a word came from it directly or through a calculation.
+priv fn words_key(table: Table, words: Vec<Words>, row: u64, model: Option<Sample>) -> str {
+    if row >= table.rows.len() { return "" }
+    let refs: Vec<SampleRef> = []
+    for word in words {
+        if word.cell is .Some(_) { return table.rows[row].key.clone() }
+        if word.term is .Some(link) { refs.push(link.clone()) }
+    }
+    if model is .Some(s) && reads_measurement(s.terms, refs) { return table.rows[row].key.clone() }
+    ""
 }
 
 priv fn blank_reading(site: ReadingSite, key: str, mut errors: Vec<Diagnostic>) {
@@ -77,7 +84,7 @@ priv fn row_words(table: Table, pick: RowPick, runs: Vec<Run>, row: u64, model: 
         if part.text.len > left {
             if label && site is .Some(place) {
                 words.push(part.clone())
-                let key = words_key(table, words, row)
+                let key = words_key(table, words, row, model)
                 let which = if key == "" { "" } else { " for row '$key'" }
                 report(mut errors, place.span, "limit_label_text", "This label needs more than $MAX_CELL_TEXT bytes$which. Use fewer words or a shorter value.")
                 return .None
@@ -90,7 +97,7 @@ priv fn row_words(table: Table, pick: RowPick, runs: Vec<Run>, row: u64, model: 
         words.push(part)
     }
     if site is .Some(origin) && !nonblank {
-        blank_reading(origin, words_key(table, words, row), mut errors)
+        blank_reading(origin, words_key(table, words, row, model), mut errors)
         return .None
     }
     .Some(words)

@@ -1,0 +1,122 @@
+glide trial 1
+# A field sketch and three fictional nursery records. The ruler carries the measurements.
+rows pots(minimum cm, maximum cm) {
+  basil 9 14
+  thyme 9 15
+  sage 10 14
+}
+pick plant from pots at basil
+drive target = 12 cm in 8..16 cm step 1 cm
+let bottomY = 344 - 36 * ((plant.minimum - 8 cm) / 1 cm)
+let topY = 344 - 36 * ((plant.maximum - 8 cm) / 1 cm)
+let goalY = 344 - 36 * ((target - 8 cm) / 1 cm)
+classify height = plant.minimum .. plant.maximum >= target
+
+part leaflet(tone paint) {
+  left = quad (0,0) (-28,-27) (0,-64) stroke tone width 5
+  right = quad (0,0) (28,-27) (0,-64) stroke tone width 5
+  bladeL = quad (0,-4) (-15,-30) (0,-59) stroke tone width 11
+  bladeR = quad (0,-4) (15,-30) (0,-59) stroke tone width 11
+  core = line (0,-4) (0,-59) stroke tone width 6
+  midrib = line (0,-1) (0,-53) stroke paper width 2.5
+  veinL = line (0,-18) (-10,-30) stroke paper width 2
+  veinR = line (0,-28) (10,-40) stroke paper width 2
+}
+
+part planter() {
+  foot = line (-29,50) (29,50) stroke ink width 7
+  bowl = line (-29,26) (29,26) stroke coral width 44
+  sideL = line (-34,6) (-27,46) stroke coral width 8
+  sideR = line (34,6) (27,46) stroke coral width 8
+  lip = line (-43,0) (43,0) stroke ink width 12
+  rim = line (-36,11) (36,11) stroke paper width 3
+  stripe = line (-31,41) (31,41) stroke paper width 3
+  a = circle (-20,26) radius 3 fill paper
+  b = circle (20,26) radius 3 fill paper
+  seal = circle (0,26) radius 9 fill paper
+  dot = circle (0,26) radius 5 fill coral
+  anchor soil = (0,-5)
+}
+
+part dawn() {
+  horizontal = line (-21,0) (21,0) stroke gold width 2
+  vertical = line (0,-21) (0,21) stroke gold width 2
+  rise = line (-14,14) (14,-14) stroke gold width 2
+  fall = line (-14,-14) (14,14) stroke gold width 2
+  halo = circle (0,0) radius 14 fill paper
+  centre = circle (0,0) radius 10 fill gold
+}
+
+part rootMark() {
+  rim = circle (0,0) radius 9 fill ink
+  centre = circle (0,0) radius 5 fill paper
+  anchor caption = (-40,6)
+}
+
+part topMark() {
+  square = line (-8,0) (8,0) stroke ink width 16
+  anchor tip = (0,-18)
+}
+
+part tag() {
+  dot = circle (0,0) radius 3 fill ink
+  anchor start = (9,0)
+  anchor caption = (-38,6)
+}
+
+part notch() {
+  bar = line (-6,0) (6,0) stroke ink width 2
+  anchor centre = (0,0)
+}
+
+part flag() {
+  jewel = line (-5,-5) (5,5) stroke coral width 14.142
+  dot = circle (0,0) radius 3 fill paper
+  anchor caption = (41,6)
+}
+
+frame 360 392 fill paper {
+  sun = dawn() at (39,90)
+  shelf = line (32,321) (130,321) stroke ink width 3
+  pot = planter() at (81,266)
+  stem = quad pot.soil (96,208) (69,134) stroke ink width 4
+  first = leaflet(teal) turn (-56) at (85,225)
+  second = leaflet(moss) turn (51) at (84,199)
+  third = leaflet(moss) turn (-47) at (79,172)
+  bud = leaflet(teal) stretch (0.75,0.75) turn (24) at (69,138)
+  divider = line (155,76) (155,250) stroke teal width 1.5
+
+  range = line (198,bottomY) (198,topY) stroke teal width 6
+  foot = rootMark() at (198,bottomY)
+  crown = topMark() at (198,topY)
+  key = tag() at (141,38)
+  rule = line (222,56) (222,344) stroke ink width 2
+  tick16 = notch() at (222,56)
+  tick15 = notch() at (222,92)
+  tick14 = notch() at (222,128)
+  tick13 = notch() at (222,164)
+  tick12 = notch() at (222,200)
+  tick11 = notch() at (222,236)
+  tick10 = notch() at (222,272)
+  tick9 = notch() at (222,308)
+  tick8 = notch() at (222,344)
+  marker = flag() at (283,goalY)
+
+  pointer = key.start -> crown.tip stroke ink width 3
+
+  plantLabel = text "Seedling" at (81,350) size 17 fill ink
+  highLabel = text "High" at key.caption size 17 fill ink
+  lowLabel = text "Low" at foot.caption size 17 fill ink
+  unit = text "cm" at (252,27) size 20 fill ink
+  label16 = text "16" at tick16.centre offset (30,6) size 22 fill ink
+  label15 = text "15" at tick15.centre offset (30,6) size 22 fill ink
+  label14 = text "14" at tick14.centre offset (30,6) size 22 fill ink
+  label13 = text "13" at tick13.centre offset (30,6) size 22 fill ink
+  label12 = text "12" at tick12.centre offset (30,6) size 22 fill ink
+  label11 = text "11" at tick11.centre offset (30,6) size 22 fill ink
+  label10 = text "10" at tick10.centre offset (30,6) size 22 fill ink
+  label9 = text "9" at tick9.centre offset (30,6) size 22 fill ink
+  label8 = text "8" at tick8.centre offset (30,6) size 22 fill ink
+  goalLabel = text "Goal" at marker.caption size 17 fill coral
+}
+say "The seedling is a sketch. Possible height runs from {plant.minimum} to {plant.maximum}. The square marks the upper bound. Growth goal {target}."

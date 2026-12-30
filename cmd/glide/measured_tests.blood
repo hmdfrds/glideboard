@@ -1,0 +1,210 @@
+namespace glidecli
+
+priv fn measurement_text() -> str {
+    let src = "glide trial 1\n# ø\nrows distance(low cm, high cm) {\n bay 2 3\n arm 2 3\n}\npick view from distance at bay\n"
+    src.push("drive tip = 1 cm in 0..2 cm step 1 cm\n")
+    src.push("let atX = 40 + (view . high - tip + view.high) / 1 cm\n")
+    src.push("frame 100 80 fill paper {\n seed = circle (atX,40) radius 5 fill ink\n}\n")
+    src.push("say \"End {view.high} for {tip}.\"")
+    src.replace("\n", "\r\n")
+}
+
+test "focused model trace follows repeated measured cells through an equal record" {
+    let src = measurement_text()
+    let c = glide.compose(src, glide.RowPick { name: "view", key: "arm" })
+    let .Some(raw) = art_inspection(src, c, true, 1, "seed", .None, paint_trace(c, 1, "seed")) else { assert false; return }
+    let doc = std.json.Value.parse(raw)?
+    let term = doc.get("sample")?.get("terms")?.at(1)?
+    assert term.get("uses")?.at(0)?.get("name")?.as_str() == .Some("tip")
+    let cells = term.get("cells")?
+    assert cells.len() == 2
+    let first = cells.at(0)?
+    let second = cells.at(1)?
+    assert first.get("span")?.encode() != second.get("span")?.encode()
+    assert first.get("cell")?.encode() == second.get("cell")?.encode()
+    assert first.get("cell")?.get("key")?.as_str() == .Some("arm")
+    assert first.get("cell")?.get("column")?.as_str() == .Some("high")
+    assert first.get("value")?.as_str() == .Some("3") && first.get("unit")?.as_str() == .Some("cm")
+    assert first.get("source")?.as_str() == .Some("pick")
+    let contract = std.json.Value.parse(schema())?
+    assert contract.get("trial")?.get("calculation_cells")?.get("example")?.as_str() ==
+        .Some("let upperX = 32 + 30 * ((view.high - 38 m) / 1 m)")
+}
+
+test "an operand must point to the selected row and the exact use in this revision" {
+    let src = measurement_text()
+    let good = glide.compose(src, glide.RowPick {})
+    assert good.ok() && art_inspection(src, good, true) is .Some(_)
+    assert art_inspection(src.replace("view . high", "view . low "), good, true) is .None
+    assert art_inspection(src.replace("bay 2 3", "bay 2 4"), good, true) is .None
+    let switched = src.replace("at bay", "at arm")
+    assert art_inspection(switched, good, true) is .None
+    let changed = glide.compose(switched, glide.RowPick {})
+    assert changed.initial == "arm" && changed.pick.key == "arm"
+    let .Some(report) = art_inspection(switched, changed, true) else { assert false; return }
+    let cells = std.json.Value.parse(report)?.get("sample")?.get("terms")?.at(1)?.get("cells")?
+    assert cells.len() == 2
+    for i in 0..2u64 { assert cells.at(i)?.get("cell")?.get("key")?.as_str() == .Some("arm") }
+    let c = good.clone()
+    let .Some(s) = c.sample.take() else { assert false; return }
+    s.terms[1].cells[0].cell = glide.CellRef { key: "arm", column: "high", span: c.table.rows[1].cells[1].span }
+    c.sample = .Some(s)
+    assert art_inspection(src, c, true) is .None
+    c = good.clone()
+    let .Some(t) = c.sample.take() else { assert false; return }
+    t.terms[1].cells[1].span = t.terms[1].cells[0].span
+    c.sample = .Some(t)
+    assert art_inspection(src, c, true) is .None
+}
+
+test "the same class at the same input does not make the previous comparison current" {
+    let src = "glide trial 1\nrows sites(low m, high m) {\n bank 38 45\n}\npick view from sites at bank\n"
+    src.push("drive span = 42 m in 38..47 m step 1 m\nlet upperX = 32 + 30 * ((view.high - 38 m) / 1 m)\n")
+    src.push("classify coverage = view.low .. view.high >= span\n")
+    src.push("frame 320 100 fill paper {\n dot = circle (upperX,40) radius 5 fill ink\n}\nsay \"High {view.high}.\"")
+    let q = glide.Question { name: "coverage", goal: .Change, generation: 1 }
+    let .Complete(a) = glide.compare(src, q) else { assert false; return }
+    assert a.read(src, q) is .Some(old) && old.nearest == [38000i64, 46000]
+    let changed = src.replace("bank 38 45", "bank 38 46")
+    let c = glide.compose(changed, glide.RowPick {})
+    assert c.classification() is .Some(rule) && rule.result == .Some
+    assert art_inspection(changed, c, true, 0, "", ribbon_query(q, a)) is .None
+    let now = glide.Question { name: "coverage", goal: .Change, generation: 2 }
+    let .Complete(b) = glide.compare(changed, now) else { assert false; return }
+    assert b.read(changed, now) is .Some(answer) && answer.nearest == [38000i64]
+    let .Some(raw) = art_inspection(changed, c, true, 1, "dot", ribbon_query(now, b), paint_trace(c, 1, "dot")) else { assert false; return }
+    let report = std.json.Value.parse(raw)?
+    assert report.get("comparison")?.get("nearest")?.encode() == "[\"38\"]"
+    let marks = report.get("frames")?.at(0)?.get("marks")?
+    assert marks.len() == 1 && marks.at(0)?.get("centre")?.get("x")?.as_f64() == .Some(272.0)
+    let operand = report.get("sample")?.get("terms")?.at(1)?.get("cells")?.at(0)?
+    assert operand.get("value")?.as_str() == .Some("46") && operand.get("cell")?.get("key")?.as_str() == .Some("bank")
+}
+
+priv fn check_measured_seed(source: str, c: glide.Composition, valid: bool) {
+    // Rebuild a valid paint trace even for the substituted frame.
+    let trace = paint_trace(c, 1, "seed")
+    assert trace.frame == 1 && trace.path == "seed" && trace.marks.len() == 1
+    assert trace.marks[0].path == "seed" && trace.marks[0].ink.name == "ink"
+    assert c.matches_source(source) == valid
+    assert (c.frame_caption(1) is .Some(_)) == valid
+    assert (glide.art_svg(c, false, 448) is .Some(_)) == valid
+    let full = art_inspection(source, c, true)
+    let focus = art_inspection(source, c, true, 1, "seed", .None, trace)
+    if valid { assert full is .Some(_) && focus is .Some(_) }
+    else { assert full is .None && focus is .None }
+}
+
+test "a measured circle keeps the selected frame and both coordinate uses even on a single record" {
+    let two = "glide trial 1\nrows beds(left number, top number) {\n a 35 35\n b 45 35\n}\npick p from beds at a\n"
+    two.push("drive d = 1 in 0..2 step 1\nlet x = p.left\nlet y = p.top\n")
+    two.push("frame 100 80 fill paper {\n seed = circle (x,y) radius 3 fill ink\n}\nsay \"Seed.\"")
+    for source in [two.replace(" b 45 35\n", ""), two] {
+        let good = glide.compose(source, glide.RowPick {})
+        assert good.ok() && good.pick.key == "a"
+        check_measured_seed(source, good, true)
+        let mark = good.frames[0].marks[0]
+        assert mark.shape is .Disc { centre, .. } && centre.x == 35.0 && centre.y == 35.0
+        assert mark.terms.len() == 2 && mark.terms[0].name == "x" && mark.terms[1].name == "y"
+        assert mark.terms[0].span.end < mark.terms[1].span.start
+
+        // With one row, change one digit without moving any source span.
+        // With two rows, change only the pick on the very same bytes.
+        let single = good.table.rows.len() == 1
+        let other_source = if single { source.replace("a 35 35", "a 45 35") } else { source.clone() }
+        let pick = if single { glide.RowPick {} } else { glide.RowPick { name: "p", key: "b" } }
+        let other = glide.compose(other_source, pick)
+        assert other.ok() && other.caption() == good.caption()
+        check_measured_seed(other_source, other, true)
+        let moved = other.frames[0].marks[0]
+        assert moved.shape is .Disc { centre: point, .. } && point.x == 45.0 && point.y == 35.0
+        assert moved.terms == mark.terms && moved.ink == mark.ink
+        let borrowed = good.clone()
+        borrowed.frames = other.frames.clone()
+        check_measured_seed(source, borrowed, false)
+        // The two inputs have the same spans. A fixed formula can
+        // still receive another record's measured geometry by mistake.
+        let fixed = source.replace("p.left", "035.00").replace("p.top", "35.00")
+        assert fixed.len == source.len && fixed != source
+        let assembled = glide.compose(fixed, glide.RowPick {})
+        assert assembled.ok() && assembled.caption() == good.caption()
+        check_measured_seed(fixed, assembled, true)
+        assert assembled.frames == good.frames
+        assembled.frames = other.frames.clone()
+        check_measured_seed(fixed, assembled, false)
+        assembled.sample = good.sample.clone()
+        assembled.table = good.table.clone()
+        assembled.pick = good.pick.clone()
+        assembled.initial = good.initial.clone()
+        assembled.words = good.words.clone()
+        assembled.decisions = good.decisions.clone()
+        assembled.swatches = good.swatches.clone()
+        check_measured_seed(source, assembled, false)
+
+        // Start with a drawing that never bound a sample. Adding the
+        // sample and the other public fields cannot recreate the proof.
+        let plain = "glide trial 1\nframe 100 80 fill paper {\n seed = circle (35,35) radius 3 fill ink\n}\nsay \"Seed.\""
+        let detached = glide.compose(plain, glide.RowPick {})
+        assert detached.ok() && detached.caption() == good.caption()
+        check_measured_seed(plain, detached, true)
+        detached.sample = good.sample.clone()
+        detached.frames = other.frames.clone()
+        detached.table = good.table.clone()
+        detached.pick = good.pick.clone()
+        detached.initial = good.initial.clone()
+        detached.words = good.words.clone()
+        detached.decisions = good.decisions.clone()
+        detached.swatches = good.swatches.clone()
+        check_measured_seed(source, detached, false)
+
+        let missing = good.clone()
+        let .Some(s) = missing.sample.take() else { assert false; return }
+        s.terms[1].cells = []
+        missing.sample = .Some(s)
+        check_measured_seed(source, missing, false)
+
+        // Both coordinates are 35. Duplicating y changes only the source links.
+        let duplicate = good.clone()
+        duplicate.frames[0].marks[0].terms[0] = mark.terms[1].clone()
+        check_measured_seed(source, duplicate, false)
+    }
+}
+
+priv fn check_borrowed_seed(source: str, donor: str, pick: glide.RowPick) {
+    let fixed = glide.compose(source, glide.RowPick {})
+    let moved = glide.compose(donor, pick)
+    assert fixed.ok() && moved.ok() && fixed.caption() == moved.caption()
+    assert fixed.sample is .Some(_) && fixed.table.rows.len() == 0
+    let a = fixed.frames[0].marks[0]
+    let b = moved.frames[0].marks[0]
+    assert a.shape is .Disc { centre, .. } && centre.x == 35.0 && centre.y == 35.0
+    assert b.shape is .Disc { centre: other, .. } && other.x == 45.0 && other.y == 35.0
+    assert a.terms.len() == 2 && a.terms == b.terms && a.ink == b.ink
+    check_measured_seed(source, fixed, true)
+    check_measured_seed(donor, moved, true)
+
+    let swapped = fixed.clone()
+    swapped.frames = moved.frames.clone()
+    check_measured_seed(source, swapped, false)
+    swapped.frames = fixed.frames.clone()
+    check_measured_seed(source, swapped, true)
+}
+
+test "a drive without a table cannot borrow the measured position of a different record" {
+    let table = "glide trial 1\nrows beds(left number, top number) {\n a 35 35\n b 45 35\n}\npick p from beds at a\n"
+    // Replace just the first byte on each of the five lines. The positions
+    // of the later references are identical, even at the byte level.
+    let plain = "glide trial 1\n#ows beds(left number, top number) {\n#a 35 35\n#b 45 35\n#\n#ick p from beds at a\n"
+    let body = "drive d = 1 in 0..2 step 1\nlet x = p.left\nlet y = p.top\n"
+    body.push("frame 100 80 fill paper {\n seed = circle (x,y) radius 3 fill ink\n}\nsay \"Seed.\"")
+    table.push(body)
+    plain.push(body.replace("p.left", "035.00").replace("p.top", "35.00"))
+    assert plain.len == table.len
+    check_borrowed_seed(plain, table, glide.RowPick { name: "p", key: "b" })
+}
+
+test "two drive drawings with no table can give the same spans and a different point" {
+    let source = "glide trial 1\ndrive d = 1 in 0..2 step 1\nlet x = 35\nlet y = 35\n"
+    source.push("frame 100 80 fill paper {\n seed = circle (x,y) radius 3 fill ink\n}\nsay \"Seed.\"")
+    check_borrowed_seed(source, source.replace("x = 35", "x = 45"), glide.RowPick {})
+}
