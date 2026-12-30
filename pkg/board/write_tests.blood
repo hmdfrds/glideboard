@@ -624,15 +624,17 @@ test "a byte order mark before the text changes no edit and stays before it" {
         let marked = "${mark}${text}"
         let b = read(text)
         assert same(read(marked), b) && placed(marked) == placed(text)
-        for (n, scene) in [(n.clone(), scene) for n in b.scenes[0].nodes for scene in ["", "late"]] {
-            for (key, value) in [("label", "New"), ("label", "6\"; b"), ("left", "7"), ("style.fill", "red")] {
-                // Also an edit that is refused, and an accepted one again.
-                match applied(text, [.Set { scene: scene.clone(), id: n.id.clone(), key: key.clone(), value: value.clone() }]) {
-                    .Some(want) => {
-                        std.test.assert_eq_str(text, put(marked, n.id, key, value, scene), "${mark}${want}")
-                        std.test.assert_eq_str("again", put("${mark}${want}", n.id, key, value, scene), "${mark}${want}")
+        for n in b.scenes[0].nodes {
+            for scene in ["", "late"] {
+                for (key, value) in [("label", "New"), ("label", "6\"; b"), ("left", "7"), ("style.fill", "red")] {
+                    // Also an edit that is refused, and an accepted one again.
+                    match applied(text, [.Set { scene: scene.clone(), id: n.id.clone(), key: key.clone(), value: value.clone() }]) {
+                        .Some(want) => {
+                            std.test.assert_eq_str(text, put(marked, n.id, key, value, scene), "${mark}${want}")
+                            std.test.assert_eq_str("again", put("${mark}${want}", n.id, key, value, scene), "${mark}${want}")
+                        }
+                        .None => assert applied(marked, [.Set { scene: scene.clone(), id: n.id.clone(), key: key.clone(), value: value.clone() }]) is .None && put(marked, n.id, key, value, scene) == marked
                     }
-                    .None => assert applied(marked, [.Set { scene: scene.clone(), id: n.id.clone(), key: key.clone(), value: value.clone() }]) is .None && put(marked, n.id, key, value, scene) == marked
                 }
             }
         }
