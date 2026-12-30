@@ -1,0 +1,76 @@
+/// In glide-store/1 an inverse names one numeric declaration on one line.
+/// Check its address even if an unrelated part of the drawing no longer reads.
+/// A match permits recovery only. Undo still needs a successful editor replay.
+namespace glidestore
+
+priv fn horizontal(c: u8) -> bool { c == ' ' || c == '\t' }
+
+priv fn skip_gap(bytes: [u8], mut at: u64, stop: u64) -> bool {
+    let start = at
+    while at < stop && horizontal(bytes[at]) { at += 1 }
+    at != start
+}
+
+priv fn part_at(bytes: [u8], mut at: u64, stop: u64, word: str) -> bool {
+    if at > stop || word.len > stop - at { return false }
+    for i in 0..word.len {
+        if bytes[at + i] != word.byte(i) { return false }
+    }
+    at += word.len
+    true
+}
+
+/// Locate the number only. The editor separately checks its spelling
+/// and verifies the entire declaration before permitting another edit.
+priv struct Location { start: u64, end: u64 }
+
+priv fn literal_at(b: [u8], line: u64, stop: u64, owner: str, name: str) -> Option<Location> {
+    let at = line
+    let scene = owner != "base"
+    let _ = skip_gap(b, mut at, stop)
+    if scene {
+        if !part_at(b, mut at, stop, "scene") || !skip_gap(b, mut at, stop) ||
+            !part_at(b, mut at, stop, owner) { return .None }
+        let _ = skip_gap(b, mut at, stop)
+        if !part_at(b, mut at, stop, "{") { return .None }
+        let _ = skip_gap(b, mut at, stop)
+    }
+    if !part_at(b, mut at, stop, name) { return .None }
+    let _ = skip_gap(b, mut at, stop)
+    if !part_at(b, mut at, stop, "=") { return .None }
+    let _ = skip_gap(b, mut at, stop)
+    let input = !scene && part_at(b, mut at, stop, "input")
+    if input && !skip_gap(b, mut at, stop) { return .None }
+    let first = at
+    if at < stop && (b[at] == '-' || b[at] == '+') { at += 1 }
+    while at < stop && ((b[at] >= '0' && b[at] <= '9') || b[at] == '.') { at += 1 }
+    if first == at { return .None }
+    if at == stop {
+        if scene || input { return .None }
+    } else if !horizontal(b[at]) {
+        if input || b[at] != (if scene { '}' } else { '#' }) { return .None }
+    }
+    .Some(Location { start: first, end: at })
+}
+
+priv fn line_end(b: [u8], line: u64) -> u64 {
+    let at = line
+    while at < b.len && b[at] != '\n' { at += 1 }
+    at
+}
+
+priv fn content_end(b: [u8], line: u64, end: u64) -> u64 {
+    if end < b.len && end > line && b[end - 1] == '\r' { end - 1 } else { end }
+}
+
+/// The caller checked the length and the ASCII digits. Also check their
+/// entire token and the two names, including when a comment has those digits.
+priv fn saved_address(source: str, u: Inverse) -> bool {
+    let b: [u8] = source
+    let at = u.start
+    while at > 0 && b[at - 1] != '\n' { at -= 1 }
+    if at == 0 { return false }
+    let end = content_end(b, at, line_end(b, at))
+    let .Some(loc) = literal_at(b, at, end, u.owner, u.name) else { return false }
+    loc.start == u.start && loc.end == u.start + u.after.len
+}

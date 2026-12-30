@@ -1,0 +1,250 @@
+/// All fixtures here are in-memory records. The process check separately
+/// creates 254 real fences and verifies the resulting application history.
+namespace glidestore
+
+priv fn example_entry(verb: str, index: u64, op: str) -> Request {
+    Request { document: CHANGE_DOC, revision: index, op: op.clone(), verb: verb.clone() }
+}
+
+priv fn numeric(index: u64, op: str, old: i64, value: i64) -> Request {
+    let r = example_entry("set", index, op)
+    r.owner = "base"
+    r.name = "x"
+    r.expected = old
+    r.value = value
+    r
+}
+
+priv fn prior_text(index: u64, op: str, text: str) -> Request {
+    let r = example_entry("replace", index, op)
+    r.source = text.clone()
+    r
+}
+
+priv fn include_entry(mut book: History, r: Request) -> bool {
+    let key = receipt_key(r.op)
+    let data = std.json.encode(r)
+    accept_record(mut book, CHANGE_DOC, key, data)
+}
+
+priv fn consistent(s: State, entries: Vec<Request>) -> bool {
+    let history = history_for(s.revision)
+    for entry in entries {
+        if !include_entry(mut history, entry) { return false }
+    }
+    history_says(history, s)
+}
+
+test "the first operation counts even after a later set and its undo" {
+    let keep = example_entry("fence", 1, "keep")
+    let rise = numeric(2, "rise", 2000, 3000)
+    let back = example_entry("undo", 3, "back")
+    let s = State {
+        document: CHANGE_DOC, source: "glide 1\nx=3", revision: 3,
+        undo: Inverse { owner: "base", name: "x", start: 10, before: "+002.000", after: "3" }
+    }
+    assert consistent(s, [rise.clone(), keep.clone()])
+    assert !consistent(s, [rise.clone()])
+    assert !consistent(s, [rise.clone(), example_entry("fence", 2, "keep")])
+    assert !consistent(s, [rise.clone(), example_entry("resume", 1, "keep")])
+    assert !consistent(s, [rise.clone(), example_entry("pause", 1, "keep")])
+    assert !consistent(s, [rise.clone(), example_entry("fence", 3, "keep")])
+    assert !consistent(s, [numeric(2, "rise", 1000, 3000), keep.clone()])
+    assert !consistent(s, [numeric(2, "rise", 2000, 3500), keep.clone()])
+    let wrong = rise.clone()
+    wrong.owner = "later"
+    assert !consistent(s, [wrong.clone(), keep.clone()])
+    wrong = rise.clone()
+    wrong.name = "y"
+    assert !consistent(s, [wrong.clone(), keep.clone()])
+    s.undo = Inverse {}
+    assert !consistent(s, [rise.clone(), keep.clone()])
+    s.revision = 4
+    s.source = "glide 1\nx=+002.000"
+    assert consistent(s, [rise.clone(), back.clone(), keep.clone()])
+    assert !consistent(s, [rise.clone(), example_entry("undo", 1, "back"), keep.clone()])
+    assert !consistent(s, [rise.clone(), back.clone()])
+    assert !consistent(s, [back.clone(), example_entry("fence", 2, "other"), keep.clone()])
+    s.source = "glide 1\nx=3"
+    assert !consistent(s, [keep.clone(), rise.clone(), back.clone()])
+}
+
+test "a replacement determines the spelling to restore even if the current number fits" {
+    let a = prior_text(1, "zeta", "glide 1\r\n# Café 3\r\nx=+002.000")
+    let b = prior_text(1, "zeta", "glide 1\r\n# Café 3\r\nx=+2.000")
+    let rise = numeric(2, "rise", 2000, 3000)
+    let s = State {
+        document: CHANGE_DOC, source: "glide 1\r\n# Café 3\r\nx=3", revision: 3,
+        undo: Inverse { owner: "base", name: "x", start: 22, before: "+002.000", after: "3" }
+    }
+    assert consistent(s, [a.clone(), rise.clone()])
+    assert !consistent(s, [b.clone(), rise.clone()])
+    s.undo.before = "+2.000"
+    assert !consistent(s, [a.clone(), rise.clone()])
+    assert consistent(s, [b.clone(), rise.clone()])
+    let back = example_entry("undo", 3, "back")
+    let again = numeric(4, "again", 2000, 3000)
+    s.revision = 5
+    assert consistent(s, [again.clone(), back.clone(), b.clone(), rise.clone()])
+    assert !consistent(s, [again.clone(), back.clone(), a.clone(), rise.clone()])
+    s.undo.before = "+002.000"
+    assert consistent(s, [again.clone(), back.clone(), a.clone(), rise.clone()])
+    s.revision = 6
+    s.undo = Inverse {}
+    s.source = "glide 1\nx=2"
+    let newer = prior_text(5, "alpha", s.source)
+    assert consistent(s, [newer.clone(), again.clone(), back.clone(), rise.clone(), a.clone()])
+    assert consistent(s, [a, rise, back, again, newer])
+}
+
+test "an earlier surviving set fixes the spelling through a pause and resume" {
+    let rise = numeric(1, "rise", 1000, 2000)
+    let pause = example_entry("pause", 2, "stop")
+    let resume = example_entry("resume", 3, "start")
+    let next = numeric(4, "higher", 2000, 3000)
+    let steps: Vec<Request> = [rise.clone(), pause.clone(), resume.clone(), next.clone()]
+    let s = State {
+        document: CHANGE_DOC, source: "glide 1\nx=3", revision: 5,
+        undo: Inverse { owner: "base", name: "x", start: 10, before: "2", after: "3" }
+    }
+    assert consistent(s, steps)
+    for spelling in ["02", "+2.000", "2.0"] {
+        s.undo.before = spelling.clone()
+        assert !consistent(s, steps)
+    }
+    s.undo.before = "2"
+    assert !consistent(s, [numeric(1, "rise", 1000, 2500), pause, resume, next])
+    s.source = "glide 1\nx=3\nx=3"
+    assert !consistent(s, steps)
+}
+
+test "a stored request has a canonical spelling and belongs to its own operation" {
+    let r = numeric(1, "rise", 2000, 3000)
+    let key = receipt_key(r.op)
+    let data = std.json.encode(r)
+    let book = history_for(2)
+    assert !accept_record(mut book, CHANGE_DOC, receipt_key("other"), data)
+    assert !accept_record(mut book, "11234567-89ab-4cde-8234-56789abcdef0", key, data)
+    assert !accept_record(mut book, CHANGE_DOC, key, data.concat("\n"))
+    assert !accept_record(mut book, CHANGE_DOC, key, "")
+    assert !include_entry(mut book, numeric(0, "rise", 2000, 3000))
+    assert !include_entry(mut book, numeric(1, "rise", 3000, 3000))
+    assert !include_entry(mut book, numeric(1, "rise", 2000, MAX_AMOUNT + 1))
+    assert !include_entry(mut book, numeric(1, "rise", -MAX_AMOUNT - 1, 3000))
+    assert !include_entry(mut book, numeric(1, "two parts", 2000, 3000))
+    assert !include_entry(mut book, example_entry("status", 1, "check"))
+    assert !include_entry(mut book, prior_text(1, "stop", ""))
+    let pause = example_entry("pause", 1, "check")
+    pause.value = 1
+    assert !include_entry(mut book, pause)
+    assert include_entry(mut book, r)
+    assert !include_entry(mut book, r)
+    assert permitted_record(numeric(LIMIT - 1, "last", -MAX_AMOUNT, MAX_AMOUNT))
+    assert !permitted_record(numeric(LIMIT, "late", -MAX_AMOUNT, MAX_AMOUNT))
+    assert !permitted_record(prior_text(LIMIT, "late", "glide 1"))
+    assert permitted_record(example_entry("fence", LIMIT, "still"))
+}
+
+test "multiple values keep their own owners and every byte outside the changed numbers" {
+    let source = "\u{feff}glide 1\r\n# 水3\r\nx=3\r\nscene\ts{x=+002.000}#3"
+    let scene = numeric(2, "scene", 2000, 3000)
+    scene.owner = "s"
+    let base = numeric(3, "base", 3000, 15000)
+    let steps: Vec<Request> = [scene, base, prior_text(1, "use", source)]
+    let s = State {
+        document: CHANGE_DOC, revision: 4
+        source: "\u{feff}glide 1\r\n# 水3\r\nx=15\r\nscene\ts{x=3}#3"
+        undo: Inverse { owner: "base", name: "x", start: 22, before: "3", after: "15" }
+    }
+    assert consistent(s, steps)
+    let exact = s.source.clone()
+    s.source = "\u{feff}glide 1\r\n# 水4\r\nx=15\r\nscene\ts{x=3}#3"
+    assert !consistent(s, steps)
+    s.source = exact
+    s.source.push("\n")
+    assert !consistent(s, steps)
+}
+
+test "a receipt for the last control must agree with the editing permission" {
+    let s = State { document: CHANGE_DOC, revision: LIMIT + 1, source: "glide 1\nx=1" }
+    assert recorded(std.json.encode(example_entry("pause", 1, "first")), s, "first") is .Some(_)
+    assert recorded(std.json.encode(example_entry("resume", 1, "first")), s, "first") is .None
+    assert recorded(std.json.encode(example_entry("resume", 2, "next")), s, "next") is .Some(_)
+    let pause = example_entry("pause", LIMIT, "stop")
+    let resume = example_entry("resume", LIMIT, "go")
+    let fence = example_entry("fence", LIMIT, "keep")
+    assert recorded(std.json.encode(resume), s, "go") is .Some(_)
+    assert recorded(std.json.encode(fence), s, "keep") is .Some(_)
+    assert recorded(std.json.encode(pause), s, "stop") is .None
+    s.editing = false
+    assert recorded(std.json.encode(pause), s, "stop") is .Some(_)
+    assert recorded(std.json.encode(fence), s, "keep") is .Some(_)
+    assert recorded(std.json.encode(resume), s, "go") is .None
+    s.revision += 1
+    assert recorded(std.json.encode(resume), s, "go") is .Some(_)
+}
+
+test "source cannot change after the last possible replacement or set" {
+    let s = State { document: CHANGE_DOC, revision: LIMIT + 2, source: "glide 1\nx=1" }
+    let imported = prior_text(LIMIT - 1, "load", s.source)
+    let set = numeric(LIMIT - 1, "rise", 0, 1000)
+    assert recorded(std.json.encode(imported), s, "load") is .Some(_)
+    assert recorded(std.json.encode(set), s, "rise") is .Some(_)
+    // A later source change could have superseded either of these requests.
+    assert recorded(std.json.encode(prior_text(LIMIT - 2, "old", "glide 1\nx=2")), s, "old") is .Some(_)
+    assert recorded(std.json.encode(numeric(LIMIT - 2, "old", 0, 2000)), s, "old") is .Some(_)
+    s.source = "glide 1\nx=2"
+    assert recorded(std.json.encode(imported), s, "load") is .None
+    assert recorded(std.json.encode(set), s, "rise") is .None
+    s.source = "glide 1\nx=+1.0"
+    assert recorded(std.json.encode(set), s, "rise") is .None
+    s.source = "glide 1\ny=1"
+    assert recorded(std.json.encode(set), s, "rise") is .None
+    s.source = "glide 1\nx=1\nx=1"
+    assert recorded(std.json.encode(set), s, "rise") is .None
+
+    let short = numeric(LIMIT - 1, "last", 2000, 1000)
+    let wide = numeric(LIMIT - 1, "last", 22000, 1000)
+    let prefix = "glide 1\nx=1\n#"
+    s.source = prefix.concat(" ".repeat(SOURCE_BYTES - prefix.len - 1))
+    assert recorded(std.json.encode(wide), s, "last") is .Some(_)
+    s.source.push(" ")
+    assert recorded(std.json.encode(short), s, "last") is .Some(_)
+    assert recorded(std.json.encode(wide), s, "last") is .None
+}
+
+test "even an immediately undone set must have fit at its own revision" {
+    let head = "glide 1\nx=1\n#"
+    let text = head.concat(" ".repeat(SOURCE_BYTES - head.len))
+    let initial = prior_text(1, "load", text)
+    let fit = numeric(2, "fit", 1000, 2000)
+    let grow = numeric(2, "grow", 1000, 22000)
+    let back = example_entry("undo", 3, "back")
+    let s = State { document: CHANGE_DOC, revision: 4, source: text.clone() }
+    assert consistent(s, [initial.clone(), fit.clone(), back.clone()])
+    assert !consistent(s, [initial.clone(), grow.clone(), back.clone()])
+    s.source = text[0..text.len - 1].clone()
+    assert consistent(s, [prior_text(1, "load", s.source), grow, back])
+    // Without a replacement, undo still leaves the exact initial spelling.
+    s.revision = 3
+    let undo = example_entry("undo", 2, "restore")
+    assert consistent(s, [numeric(1, "grow", 1000, 22000), undo.clone()])
+    s.source = text.clone()
+    assert !consistent(s, [numeric(1, "grow", 1000, 22000), undo])
+}
+
+test "a later shorter value cannot repair an earlier overflow" {
+    let before = "glide 1\nx=1\ny=22\n#"
+    let after = "glide 1\nx=11\ny=2\n#"
+    let padding = " ".repeat(SOURCE_BYTES - before.len)
+    let load = prior_text(1, "load", before.concat(padding))
+    let grow = numeric(2, "grow", 1000, 11000)
+    let shrink = numeric(3, "shrink", 22000, 2000)
+    shrink.name = "y"
+    let keep = example_entry("fence", 4, "keep")
+    let s = State { document: CHANGE_DOC, revision: 5, source: after.concat(padding) }
+    assert !consistent(s, [load.clone(), grow.clone(), shrink.clone(), keep.clone()])
+    shrink.revision = 2
+    grow.revision = 3
+    assert consistent(s, [load, shrink, grow, keep])
+}

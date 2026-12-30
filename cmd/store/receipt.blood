@@ -1,0 +1,99 @@
+/// Version one records each operation under its name, in the same batch
+/// as the head. Revision one has no operation. Through the last permitted
+/// source change we can check every prior revision in one bounded scan.
+namespace glidestore
+
+priv fn permitted_record(r: Request) -> bool {
+    if !session_name(r.op) || r.revision == 0 || r.revision >= MAX_REVISION { return false }
+    if r.verb == "set" {
+        return r.revision < LIMIT && r.source == "" && session_name(r.owner) &&
+            session_name(r.name) && r.value != r.expected &&
+            r.expected >= -MAX_AMOUNT && r.expected <= MAX_AMOUNT &&
+            r.value >= -MAX_AMOUNT && r.value <= MAX_AMOUNT
+    }
+    if r.owner != "" || r.name != "" || r.expected != 0 || r.value != 0 { return false }
+    if r.verb == "replace" {
+        return r.revision < LIMIT && r.source.len > 0 && r.source.len <= SOURCE_BYTES
+    }
+    if r.source != "" { return false }
+    // Revision one is active and has no saved set to undo.
+    if r.verb == "resume" { return r.revision > 1 }
+    if r.verb == "undo" { return r.revision > 1 && r.revision < LIMIT }
+    r.verb == "pause" || r.verb == "fence"
+}
+
+priv struct History {
+    ordered: Vec<Request> = []
+    replacement: u64 = 0
+}
+
+priv fn history_for(revision: u64) -> History {
+    let book = History {}
+    // Slot zero is always empty. Use the filed revision as the index.
+    while book.ordered.len() < revision { book.ordered.push(Request { verb: "" }) }
+    book
+}
+
+/// Operation names, rather than revisions, determine scan order. Decode
+/// and round-trip each value while borrowed. Retain one replacement body,
+/// always the newest by revision, and the metadata of the remaining rows.
+priv fn accept_record(mut book: History, document: str, key: [u8], value: [u8]) -> bool {
+    if value.len > 6 * SOURCE_BYTES + 1024 { return false }
+    let r = try { std.json.decode_bytes<Request>(value)? } catch { _ => return false }
+    if r.document != document || !permitted_record(r) { return false }
+    let n = r.revision
+    if n >= book.ordered.len() || book.ordered[n].verb != "" { return false }
+    let label = receipt_key(r.op)
+    let encoded = std.json.encode(r)
+    if !std.bytes.eq(key, label) || !std.bytes.eq(value, encoded) { return false }
+    if r.verb == "replace" {
+        if book.replacement < n {
+            let old = book.replacement
+            book.ordered[old].source = ""
+            book.replacement = n
+        } else { r.source = "" }
+    }
+    book.ordered[n] = r
+    true
+}
+
+priv fn follows_controls(rows: Vec<Request>, s: State) -> bool {
+    let open = true
+    for i in 1..rows.len() {
+        let verb = rows[i].verb
+        if verb == "pause" {
+            if !open { return false }
+            open = false
+        } else if verb == "resume" {
+            if open { return false }
+            open = true
+        } else if verb != "fence" {
+            if !open || verb == "" { return false }
+            if verb == "undo" && rows[i - 1].verb != "set" { return false }
+        }
+    }
+    if s.editing != open { return false }
+    let final = rows[rows.len() - 1]
+    if final.verb != "set" { return s.undo == Inverse {} }
+    let u = s.undo
+    u.owner == final.owner && u.name == final.name &&
+        session_amount(u.before) == .Some(final.expected) && u.after == session_text(final.value)
+}
+
+/// One initial head and two records per later revision. Flushes and
+/// compaction keep the same sequence. The bound in read_state makes the
+/// product exact. Source operations cannot advance beyond LIMIT, but
+/// pause, resume and fence can keep advancing the revision.
+priv fn history_fits(db: kv.KvDb, s: State) -> bool needs { std.sys.Fs } fails { kv.Error } {
+    if db.stats().next_seq != 2 * s.revision { return false }
+    if s.revision > LIMIT { return true }
+    let book = history_for(s.revision)
+    let ok = true
+    let document = s.document.clone()
+    let prefix = receipt_key("")
+    let scan = db.scan_prefix_each_while(prefix, |key: [u8], value: [u8]| {
+        ok = accept_record(mut book, document, key, value)
+        ok
+    })?
+    ok && scan.rows == s.revision - 1 && history_says(book, s)
+}

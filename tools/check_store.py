@@ -24,6 +24,14 @@ def check_limits(obj):
     assert type(obj["max_revision"]) is int and obj["max_revision"] == 9007199254740991, "max_revision"
 
 
+SUCCESS = {
+    "schema", "ok", "status", "document", "revision", "editing", "op", "applied",
+    "needs_correction", "can_write", "can_set", "can_undo", "can_compare",
+    "limit", "max_revision", "can_pause", "can_resume", "can_fence", "pause_reversible",
+}
+COMPARISON = {"prior", "owner", "name", "start", "before", "after"}
+
+
 def check(result, outcome, **fields):
     status = outcome in {"created", "current", "saved", "duplicate", "committed", "absent", "compared"}
     exit_code = 0 if status else {"usage": 2, "unavailable": 3}.get(outcome, 1)
@@ -32,7 +40,11 @@ def check(result, outcome, **fields):
     obj = json.loads(result.stdout if status else result.stderr)
     assert obj["schema"] == "glide-store/1" and obj["ok"] is status, obj
     assert obj["status" if status else "code"] == outcome, obj
-    if status:
+    if not status:
+        assert set(obj) == {"schema", "ok", "status", "code"} and obj["status"] == "refused", obj
+    else:
+        allowed = SUCCESS | COMPARISON if outcome == "compared" else SUCCESS
+        assert set(obj) == allowed, "reply.fields"
         assert UUID(obj["document"]).int != 0, obj
         check_limits(obj)
         ceiling = obj["max_revision"]
@@ -41,14 +53,17 @@ def check(result, outcome, **fields):
         assert obj["can_resume"] is (not obj["editing"] and obj["revision"] < ceiling - 1), obj
         assert obj["pause_reversible"] is (obj["editing"] and obj["revision"] < ceiling - 2), obj
         assert obj["can_fence"] is (obj["revision"] < ceiling - int(obj["editing"])), obj
+        assert type(obj["needs_correction"]) is bool, "reply.correction"
+        assert obj["can_set"] is (obj["can_write"] and not obj["needs_correction"]), obj
         assert type(obj["can_compare"]) is bool, obj
+        assert not obj["needs_correction"] or not obj["can_compare"], obj
         assert obj["can_undo"] is (obj["can_compare"] and obj["revision"] < obj["limit"]), obj
         assert type(obj["applied"]) is int and 0 <= obj["applied"] <= obj["revision"], obj
         assert type(obj["editing"]) is bool and type(obj["can_undo"]) is bool, obj
         assert obj["can_write"] is (obj["editing"] and obj["revision"] < obj["limit"]), obj
         assert isinstance(obj["op"], str), obj
     for key, value in fields.items():
-        assert obj[key] == value, (key, value, obj)
+        assert type(obj[key]) is type(value) and obj[key] == value, (key, value, obj)
     return obj
 
 
@@ -116,6 +131,7 @@ RECOVERY = {
     "confirm_committed": "replay_identical_request_for_duplicate",
     "cancel_pending": "fence_expected_revision_then_recheck",
     "fence_clears_undo": True,
+    "refused_drawing": "replace_while_active_with_capacity",
 }
 
 
@@ -125,6 +141,12 @@ def check_catalog(spec):
     assert type(spec["first_revision"]) is int and spec["first_revision"] == 1
     check_limits(spec)
     assert type(spec["max_bytes"]) is int and spec["max_bytes"] == MAX_INPUT_BYTES, "max_bytes"
+    assert type(spec["max_name_bytes"]) is int and spec["max_name_bytes"] == 64, "max_name_bytes"
+    assert spec["name_pattern"] == "^[A-Za-z][A-Za-z0-9_]*$", "name_pattern"
+    assert spec["decimal"] == {
+        "minimum": "-1000000", "maximum": "1000000", "pattern": r"^[+-]?[0-9]+([.][0-9]{1,3})?$",
+        "max_fraction_digits": 3,
+    } and type(spec["decimal"]["max_fraction_digits"]) is int, "decimal"
     assert spec["exit"] == {"0": "ok", "1": "refused", "2": "usage", "3": "unavailable_or_unknown"}
     assert spec["stderr"] == "json"
     assert set(spec["recovery"]) == set(RECOVERY)
@@ -167,13 +189,20 @@ def discover(folder):
     changed["recovery"]["fence_clears_undo"] = False
     rejected.add(reject_change(changed, "recovery.fence_clears_undo"))
     changed = deepcopy(spec)
+    changed["recovery"]["refused_drawing"] = "set"
+    rejected.add(reject_change(changed, "recovery.refused_drawing"))
+    changed = deepcopy(spec)
     changed["max_bytes"] += 1
     rejected.add(reject_change(changed, "max_bytes"))
-    for key in ("limit", "max_revision"):
+    changed = deepcopy(spec)
+    changed["decimal"]["minimum"] = "-10"
+    rejected.add(reject_change(changed, "decimal"))
+    for key in ("limit", "max_revision", "max_name_bytes"):
         changed = deepcopy(spec)
         changed[key] = float(spec[key])
         rejected.add(reject_change(changed, key))
-    assert rejected == {"commands.init.effect", "recovery.fence_clears_undo", "max_bytes", "limit", "max_revision"}
+    assert rejected == {"commands.init.effect", "recovery.fence_clears_undo", "recovery.refused_drawing",
+                        "max_bytes", "limit", "max_revision", "max_name_bytes", "decimal"}
 
     commands = spec["commands"]
     # Valid tokens isolate the extra argument. Literal DOC and REV would
@@ -205,7 +234,15 @@ def discover(folder):
     replay = expect(folder, "duplicate", "fence", first["document"], 2, "barrier",
                     document=first["document"], op="barrier", revision=3, applied=3)
     check_fenced(replay)
-    assert len(rejected) == 6
+    current = expect(folder, "current", "status", document=first["document"], revision=3)
+
+    def verify_current(reply):
+        result = subprocess.CompletedProcess(["status"], 0, json.dumps(reply).encode(), b"")
+        check(result, "current")
+
+    rejected.add(reject_change(dict(current, source="extra"), "reply.fields", verify_current))
+    rejected.add(reject_change(dict(current, needs_correction=0), "reply.correction", verify_current))
+    assert len(rejected) == 11
     snapshot(folder, first["document"], 3, original("4"))
     expect(folder, "comparison", "compare", first["document"], 3)
     expect(folder, "undo", "undo", first["document"], 3, "restore")

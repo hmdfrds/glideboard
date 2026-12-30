@@ -19,7 +19,7 @@ priv fn options(args: Vec<str>) -> Option<Request> {
     if !valid_document_id(args[1]) { return .None }
     request.document = args[1].clone()
     if verb == "receipt" {
-        if !glide.valid_name(args[2]) { return .None }
+        if !session_name(args[2]) { return .None }
         request.op = args[2].clone()
         return .Some(request)
     }
@@ -27,14 +27,14 @@ priv fn options(args: Vec<str>) -> Option<Request> {
     if revision == 0 || revision > MAX_REVISION || args[2] != "$revision" { return .None }
     request.revision = revision
     if verb == "source" || verb == "compare" { return .Some(request) }
-    if !glide.valid_name(args[3]) { return .None }
+    if !session_name(args[3]) { return .None }
     request.op = args[3].clone()
     if verb == "set" {
-        if !glide.valid_name(args[4]) || !glide.valid_name(args[5]) { return .None }
+        if !session_name(args[4]) || !session_name(args[5]) { return .None }
         request.owner = args[4].clone()
         request.name = args[5].clone()
-        request.expected = glide.decimal(args[6]) ?? return .None
-        request.value = glide.decimal(args[7]) ?? return .None
+        request.expected = session_amount(args[6]) ?? return .None
+        request.value = session_amount(args[7]) ?? return .None
     }
     .Some(request)
 }
