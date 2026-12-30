@@ -441,6 +441,12 @@ A comparison compares what the picture shows. A new place, colour or link is no 
 
 **For a host that reads `board.bad`.** It is a list of `board.Unread` with `line`, `why`, `words` and `mark`. Up to v0.1.3 it was a list of pairs: `.0` is now `.line`, still counted from 0, and `.1` is `.why`. `words` is the line without the white space around it. In a comparison `mark` says which text it is from: with `Gone` the number counts in the older text, with `Same` and `New` in the newer one. On any other board it is `Same`. `differs` and `marked()` are true when such a line came or went. A host that saves a comparison only when `differs` is true now saves these too.
 
+| Before [#206](https://github.com/hmdfrds/glideboard/issues/206) | Now |
+|---|---|
+| ![Two unread lines stand above the board. The green card Flower pot looks new.](design/pictures/compare-unread-before.png) | ![Below the same two lines stands: Old line 4, an arrow to pot, an arrow needs a name on both sides. The green card is the same.](design/pictures/compare-unread.png) |
+
+*A fictional garden plan beside its older text. The older text names the pot too, in an arrow without a beginning.*
+
 **Decision ([#206](https://github.com/hmdfrds/glideboard/issues/206)).** An unread line has a mark, as cards, arrows and columns have. Before, only those of the newer text were named. So a card could look new although the older text names it too, in a line that could not be read. A count alone, "2 lines of the older text could not be read", needs less room, but nobody finds the line by it. A second list for the older text leaves `bad` as it was, but only the words tell that both texts have the same line, and neither list has them. The reason alone does not tell it either: `-> pot` and `-> bud` have the same one.
 
 **Decision ([#90](https://github.com/hmdfrds/glideboard/issues/90)).** One card keeps one name and one place, so its arrows keep their end. Git treats a file that becomes a link in the same way: one deletion and one creation under one name. Two cards would share a name, and arrows and choices find a card by its name. Drawing the old words in the new shape would lose the two fields of a column.
