@@ -221,7 +221,7 @@ priv const LONG_FILE: str = "a photo of the raised bed at the northern fence in 
 /// A view of two texts with a photo for every file of the tests below.
 priv fn pictured(old: str, new: str, zoom: f32, style: Style) -> Trial {
     let held = Held { style }
-    for file in ["x/old.png", "x/new.png", "y/new.png", "x/${LONG_FILE}"] { held.photos.insert(file, Photo { image: ui.ImageId { raw: 1 }, w: 220.0, h: 110.0 }) }
+    for file in ["x/old.png", "x/new.png", "y/new.png", "x/${LONG_FILE}"] { held.photos.insert(file.clone(), Photo { image: ui.ImageId { raw: 1 }, w: 220.0, h: 110.0 }) }
     let s = State.both(old, new)
     s.fit = false
     s.cam = Cam { x: 40.0, y: 40.0, zoom }
