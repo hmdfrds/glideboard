@@ -158,7 +158,9 @@ flowchart LR
 
 `s.on(move msg)` can return no outward action, `Open`, `Close`, `Ask`, `Enter` or `Write`. An edit may already be visible in `s.text` before it is saved. Treat `Write` as intent. A host with the required permissions can use `board.edited` on verified current text, then commit conditionally. Text that comes back unchanged says so already, or the edit was refused. `board.applied`, which is newer than v0.1.2, tells the two apart: it gives `.None` for a refusal. Then call `s.take` with the current text, or the view goes on showing a change that was not saved, and tell the person. On a conflict show the latest content and require a fresh decision. Never replace a file with an old copy of `s.text`. [#6](https://github.com/hmdfrds/glideboard/issues/6) tracks a separate window and real concurrent edits.
 
-On the large board one step of the mouse wheel brings it closer by a quarter, or takes it as far away again, and keeps what is under the mouse. Two fingers on a touchpad move the board. With Ctrl they bring it closer too. On Windows the two fingers are new after v0.1.3. There they brought the board closer, because Blood 0.0.25 did not tell them from a wheel. A mouse wheel that turns in parts of a step counts as two fingers, for Windows sends the same for both. A slide stays a slide until half a second has passed without one, even if a part of it is as long as a step.
+On the large board one step of the mouse wheel brings it closer by a quarter, or takes it as far away again, and keeps what is under the mouse. That is so on Windows at its default of 3 lines for a step. Another setting makes a step larger or smaller. Two fingers on a touchpad move the board. With Ctrl they bring it closer too. On Windows the two fingers are new after v0.1.3. There they brought the board closer, because Blood 0.0.25 did not tell them from a wheel. A mouse wheel that turns in parts of a step counts as two fingers, for Windows sends the same for both. A slide stays a slide until half a second has passed without one, even if a later part of it is as long as a step.
+
+Since v0.1.3 the view sends `Msg.Turn` for both, with the new view and what Blood remembers of the slide. It sends no `Look` any more, which a host can still send itself. A host that passes every message to `on` changes nothing. One that lists all messages needs a case for `Turn`, and one that lets only some through must let it through too, or the wheel does nothing.
 
 ## Letters in names
 
@@ -531,7 +533,7 @@ A cancelled press cannot count toward opening a linked card on the next click. A
 | `Tidy`, `Paint`, `Name` | No `Write`. Text, marks and selection stay. |
 | A `Hold` with a card's name, then `Pull` and `Drop` | The card stays and nothing is written. A press without a movement chooses it, or lets it go if it was chosen. |
 | `Hold`, `Pull` and `Drop` on the ground | The view moves. Before the release, `Cancel` and `Escape` put it back. A press without a movement ends the choice. |
-| All others, such as `Scene`, `Look`, `Fit` and `Leave` | As on any board. `Ask` and `Enter` answer too, but the view offers no control for them here. |
+| All others, such as `Scene`, `Look`, `Turn`, `Fit` and `Leave` | As on any board. `Ask` and `Enter` answer too, but the view offers no control for them here. |
 
 In the large view of a comparison, a press on the board is always sent as the ground, also over a card. On every board, a `Hold` with a name that the scene does not have ends the last press and holds nothing.
 

@@ -381,23 +381,63 @@ test "one step of the wheel brings the board closer by a quarter and keeps what 
 
 test "two fingers move the board, also when one part of the slide is as long as a step of the wheel" {
     let d = with_inner()
-    let (x, y) = middle_of(mut d, "b")
-    // So close that one step more would lead into the box.
-    d.send(.Look(Cam { x: 40.0, y: 30.0, zoom: 3.9 }))
-    d.show()
-    // Windows sends 120 for a step and calls everything else precise (Blood 0.0.28, pkg/ui/win/shell_win.c:2501). Here 40, 80, 120, 80 and 40 in points.
+    let p = d.s.s.plan(mut d.scene.slab.v, 0, d.s.held)
+    let box = p.goal.areas[p.scene.nodes.find_index(|n| n.id == "b") ?? 0]
+    let ground = d.at(board_id().child("ground"))
+    let (x, y) = (ground.x + 300.0, ground.y + 200.0)
+    // So close that a step of the wheel leads into the box. The two parts before the whole step bring its middle under the mouse.
+    let top = 200.0 - (box.y + box.h / 2.0) * 3.9 - 99.9375
+    let left = 300.0 - (box.x + box.w / 2.0) * 3.9
+    d.send(.Look(Cam { x: left, y: top, zoom: 3.9 }))
+    // Windows sends 120 for a step and calls everything else precise (Blood 0.0.28, pkg/ui/win/shell_win.c:2501). Here 40, 80, 120 and back 80 and 40, in
+    // points. `give` lets 30 ms pass, so the 120 comes 470 ms after the part before it: still the same slide.
     let gone = 0.0f32
-    for (dy, whole) in [(-33.3125f32, false), (-66.625, false), (-100.0, true), (-66.625, false), (-33.3125, false)] {
+    for (rest, dy, whole) in [(0u64, -33.3125f32, false), (0, -66.625, false), (440, -100.0, true), (0, 66.625, false), (0, 33.3125, false)] {
+        d.wait(rest)
         d.give(.Wheel { x, y, dy, precise: !whole, notch: whole })
         gone += dy
-        assert d.s.s.cam.zoom == 3.9 && (d.s.s.cam.y - (30.0 - gone)).abs() < 0.01 && d.s.outs.len() == 0
+        assert d.s.outs.len() == 0
+        assert d.s.s.cam.zoom == 3.9 && (d.s.s.cam.y - (top - gone)).abs() < 0.01
     }
     d.give(.Wheel { x, y, dx: 12.0, dy: 0.0, precise: true })
-    assert (d.s.s.cam.x - 28.0).abs() < 0.01 && d.s.s.cam.zoom == 3.9
-    // After more than half a second the next step is one of a wheel again.
-    d.wait(600)
-    d.give(.Wheel { x, y, dy: 100.0, notch: true })
-    assert (d.s.s.cam.zoom - 3.9 * 0.8).abs() < 0.001
+    assert (d.s.s.cam.x - (left - 12.0)).abs() < 0.01 && d.s.s.cam.zoom == 3.9 && d.s.outs.len() == 0
+    // 510 ms later a step is one of the wheel again. That it leads into the box also shows that the mouse was over it.
+    d.wait(480)
+    d.give(.Wheel { x, y, dy: -100.0, notch: true })
+    assert d.s.outs.len() == 1 && d.s.outs[0] is .Enter { link } && link == "in.board"
+}
+
+/// The wheel as the window of Windows sends it: sixteenths of a point the other way round, and the keys held with it (Blood 0.0.28, pkg/ui/win/shell_win.c:2489).
+/// `ui.Input.Wheel` cannot carry a key.
+priv fn Trial.turn(mut d: Trial, dy: f32, mods: u32) {
+    let ev = ui.engine.HostEvent { kind: ui.engine.EV_SCROLL, mods, a: 0, b: (-16.0 * dy).to_i32(), t_ns: d.now }
+    assert ui.engine.dispatch_host_event(ev, mut d.scene, mut d.s)
+    d.show()
+    d.wait(30)
+}
+
+test "with Ctrl two fingers bring the board closer, and the slide goes on when Ctrl is let go" {
+    let d = room(TEXT)
+    let ground = d.at(board_id().child("ground"))
+    d.send(.Look(Cam { x: 40.0, y: 30.0, zoom: 1.0 }))
+    d.give(.Move { x: ground.x + 300.0, y: ground.y + 200.0 })
+    // Windows gives Ctrl as `cmd` (shell_win.c:944). Half a step is the root of 1.25, about 1.118034, and the place under the mouse stays: 300 - 260 z, 200 - 170 z.
+    let ctrl = ui.engine.mac_mod_bits(ui.Mods { cmd: true })
+    for (dy, mods, y) in [(-50.0f32, ui.engine.WHEEL_PRECISE | ctrl, 9.93422f32), (100.0, ui.engine.WHEEL_NOTCH, -90.06578), (-50.0, ui.engine.WHEEL_PRECISE, -40.06578)] {
+        d.turn(dy, mods)
+        let cam = d.s.s.cam
+        assert (cam.zoom - 1.118034).abs() < 0.0001 && (cam.x - 9.31116).abs() < 0.01 && (cam.y - y).abs() < 0.01
+    }
+}
+
+test "a state that takes the place of another one goes on with its slide" {
+    let d = room(TEXT)
+    let ground = d.at(board_id().child("ground"))
+    d.give(.Wheel { x: ground.x + 300.0, y: ground.y + 200.0, dy: 20.0, precise: true })
+    assert d.s.s.wheel is .Precise { .. }
+    let next = State.of(TEXT)
+    next.stay(d.s.s)
+    assert next.wheel == d.s.s.wheel
 }
 
 test "the caller sets the colours and sizes of the cards, the board inside and the buttons" {

@@ -97,6 +97,8 @@ pub fn State.stay(mut s: State, before: State) {
     s.scene = s.board.scenes.find_index(|z| z.name == before.now().name) ?? s.scene
     if before.grab is .Some(g) { s.cam = g.cam; s.fit = g.fit }
     else { s.cam = before.cam; s.fit = before.fit }
+    // Fingers that slide while the text is replaced are still the same slide.
+    s.wheel = before.wheel
 }
 
 /// Lights the box with this name, in the scene that is looked at when it is there. False: there is none.

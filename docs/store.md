@@ -86,8 +86,8 @@ For such a session the new build answers `status`, `source` and every change wit
 
 1. Build `glidestore` at the revision that wrote the session, with the Blood version that `workspace.blood` names there. For the tag `v0.1.3` that is 0.0.25. Use this build for steps 2 to 4.
 2. Stop other writes and [settle every request without a reply](#resolve-a-lost-reply). Its receipt stays behind.
-3. Ask for `status` and then for `source DOC REV`. A paused session needs a `resume` by its owner first. Keep the bytes in a file.
-4. Send `pause DOC REV OP` with the same `REV`. It succeeds only if nothing was saved since that revision, and nothing can be saved afterwards. If it is refused, go back to step 2.
+3. Ask for `status` and then for `source DOC REV`. A paused session needs a `resume` by its owner first, and then `status` again, for its revision is one higher. Keep the bytes in a file exactly as they come. Take them with a program, as in the example above, because `>` in Windows PowerShell 5.1 can change them.
+4. Send `pause DOC REV OP` with the same `REV` and a fresh `OP`. It succeeds only if nothing was saved since that revision, and nothing can be saved afterwards until someone resumes the session. The refusal `revision` says that something newer was saved. Go back to step 2 then. After any other answer, or none, [settle this request](#resolve-a-lost-reply) first.
 5. Start a new session with the bytes in another folder, using `init` of the new build. Compare its `source` with the file.
 6. Keep the old folder. Nobody has tried whether 0.0.25 can read a folder in which 0.0.28 has written tables, and Blood's source says that it cannot.
 
