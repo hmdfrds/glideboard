@@ -4,7 +4,7 @@ Glide is a text format for diagrams, illustrations and the words that explain th
 
 This is the experimental subset implemented in [Blood](../pkg/glide/). Keep old `.board` documents on the existing reader. A host must choose the Glide reader explicitly. The reader requires `glide 1` on the first physical line. The [larger design](design/language.md) includes future experiments.
 
-Use the [command line](cli.md) to inspect a scene, try a value or request a one-token edit. [Editor operations](../pkg/glide/edit.blood) accept the caller’s revision and return a proposal or a conflict.
+Use the [command line](cli.md) to inspect a scene, try a value or request a one-token edit. [Editor operations](../pkg/glide/edit.blood) check the expected value against the supplied source and return a proposal or a refusal. The host checks which copy is open and whether its revision is still current.
 
 ## A complete example
 
@@ -53,7 +53,9 @@ Node names belong to one graph panel and must be distinct from root values and e
 
 Use `glide.propose(doc, edit)` for a document or `glide.propose_text(source, edit)` for the exact source string. Both resolve the declaration and its readers from the same fresh read. Check `proposal.ok()` first. Review `proposal.read_by` even when `changed` is false. It lists the owner first and then the scenes that inherit the value, in source order. An explicit override owns its value even when it matches the base. Refusals have no readers.
 
-Skip the write when `changed` is false. Keep the document and its revision with the proposal. Compare that revision and install the new bytes in one atomic operation. On a conflict, reread and review a fresh proposal. If the host cannot make that check atomically, return the proposal without saving. Recompute from trusted input before using a proposal returned by another caller. [Follow a proposed edit](cli.md#which-scenes-change).
+Skip the write when `changed` is false. Keep the opening, revision and request with the proposal. Check all three and the permission to write before installing the new bytes in the same atomic operation. On a conflict, reread and review a fresh proposal. If the host cannot make that check atomically, return the proposal without saving. Recompute from trusted input before using a proposal returned by another caller. [Follow a proposed edit](cli.md#which-scenes-change).
+
+The experimental `EditBuffer` and `EditReply` have moved to the comparison tests. [Keep an edit with its original copy](edit-openings.md) when switching between identical documents or handling delayed replies.
 
 A span uses zero-based byte offsets `[start, end)` and one-based line and byte column numbers. The optional leading byte order mark, CRLF and LF count toward offsets. A quantity’s span covers only its number. Use `glide.decimal` and `glide.number_text` for exact integer thousandths. `glide.project` returns drawing units. Never use a rounded drawing coordinate as the stored value.
 

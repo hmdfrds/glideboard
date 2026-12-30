@@ -1,0 +1,118 @@
+namespace glideview
+
+// Never draw these scenes. With zero nodes the registry starts with no jobs.
+priv fn registry_scene(window: u64) -> ui.Scene<Msg> {
+    let scene = ui.Scene.open_in<Msg>(window, 0, 320.0, 320.0)
+    scene.authority.reserve(32, 1)
+    scene
+}
+
+// A service completion can outlive the permission to act on its result.
+priv fn admit_completion(mut scene: ui.Scene<Msg>, issued: ui.authority.Right, job: ui.authority.Ticket) -> bool {
+    if !issued.enabled || issued.target.owner != job.owner { return false }
+    if scene.authority.right(job.owner.key) != .Some(issued) { return false }
+    scene.authority.consume(job)
+}
+
+test "cancelling an unsent job frees the only place for another owner" {
+    let scene = registry_scene(7)
+    let here = ui.authority.Mount { window: 7 }
+    let slot = ui.authority.Slot { id: 1, schema_ver: 1 }
+    let .Some(a) = scene.authority.attach(1, here, 1) else { assert false; return }
+    let .Some(b) = scene.authority.attach(2, here, 1) else { assert false; return }
+    let .Some(unsent) = scene.authority.start(a, slot) else { assert false; return }
+    assert scene.authority.start(b, slot) is .None
+    assert scene.authority.consume(unsent)
+    let .Some(old) = scene.authority.start(b, slot) else { assert false; return }
+    let .Some(now) = scene.authority.start(b, slot) else { assert false; return }
+    let .Some(right) = scene.authority.right(2) else { assert false; return }
+    assert !scene.authority.consume(unsent)
+    assert !admit_completion(mut scene, right, old)
+    assert scene.authority.start(a, slot) is .None
+    assert admit_completion(mut scene, right, now)
+    assert !scene.authority.consume(now)
+}
+
+priv fn registry_return(disable: bool) {
+    let scene = registry_scene(7)
+    let here = ui.authority.Mount { window: 7 }
+    let slot = ui.authority.Slot { id: 1, schema_ver: 1 }
+    let .Some(root) = scene.authority.attach(1, here, 1) else { assert false; return }
+    let child = ui.authority.Mount { window: 7, parent: .Some(root) }
+    let .Some(owner) = scene.authority.attach(2, child, 1) else { assert false; return }
+    let .Some(before) = scene.authority.right(2) else { assert false; return }
+    let .Some(first) = scene.authority.start(owner, slot) else { assert false; return }
+    assert scene.authority.move_owner(root, here)
+    assert admit_completion(mut scene, before, first)
+
+    let .Some(old) = scene.authority.start(owner, slot) else { assert false; return }
+    if disable {
+        assert scene.authority.set_enabled(root, false)
+        let .Some(off) = scene.authority.right(2) else { assert false; return }
+        assert !off.enabled && !admit_completion(mut scene, off, old)
+        assert scene.authority.set_enabled(root, true)
+    } else {
+        assert scene.authority.move_owner(root, ui.authority.Mount { window: 8 })
+        let .Some(away) = scene.authority.right(2) else { assert false; return }
+        assert away.enabled && away.target.window == 8
+        assert scene.authority.move_owner(root, here)
+    }
+    let .Some(back) = scene.authority.right(2) else { assert false; return }
+    assert back.enabled && back.target.window == 7 && back.target.owner == owner
+    assert back.target.epoch != before.target.epoch
+    assert !admit_completion(mut scene, before, old)
+    // Both faults still consume the stale job. A host must retain the
+    // issued right instead of looking up a fresh one on delivery.
+    if disable {
+        assert admit_completion(mut scene, back, old)
+    } else {
+        assert scene.authority.consume(old)
+    }
+    let .Some(next) = scene.authority.start(owner, slot) else { assert false; return }
+    assert !admit_completion(mut scene, before, old)
+    assert !admit_completion(mut scene, before, next)
+    assert admit_completion(mut scene, back, next)
+
+    let .Some(pending) = scene.authority.start(owner, slot) else { assert false; return }
+    assert scene.authority.retire(root)
+    assert scene.authority.right(2) is .None
+    let .Some(reused) = scene.authority.attach(2, here, 1) else { assert false; return }
+    assert reused.gen != owner.gen
+    let .Some(fresh) = scene.authority.right(2) else { assert false; return }
+    let .Some(current) = scene.authority.start(reused, slot) else { assert false; return }
+    assert !scene.authority.consume(pending)
+    assert !admit_completion(mut scene, back, current)
+    assert admit_completion(mut scene, fresh, current)
+}
+
+test "an ancestor move or disable revokes input even after returning to the same window" {
+    registry_return(false)
+    registry_return(true)
+}
+
+test "independent registries repeat tickets and can even repeat rights" {
+    // Distinct windows first. Reusing the number models a reply surviving a restart.
+    for window in [8u64, 7u64] {
+        let a = registry_scene(7)
+        let b = registry_scene(window)
+        let slot = ui.authority.Slot { id: 1, schema_ver: 1 }
+        let .Some(x) = a.authority.attach(1, ui.authority.Mount { window: 7 }, 1) else { assert false; return }
+        let .Some(y) = b.authority.attach(1, ui.authority.Mount { window }, 1) else { assert false; return }
+        let .Some(left) = a.authority.right(1) else { assert false; return }
+        let .Some(right) = b.authority.right(1) else { assert false; return }
+        let .Some(one) = a.authority.start(x, slot) else { assert false; return }
+        let .Some(two) = b.authority.start(y, slot) else { assert false; return }
+        assert one == two && (left == right) == (window == 7)
+        // Wrong destination. A ticket alone loses B's job even across windows.
+        assert b.authority.consume(one)
+        assert !b.authority.consume(two)
+        assert a.authority.consume(one)
+
+        let .Some(next_a) = a.authority.start(x, slot) else { assert false; return }
+        let .Some(next_b) = b.authority.start(y, slot) else { assert false; return }
+        assert next_a == next_b
+        assert admit_completion(mut b, left, next_a) == (window == 7)
+        assert admit_completion(mut b, right, next_b) == (window != 7)
+        assert admit_completion(mut a, left, next_a)
+    }
+}

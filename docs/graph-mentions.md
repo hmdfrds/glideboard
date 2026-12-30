@@ -43,7 +43,7 @@ Two authored captions could spell the graph header and its entire link report, w
 ## Where a host has to take care
 
 * **Address units.** In `glide 1\r\n# é🪶\r\na->a->a`, bytes [20,22) point to the first arrow. The same numbers in UTF-16 units point to the second. Convert against the original bytes and check the round trip before highlighting. The surrounding `a->a` looks right either way.
-* **Reopening.** Two buffers with identical bytes can both have revision 1. An unchanged numeric reply from one passes the existing single-buffer check in both. A [test host](../pkg/glide/graph_opening_tests.blood) also checks an opening serial, panel, link ordinal and all three spans. That serial belongs only to the test. A production host still needs to invalidate queued operations, focus and undo across openings.
+* **Reopening.** Two buffers with identical bytes can both have revision 1. An unchanged numeric reply from one passes the [old single-buffer check](edit-openings.md#what-distinguishes-the-designs) in both. A [test host](../pkg/glide/graph_opening_tests.blood) also checks an opening serial, panel, link ordinal and all three spans. That serial belongs only to the test. A production host still needs to invalidate queued operations, focus and undo across openings.
 * **Writing.** `glide set` proposes a numeric change. It cannot retarget an arrow. To move only link 1, a writer may have to split the chain into separate statements and preserve link 2. [The editor and conversion work](https://github.com/hmdfrds/glideboard/issues/182) must prove this before retirement of the separate board reader.
 
 ## Cost and checks

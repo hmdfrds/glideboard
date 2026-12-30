@@ -1,0 +1,385 @@
+/// This test host owns all live copies that can exchange messages. Only
+/// the opening number comes from the queue. Each copy starts requests at 1.
+namespace glideview
+
+linear struct DeliveryQueue { last: u64 = 0 }
+
+@derive(Copy, Eq)
+priv struct Confirmation { opening: u64, number: u64, revision: u64 }
+@derive(Copy, Eq)
+priv struct Published { request: Confirmation, revision: u64, changed: bool }
+
+priv struct Review {
+    id: Confirmation, original: str, edit: glide.Edit, preview: glide.Proposal
+}
+priv struct Inverse { change: Published, original: str }
+
+linear struct LiveDrawing {
+    opening: u64 = 0, number: u64 = 0, revision: u64 = 1
+    source: str = "", writable: bool = false
+    pending: Option<Review> = .None
+    posted: Option<Published> = .None
+    focus: Option<Confirmation> = .None
+    inverse: Option<Inverse> = .None
+}
+
+priv fn close_queue(move q: DeliveryQueue) { let DeliveryQueue { last: _ } = move q }
+priv fn close_drawing(move d: LiveDrawing) {
+    let LiveDrawing { opening: _, number: _, revision: _, source: _, writable: _,
+                      pending: _, posted: _, focus: _, inverse: _ } = move d
+}
+
+priv fn LiveDrawing.invalidate(mut d: LiveDrawing) {
+    d.pending = .None
+    d.posted = .None
+    d.focus = .None
+    d.inverse = .None
+}
+
+priv fn LiveDrawing.open_in(mut d: LiveDrawing, mut queue: DeliveryQueue, source: str) -> bool {
+    if queue.last == std.u64.MAX || source.len > glide.MAX_BYTES { return false }
+    d.invalidate()
+    queue.last += 1
+    d.opening = queue.last
+    d.number = 0
+    d.revision = 1
+    d.source = source.clone()
+    d.writable = true
+    true
+}
+
+priv fn LiveDrawing.enable(mut d: LiveDrawing, allow: bool) {
+    if d.writable != allow {
+        d.invalidate()
+        d.writable = allow && d.opening != 0
+    }
+}
+
+// A buffer can hold incomplete text. Even a same-byte replacement
+// invalidates an outstanding request.
+priv fn LiveDrawing.replace(mut d: LiveDrawing, source: str) -> bool {
+    if !d.writable || d.revision == std.u64.MAX || source.len > glide.MAX_BYTES { return false }
+    d.invalidate()
+    d.revision += 1
+    d.source = source.clone()
+    true
+}
+
+priv fn LiveDrawing.review(mut d: LiveDrawing, edit: glide.Edit) -> Option<Confirmation> {
+    if !d.writable || d.pending is .Some(_) || d.number == std.u64.MAX ||
+       d.revision == std.u64.MAX { return .None }
+    let preview = glide.propose_text(d.source, edit)
+    if !preview.ok() { return .None }
+    d.number += 1
+    let id = Confirmation { opening: d.opening, number: d.number, revision: d.revision }
+    d.posted = .None
+    d.pending = .Some(Review { id, original: d.source.clone(), edit: edit.clone(), preview })
+    .Some(id)
+}
+
+priv fn LiveDrawing.expects(d: LiveDrawing, id: Confirmation) -> bool {
+    d.writable && d.opening == id.opening && d.revision == id.revision &&
+    d.pending is .Some(q) && q.id == id
+}
+
+priv fn LiveDrawing.cancel(mut d: LiveDrawing, id: Confirmation) -> bool {
+    if !d.expects(id) { return false }
+    d.pending = .None
+    true
+}
+
+// Compare before taking anything from the destination. Recompute using
+// the retained intent while the host owns the whole turn.
+priv fn LiveDrawing.confirm(mut d: LiveDrawing, id: Confirmation) -> Option<Published> {
+    if !d.expects(id) { return .None }
+    let .Some(q) = d.pending.take() else { return .None }
+    if d.source != q.original || d.revision == std.u64.MAX { return .None }
+    let p = glide.propose_text(d.source, q.edit)
+    if !p.ok() || p.changed != q.preview.changed || p.source != q.preview.source ||
+       p.span != q.preview.span || p.before != q.preview.before || p.after != q.preview.after ||
+       p.read_by != q.preview.read_by { return .None }
+    if p.changed {
+        d.revision += 1
+        d.source = p.source.clone()
+        d.focus = .None
+    }
+    let result = Published { request: id, revision: d.revision, changed: p.changed }
+    if p.changed { d.inverse = .Some(Inverse { change: result, original: q.original.clone() }) }
+    d.posted = .Some(result)
+    .Some(result)
+}
+
+// A late reply may update focus once. It cannot transfer undo ownership.
+priv fn LiveDrawing.deliver(mut d: LiveDrawing, result: Published) -> bool {
+    if d.posted != .Some(result) || d.opening != result.request.opening ||
+       d.revision != result.revision || !d.writable { return false }
+    d.posted = .None
+    d.focus = .Some(result.request)
+    true
+}
+
+priv fn LiveDrawing.undo(mut d: LiveDrawing, result: Published) -> bool {
+    if !d.writable || d.pending is .Some(_) || d.revision == std.u64.MAX ||
+       d.revision != result.revision || d.opening != result.request.opening { return false }
+    if d.inverse is .Some(entry) && entry.change == result {
+        let text = entry.original.clone()
+        return d.replace(text)
+    }
+    false
+}
+
+priv const FIRST_COPY: str = "glide 1\nx=+1.000"
+priv fn change_x() -> glide.Edit { glide.Edit { name: "x", expected: 1000, value: 2500 } }
+
+test "only the reviewed copy can publish, take focus or undo the edit" {
+    let queue = DeliveryQueue {}
+    defer close_queue(move queue)
+    for amount in [2500i64, 1000] {
+        let a = LiveDrawing {}
+        let b = LiveDrawing {}
+        defer close_drawing(move a)
+        defer close_drawing(move b)
+        assert a.open_in(mut queue, FIRST_COPY)
+        assert b.open_in(mut queue, FIRST_COPY)
+        let edit = glide.Edit { name: "x", expected: 1000, value: amount }
+        let .Some(left) = a.review(edit) else { assert false; return }
+        let .Some(right) = b.review(edit) else { assert false; return }
+        assert left.opening != right.opening && left.number == 1 && right.number == 1
+        assert left.revision == 1 && right.revision == 1
+        let copied = left
+        assert b.confirm(copied) is .None && !b.cancel(left) && a.confirm(right) is .None
+        assert b.source == FIRST_COPY && b.revision == 1 && b.expects(right)
+        let .Some(first) = a.confirm(left) else { assert false; return }
+        assert a.confirm(copied) is .None && !b.deliver(first)
+        assert b.source == FIRST_COPY && b.revision == 1 && b.expects(right)
+        let .Some(second) = b.confirm(right) else { assert false; return }
+        assert !a.deliver(second) && !b.deliver(first)
+        assert a.focus is .None && b.focus is .None && !a.undo(second) && !b.undo(first)
+        assert a.deliver(first) && b.deliver(second)
+        assert !a.deliver(first) && !b.deliver(second)
+        assert a.focus == .Some(left) && b.focus == .Some(right)
+        assert a.source == b.source && a.revision == b.revision
+        if amount == 2500 {
+            assert first.changed && second.changed && a.source == "glide 1\nx=2.5" && a.revision == 2
+            assert a.undo(first) && !a.undo(first) && a.revision == 3 && a.source == FIRST_COPY
+            assert b.revision == 2 && b.source == "glide 1\nx=2.5" && b.undo(second)
+        } else {
+            assert !first.changed && !second.changed && a.revision == 1 && a.source == FIRST_COPY
+            assert a.inverse is .None && b.inverse is .None && !a.undo(first) && !b.undo(second)
+        }
+    }
+}
+
+test "a superseded confirmation and its cancellation leave the next review intact" {
+    let queue = DeliveryQueue {}
+    defer close_queue(move queue)
+    for transition in ["cancel", "reopen", "replace", "invalid", "permission"] {
+        let d = LiveDrawing {}
+        defer close_drawing(move d)
+        assert d.open_in(mut queue, FIRST_COPY)
+        let .Some(old) = d.review(change_x()) else { assert false; return }
+        assert d.review(change_x()) is .None
+        if transition == "cancel" { assert d.cancel(old) }
+        if transition == "reopen" { assert d.open_in(mut queue, FIRST_COPY) }
+        if transition == "replace" { assert d.replace(FIRST_COPY) }
+        if transition == "invalid" {
+            assert d.replace("glide 1\nx=")
+            assert d.source == "glide 1\nx=" && d.review(change_x()) is .None
+            assert d.confirm(old) is .None
+            assert d.replace(FIRST_COPY)
+        }
+        if transition == "permission" {
+            d.enable(false)
+            assert d.review(change_x()) is .None && !d.replace("glide 1")
+            d.enable(true)
+        }
+        let .Some(next) = d.review(change_x()) else { assert false; return }
+        d.enable(true)
+        assert next != old && d.confirm(old) is .None && !d.cancel(old)
+        assert d.expects(next) && d.source == FIRST_COPY && d.focus is .None && d.inverse is .None
+        if transition == "reopen" {
+            assert next.opening != old.opening && next.number == old.number && next.revision == old.revision
+        }
+        let .Some(done) = d.confirm(next) else { assert false; return }
+        assert d.deliver(done) && d.source == "glide 1\nx=2.5" && d.revision == next.revision + 1
+    }
+}
+
+test "the inverse belongs to a specific write even after the same edit is repeated" {
+    let queue = DeliveryQueue {}
+    let d = LiveDrawing {}
+    defer close_queue(move queue)
+    defer close_drawing(move d)
+    assert d.open_in(mut queue, FIRST_COPY)
+    let .Some(first) = d.review(change_x()) else { assert false; return }
+    let .Some(early) = d.confirm(first) else { assert false; return }
+    assert early.revision == 2 && d.undo(early) && d.source == FIRST_COPY
+    let .Some(second) = d.review(change_x()) else { assert false; return }
+    let .Some(later) = d.confirm(second) else { assert false; return }
+    assert later.revision == 4 && !d.deliver(early) && !d.undo(early)
+    assert d.confirm(first) is .None && !d.cancel(first) && d.focus is .None
+    assert d.source == "glide 1\nx=2.5" && d.deliver(later)
+    let .Some(same) = d.review(glide.Edit { name: "x", expected: 2500, value: 2500 }) else { assert false; return }
+    let .Some(note) = d.confirm(same) else { assert false; return }
+    assert !note.changed && !d.undo(note) && d.undo(later)
+    assert d.revision == 5 && d.source == FIRST_COPY && !d.deliver(note)
+}
+
+test "identical bytes and reply numbers after reopening cannot restore an old focus" {
+    let queue = DeliveryQueue {}
+    let d = LiveDrawing {}
+    defer close_queue(move queue)
+    defer close_drawing(move d)
+    assert d.open_in(mut queue, FIRST_COPY)
+    let .Some(id) = d.review(change_x()) else { assert false; return }
+    let .Some(first) = d.confirm(id) else { assert false; return }
+    assert d.open_in(mut queue, FIRST_COPY)
+    let .Some(new_id) = d.review(change_x()) else { assert false; return }
+    let .Some(next) = d.confirm(new_id) else { assert false; return }
+    assert first.revision == next.revision && first.request.number == next.request.number
+    assert !d.deliver(first) && !d.undo(first) && d.revision == 2
+    assert d.focus is .None && d.deliver(next) && d.undo(next) && d.source == FIRST_COPY
+}
+
+test "equal counts and positions cannot substitute a different set of readers" {
+    let queue = DeliveryQueue {}
+    let a = LiveDrawing {}
+    let b = LiveDrawing {}
+    defer close_queue(move queue)
+    defer close_drawing(move a)
+    defer close_drawing(move b)
+    let left = "glide 1\nx=+1.000\ny=+1.000\nscene dawn { x=1 }\nscene dusk { y=1 }"
+    let right = "glide 1\nx=+1.000\ny=+1.000\nscene dawn { y=1 }\nscene dusk { x=1 }"
+    assert a.open_in(mut queue, left)
+    assert b.open_in(mut queue, right)
+    let .Some(first) = a.review(change_x()) else { assert false; return }
+    let .Some(second) = b.review(change_x()) else { assert false; return }
+    assert a.confirm(second) is .None && b.confirm(first) is .None
+    assert a.source == left && b.source == right && a.revision == 1 && b.revision == 1
+    assert a.pending is .Some(q) && q.preview.read_by == ["base", "dusk"]
+    assert b.pending is .Some(r) && r.preview.read_by == ["base", "dawn"]
+    assert a.confirm(first) is .Some(_) && b.confirm(second) is .Some(_)
+    assert a.source == left.replace("+1.000\ny", "2.5\ny")
+    assert b.source == right.replace("+1.000\ny", "2.5\ny")
+
+    // Corrupt only the retained scope. Matching positions, candidate
+    // bytes, old/new tokens and reader counts all miss the substitution.
+    assert b.replace(right)
+    let .Some(third) = b.review(change_x()) else { assert false; return }
+    let .Some(damaged) = b.pending.take() else { assert false; return }
+    damaged.preview.read_by = ["base", "dusk"]
+    b.pending = .Some(damaged)
+    assert b.confirm(third) is .None && b.source == right && b.revision == third.revision
+    assert b.pending is .None && !b.cancel(third)
+}
+
+test "permission cycles discard acknowledgements even at the same revision and signed zero" {
+    let queue = DeliveryQueue {}
+    let d = LiveDrawing {}
+    defer close_queue(move queue)
+    defer close_drawing(move d)
+    let text = "\u{feff}glide 1\r\n# café\r\nx=-0.000"
+    assert d.open_in(mut queue, text)
+    let zero = glide.Edit { name: "x", expected: 0, value: 0 }
+    let .Some(first) = d.review(zero) else { assert false; return }
+    let .Some(reply) = d.confirm(first) else { assert false; return }
+    assert !reply.changed && d.source == text && d.revision == 1
+    d.enable(false)
+    d.enable(true)
+    assert !d.deliver(reply) && d.focus is .None
+    let .Some(next) = d.review(zero) else { assert false; return }
+    let .Some(done) = d.confirm(next) else { assert false; return }
+    assert !d.deliver(reply) && d.deliver(done) && d.source == text && d.revision == 1
+    assert d.inverse is .None
+}
+
+test "the final request can be cancelled and revocation never needs a new number" {
+    let queue = DeliveryQueue { last: std.u64.MAX - 1 }
+    let d = LiveDrawing {}
+    defer close_queue(move queue)
+    defer close_drawing(move d)
+    assert d.open_in(mut queue, FIRST_COPY)
+    d.number = std.u64.MAX - 1
+    let .Some(last) = d.review(change_x()) else { assert false; return }
+    assert last.number == std.u64.MAX && last.opening == std.u64.MAX && d.cancel(last)
+    assert d.review(change_x()) is .None && !d.open_in(mut queue, "glide 1")
+    assert d.source == FIRST_COPY && d.revision == 1 && d.confirm(last) is .None
+    // A different live opening, already on its penultimate revision.
+    let near = LiveDrawing { opening: 1, writable: true, source: FIRST_COPY, revision: std.u64.MAX - 1 }
+    defer close_drawing(move near)
+    let .Some(id) = near.review(change_x()) else { assert false; return }
+    let .Some(done) = near.confirm(id) else { assert false; return }
+    assert near.revision == std.u64.MAX && !near.undo(done)
+    near.enable(false)
+    near.enable(true)
+    assert !near.deliver(done) && !near.replace(FIRST_COPY)
+    assert near.review(glide.Edit { name: "x", expected: 2500, value: 2500 }) is .None
+    assert near.source == "glide 1\nx=2.5" && near.revision == std.u64.MAX
+}
+
+test "a quiet queue can still have two live issuers after its replacement" {
+    for lose_number in [true, false] {
+        let old = DeliveryQueue {}
+        let a = LiveDrawing {}
+        let b = LiveDrawing {}
+        defer close_drawing(move a)
+        defer close_drawing(move b)
+        assert a.open_in(mut old, FIRST_COPY) && a.pending is .None && a.posted is .None
+        // End the old allocator. A can still request new work in the replacement.
+        let DeliveryQueue { last } = move old
+        let replacement = DeliveryQueue { last }
+        defer close_queue(move replacement)
+        if lose_number { replacement.last = 0 } // Deliberately forget the live opening.
+        assert b.open_in(mut replacement, FIRST_COPY)
+        let .Some(first) = a.review(change_x()) else { assert false; return }
+        let .Some(second) = b.review(change_x()) else { assert false; return }
+        if lose_number {
+            assert first == second && b.cancel(first) && b.confirm(second) is .None
+        } else {
+            assert first != second && !b.cancel(first) && b.confirm(first) is .None
+            assert b.source == FIRST_COPY && b.confirm(second) is .Some(_)
+        }
+        assert a.confirm(first) is .Some(_) && a.source == "glide 1\nx=2.5"
+    }
+}
+
+test "revoking writes withdraws the old acknowledgement and inverse together" {
+    let queue = DeliveryQueue {}
+    let d = LiveDrawing {}
+    defer close_queue(move queue)
+    defer close_drawing(move d)
+    assert d.open_in(mut queue, FIRST_COPY)
+    let .Some(id) = d.review(change_x()) else { assert false; return }
+    let .Some(result) = d.confirm(id) else { assert false; return }
+    assert d.inverse is .Some(entry) && entry.change == result && d.posted == .Some(result)
+    d.enable(false)
+    d.enable(true)
+    assert !d.deliver(result) && !d.undo(result)
+    assert d.focus is .None && d.inverse is .None && d.posted is .None
+    assert d.revision == 2 && d.source == "glide 1\nx=2.5"
+}
+
+test "equal results at the same revision can have opposite signs to restore" {
+    let queue = DeliveryQueue {}
+    let a = LiveDrawing {}
+    let b = LiveDrawing {}
+    defer close_queue(move queue)
+    defer close_drawing(move a)
+    defer close_drawing(move b)
+    let prefix = "\u{feff}glide 1\r\n# café\r\nx="
+    let minus = prefix.concat("-0.000")
+    let plus = prefix.concat("+0.000")
+    assert prefix.len == 23 && a.open_in(mut queue, minus) && b.open_in(mut queue, plus)
+    let edit = glide.Edit { name: "x", expected: 0, value: 2500 }
+    let .Some(left) = a.review(edit) else { assert false; return }
+    let .Some(right) = b.review(edit) else { assert false; return }
+    let .Some(negative) = a.confirm(left) else { assert false; return }
+    let .Some(positive) = b.confirm(right) else { assert false; return }
+    assert left.number == right.number && negative.revision == 2 && positive.revision == 2
+    assert a.source == prefix.concat("2.5") && a.source == b.source
+    assert !a.deliver(positive) && !b.deliver(negative)
+    assert a.deliver(negative) && b.deliver(positive)
+    assert !a.undo(positive) && !b.undo(negative)
+    assert a.undo(negative) && a.source == minus && b.source == prefix.concat("2.5")
+    assert b.undo(positive) && b.source == plus && a.revision == 3 && b.revision == 3
+}
