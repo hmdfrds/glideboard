@@ -4,14 +4,14 @@
 /// A box is the same one as long as its name in the text is the same, an arrow as long as it joins the same two boxes in the same way. What they say
 /// is compared: the words, the lines of code, the columns, the file of a picture. When a table becomes a note, all of the old goes and all of the
 /// new comes, as git shows a file that became a link. What a box does not show is not compared: a box with others in it shows only its name (#90).
-/// The file of a picture is what it shows, so it is compared only where a picture is drawn (#165). Where a box stands, its colour, its sign, its shape and what it
+/// What the `icon` of a picture names is compared, a file or a sign, and on any other box it is not (#165). Where a box stands, its colour, its shape and what it
 /// leads to are no difference. Red and green mean only gone and new here, so no box and no arrow keeps a colour of its own. Tests: compare_tests.blood and content_tests.blood.
 namespace board
 
 @derive(Copy, Eq)
 pub enum Mark { Same, Gone, New }
 
-/// What a box shows beside its name. The columns of a table by their name and what stands behind it, and a picture by the whole path of its file.
+/// What a box shows beside its name. The columns of a table by their name and what stands behind it, and a picture by what its `icon` says: the whole path of a file, or the name of a sign.
 @derive(Eq)
 pub enum Body { Nothing, Columns(Vec<(str, str)>), Lines(Vec<str>), Words(str), Picture(str) }
 
@@ -136,7 +136,8 @@ priv fn name(n: Node, holds: bool) -> str { if holds { n.label.clone() } else if
 
 /// Only what is seen: a table without columns shows nothing under its name, and one that was given another shape hides its columns.
 /// A note that has only a name says that name, so it is compared as a name. Blank lines alone say nothing.
-/// A picture is drawn also in a box with others in it. A box that is no picture does not show the file that it names.
+/// A picture is drawn also in a box with others in it. Its `icon` is compared as it was read, whether a host has the file or not. The `icon` of a box that is
+/// no picture is not compared: a sign there is no difference, and a file is not drawn.
 priv fn body(n: Node, holds: bool) -> Body {
     if n.shape is .Image { return if n.icon == "" { .Nothing } else { .Picture(n.icon.clone()) } }
     if holds { return .Nothing }

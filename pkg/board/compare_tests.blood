@@ -168,10 +168,12 @@ test "the file of a picture is content: it came, it went, or another one took it
         (TABLE, PICTURE, "Bed|+x/bed.png||beans=3"), (PICTURE, TABLE, "Bed||+beans=3|x/bed.png"),
         (NOTE, PICTURE, "()Bed|+x/bed.png||dig it"), (PICTURE, NOTE, "|-Bed,+dig it||x/bed.png"),
         (CODE, PICTURE, "()Bed|+x/bed.png||dig()"), (PICTURE, CODE, "|-Bed,+dig()||x/bed.png"),
-        // A card that is no picture does not show the file that it names, and its sign is no difference.
+        // On a card that is no picture neither a file nor a sign is compared.
         ("a: Bed { icon: x/bed.png }", PICTURE, "Bed|+x/bed.png||"), (PICTURE, "a: Bed { icon: x/bed.png }", "Bed|||x/bed.png"),
         ("${PICTURE}\na.shape: rectangle", PICTURE, "Bed|+x/bed.png||"), (PICTURE, "${PICTURE}\na.shape: rectangle", "Bed|||x/bed.png"),
         ("a: Bed { icon: x/old.png }", PICTURE, "Bed|+x/bed.png||"), ("a: Bed { icon: star }", PICTURE, "Bed|+x/bed.png||"),
+        // A picture can be a sign too.
+        ("a: Bed { shape: image; icon: star }", "a: Bed { shape: image; icon: gear }", "Bed|+gear||star"),
         // A picture is drawn also in a box with others in it.
         ("a: Bed { shape: image; icon: x/old.png; c: One }", "a: Bed { shape: image; icon: x/bed.png; c: One }", "Bed|+x/bed.png||x/old.png"),
         ("a: Bed { shape: image; icon: x/old.png; c: One }", "a: Bed { c: One }", "Bed|||x/old.png")

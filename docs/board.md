@@ -298,14 +298,14 @@ In the large view of a comparison, a press on the board is always sent as the gr
 
 ### What counts as a difference
 
-A comparison compares what a card shows. A new place, colour, link or sign is no difference. Neither is another shape, as long as both show the same words in the same way: a cylinder and a box with one name, or a `class` and an `sql_table` with the same columns.
+A comparison compares what a card shows. A new place, colour or link is no difference, and neither is a new sign on a card that is no picture. Neither is another shape, as long as both show the same words in the same way: a cylinder and a box with one name, or a `class` and an `sql_table` with the same columns.
 
 | The card shows | Compared |
 |---|---|
 | Columns of a table | The name and the value of each column, each on its own, and the order |
 | Lines of code | Each line |
 | Words of a note | The words. Where a line ends is no difference. A blank line between words is, and so are more spaces between them |
-| A picture | The name and the file, each on its own |
+| A picture | The name and the `icon`, each on its own |
 | Other cards in it | Its name, its picture when it is one, and each of those cards. Its own columns, lines or words are not seen, so they are not compared |
 
 | Before [#90](https://github.com/hmdfrds/glideboard/issues/90) | Now |
@@ -316,7 +316,7 @@ A comparison compares what a card shows. A new place, colour, link or sign is no
 
 - **Another kind of content.** When a table becomes a note, all columns went and all words came. What went stands in a strip at the bottom of the same card, with `−` and in red. The same holds for lines of code, for the words of a note and for the file of a picture. An old name stands before the new one, or above the new lines or words. When a note says just the name of the other card, the same words are seen, so they are no difference.
 - **Spaces at an end.** The name or value of a column that came or went stands between quotation marks when it begins or ends with white space, or begins with a quotation mark of its own.
-- **Pictures.** A new file stands below the name of the picture, with `+` and in green. The old one stands in the strip. The last word of a path is enough, unless both files have the same one in two folders. A box with other cards in it says its files in the title. A card that is no picture does not show the file that it names, so that file is not compared.
+- **Pictures.** A new file stands below the name of the picture, with `+` and in green. The old one stands in the strip. The last word of a path is enough, unless both files have the same one in two folders. A box with other cards in it says its files in the title. Compared is what `icon` says on a card with `shape: image`: a file, also one that the host has not loaded, or a sign such as `star`. On any other card `icon` is not compared. A sign is drawn there and is no difference, and a file is not drawn.
 - **Long fields.** A long old field makes the card wide, as a long column does in any table. When the whole board has to fit a narrow window, its letters can become too small to be drawn. The red band stays. Open the board and zoom in to read the field.
 - **Long notes.** The strip shows at most nine lines of an old note and ends with `…`, as every note does. The rest is in the older text.
 - **A note that is only a name.** `plan: Dig the bed { shape: text }` has no lines of its own. Its words count as the name of the card. They stand where an old name stands, and not in the strip.

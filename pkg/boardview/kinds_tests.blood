@@ -261,6 +261,10 @@ test "the file of a picture that came or went is read, below the picture and on 
 }
 
 test "two files with the same last word are written in full, and a box says its files in the title" {
+    let signs = pictured("a: Bed { shape: image; icon: star }", "a: Bed { shape: image; icon: gear }", 1.0, DARK.style())
+    check_card(mut signs, "a picture that is a sign")
+    let named = letters(mut signs)
+    assert named.any(|w| w.red && w.text == "− star") && named.any(|w| w.green && w.text == "+ gear")
     let folders = pictured("a: Bed { shape: image; icon: x/new.png }", "a: Bed { shape: image; icon: y/new.png }", 1.0, DARK.style())
     let all = letters(mut folders)
     assert all.any(|w| w.red && w.text == "− x/new.png") && all.any(|w| w.green && w.text == "+ y/new.png")
