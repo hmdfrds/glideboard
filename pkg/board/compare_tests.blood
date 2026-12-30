@@ -120,6 +120,11 @@ test "only what is seen is compared: another shape alone is no difference, hidde
     // Which field it is. The note still carries its hidden column, without a sign.
     std.test.assert_eq_str("hides", change("t { shape: sql_table; x: 1 }", hidden), "t||x=1|x=1")
     std.test.assert_eq_str("shows", change(hidden, "t { shape: sql_table; x: 1 }"), "t||+x=1|")
+    // The same under a shape that shows only a name.
+    let under = "t { shape: sql_table; x: 1 }\nt.shape: cylinder"
+    assert !differs(under, "t { shape: sql_table; x: 2 }\nt.shape: cylinder")
+    std.test.assert_eq_str("hides under a cylinder", change("t { shape: sql_table; x: 1 }", under), "t||x=1|x=1")
+    std.test.assert_eq_str("shows after a cylinder", change(under, "t { shape: sql_table; x: 1 }"), "t||+x=1|")
     // Only another place.
     assert !differs(TABLE, "${TABLE}\na.left: 5") && !differs(NOTE, "${NOTE}\na.top: 5")
     // Blank lines are nothing that was seen.
