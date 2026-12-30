@@ -26,6 +26,8 @@ test "words with an escaped quotation mark are offered as D2 reads them, and eve
     // The end of each line, a missing last one, a remark and white space stay.
     offered("# Shed\r\nz: End\r\n", "  pipe: \"6\\\" Pot; long\"; can", "\r\n\r\nz -> pipe  # keep\r\n", "  pipe.label: |glideboard 6\" Pot; long |; can", "z=End / pipe=6\" Pot; long / can=can / z>pipe=")
     offered("", "a.label: \"6\\\" Pot; x\" # note", "", "a.label: |glideboard 6\" Pot; x | # note", "a=6\" Pot; x")
+    // Also white space that is not of ASCII. Without it the name would be the first of the text, and its first letter the byte order mark (#164).
+    offered("", "\u{a0}\u{feff}a: \"6\\\" Pot; long\"", "", "\u{a0}\u{feff}a.label: |glideboard 6\" Pot; long |", "\u{feff}a=6\" Pot; long")
     // A later line stays what it is.
     offered("", "a.label: \"6\\\" Pot\"", "\nb.left: 5", "a.label: |glideboard 6\" Pot |", "a=6\" Pot / b=b")
     // A card that comes may have words of its own, in both forms.
@@ -162,5 +164,16 @@ test "there is no offer when it would take or move something else" {
         ("a: \"$ {size} 6\\\" Pot\"", 0), ("a: \"$\t{size} 6\\\" Pot\"", 0), ("a: \"$\u{a0}{size} 6\\\" Pot\"", 0)
     ] {
         if escaped_label(text, line) is .Some(offer) { std.test.assert_eq_str(text, offer, "no offer") }
+    }
+}
+
+test "a byte order mark before the text stays before the offer" {
+    for text in ["pipe: \"6\\\" Pot; long\"; can", "b\na: \"6\\\" x; y\"", "a: \"x; y\"", "\"pipe; one\": \"6\\\" Pot; long\"; can"] {
+        for line in [0u64, 1] {
+            match escaped_label(text, line) {
+                .Some(offer) => assert escaped_label("\u{feff}${text}", line) == .Some("\u{feff}${offer}")
+                .None => assert escaped_label("\u{feff}${text}", line) is .None
+            }
+        }
     }
 }
