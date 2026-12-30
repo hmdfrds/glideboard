@@ -157,6 +157,10 @@ test "multiple values keep their own owners and every byte outside the changed n
         undo: Inverse { owner: "base", name: "x", start: 22, before: "3", after: "15" }
     }
     assert consistent(s, steps)
+    let exact = s.source.clone()
+    s.source = "\u{feff}glide 1\r\n# 水4\r\nx=15\r\nscene\ts{x=3}#3"
+    assert !consistent(s, steps)
+    s.source = exact
     s.source.push("\n")
     assert !consistent(s, steps)
 }
@@ -215,4 +219,20 @@ test "even an immediately undone set must have fit at its own revision" {
     assert consistent(s, [numeric(1, "grow", 1000, 22000), undo.clone()])
     s.source = text.clone()
     assert !consistent(s, [numeric(1, "grow", 1000, 22000), undo])
+}
+
+test "a later shorter value cannot repair an earlier overflow" {
+    let before = "glide 1\nx=1\ny=22\n#"
+    let after = "glide 1\nx=11\ny=2\n#"
+    let padding = " ".repeat(SOURCE_BYTES - before.len)
+    let load = prior_text(1, "load", before.concat(padding))
+    let grow = numeric(2, "grow", 1000, 11000)
+    let shrink = numeric(3, "shrink", 22000, 2000)
+    shrink.name = "y"
+    let keep = example_entry("fence", 4, "keep")
+    let s = State { document: CHANGE_DOC, revision: 5, source: after.concat(padding) }
+    assert !consistent(s, [load.clone(), grow.clone(), shrink.clone(), keep.clone()])
+    shrink.revision = 2
+    grow.revision = 3
+    assert consistent(s, [load, shrink, grow, keep])
 }

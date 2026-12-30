@@ -30,6 +30,19 @@ priv fn recorded(text: str, current: State, op: str) -> Option<Request> {
     let r = try { std.json.decode<Request>(text)? } catch { _ => return .None }
     if !permitted_record(r) || std.json.encode(r) != text || r.document != current.document || r.op != op ||
        r.revision == 0 || r.revision >= current.revision { return .None }
+    // Even after the bounded scan ends, a last control still determines
+    // permission. No source change can supersede one applied at LIMIT.
+    if r.revision + 1 == current.revision {
+        if (r.verb == "pause" && current.editing) || (r.verb == "resume" && !current.editing) { return .None }
+    }
+    if current.revision > LIMIT && r.revision + 1 == LIMIT {
+        if r.verb == "replace" && r.source != current.source { return .None }
+        if r.verb == "set" {
+            let changes: Vec<ValueTrail> = []
+            if !add_change(mut changes, r, false, false) ||
+                !matches_changes(current.source, false, mut changes, current) { return .None }
+        }
+    }
     .Some(r)
 }
 

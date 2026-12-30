@@ -24,6 +24,14 @@ def check_limits(obj):
     assert type(obj["max_revision"]) is int and obj["max_revision"] == 9007199254740991, "max_revision"
 
 
+SUCCESS = {
+    "schema", "ok", "status", "document", "revision", "editing", "op", "applied",
+    "needs_correction", "can_write", "can_set", "can_undo", "can_compare",
+    "limit", "max_revision", "can_pause", "can_resume", "can_fence", "pause_reversible",
+}
+COMPARISON = {"prior", "owner", "name", "start", "before", "after"}
+
+
 def check(result, outcome, **fields):
     status = outcome in {"created", "current", "saved", "duplicate", "committed", "absent", "compared"}
     exit_code = 0 if status else {"usage": 2, "unavailable": 3}.get(outcome, 1)
@@ -32,7 +40,11 @@ def check(result, outcome, **fields):
     obj = json.loads(result.stdout if status else result.stderr)
     assert obj["schema"] == "glide-store/1" and obj["ok"] is status, obj
     assert obj["status" if status else "code"] == outcome, obj
-    if status:
+    if not status:
+        assert set(obj) == {"schema", "ok", "status", "code"} and obj["status"] == "refused", obj
+    else:
+        allowed = SUCCESS | COMPARISON if outcome == "compared" else SUCCESS
+        assert set(obj) == allowed, "reply.fields"
         assert UUID(obj["document"]).int != 0, obj
         check_limits(obj)
         ceiling = obj["max_revision"]
@@ -41,7 +53,7 @@ def check(result, outcome, **fields):
         assert obj["can_resume"] is (not obj["editing"] and obj["revision"] < ceiling - 1), obj
         assert obj["pause_reversible"] is (obj["editing"] and obj["revision"] < ceiling - 2), obj
         assert obj["can_fence"] is (obj["revision"] < ceiling - int(obj["editing"])), obj
-        assert type(obj["needs_correction"]) is bool, obj
+        assert type(obj["needs_correction"]) is bool, "reply.correction"
         assert obj["can_set"] is (obj["can_write"] and not obj["needs_correction"]), obj
         assert type(obj["can_compare"]) is bool, obj
         assert not obj["needs_correction"] or not obj["can_compare"], obj
@@ -222,7 +234,15 @@ def discover(folder):
     replay = expect(folder, "duplicate", "fence", first["document"], 2, "barrier",
                     document=first["document"], op="barrier", revision=3, applied=3)
     check_fenced(replay)
-    assert len(rejected) == 9
+    current = expect(folder, "current", "status", document=first["document"], revision=3)
+
+    def verify_current(reply):
+        result = subprocess.CompletedProcess(["status"], 0, json.dumps(reply).encode(), b"")
+        check(result, "current")
+
+    rejected.add(reject_change(dict(current, source="extra"), "reply.fields", verify_current))
+    rejected.add(reject_change(dict(current, needs_correction=0), "reply.correction", verify_current))
+    assert len(rejected) == 11
     snapshot(folder, first["document"], 3, original("4"))
     expect(folder, "comparison", "compare", first["document"], 3)
     expect(folder, "undo", "undo", first["document"], 3, "restore")

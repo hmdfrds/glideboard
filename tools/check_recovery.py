@@ -63,6 +63,14 @@ def instrument(folder):
     assert contents.count(send) == 1
     path.write_bytes(contents.replace(send, 'checkpoint("output")\n            ' + send).encode())
 
+    # In this copy only, let a named row go missing from the in-memory
+    # history. The real writer creates every session in this comparison.
+    path = code / "receipt.blood"
+    contents = path.read_text(encoding="utf-8")
+    at = "    let n = r.revision\n"
+    assert contents.count(at) == 1 and "skipStep" not in contents
+    path.write_bytes(contents.replace(at, '    if r.op == "skipStep" { return true }\n' + at).encode())
+
     binary = folder / ("interrupted.exe" if os.name == "nt" else "interrupted")
     env = dict(os.environ, BLOOD_JOBS="1", BLOOD_THREADS="1", BLOOD_TOOLCHAIN_AUTO="0")
     env["BLOOD_OFFLINE"] = "1"
@@ -202,6 +210,31 @@ def late_acceptance(folder, *, fence):
         snapshot(folder, doc, 2, new)
 
 
+def missing_step(binary, folder, first):
+    doc = create(folder)
+    save(folder, "fence", doc, 1, first)
+    request = ("set", doc, 2, "rise", "later", "east", 5, 4)
+    save(folder, *request)
+    snapshot(folder, doc, 3, original("4"), undo=True)
+    for args, expected in (
+        (("status",), "current"),
+        (("receipt", doc, "rise"), "committed"),
+        (request, "duplicate"),
+        (("compare", doc, 3), "compared"),
+    ):
+        result = subprocess.run([binary, *map(str, args)], cwd=folder, input=b"",
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15)
+        if first == "skipStep":
+            check(result, "invalid_store")
+        else:
+            applied = 3 if expected in ("committed", "duplicate") else 0
+            check(result, expected, document=doc, revision=3, applied=applied, can_undo=True)
+    # The stored bytes and both receipts are still present.
+    snapshot(folder, doc, 3, original("4"), undo=True)
+    receipt(folder, doc, 3, first, 2)
+    receipt(folder, doc, 3, "rise", 3)
+
+
 def ceiling(folder):
     # Reach the final editable revision with real requests and real receipts.
     # The names sort in the opposite order to their revisions.
@@ -211,7 +244,9 @@ def ceiling(folder):
     receipt(folder, doc, 255, "keep254", 2)
     receipt(folder, doc, 255, "keep001", 255)
     save(folder, "set", doc, 255, "last", "later", "east", 5, 4)
-    expect(folder, "compared", "compare", doc, 256, can_write=False, can_undo=False, can_pause=True)
+    expect(folder, "compared", "compare", doc, 256, document=doc, revision=256, prior=255,
+           can_compare=True, can_write=False, can_set=False, can_undo=False, can_pause=True,
+           owner="later", name="east", before="+5.000", after="4", start=original().index(b"+5.000"))
     expect(folder, "limit", "set", doc, 256, "extra", "later", "east", 4, 3)
     save(folder, "pause", doc, 256, "stop")
     expect(folder, "paused", "source", doc, 257)
@@ -230,6 +265,9 @@ def ceiling(folder):
 def run_all():
     with TemporaryDirectory(prefix="glide-interrupt-") as temp:
         binary = instrument(Path(temp))
+        for operation in ("keepStep", "skipStep"):
+            with TemporaryDirectory() as scratch:
+                missing_step(binary, Path(scratch), operation)
         with TemporaryDirectory() as scratch:
             ceiling(Path(scratch))
         with TemporaryDirectory() as scratch:
@@ -265,7 +303,7 @@ def run_all():
             save(folder, "pause", doc, 2, "stop")
             expect(folder, "revision", "compare", doc, 2)
             expect(folder, "paused", "compare", doc, 3)
-    print("PASS  Real process interruption before and after writes, closed output, output exclusion, delayed writes with and without a fence, final pause. 254 real fences, last set and old receipts at revision 258.")
+    print("PASS  Real process interruption before and after writes, closed output, output exclusion, delayed writes with and without a fence, final pause. Missing history step refused. 254 real fences, last set and old receipts at revision 258.")
 
 
 if __name__ == "__main__":

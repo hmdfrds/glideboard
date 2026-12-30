@@ -9,6 +9,7 @@ priv struct ValueTrail {
     found: bool = false
     inverse: bool = false
     earlier: bool = false
+    width: u64 = 0
 }
 
 /// Apply the changes to one declaration in revision order. A set and its
@@ -66,6 +67,13 @@ priv fn matches_changes(source: str, replaced: bool, mut changes: Vec<ValueTrail
             if changes[i].found { return false }
             changes[i].found = true
             if !fits_literal(changes[i], source[loc.start..loc.end], replaced, s.undo) { return false }
+            let width = loc.end - loc.start
+            if !replaced && changes[i].written {
+                width = if changes[i].inverse && !changes[i].earlier {
+                    s.undo.before.len
+                } else { session_text(changes[i].first).len }
+            }
+            changes[i].width = width
             if replaced && changes[i].written {
                 rebuilt.push(source[start..loc.start])
                 if changes[i].inverse && rebuilt.len != s.undo.start { return false }
@@ -82,6 +90,34 @@ priv fn matches_changes(source: str, replaced: bool, mut changes: Vec<ValueTrail
     rebuilt == s.source
 }
 
+/// A later undo or a shorter number can hide an oversized intermediate
+/// drawing. Start at the last import, then count each change.
+/// When the initial spelling is gone, the shortest spelling gives a lower
+/// bound until that number is first overwritten.
+priv fn sizes_fit(book: History, mut changes: Vec<ValueTrail>, s: State) -> bool {
+    let size = s.source.len
+    for trail in changes {
+        if trail.written {
+            let final = session_text(trail.last)
+            if size < final.len { return false }
+            size = size - final.len + trail.width
+        }
+    }
+    if size > SOURCE_BYTES { return false }
+    for i in (book.replacement + 1)..s.revision {
+        let r = book.ordered[i]
+        if r.verb != "set" { continue }
+        let .Some(index) = changes.find_index(|t| t.owner == r.owner && t.name == r.name) else { return false }
+        let old = changes[index].width
+        let next = session_text(r.value)
+        if old > size || size - old + next.len > SOURCE_BYTES { return false }
+        if i + 1 < s.revision && book.ordered[i + 1].verb == "undo" { continue }
+        size = size - old + next.len
+        changes[index].width = next.len
+    }
+    size == s.source.len
+}
+
 priv fn history_says(book: History, s: State) -> bool {
     if book.ordered.len() != s.revision || s.revision == 0 ||
         book.replacement >= s.revision || !follows_controls(book.ordered, s) { return false }
@@ -93,6 +129,8 @@ priv fn history_says(book: History, s: State) -> bool {
         let undone = !active && book.ordered[i + 1].verb == "undo"
         if !add_change(mut changes, book.ordered[i], undone, active) { return false }
     }
-    if book.replacement == 0 { return matches_changes(s.source, false, mut changes, s) }
-    matches_changes(book.ordered[book.replacement].source, true, mut changes, s)
+    let matched = if book.replacement == 0 {
+        matches_changes(s.source, false, mut changes, s)
+    } else { matches_changes(book.ordered[book.replacement].source, true, mut changes, s) }
+    matched && sizes_fit(book, mut changes, s)
 }

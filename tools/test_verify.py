@@ -24,8 +24,8 @@ ACCOUNTS = "PASS  340 commands, two accounts, 184 altered prints and the borrowe
 PREVIEWS = "PASS  59 commands, startup previews, printed scale, missing and incomplete questions.\n"
 INDIGO = "PASS  220 commands, two seam drawings, three editions and 368 altered prints.\n"
 QUESTIONS = "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.\n"
-STORE_RECOVERY = "PASS  Real process interruption before and after writes, closed output, output exclusion, delayed writes with and without a fence, final pause. 254 real fences, last set and old receipts at revision 258.\n"
-STORE_COMMANDS = "PASS  12 store verbs, 8 recovery rules, 9 altered reports, creation effect, undo rule, byte and revision limits, fence replay, competing creators and writers.\n"
+STORE_RECOVERY = "PASS  Real process interruption before and after writes, closed output, output exclusion, delayed writes with and without a fence, final pause. Missing history step refused. 254 real fences, last set and old receipts at revision 258.\n"
+STORE_COMMANDS = "PASS  12 store verbs, 8 recovery rules, 11 altered reports, creation effect, undo rule, byte and revision limits, fence replay, competing creators and writers.\n"
 STORE_LANGUAGE = "PASS  204 store calls, 3 programs, exact source, receipts, correction and a refused prior.\n"
 DISCOVERY = "PASS  200 calls, three readers, literal and observed comparisons, repair and missing evidence.\n"
 FRAMES = "PASS  84 candidate calls for frame identity, fitting, readings and refusals.\n"
@@ -213,11 +213,12 @@ class Verification(unittest.TestCase):
             ("store", "check_recovery", ""),
             ("store", "check_recovery", "PASS  fixture"),
             ("store", "check_recovery", STORE_RECOVERY.replace("254 real", "253 real")),
+            ("store", "check_recovery", STORE_RECOVERY.replace(" Missing history step refused.", "")),
             ("store", "check_recovery", STORE_RECOVERY * 2),
             ("store", "check_store", ""),
             ("store", "check_store", "PASS  fixture"),
             ("store", "check_store", STORE_COMMANDS.replace("8 recovery", "7 recovery")),
-            ("store", "check_store", STORE_COMMANDS.replace("9 altered", "8 altered")),
+            ("store", "check_store", STORE_COMMANDS.replace("11 altered", "10 altered")),
             ("store", "check_store", STORE_COMMANDS * 2),
             ("store", "check_store_language", ""),
             ("store", "check_store_language", "PASS  fixture"),
