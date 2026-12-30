@@ -257,10 +257,13 @@ test "the file of a picture that came or went is read, below the picture and on 
             std.test.assert_eq_str("${new}, gone", std.text.join([w.text.clone() for w in all if w.red], " "), gone)
             std.test.assert_eq_str("${new}, new", std.text.join([w.text.clone() for w in all if w.green], " "), came)
             if new.contains("image") {
-                // `set_at` makes a box from the corner of the board to the end of the picture. The picture keeps its own width.
-                let end = d.at(board_id().child("ground").child("cards").child("at").index(0)).h
+                // `set_at` makes a box from the corner of the board to the end of the picture. The picture keeps its own width, in the middle of the card.
+                let card = card_of(d)
+                let to = d.at(board_id().child("ground").child("cards").child("at").index(0))
+                let end = to.h
                 let picture = d.at(board_id().child("ground").child("cards").child("at").index(0).child("c"))
                 assert end > card_of(d).y + 60.0 * zoom && (picture.w - (220.0 * zoom - 2.0)).abs() < 0.01 && (picture.h - (110.0 * zoom - 2.0)).abs() < 0.01
+                assert (to.w - picture.w / 2.0 - card.x - card.w / 2.0).abs() < 0.5
                 for w in all { assert w.y >= end }
             }
         }
