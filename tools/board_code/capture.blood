@@ -73,7 +73,7 @@ priv fn panel(mut w: std.json.Writer, i: u64, scene: ui.Scene<boardview.Msg>, wi
         w.field_f64("local_x", run.x.to_f64())
         w.field_f64("local_y", run.y.to_f64())
         w.field_f64("size", run.size_pt.to_f64())
-        w.field_u64("size16", encoded.size_milli.to_u64())
+        w.field_f64("stored_size", encoded.size_pt().to_f64())
         w.field_u64("face", run.face.to_u64())
         w.field_u64("rgb", rgb.to_u64())
         w.field_f64("advance", advance.to_f64())

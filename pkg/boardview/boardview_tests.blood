@@ -364,7 +364,8 @@ test "one gets into a box by two clicks, by the button, and by the wheel when it
 }
 
 test "one step of the wheel brings the board closer by a quarter and keeps what is under the mouse" {
-    // What Windows sends for one step (Blood 0.0.28, pkg/ui/win/shell_win.c:1894), not the constant of the drawing: a change of the engine has to be seen here.
+    // What Windows sends for one step (Blood 0.0.28, pkg/ui/win/shell_win.c:1894), not the constant of the drawing, so a wrong constant is seen here.
+    // A new number in the engine is not: read it there when the version changes.
     for (dy, zoom) in [(-100.0f32, 1.25f32), (100.0, 0.8)] {
         let d = with_inner()
         let (x, y) = middle_of(mut d, "a")
@@ -376,6 +377,27 @@ test "one step of the wheel brings the board closer by a quarter and keeps what 
         // The room begins below the bar.
         assert (x - cam.x - (x - 40.0) * zoom).abs() < 0.01 && (y - BAR - cam.y - (y - BAR - 30.0) * zoom).abs() < 0.01
     }
+}
+
+test "two fingers move the board, also when one part of the slide is as long as a step of the wheel" {
+    let d = with_inner()
+    let (x, y) = middle_of(mut d, "b")
+    // So close that one step more would lead into the box.
+    d.send(.Look(Cam { x: 40.0, y: 30.0, zoom: 3.9 }))
+    d.show()
+    // Windows sends 120 for a step and calls everything else precise (Blood 0.0.28, pkg/ui/win/shell_win.c:2501). Here 40, 80, 120, 80 and 40 in points.
+    let gone = 0.0f32
+    for (dy, whole) in [(-33.3125f32, false), (-66.625, false), (-100.0, true), (-66.625, false), (-33.3125, false)] {
+        d.give(.Wheel { x, y, dy, precise: !whole, notch: whole })
+        gone += dy
+        assert d.s.s.cam.zoom == 3.9 && (d.s.s.cam.y - (30.0 - gone)).abs() < 0.01 && d.s.outs.len() == 0
+    }
+    d.give(.Wheel { x, y, dx: 12.0, dy: 0.0, precise: true })
+    assert (d.s.s.cam.x - 28.0).abs() < 0.01 && d.s.s.cam.zoom == 3.9
+    // After more than half a second the next step is one of a wheel again.
+    d.wait(600)
+    d.give(.Wheel { x, y, dy: 100.0, notch: true })
+    assert (d.s.s.cam.zoom - 3.9 * 0.8).abs() < 0.001
 }
 
 test "the caller sets the colours and sizes of the cards, the board inside and the buttons" {

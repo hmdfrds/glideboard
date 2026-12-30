@@ -64,6 +64,9 @@ test "inline source keeps the space and punctuation at the six point boundary an
         let runs = d.scene.slab.v.decl.paint_texts
         if size < 6.0 { assert runs.len() == 0; continue }
         assert runs.len() == 8 && runs[0].size_pt == std.f32.floor(size * 16.0 + 0.5) / 16.0
+        // What is measured is what is stored, also when Blood changes its unit, as 0.0.26 did.
+        let stored = runs[0].size_pt * ui.engine.RUN_SIZE_UNITS_PER_PT
+        assert stored == std.f32.floor(stored)
         find_card_line(mut d, 0, "number")
         d.scene.prefer(.Instant)
         d.s.s.take(FIND_CARD.replace("number", "série"))

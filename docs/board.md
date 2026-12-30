@@ -8,7 +8,7 @@ To put one scene on a page, [export a static SVG](board-svg.md) from this checko
 
 Use the Blood version of your pair, 0.0.25 for v0.1.3, and pin `board` and `boardview` together. The `main` branch builds with 0.0.28. Check [the v0.1.3 release record](https://github.com/hmdfrds/glideboard/issues/174) for the published tag, full merge commit, both package hashes and fresh installations by commit and tag. Until both checks are recorded, keep your current pair. Review the [caller changes](#upgrade-from-v012) before adopting the new version. These packages read `.board` files. The `.glide` programs remain experimental.
 
-The [small external caller](../tools/board_consumer/package.blood.in) imports both packages. Take it from the same tag that you pin, because the caller on `main` also tests what is newer. Replace each `PIN` with `tag: "v0.1.3"`. Keep the UI dependency and explicit grants in that example. With Blood 0.0.28 each `Grant` also names its source, `source: .Blood`, as the caller on `main` does. A host using both can put these declarations in its `deps` list.
+The [small external caller](../tools/board_consumer/package.blood.in) imports both packages. Take it from the same tag that you pin, because the caller on `main` also tests what is newer. Replace each `PIN` with `tag: "v0.1.3"`. Keep the UI dependency and explicit grants in that example. From the next release on, which needs Blood 0.0.28, each `Grant` also names its source, `source: .Blood`, as the caller on `main` does. Leave that field out for v0.1.3. A host using both can put these declarations in its `deps` list.
 
 ```blood
 Dep { name: "board", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", tag: "v0.1.3", path: "pkg/board" } }
@@ -157,6 +157,8 @@ flowchart LR
 ```
 
 `s.on(move msg)` can return no outward action, `Open`, `Close`, `Ask`, `Enter` or `Write`. An edit may already be visible in `s.text` before it is saved. Treat `Write` as intent. A host with the required permissions can use `board.edited` on verified current text, then commit conditionally. Text that comes back unchanged says so already, or the edit was refused. `board.applied`, which is newer than v0.1.2, tells the two apart: it gives `.None` for a refusal. Then call `s.take` with the current text, or the view goes on showing a change that was not saved, and tell the person. On a conflict show the latest content and require a fresh decision. Never replace a file with an old copy of `s.text`. [#6](https://github.com/hmdfrds/glideboard/issues/6) tracks a separate window and real concurrent edits.
+
+On the large board one step of the mouse wheel brings it closer by a quarter, or takes it as far away again, and keeps what is under the mouse. Two fingers on a touchpad move the board. With Ctrl they bring it closer too. On Windows the two fingers are new after v0.1.3. There they brought the board closer, because Blood 0.0.25 did not tell them from a wheel. A mouse wheel that turns in parts of a step counts as two fingers, for Windows sends the same for both. A slide stays a slide until half a second has passed without one, even if a part of it is as long as a step.
 
 ## Letters in names
 
@@ -748,7 +750,7 @@ These are the transferred view's **Now** scene, 880 × 472 at 1× on Windows. We
 
 ## Check a pinned consumer
 
-Use Blood 0.0.28, a configured Git client with read access, Clang and a native linker. On the shared PC place the following command inside the [one-core queue](../HANDOFF.md#working-on-this-pc). Replace `COMMIT` with the complete 40-character candidate commit already pushed to GitHub. Use only a reviewed commit you trust. The check builds and runs its code.
+Use the Blood version of the checkout, 0.0.28 on `main` and 0.0.25 at the tag v0.1.3, a configured Git client with read access, Clang and a native linker. On the shared PC place the following command inside the [one-core queue](../HANDOFF.md#working-on-this-pc). Replace `COMMIT` with the complete 40-character candidate commit already pushed to GitHub. Use only a reviewed commit you trust. The check builds and runs its code.
 
 ```sh
 python tools/check_consumer.py COMMIT --version 0.1.3 --match-checkout
