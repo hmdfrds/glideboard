@@ -285,15 +285,15 @@ When the best place has no room for bars, as in `a.label: Oak; b: Bud`, the edit
 
 - `${size}` between bars, when the board has that variable: D2 puts in its value.
 - `\${user_name}` between bars: D2 writes the signs of such a name as numbers, `&#95;` for `_`. `\${size}` stays.
-- White space at both ends of words that need bars.
-- Words that need bars, where no place takes them: words with a `\` or a `${`, and words that hold a `"` and begin with `'`, `[` or `@`. For example, no place takes bars behind a name with one `"` or with a `\`, as in `6" pot.label: Oak`, or where the lines above leave open what D2 reads, as below `a: [@x]` or below a line that ends with a `\`. There the words are written as before, or the edit is refused as before. **`6" pot.label: Shelf\` still takes the next card with it in D2.** Give such a card a name without these signs, or other words.
+- White space at the start or the end of words that need bars. Words that hold a `"` and have a no-break space at an end lose it in D2 with and without bars. An edit writes them between bars.
+- Words that need bars, where no place takes them: words with a `\` or a `${`, and words that hold a `"` and begin with `'`, `[`, `@` or `...@`. For example, no place takes bars behind a name with one `"` or with a `\`, as in `6" pot.label: Oak`, or where the lines above leave open what D2 reads, as below `a: [@x]` or below a line that ends with a `\`. There the words are written as before, or the edit is refused as before. **`6" pot.label: Shelf\` still takes the next card with it in D2.** Give such a card a name without these signs, or other words.
 - A `\` in a colour, for only a label has bars.
 
 **Decision.** Quotation marks for all such words do not help a `\` or a `${`. Bars for all of them would draw more labels as code in D2 and show them as empty cards in v0.1.2. So bars are the last choice.
 
 What an edit does not do is mend lines that are there already. In `a: Shelf\; b.label: Bud` D2 has one card, whose words go on behind the `;`, and a line that an edit puts below one that ends with a `\` belongs to it for D2. So there an edit of `b` changes the words of `a`. It was so before ([#219](https://github.com/hmdfrds/glideboard/issues/219)).
 
-**Between bars D2 keeps the words and changes the look.** A block with a language is code for D2 0.12.0 (`d2compiler/compile.go:2962`, `d2renderers/d2svg/d2svg.go:2069`). So it draws the words as code, and a card without a `shape` of its own becomes a code box. With `a.shape: rectangle` the card keeps its box, and the words are still drawn as code. This editor writes bars only for words that need them, and that can also be one step on the way: `6" ` while somebody types `6" Pot`. The next step writes plain words again. Bars that a person writes, or an accepted [offer](#a-line-that-can-be-read-in-two-ways), stay. D2 0.12.0 draws every label that the tests of [#190](https://github.com/hmdfrds/glideboard/issues/190) write between bars as code, with the same words. The shape of the card was read in its source and not checked in a drawing.
+**Between bars D2 keeps the words and changes the look.** A block with a language is code for D2 0.12.0 (`d2compiler/compile.go:2962`, `d2renderers/d2svg/d2svg.go:2069`). So it draws the words as code, and a card without a `shape` of its own becomes a code box. With `a.shape: rectangle` the card keeps its box, and the words are still drawn as code. This editor writes bars only for words that need them, and for the words with a no-break space named above. That can also be one step on the way: `6" ` while somebody types `6" Pot`. The next step writes plain words again. Bars that a person writes, or an accepted [offer](#a-line-that-can-be-read-in-two-ways), stay. D2 0.12.0 draws every label that the tests of [#190](https://github.com/hmdfrds/glideboard/issues/190) write between bars as code, with the same words. The shape of the card was read in its source and not checked in a drawing.
 
 **Before you take this release**, look for boards that hold this form already. In v0.1.2 such a card had no words when nothing else stood in the line, or with other white space than one space behind the `:` the bars and the language too. Now they have the words between the bars, and a search can find them:
 
@@ -598,6 +598,7 @@ A change of a value keeps every remark. Tidy takes a line away when it is nothin
 - every change of a card with a `"` in its name and a `#` in it that begins a remark for D2, as `6" C#`, and a change that needs a new line in a scene that ends on a [protected line](#a-line-that-can-be-read-in-two-ways),
 - a new statement in a scene without its closing bracket, or a line that would fall into a box or a block without its end,
 - words that only bars can hold, as `6"; x`, below something that this reader [cannot follow](#words-between-bars), as `a: [@x]`,
+- a value in which D2 could begin a list, as `[6"` or `\[ x\`, above a label between bars, when no place takes the value in another form. That label would no longer count,
 - Tidy when a name that begins with a U+FEFF would become the first one of the text and no other name can stand in front of it. In a call with other edits these are not made either.
 
 **Some boards are read in another way than in v0.1.2**, so an existing board can look different:

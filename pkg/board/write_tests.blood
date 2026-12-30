@@ -717,6 +717,32 @@ test "a form that D2 reads in another way is taken only where no place has a bet
     }
 }
 
+test "an edit that this reader can keep is not refused because D2 would read other words" {
+    // As plain words `\[` could begin something that goes on into the block below, so that one would be reported. No place takes bars here, and marks help.
+    for (text, id, key, value, want) in [
+        ("6\" pot\nsteps: {\n  late: {\n  }\n}\nb.label: |glideboard Bud |", "6\" pot", "label", "\\[ x \\]", "6\" pot\nsteps: {\n  late: {\n    6\" pot.label: \"\\[ x \\]\"\n  }\n}\nb.label: |glideboard Bud |"),
+        ("a\nsteps: { late: { } }\nb.label: |glideboard Bud |", "a", "style.fill", "x\\[y", "a\nsteps: { late: { a.style.fill: \"x\\[y\" } }\nb.label: |glideboard Bud |")
+    ] {
+        let one = put(text, id, key, value, "late")
+        std.test.assert_eq_str(text, one, want)
+        assert read(one).bad.len() == 0
+        std.test.assert_eq_str("again", put(one, id, key, "red", "late"), want.replace("\"${value}\"", "red"))
+    }
+}
+
+test "the forms of a value are the same whatever D2 reads, for that only orders them" {
+    for (value, forms) in [
+        ("Oak", "Oak / \"Oak\""), ("6\" Pot", "6\" Pot"), ("#1", "\"#1\""), ("null", "\"null\""), ("6\"; x", ""), ("[spare]", "[spare] / \"[spare]\""), ("'May'", "'May' / \"'May'\""), ("suspend", "suspend / \"suspend\""), ("True", "True / \"True\""),
+        ("\\[ x \\]", "\\[ x \\] / \"\\[ x \\]\""), ("a\\nb", "a\\nb / \"a\\nb\""), ("N:\\pots", "\"N:\\pots\""), ("$${size}", "\"$${size}\""), ("'6\" x", "'6\" x"),
+        // For D2 a `\` at the end takes the closing mark with it.
+        ("Shelf\\", "Shelf\\")
+    ] {
+        let bars = "|glideboard ${value} |"
+        std.test.assert_eq_str("label", std.text.join([x.0.clone() for x in spellings("label", value)], " / "), if forms == "" { bars } else { "${forms} / ${bars}" })
+        std.test.assert_eq_str("colour", std.text.join([x.0.clone() for x in spellings("style.fill", value)], " / "), forms)
+    }
+}
+
 test "a new label beside a card that goes in a group leaves it gone, in every form" {
     for (words, form) in [("Leaf", "Leaf"), ("null", "\"null\""), ("[spare]", "\"[spare]\""), ("Shelf\\", "|glideboard Shelf\\ |"), ("$${size}", "|glideboard $${size} |")] {
         for (text, want) in [("g: { a; b: Bud; b: null }\ng.a.label: Tray\nc", "g: { a; b: Bud; b: null }\ng.a.label: FORM\nc"), ("g: { a: Oak; b }\ng: { b: null }", "g: { a: Oak; b }\ng: { b: null }\ng.a.label: FORM")] {

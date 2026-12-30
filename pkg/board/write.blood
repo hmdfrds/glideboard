@@ -54,14 +54,16 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str>
 
 /// How a value can be written, the plainest first, whether that is a block, and whether D2 (v0.12.0) reads the same words there: as it is, between quotation
 /// marks, and for the words of a card between bars. Marks also around words that need none, for behind some names only those read back. Between bars D2 changes
-/// a variable that the board has, the signs of a name in `\${…}` and white space at the ends, and no form that both read keeps those. Empty: there is no way to
-/// write it. Tests: "a label is written so that D2 …" (#190).
+/// a variable that the board has, the signs of a name in `\${…}` and white space at the ends, and no form that both read keeps those. A form that D2 reads
+/// in another way stays in the list: without it `set` would refuse an edit that this reader can keep. Only marks that this reader does not need are left out around words
+/// with a `\` at their end, for D2 would miss the end of the string. Empty: there is no way to write it. Tests: "a label is written so that D2 …", "an edit that this reader can keep …",
+/// "the forms of a value …" (#190).
 priv fn spellings(key: str, value: str) -> Vec<(str, bool, bool)> {
     let all: Vec<(str, bool, bool)> = []
     let marks = !value.contains("\"") && !escapes(value)
     if quoted(value) is .Some(words) {
         all.push((words.clone(), false, if words == value { !escapes(value) && !means_more(value) } else { marks }))
-        if words == value && marks { all.push(("\"${value}\"", false, true)) }
+        if words == value && !value.contains("\"") && !value.ends_with("\\") { all.push(("\"${value}\"", false, marks)) }
     }
     if key == "label" {
         // One bar more than stand side by side in the words, so that none of them ends the block.
