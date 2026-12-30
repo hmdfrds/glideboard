@@ -56,3 +56,112 @@ test "what is gone does not stand on what came in its place" {
     let p = place(s, [(100.0, 44.0), (100.0, 44.0), (100.0, 44.0)], [])
     assert p.areas[1].x == 200.0 && p.areas[1].y == 0.0 && p.areas[2].x == 200.0 && p.areas[2].y == 74.0 && p.h == 118.0
 }
+
+/// Name, note or code, columns and what was there as another kind, each with its sign.
+priv fn change(old: str, new: str) -> str {
+    let n = union(old, new).nodes[0]
+    let before = match n.before {
+        .Nothing => ""
+        .Columns(all) => std.text.join(["${c.0}=${c.1}" for c in all], ",")
+        .Lines(all) => std.text.join(all, ",")
+        .Words(text) => text.clone()
+    }
+    let columns = std.text.join(["${sign(if k < n.column_marks.len() { n.column_marks[k] } else { .Same })}${n.columns[k].0}=${n.columns[k].1}" for k in 0..n.columns.len()], ",")
+    "${said(n.mark, n.was, n.label)}|${std.text.join(["${sign(r.1)}${r.0}" for r in n.rows], ",")}|$columns|$before"
+}
+
+priv const BOX: str = "a: Bed"
+priv const TABLE: str = "a: Bed { shape: sql_table; beans: 3 }"
+priv const NOTE: str = "a: |md\n  dig it\n|"
+priv const CODE: str = "a: |js\n  dig()\n|"
+
+test "a card that becomes one of another kind loses all it showed and gets all it shows" {
+    for (old, new, says) in [
+        (BOX, BOX, "Bed|||"), (TABLE, TABLE, "Bed||beans=3|"), (NOTE, NOTE, "|||"), (CODE, CODE, "|||"),
+        (BOX, TABLE, "Bed||+beans=3|"), (TABLE, BOX, "Bed|||beans=3"),
+        (BOX, NOTE, "|-Bed,+dig it||"), (NOTE, BOX, "()Bed|||dig it"),
+        (BOX, CODE, "|-Bed,+dig()||"), (CODE, BOX, "()Bed|||dig()"),
+        (TABLE, NOTE, "|-Bed,+dig it||beans=3"), (NOTE, TABLE, "()Bed||+beans=3|dig it"),
+        (TABLE, CODE, "|-Bed,+dig()||beans=3"), (CODE, TABLE, "()Bed||+beans=3|dig()"),
+        (NOTE, CODE, "|+dig()||dig it"), (CODE, NOTE, "|+dig it||dig()")
+    ] {
+        std.test.assert_eq_str("${old} to ${new}", change(old, new), says)
+        assert differs(old, new) == (old != new)
+    }
+}
+
+test "only what is seen is compared: another shape alone is no difference, hidden columns are gone" {
+    // The example of #90, both ways.
+    let (table, text) = ("harvest { shape: sql_table; beans: 3 }", "harvest { shape: text }")
+    std.test.assert_eq_str("goes", change(table, text), "harvest|||beans=3")
+    std.test.assert_eq_str("comes", change(text, table), "harvest||+beans=3|")
+    // The columns stay in what was read, but the note does not show them.
+    let hidden = "t { shape: sql_table; x: 1 }\nt.shape: text"
+    assert differs("t { shape: sql_table; x: 1 }", hidden) && differs(hidden, "t { shape: sql_table; x: 1 }")
+    assert !differs(hidden, "t { shape: sql_table; x: 2 }\nt.shape: text")
+    // Code shows no name, so a new one is not seen.
+    assert !differs(CODE, "${CODE}\na.label: Dig")
+    std.test.assert_eq_str("code with a name", change("${CODE}\na.label: Dig", BOX), "()Bed|||dig()")
+    std.test.assert_eq_str("note with a name", change("${NOTE}\na.label: Dig", BOX), "()Bed|||dig it")
+    // A note that says the very name of the other card: the same words are seen, so only the column is a difference.
+    let says_bed = "a: |md\n  Bed\n|"
+    for same in [BOX, "a: Bed { shape: sql_table }"] { assert !differs(same, says_bed) && !differs(says_bed, same) }
+    std.test.assert_eq_str("same words, column goes", change(TABLE, says_bed), "|||beans=3")
+    std.test.assert_eq_str("same words, column comes", change(says_bed, TABLE), "Bed||+beans=3|")
+    // Code has no name, so there the words are gone.
+    std.test.assert_eq_str("same words, code", change(says_bed, "${CODE}\na.label: Bed"), "Bed|+dig()||Bed")
+    // Nothing under its name on both sides.
+    assert !differs("t { shape: sql_table }", "t { shape: text }") && !differs("t { shape: sql_table }", "t") && !differs("t", "t { shape: text }")
+    // Another colour is no difference here (#85), and what is under the name is compared all the same.
+    std.test.assert_eq_str("colour", change("${NOTE}\na.style.fill: red", "${TABLE}\na.style.fill: blue"), "()Bed||+beans=3|dig it")
+    // The same in one scene only.
+    let late = both(read("t { shape: sql_table; x: 1 }\nscenarios: { late: { t } }"), read("t { shape: sql_table; x: 1 }\nscenarios: { late: { t.shape: text } }"))
+    assert !late.scenes[0].marked() && late.scenes[1].marked()
+    let back = both(read("t { shape: sql_table; x: 1 }\nscenarios: { late: { t.shape: text } }"), read("t { shape: sql_table; x: 1 }\nscenarios: { late: { t } }"))
+    assert !back.scenes[0].marked() && back.scenes[1].marked()
+    // Which field it is. The note still carries its hidden column, without a sign.
+    std.test.assert_eq_str("hides", change("t { shape: sql_table; x: 1 }", hidden), "t||x=1|x=1")
+    std.test.assert_eq_str("shows", change(hidden, "t { shape: sql_table; x: 1 }"), "t||+x=1|")
+    // The same under a shape that shows only a name.
+    let under = "t { shape: sql_table; x: 1 }\nt.shape: cylinder"
+    assert !differs(under, "t { shape: sql_table; x: 2 }\nt.shape: cylinder")
+    std.test.assert_eq_str("hides under a cylinder", change("t { shape: sql_table; x: 1 }", under), "t||x=1|x=1")
+    std.test.assert_eq_str("shows after a cylinder", change(under, "t { shape: sql_table; x: 1 }"), "t||+x=1|")
+    // Only another place.
+    assert !differs(TABLE, "${TABLE}\na.left: 5") && !differs(NOTE, "${NOTE}\na.top: 5")
+    // Blank lines are nothing that was seen.
+    std.test.assert_eq_str("blank", change("a: |md\n\n|", BOX), "()Bed|||")
+    std.test.assert_eq_str("blank code", change("a: |js\n\n|", BOX), "()Bed|||")
+}
+
+test "a box with others in it shows only its name, whatever its shape is" {
+    std.test.assert_eq_str("name", change("a: Bed { shape: code; c: Child }", "a: Cot { shape: code; c: Child }"), "(Bed)Cot|||")
+    assert !differs("a: Bed { c: Child }", "a: Bed { shape: code; c: Child }")
+    assert !differs("t { shape: sql_table; x: 1 }\nt.c: Child", "t { shape: sql_table; x: 2 }\nt.c: Child")
+    // What went is still drawn in it, so the old name stands in its title.
+    for (new, says) in [("a: Cot { shape: code }", "(Bed)Cot|||"), ("a: Cot { shape: text }", "(Bed)Cot|||"), (CODE, "(Bed)|+dig()||"), (NOTE, "(Bed)|+dig it||")] {
+        std.test.assert_eq_str(new, change("a: Bed { c: Child }", new), says)
+    }
+    // Others only in the new one: it has a title now, whatever its shape is.
+    for shape in ["code", "text"] { std.test.assert_eq_str(shape, change("a: Bed", "a: Cot { shape: ${shape}; c: Child }"), "(Bed)Cot|||") }
+    // The table was seen before it got others in it.
+    std.test.assert_eq_str("table", change("harvest { shape: sql_table; beans: 3 }", "harvest { seed: Seed }"), "harvest|||beans=3")
+}
+
+test "a picture that came shows its file as new, above what the card said before" {
+    let picture = "a: Bed { shape: image; icon: x/bed.png }"
+    std.test.assert_eq_str("card", change(BOX, picture), "()bed.png|||")
+    std.test.assert_eq_str("table", change(TABLE, picture), "()bed.png|||beans=3")
+    std.test.assert_eq_str("other file", change("a: Bed { shape: image; icon: x/old.png }", picture), "(old.png)bed.png|||")
+}
+
+test "a column is its name and what stands behind it, each on its own" {
+    std.test.assert_eq_str("moved word", change("t { shape: sql_table; zone east: red }", "t { shape: sql_table; zone: east red }"), "t||-zone east=red,+zone=east red|")
+    std.test.assert_eq_str("space", change("t { shape: sql_table; x: 1 }", "t { shape: sql_table; \"x \": 1 }"), "t||-x=1,+x =1|")
+    // The first one stays the first one, also between two that are equal.
+    std.test.assert_eq_str("again", change("t { shape: sql_table; x: 1; x: 1 }", "t { shape: sql_table; x: 1; y: 2; x: 1 }"), "t||x=1,+y=2,x=1|")
+    // One of the two moved. Which one is the choice of the line comparison, the signs are not.
+    let order = change("t { shape: sql_table; x: 1; y: 2 }", "t { shape: sql_table; y: 2; x: 1 }")
+    assert order == "t||-x=1,y=2,+x=1|" || order == "t||+y=2,x=1,-y=2|"
+    assert !differs("t { shape: sql_table; zone: east }", "t { shape: sql_table; zone: east; left: 5 }")
+}
