@@ -1,0 +1,93 @@
+/// One table holds every name of a file, and one lookup finds what a path means (#182).
+/// A path is tried as a whole here and in every scope around. Two answers are refused, so adding or deleting a name never gives an old
+/// path a new meaning. Tests: graph_groups_tests.blood.
+namespace glide
+
+@derive(Copy, Eq)
+priv enum NameKind { Value, Scene, Thing, Link }
+
+/// `opens` is the scope that a path enters after it.
+/// `item` is the number of a thing among the nodes of the graph.
+priv struct NameRow { name: str, kind: NameKind, span: Span, item: u64, opens: Option<u64> = .None }
+
+/// Scope 0 is the top of the file. `around` gives the scope outside each scope, `inside` the row of each name that a
+/// scope holds. A map, because files within all limits take 16 million steps with a search through one scope and 133 million with one through
+/// all rows: the crowded and the deep file of graph_limits_tests.blood. The costliest file known for the map takes 157 thousand lookups.
+priv struct Names { rows: Vec<NameRow> = [], around: Vec<Option<u64>> = [], inside: Vec<Map<str, u64>> = [] }
+
+/// The inner answer stands first in `Two`.
+priv enum Reading { One(u64), Two(u64, u64), Missing }
+
+priv fn new_names() -> Names {
+    let t = Names {}
+    t.around.push(.None)
+    t.inside.push(Map.new())
+    t
+}
+
+priv fn open_scope(mut t: Names, outer: u64) -> u64 {
+    t.around.push(.Some(outer))
+    t.inside.push(Map.new())
+    t.around.len() - 1
+}
+
+/// A scope holds each name once, whatever its kind.
+priv fn row_in(t: Names, scope: u64, name: str) -> Option<u64> {
+    t.inside[scope].get_cloned(name)
+}
+
+/// The reader declares in the order of the file, so the later one of two equal names is refused.
+priv fn declare(mut t: Names, scope: u64, name: str, span: Span, kind: NameKind, item: u64, mut errors: Vec<Diagnostic>) -> Option<u64> {
+    if row_in(t, scope, name) is .Some(ix) {
+        let first = t.rows[ix].span
+        report_beside(mut errors, span, "duplicate_name", "The name \"$name\" is already used on line ${first.line}.", [first])
+        return .None
+    }
+    let ix = t.rows.len()
+    t.rows.push(NameRow { name: name.clone(), kind, span, item })
+    t.inside[scope].insert(name.clone(), ix)
+    .Some(ix)
+}
+
+/// How many words of the path are found from exactly this scope, and the row of the last one found.
+priv fn follow_path(t: Names, scope: u64, path: Vec<str>) -> (u64, u64) {
+    let at = scope
+    let last = 0u64
+    for i in 0..path.len() {
+        let .Some(ix) = row_in(t, at, path[i]) else { return (i, last) }
+        last = ix
+        if i + 1 == path.len() { break }
+        let .Some(inner) = t.rows[ix].opens else { return (i + 1, last) }
+        at = inner
+    }
+    (path.len(), last)
+}
+
+priv fn look(t: Names, scope: u64, path: Vec<str>, wanted: NameKind) -> Reading {
+    let found: Option<u64> = .None
+    let at = scope
+    loop {
+        let (steps, ix) = follow_path(t, at, path)
+        if steps == path.len() && t.rows[ix].kind == wanted {
+            if found is .Some(inner) { return .Two(inner, ix) }
+            found = .Some(ix)
+        }
+        let .Some(outer) = t.around[at] else { break }
+        at = outer
+    }
+    if found is .Some(ix) { return .One(ix) }
+    .Missing
+}
+
+/// For the message after `Missing`: the most words found from one scope, and the row of the last of them.
+priv fn nearest_path(t: Names, scope: u64, path: Vec<str>) -> (u64, u64) {
+    let best = (0u64, 0u64)
+    let at = scope
+    loop {
+        let here = follow_path(t, at, path)
+        if here.0 > best.0 { best = here }
+        let .Some(outer) = t.around[at] else { break }
+        at = outer
+    }
+    best
+}

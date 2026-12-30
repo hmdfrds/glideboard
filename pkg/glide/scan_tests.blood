@@ -18,10 +18,10 @@ test "byte spans include the leading BOM and CRLF in their offsets" {
     assert s.lines[0].span == Span { end: 10 }
     assert s.lines[0].tokens.len() == 2
     assert s.lines[0].tokens[0].span == Span { start: 3, end: 8, column: 4 }
-    assert s.lines[1].tokens.len() == 0 && s.lines[1].comment_only
-    assert s.lines[2].tokens.len() == 0 && !s.lines[2].comment_only
+    assert s.lines[1].tokens.len() == 0
+    assert s.lines[2].tokens.len() == 0
     assert s.lines[2].span == Span { start: 19, end: 19, line: 3 }
-    assert s.lines[3].tokens.len() == 3 && !s.lines[3].comment_only
+    assert s.lines[3].tokens.len() == 3
     assert s.lines[3].tokens[1].text == "->"
     assert s.lines[3].tokens[2].span == Span { start: 27, end: 30, line: 4, column: 8 }
     for line in s.lines {
@@ -58,8 +58,13 @@ test "signs and fractional digits stay with the number but range dots do not" {
     for bad in ["1m", "1.5cm", "1e3", "2-3", "x+2", "say\"x\"", "\"x\"2"] {
         assert scan_error(bad, "separator")
     }
-    for bad in ["+", "-", "+ 2", "1.", "-.5", ".5", "1...2", ".", "[", ":", ";", "/", "*", "_x", "=>"] {
+    for bad in ["+", "-", "+ 2", "1.", "-.5", "[", ":", ";", "/", "*", "_x", "=>"] {
         assert scan(bad).errors.len() == 1
+    }
+    // A dot alone is a word of its own. The readers refuse it where a number belongs.
+    for (body, column) in [("x = .5", 5u64), ("x = input 1 in 1...2 step 1", 19)] {
+        let doc = read("glide 1\n$body")
+        assert doc.errors.len() == 1 && doc.errors[0].code == "syntax_number" && doc.errors[0].span.column == column
     }
 }
 
@@ -100,7 +105,7 @@ test "comments and captions preserve ordinary RTL text, combining marks and join
     let raw = "\"صوت 水 e\u{301} 👩‍🎨\""
     let s = scan("\u{feff}# $raw\r\nsay $raw # $raw")
     if s.errors.len() != 0 || s.lines.len() != 2 { assert false; return }
-    assert s.lines[0].comment_only
+    assert s.lines[0].tokens.len() == 0
     assert s.lines[1].tokens.len() == 2 && s.lines[1].tokens[1].text == raw
 }
 

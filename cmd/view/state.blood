@@ -49,7 +49,7 @@ priv fn dark(s: State) -> bool { glide.dark_theme(s.theme, s.hint) ?? false }
 /// Keep the worst case within the native frame budget even in a comparison.
 /// SVG and the text reading remain available outside the desktop limits.
 priv fn within_limits(pic: glide.Picture) -> bool {
-    if !pic.ok() || pic.panels.len() > 16 || pic.bindings.len() > 32 { return false }
+    if !pic.ok() || pic.panels.len() > 16 || pic.bindings.len() > 32 || glide.undrawn(pic) is .Some(_) { return false }
     let count = 0u64
     let words = 0u64
     let edges = 0u64

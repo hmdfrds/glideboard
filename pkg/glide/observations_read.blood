@@ -9,7 +9,7 @@ pub fn observe_bytes(bytes: [u8], selection: RowPick) -> Observations {
 }
 
 pub fn observe(source: str, selection: RowPick) -> Observations {
-    let input = scan_fields(source)
+    let input = scan(source)
     if input.errors.len() > 0 { return Observations { errors: input.errors } }
     let errors: Vec<Diagnostic> = []
     let .Some(spec) = read_observations(input.lines, mut errors) else {
@@ -71,7 +71,7 @@ priv fn experiment_header(bytes: [u8], feature: str) -> bool {
     let head = try { std.text.from_utf8_slice(bytes[0..end])? } catch {
         std.Malformed { .. } => return false
     }
-    let input = scan_fields(head)
+    let input = scan(head)
     input.errors.len() == 0 && experiment_start(input.lines, feature)
 }
 

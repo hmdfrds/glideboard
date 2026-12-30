@@ -89,6 +89,16 @@ priv fn evaluate_checked(doc: Document, selection: Selection) -> Picture {
     image
 }
 
+/// True only if this source, in the scene and with the preview of this picture, gives exactly this picture. Equal byte ranges are not enough:
+/// "2 cm" and "2 m " have the same number at the same place.
+pub fn Picture.matches_source(image: Picture, source: str) -> bool {
+    if !image.ok() { return false }
+    let preview: Option<Setting> = .None
+    for b in image.bindings { if b.temporary { preview = .Some(Setting { name: b.name.clone(), value: b.value }) } }
+    let fresh = evaluate_checked(read(source), Selection { scene: image.scene.clone(), preview })
+    fresh.ok() && fresh.bindings == image.bindings && fresh.panels == image.panels
+}
+
 priv fn resolve_values(doc: Document, selection: Selection, mut image: Picture) {
     for f in doc.facts {
         image.bindings.push(Binding {
@@ -137,29 +147,47 @@ priv fn dependency(image: Picture, name: str, mut uses: Vec<str>) -> Option<u64>
     .Some(i)
 }
 
+/// The words with every value in place, and which values they read.
+priv fn expand_words(runs: Vec<Run>, image: Picture, mut remaining: u64, mut errors: Vec<Diagnostic>) -> Option<(str, Vec<str>)> {
+    let text = ""
+    let uses: Vec<str> = []
+    for run in runs {
+        let part = if run.fact == "" {
+            run.text.clone()
+        } else {
+            let .Some(i) = dependency(image, run.fact, mut uses) else {
+                report(mut errors, run.span, "unknown_fact", "These words refer to a missing value.")
+                return .None
+            }
+            reading(image.bindings[i])
+        }
+        if part.len > remaining || part.len > MAX_READING - text.len {
+            report(mut errors, run.span, "limit_reading", "Expanded words allow 4096 bytes in one place and 256 KiB in total.")
+            return .None
+        }
+        remaining -= part.len
+        text.push(part)
+    }
+    .Some((text, uses))
+}
+
+/// The words of a thing or a link of this picture, and which values they read.
+pub fn Picture.words(image: Picture, runs: Vec<Run>) -> Option<(str, Vec<str>)> {
+    let remaining = MAX_READING
+    let errors: Vec<Diagnostic> = []
+    expand_words(runs, image, mut remaining, mut errors)
+}
+
 priv fn evaluate_block(block: Block, image: Picture, mut remaining: u64, mut errors: Vec<Diagnostic>) -> Option<Output> {
     match block.content {
-        .Chain(graph) => .Some(Output.Chain(graph.clone()))
+        .Chain(graph) => {
+            // The graph keeps its words in pieces. Here only their length is checked, `Picture.words` gives the text.
+            for node in graph.nodes { let _ = expand_words(node.words, image, mut remaining, mut errors) ?? return .None }
+            for edge in graph.edges { let _ = expand_words(edge.words, image, mut remaining, mut errors) ?? return .None }
+            .Some(Output.Chain(graph.clone()))
+        }
         .Caption(runs) => {
-            let text = ""
-            let uses: Vec<str> = []
-            for run in runs {
-                let part = if run.fact == "" {
-                    run.text.clone()
-                } else {
-                    let .Some(i) = dependency(image, run.fact, mut uses) else {
-                        report(mut errors, run.span, "unknown_fact", "The caption refers to a missing value.")
-                        return .None
-                    }
-                    reading(image.bindings[i])
-                }
-                if part.len > remaining || part.len > MAX_READING - text.len {
-                    report(mut errors, run.span, "limit_reading", "Expanded captions allow 4096 bytes each and 256 KiB in total.")
-                    return .None
-                }
-                remaining -= part.len
-                text.push(part)
-            }
+            let (text, uses) = expand_words(runs, image, mut remaining, mut errors) ?? return .None
             .Some(Output.Caption { text, uses })
         }
         .Drawing(frame) => {

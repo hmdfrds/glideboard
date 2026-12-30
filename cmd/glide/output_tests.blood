@@ -62,8 +62,8 @@ test "inspection separates preview values, exact tokens and owners and describes
     assert west.get_view("grid") is .None
     let panels = result.get("panels")?
     let chain = panels.at(0)?
-    assert chain.get("nodes")?.at(0)?.get("name")?.as_str() == .Some("seed")
-    assert chain.get("edges")?.at(1)?.get("to")?.as_str() == .Some("tree")
+    assert chain.get("nodes")?.at(0)?.get("path")?.at(0)?.as_str() == .Some("seed")
+    assert chain.get("edges")?.at(1)?.get("to")?.at(0)?.as_str() == .Some("tree")
     let edge = chain.get("edges")?.at(1)?
     assert edge.get("from_span")?.get("column")?.as_u64() == .Some(9)
     assert edge.get("arrow_span")?.get("column")?.as_u64() == .Some(15)
@@ -145,6 +145,34 @@ test "an inherited input can be previewed while base edits reach only inheriting
     let denied = std.json.Value.parse(proposal(edit, glide.propose(doc, edit)))?
     assert denied.get("diagnostics")?.at(0)?.get("code")?.as_str() == .Some("edit_owner")
     assert denied.get_view("read_by") is .None
+}
+
+test "both readings refuse a picture with any changed value, words, mark or scene" {
+    let doc = output_example()
+    let preview = glide.Setting { name: "east", value: 4000 }
+    let pic = glide.evaluate(doc, glide.Selection { scene: "later", preview: .Some(preview) })
+    if !pic.ok() || pic.bindings.len() != 2 || pic.panels.len() != 3 { assert false; return }
+    assert graph_reports(doc.source, pic, true)
+    for fault in 0..12u64 {
+        let bad = pic.clone()
+        if fault == 0 { bad.bindings[1].name = "best" }
+        if fault == 1 { bad.bindings[1].owner = "later" }
+        if fault == 2 { bad.bindings[1].original.unit = "cm" }
+        if fault == 3 { bad.bindings[1].original.value = 2000 }
+        if fault == 4 { bad.bindings[1].value = 2000 }
+        if fault == 5 { bad.bindings[1].temporary = true }
+        if fault == 6 { bad.bindings[0].grid = .None }
+        if fault == 7 { bad.bindings[0].temporary = false }
+        if fault == 8 { bad.scene = "base" }
+        if fault == 9 { bad.panels[2].output = .Caption { text: "4 m", uses: ["east", "west"] } }
+        if fault >= 10 {
+            let .Drawing(canvas) = bad.panels[1].output.clone() else { assert false; return }
+            if fault == 10 { canvas.elements[0].uses = [] }
+            if fault == 11 { canvas.width += 1.0 }
+            bad.panels[1].output = .Drawing(canvas)
+        }
+        assert graph_reports(doc.source, bad, false)
+    }
 }
 
 test "inspection discards partial output for an invalid byte range or a dangling edge" {

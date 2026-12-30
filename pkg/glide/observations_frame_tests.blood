@@ -17,7 +17,7 @@ test "an observation frame preserves field spans and advances past exactly its c
     source.push("  each = circle (3.5,2) radius 1 fill moss\r\n}")
     let end = source.len
     source.push("\r\nsay \"{now.level}\"")
-    let input = scan_fields(source)
+    let input = scan(source)
     assert input.errors.len() == 0
     let row = 1u64
     let left = 5u64
@@ -32,7 +32,8 @@ test "an observation frame preserves field spans and advances past exactly its c
     let .Rect { a, .. } = parsed.frame.marks[1].shape else { assert false; return }
     assert a.y.scale == "surface" && a.y.fact == "now.level"
     assert source[a.y.span.start..a.y.span.end] == "surface(now.level)"
-    assert scan("water = rect (170,surface(now.level)) (561,326) fill teal").errors.len() > 0
+    let plain = read("glide 1\nframe 720 356 {\n surface = scale 0..5 m to 316..146\n water = rect (170,surface(now.level)) (561,326) fill teal\n}")
+    assert plain.errors.len() == 1 && plain.errors[0].code == "unknown_fact" && plain.errors[0].span.line == 4
 }
 
 test "a plot retains one template and charges one occurrence for each row" {
@@ -40,7 +41,7 @@ test "a plot retains one template and charges one occurrence for each row" {
     source.push(" each r in lock { # dots\n\n # blank\n  ")
     source.push(PLOT_DOT)
     source.push(" # selected\n\n }\n # done\n}")
-    let input = scan_fields(source)
+    let input = scan(source)
     assert input.errors.len() == 0
     let row = 0u64
     let left = 5u64
@@ -62,7 +63,7 @@ test "a plot retains one template and charges one occurrence for each row" {
 }
 
 priv fn reject_row_frame(body: str) {
-    let input = scan_fields("frame 310 220 {\n".concat(body))
+    let input = scan("frame 310 220 {\n".concat(body))
     assert input.errors.len() == 0
     let row = 0u64
     let left = MAX_ITEMS

@@ -1,5 +1,6 @@
-/// Resolve names only after parsing the complete, item-limited document.
-/// References may precede their declarations. Never infer an owner from its value.
+/// Check references to values only after parsing the complete, item-limited
+/// document. They may precede their declarations. Never infer an owner from its
+/// value. The parser has already refused a second use of a name (names.blood).
 namespace glide
 
 priv fn validate(doc: Document) -> Vec<Diagnostic> {
@@ -7,9 +8,6 @@ priv fn validate(doc: Document) -> Vec<Diagnostic> {
     for i in 0..doc.facts.len() {
         if errors.len() >= MAX_ERRORS { return errors }
         let f = doc.facts[i]
-        if doc.find(f.name) != .Some(i) {
-            report(mut errors, f.span, "duplicate_name", "A value named \"${f.name}\" already exists.")
-        }
         check_unit(f.initial.unit, f.initial.span, mut errors)
         if f.grid is .Some(grid) { check_input(f, grid, mut errors) }
     }
@@ -18,8 +16,6 @@ priv fn validate(doc: Document) -> Vec<Diagnostic> {
         let s = doc.scenes[i]
         if s.name == "base" {
             report(mut errors, s.span, "reserved_scene", "Choose a scene name other than \"base\".")
-        } else if doc.scene(s.name) != .Some(i) || doc.find(s.name) is .Some(_) {
-            report(mut errors, s.span, "duplicate_name", "A value or scene named \"${s.name}\" already exists.")
         }
         check_unit(s.amount.unit, s.amount.span, mut errors)
         let .Some(ix) = doc.find(s.target) else {
@@ -37,25 +33,24 @@ priv fn validate(doc: Document) -> Vec<Diagnostic> {
         if errors.len() >= MAX_ERRORS { break }
         match block.content {
             .Drawing(frame) => check_frame(doc, frame, block.span, mut errors)
-            .Caption(runs) => {
-                for run in runs {
-                    if errors.len() >= MAX_ERRORS { break }
-                    if run.fact != "" && doc.find(run.fact) is .None {
-                        report(mut errors, run.span, "unknown_fact", "No value named \"${run.fact}\" for this caption.")
-                    }
-                }
-            }
+            .Caption(runs) => check_words(doc, runs, mut errors)
             .Chain(graph) => {
-                for node in graph.nodes {
-                    if errors.len() >= MAX_ERRORS { break }
-                    if doc.find(node.name) is .Some(_) || doc.scene(node.name) is .Some(_) {
-                        report(mut errors, node.span, "node_collision", "A value or scene already uses the node name \"${node.name}\".")
-                    }
-                }
+                for node in graph.nodes { check_words(doc, node.words, mut errors) }
+                for edge in graph.edges { check_words(doc, edge.words, mut errors) }
             }
         }
     }
     errors
+}
+
+/// The words of a caption, a thing or a link.
+priv fn check_words(doc: Document, runs: Vec<Run>, mut errors: Vec<Diagnostic>) {
+    for run in runs {
+        if errors.len() >= MAX_ERRORS { return }
+        if run.fact != "" && doc.find(run.fact) is .None {
+            report(mut errors, run.span, "unknown_fact", "No value named \"${run.fact}\" for these words.")
+        }
+    }
 }
 
 fn known_unit(unit: str) -> bool { unit == "m" || unit == "cm" || unit == "min" }
@@ -95,8 +90,9 @@ priv fn check_frame(doc: Document, frame: Frame, span: Span, mut errors: Vec<Dia
     for i in 0..frame.marks.len() {
         if errors.len() >= MAX_ERRORS { return }
         let m = frame.marks[i]
-        if frame.find(m.name) != .Some(i) {
-            report(mut errors, m.span, "duplicate_mark", "This frame already uses the name \"${m.name}\".")
+        if frame.find(m.name) is .Some(at) && at != i {
+            let first = frame.marks[at].span
+            report_beside(mut errors, m.span, "duplicate_mark", "This frame already uses the name \"${m.name}\" on line ${first.line}.", [first])
         }
         match m.shape {
             .Scale(s) => {

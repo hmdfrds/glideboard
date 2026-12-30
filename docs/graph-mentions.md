@@ -32,13 +32,13 @@ These half-open UTF-8 byte ranges assume the example’s LF line endings. The [C
 
 ## Keep the spelling with the link
 
-The [reader](../pkg/glide/parse.blood) already sees every name and arrow. It now records both roles as it reads each line. Library callers that used an index pair in `Graph.edges` use `edge.from.node` and `edge.to.node` for layout. For source locations use `edge.from.span`, `edge.arrow_span` and `edge.to.span`. The first mention still lives on the node.
+The [reader](../pkg/glide/graph_read.blood) sees every name and arrow. It records both roles as it reads each line. Library callers that used an index pair in `Graph.edges` use `edge.from.node` and `edge.to.node` for layout. For source locations use `edge.from.span`, `edge.arrow_span` and `edge.to.span`. The first mention still lives on the node.
 
 Endpoint pairs alone cannot tell the two `a -> b` links in `a -> b -> a -> b` apart. A separate table of ranges could drift when links move. A single typed edge keeps the three ranges together. Layout still compares the two node indices, so repeated links get distinct rows even when their positions in the source differ. The renderer keeps the same visible names and spoken directions.
 
-[Inspection](../cmd/glide/output.blood) reads the source once more before producing text or JSON. It checks panel order, kinds and bounds, then each graph’s ordered nodes and edges against that reading. Checking spelling alone would accept an arrow from a comment. Checking offsets alone would miss a blank line moving a link into another panel.
+[Inspection](../cmd/glide/output.blood) reads the source once more before producing text or JSON. It evaluates that reading with the scene and the preview of the picture and compares every value and every panel as a whole. Checking spelling alone would accept an arrow from a comment. Checking offsets alone would miss a changed name, group or label.
 
-Two authored captions could spell the graph header and its entire link report, with the suggested bytes pointing into a comment. The human reading labels each caption with its panel number. The CLI and SVG writer both use `valid_reading_line` to reject a cached line break or direction control. JSON keeps the authored words in the caption’s `text` field.
+Two authored captions could spell the graph header and its entire link report, with the suggested bytes pointing into a comment. The human reading labels each caption with its panel number. The CLI refuses a cached caption that differs from the source in any way. The SVG writer uses `valid_reading_line` to reject a line break or direction control. JSON keeps the authored words in the caption’s `text` field.
 
 ## Where a host has to take care
 
@@ -50,4 +50,4 @@ Two authored captions could spell the graph header and its entire link report, w
 
 The [limit case](../tools/graph_limit.py) fits one panel, one node and 1,022 self-links in 262,144 bytes and 4,096 lines. Each stored edge adds three spans of four 64-bit numbers each. The checker logs the actual response length including LF and the compact size with the three ranges removed. The input limit does not bound the response. Changing the final letter introduces a second node and must fail at line 4,096, byte column 69 with empty stdout.
 
-Run the [same CLI checks on Windows and Linux](verification.md#compare-the-linux-and-windows-cli). Compare the reported lengths, hashes and refusal. [Occurrence checks](../tools/graph_occurrences.py) also exchange identical tokens, move a panel boundary and compare Light and Dark exports across line endings. Revisit the storage choice if measured client costs warrant a smaller representation that passes the same checks.
+Run the [same CLI checks on Windows and Linux](verification.md#compare-the-linux-and-windows-cli). Compare the reported lengths, hashes and refusal. [Occurrence checks](../tools/graph_occurrences.py) also exchange identical tokens, move a blank line between them and compare Light and Dark exports across line endings. Revisit the storage choice if measured client costs warrant a smaller representation that passes the same checks.

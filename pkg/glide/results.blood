@@ -5,6 +5,7 @@ namespace glide
 @derive(Eq)
 pub struct Setting { name: str, value: i64 }
 pub struct Selection { scene: str = "base", preview: Option<Setting> = .None }
+@derive(Eq)
 pub struct Binding {
     name: str, owner: str, original: Quantity, value: i64, temporary: bool = false
     grid: Option<Grid> = .None
@@ -26,13 +27,17 @@ pub enum Geometry {
     Circle { centre: Position, radius: f64, fill: str }
     Handle { fact: str, scale: str, point: Position, low_y: f64, high_y: f64 }
 }
+@derive(Eq)
 pub struct Element { name: str, span: Span, geometry: Geometry, uses: Vec<str> = [] }
+@derive(Eq)
 pub struct Canvas { width: f64, height: f64, elements: Vec<Element> = [] }
+@derive(Eq)
 pub enum Output {
     Drawing(Canvas)
     Caption { text: str, uses: Vec<str> }
     Chain(Graph)
 }
+@derive(Eq)
 pub struct Panel { span: Span, output: Output }
 pub struct Picture {
     scene: str, bindings: Vec<Binding> = [], panels: Vec<Panel> = []

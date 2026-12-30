@@ -1,0 +1,268 @@
+/// Read the one graph of a file: things, groups and links (#182). The arrows are bound after the last line, when every name is known.
+/// Without a declared thing a link makes its things, as it always did. The first declared thing closes the graph: then an unknown name is an
+/// error, wherever that thing stands. Tests: graph_groups_tests.blood, graph_limits_tests.blood.
+namespace glide
+
+pub const MAX_DEPTH: u64 = 12
+
+/// The words of a path between its dots, and where each stands.
+priv struct ThingPath { names: Vec<str>, spans: Vec<Span>, span: Span }
+
+/// `joined`: it starts at the thing where the link before it ends, as in a -> b -> c.
+priv struct LinkLine {
+    scope: u64, group: Option<u64>, name: str, name_span: Span, joined: bool
+    from: ThingPath, arrow_span: Span, to: ThingPath, words: Vec<Run>
+}
+/// `quiet`: the lines of a refused frame or scene. They hold no things, so nothing in them is read.
+priv struct OpenGroup { scope: u64, node: Option<u64>, brace: Span, quiet: bool = false }
+
+/// `block` is where the graph stands among the panels. `mentioned` are the names that a link makes, each paid for once.
+priv struct GraphDraft {
+    closed: bool, late: bool = false, block: Option<u64> = .None, span: Span = Span {}
+    nodes: Vec<Node> = [], links: Vec<LinkLine> = [], open: Vec<OpenGroup> = [], mentioned: Vec<str> = []
+}
+
+/// The thing whose group the next line lies in.
+priv fn group_here(g: GraphDraft) -> Option<u64> { if g.open.len() > 0 { g.open[g.open.len() - 1].node } else { .None } }
+
+priv fn quiet_here(g: GraphDraft) -> bool { g.open.len() > 0 && g.open[g.open.len() - 1].quiet }
+
+priv fn new_graph(lines: Vec<SourceLine>) -> GraphDraft { GraphDraft { closed: lines.any(|l| thing_line(l.tokens)) } }
+
+/// name = "words"
+priv fn thing_line(tokens: Vec<Token>) -> bool {
+    tokens.len() > 2 && tokens[0].kind == Kind.Name && tokens[1].text == "=" && tokens[2].kind == Kind.Quoted
+}
+
+priv fn begins_link(tokens: Vec<Token>, at: u64) -> bool {
+    at + 1 < tokens.len() && tokens[at].kind == Kind.Name && (tokens[at + 1].text == "->" || tokens[at + 1].text == ".")
+}
+
+/// Every other form is a statement of its own or refused, so a word before `=`, `->` or `.` is always a name, also a keyword.
+priv fn graph_line(tokens: Vec<Token>) -> bool {
+    begins_link(tokens, 0) || thing_line(tokens) ||
+        (tokens.len() > 2 && tokens[0].kind == Kind.Name && tokens[1].text == "=" && begins_link(tokens, 2))
+}
+
+/// One line of the graph, or any line in an open group. The caller stops when the item limit is reached.
+priv fn read_graph_line(line: SourceLine, mut g: GraphDraft, mut names: Names, mut left: u64, mut doc: Document) {
+    let tokens = line.tokens
+    if quiet_here(g) {
+        if tokens[0].text == "}" { let _ = g.open.try_pop() } else { skip_group(tokens, 0, mut g, mut names) }
+        return
+    }
+    if g.block is .Some(at) {
+        // One graph for each file. Reported once, and the rest is still read.
+        if doc.blocks.len() > at + 1 && !g.late {
+            g.late = true
+            let end = doc.blocks[at + 1].span
+            report_beside(mut doc.errors, tokens[0].span, "graph_order", "Keep the graph together. The frame or caption on line ${end.line} already ended it.", [end])
+        }
+    } else {
+        if !charge(mut left, 1, line.span, mut doc.errors) { return }
+        g.block = .Some(doc.blocks.len())
+        g.span = line.span
+        doc.blocks.push(Block { span: line.span, content: .Chain(Graph {}) })
+    }
+    g.span.end = line.span.end
+    let scope = if g.open.len() > 0 { g.open[g.open.len() - 1].scope } else { 0u64 }
+    if tokens[0].text == "}" {
+        let _ = finished(tokens, 1, mut doc.errors)
+        let _ = g.open.try_pop()
+    } else if thing_line(tokens) {
+        read_thing(tokens, scope, mut g, mut names, mut left, mut doc.errors)
+    } else if graph_line(tokens) {
+        read_link(tokens, scope, mut g, mut names, mut left, mut doc.errors)
+        // No right link ends with a brace.
+        skip_group(tokens, scope, mut g, mut names)
+    } else {
+        let at = if tokens.len() > 1 && tokens[1].text == "=" { 2u64 } else { 0u64 }
+        report(mut doc.errors, cursor_span(tokens, at), "syntax_group", "A group holds things, links and groups. Put values, scenes, frames and captions outside it.")
+        skip_group(tokens, scope, mut g, mut names)
+    }
+}
+
+priv fn ends_open(tokens: Vec<Token>) -> bool { tokens.len() > 0 && tokens[tokens.len() - 1].text == "{" }
+
+/// A brace behind a number, as in rate = 2 {, is a slip and opens nothing.
+priv fn opens_group(tokens: Vec<Token>) -> bool {
+    if !ends_open(tokens) { return false }
+    if tokens.len() < 3 || tokens[1].text != "=" { return true }
+    let value = if tokens[2].text == "input" { 3u64 } else { 2u64 }
+    tokens[value].kind != Kind.Number
+}
+
+priv fn opens_frame(tokens: Vec<Token>) -> bool {
+    (tokens[0].text == "frame" || tokens[0].text == "scene") && tokens[1].text != "=" && !graph_line(tokens)
+}
+
+/// After a refused line that opens a group, such as dock = Dock { without quotes. Its lines and its closing brace belong to it: read outside,
+/// they would add errors about names that are right.
+priv fn skip_group(tokens: Vec<Token>, scope: u64, mut g: GraphDraft, mut names: Names) {
+    if !opens_group(tokens) { return }
+    let quiet = quiet_here(g) || opens_frame(tokens)
+    let inner = if quiet { scope } else { open_scope(mut names, scope) }
+    g.open.push(OpenGroup { scope: inner, node: .None, brace: tokens[tokens.len() - 1].span, quiet })
+}
+
+/// Words cost one item for each piece, as a caption does. That pays for the thing or the link that they stand on.
+priv fn read_words(token: Token, mut left: u64, mut errors: Vec<Diagnostic>) -> Vec<Run> {
+    let before = errors.len()
+    let runs = parse_caption(token, mut left, mut errors)
+    if errors.len() == before && !runs.any(|r| r.fact != "" || nonblank_text(r.text)) {
+        report(mut errors, token.span, "blank_words", "Write words or a value between the quotes.")
+    }
+    runs
+}
+
+priv fn read_thing(tokens: Vec<Token>, scope: u64, mut g: GraphDraft, mut names: Names, mut left: u64, mut errors: Vec<Diagnostic>) {
+    let ix = g.nodes.len()
+    let name = tokens[0].text
+    let span = tokens[0].span
+    let row = declare(mut names, scope, name, span, .Thing, ix, mut errors)
+    let words = read_words(tokens[2], mut left, mut errors)
+    // The last word opens the group, also after a word that does not belong there: the lines below are still its lines.
+    let opens = ends_open(tokens)
+    let _ = finished(tokens, if tokens.len() > 3 && tokens[3].text == "{" { 4u64 } else { 3u64 }, mut errors)
+    let group = group_here(g)
+    let brace: Option<Span> = if opens { .Some(tokens[tokens.len() - 1].span) } else { .None }
+    g.nodes.push(Node { name: name.clone(), span, group, words, declared: true, brace })
+    if !opens { return }
+    if g.open.len() >= MAX_DEPTH { report(mut errors, span, "limit_depth", "Groups can lie in each other at most $MAX_DEPTH deep.") }
+    let inner = open_scope(mut names, scope)
+    if row is .Some(r) { names.rows[r].opens = .Some(inner) }
+    g.open.push(OpenGroup { scope: inner, node: .Some(ix), brace: tokens[tokens.len() - 1].span })
+}
+
+priv fn take_path(tokens: Vec<Token>, mut at: u64, mut errors: Vec<Diagnostic>) -> Option<ThingPath> {
+    let first = take_name(tokens, mut at, mut errors) ?? return .None
+    let path = ThingPath { names: [first.text.clone()], spans: [first.span], span: first.span }
+    while at < tokens.len() && tokens[at].text == "." {
+        at += 1
+        let next = take_name(tokens, mut at, mut errors) ?? return .None
+        path.span.end = next.span.end
+        path.names.push(next.text.clone())
+        path.spans.push(next.span)
+    }
+    .Some(path)
+}
+
+/// A link pays for a thing that it may make when it names it for the first time. A declared thing has paid on its own line.
+priv fn mention(path: ThingPath, mut g: GraphDraft, mut left: u64, mut errors: Vec<Diagnostic>) -> bool {
+    if g.closed || path.names.len() > 1 || g.mentioned.any(|n| n == path.names[0]) { return true }
+    if !charge(mut left, 1, path.span, mut errors) { return false }
+    g.mentioned.push(path.names[0].clone())
+    true
+}
+
+/// a -> b -> c, or one arrow with a name before it, words behind it or both.
+priv fn read_link(tokens: Vec<Token>, scope: u64, mut g: GraphDraft, mut names: Names, mut left: u64, mut errors: Vec<Diagnostic>) {
+    let name = ""
+    let name_span = Span {}
+    let at = 0u64
+    if tokens[1].text == "=" {
+        name = tokens[0].text.clone()
+        name_span = tokens[0].span
+        let _ = declare(mut names, scope, name, name_span, .Link, 0, mut errors)
+        at = 2
+    }
+    let from = take_path(tokens, mut at, mut errors) ?? return
+    if !mention(from, mut g, mut left, mut errors) { return }
+    let joined = false
+    loop {
+        let arrow_span = cursor_span(tokens, at)
+        if joined && name != "" && at < tokens.len() && tokens[at].text == "->" {
+            report(mut errors, arrow_span, "one_arrow", "A link with a name has one arrow. Write each arrow on a line of its own.")
+            return
+        }
+        if !expect_token(tokens, mut at, "->", mut errors) { return }
+        let to = take_path(tokens, mut at, mut errors) ?? return
+        if !mention(to, mut g, mut left, mut errors) { return }
+        let words: Vec<Run> = []
+        if at < tokens.len() && tokens[at].kind == Kind.Quoted {
+            if joined {
+                report(mut errors, tokens[at].span, "one_arrow", "Words belong to one arrow. Write each arrow on a line of its own.")
+                return
+            }
+            words = read_words(tokens[at], mut left, mut errors)
+            at += 1
+            if !finished(tokens, at, mut errors) { return }
+        } else if !charge(mut left, 1, to.span, mut errors) { return }
+        g.links.push(LinkLine { scope, group: group_here(g), name: name.clone(), name_span, joined, from, arrow_span, to: to.clone(), words })
+        if at == tokens.len() { return }
+        from = to
+        joined = true
+    }
+}
+
+/// After the last line: every group must be closed, then each end of an arrow finds its thing.
+priv fn close_graph(g: GraphDraft, mut names: Names, mut doc: Document) {
+    for group in g.open {
+        // The line that opened a quiet one has its error already.
+        if !group.quiet { report(mut doc.errors, group.brace, "syntax_group", "Close this group with a '}' on its own line.") }
+    }
+    let .Some(at) = g.block else { return }
+    if !doc.ok() { return }
+    let graph = Graph { nodes: g.nodes.clone() }
+    let before: Option<u64> = .None
+    for link in g.links {
+        if doc.errors.len() >= MAX_ERRORS { return }
+        let from = if link.joined { before } else { link_end(link.scope, link.from, g.closed, mut names, mut graph, mut doc.errors) }
+        let to = link_end(link.scope, link.to, g.closed, mut names, mut graph, mut doc.errors)
+        before = to
+        let .Some(a) = from else { continue }
+        let .Some(b) = to else { continue }
+        graph.edges.push(GraphEdge {
+            group: link.group, name: link.name.clone(), name_span: link.name_span, words: link.words.clone(), arrow_span: link.arrow_span,
+            from: GraphMention { node: a, span: link.from.span }, to: GraphMention { node: b, span: link.to.span }
+        })
+    }
+    doc.blocks[at] = Block { span: g.span, content: .Chain(graph) }
+}
+
+priv fn kind_name(kind: NameKind) -> str { match kind { .Value => "value", .Scene => "scene", .Thing => "thing", .Link => "link" } }
+
+priv fn thing_name(graph: Graph, node: u64) -> str { std.text.join(graph.path(node) ?? [], ".") }
+
+/// The number of the thing that this path means here.
+priv fn link_end(scope: u64, path: ThingPath, closed: bool, mut names: Names, mut graph: Graph, mut errors: Vec<Diagnostic>) -> Option<u64> {
+    let written = std.text.join(path.names, ".")
+    match look(names, scope, path.names, .Thing) {
+        .One(r) => return .Some(names.rows[r].item)
+        .Two(inner, outer) => {
+            let a = names.rows[inner]
+            let b = names.rows[outer]
+            report_beside(mut errors, path.span, "two_meanings",
+                "\"$written\" can mean ${thing_name(graph, a.item)} on line ${a.span.line} or ${thing_name(graph, b.item)} on line ${b.span.line}. Give one of them another name.",
+                [a.span, b.span])
+            return .None
+        }
+        .Missing => {}
+    }
+    let (steps, last) = nearest_path(names, scope, path.names)
+    if steps == path.names.len() {
+        let row = names.rows[last]
+        report_beside(mut errors, path.span, "expected_thing", "\"$written\" is a ${kind_name(row.kind)} on line ${row.span.line}. An arrow joins two things.", [row.span])
+        return .None
+    }
+    if !closed && path.names.len() == 1 {
+        let ix = graph.nodes.len()
+        graph.nodes.push(Node { name: path.names[0].clone(), span: path.span })
+        let _ = declare(mut names, 0, path.names[0], path.span, .Thing, ix, mut errors)
+        return .Some(ix)
+    }
+    unknown_thing(path, steps, names, graph, mut errors)
+    .None
+}
+
+/// Point at the first word that is not there, and name a thing elsewhere that has this name.
+priv fn unknown_thing(path: ThingPath, steps: u64, names: Names, graph: Graph, mut errors: Vec<Diagnostic>) {
+    let word = path.names[steps]
+    let message = if steps == 0 { "No thing named \"$word\" can be reached from here." } else { "\"${path.names[steps - 1]}\" holds no thing named \"$word\"." }
+    if names.rows.find_index(|r| r.kind == NameKind.Thing && r.name == word) is .Some(other) {
+        let row = names.rows[other]
+        report_beside(mut errors, path.spans[steps], "unknown_thing", "$message There is ${thing_name(graph, row.item)} on line ${row.span.line}.", [row.span])
+        return
+    }
+    report(mut errors, path.spans[steps], "unknown_thing", "$message Declare it on a line of its own, as in $word = \"Words\".")
+}

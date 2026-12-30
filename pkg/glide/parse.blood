@@ -1,5 +1,6 @@
 /// The scanner supplies one token list per physical line. Only a frame or a
-/// group of arrow chains can carry the parser into the next line.
+/// group of the graph can carry the parser into the next line. graph_read.blood
+/// reads the lines of the graph.
 namespace glide
 
 /// Point missing words at the end of the last token, before any comment.
@@ -115,16 +116,19 @@ priv fn charge(mut left: u64, count: u64, span: Span, mut errors: Vec<Diagnostic
     true
 }
 
-priv fn parse_drawing(lines: Vec<SourceLine>, mut row: u64, mut left: u64, mut errors: Vec<Diagnostic>) -> Option<Block> {
-    if row >= lines.len() { return .None }
-    let tokens = lines[row].tokens
-    let span = lines[row].span
-    row += 1
+/// frame WIDTH HEIGHT {
+priv fn parse_frame(tokens: Vec<Token>, mut errors: Vec<Diagnostic>) -> Option<Frame> {
     let at = 1u64
     let width = take_number(tokens, mut at, mut errors) ?? return .None
     let height = take_number(tokens, mut at, mut errors) ?? return .None
     if !expect_token(tokens, mut at, "{", mut errors) || !finished(tokens, at, mut errors) { return .None }
-    let frame = Frame { width, height }
+    .Some(Frame { width, height })
+}
+
+/// The marks of a frame up to its closing brace. `first` is the line of its header.
+priv fn parse_drawing(lines: Vec<SourceLine>, first: Span, size: Frame, mut row: u64, mut left: u64, mut errors: Vec<Diagnostic>) -> Option<Block> {
+    let span = first
+    let marks: Vec<Mark> = []
     while row < lines.len() {
         if errors.len() >= MAX_ERRORS { return .None }
         let line = lines[row]
@@ -133,56 +137,18 @@ priv fn parse_drawing(lines: Vec<SourceLine>, mut row: u64, mut left: u64, mut e
         if line.tokens[0].text == "}" {
             if !finished(line.tokens, 1, mut errors) { return .None }
             span.end = line.span.end
-            return .Some(Block { span, content: .Drawing(frame) })
+            return .Some(Block { span, content: .Drawing(Frame { width: size.width, height: size.height, marks }) })
         }
         if !charge(mut left, 1, line.span, mut errors) { return .None }
         let .Some(mark) = parse_mark(line.tokens, mut errors) else { continue }
-        frame.marks.push(mark)
+        marks.push(mark)
     }
     report(mut errors, span, "syntax_frame", "This frame needs a closing '}' on its own line.")
     .None
 }
 
-priv fn starts_chain(tokens: Vec<Token>) -> bool {
-    tokens.len() >= 2 && tokens[0].kind == Kind.Name && tokens[1].text == "->"
-}
-
-/// The graph owns one node per distinct name, in order of first mention.
-priv fn parse_chains(lines: Vec<SourceLine>, mut row: u64, mut left: u64, mut errors: Vec<Diagnostic>) -> Option<Block> {
-    if row >= lines.len() { return .None }
-    let span = lines[row].span
-    let graph = Graph {}
-    while row < lines.len() {
-        let line = lines[row]
-        if line.comment_only { row += 1; continue }
-        if !starts_chain(line.tokens) { break }
-        row += 1
-        span.end = line.span.end
-        let at = 0u64
-        let previous: Option<(GraphMention, Span)> = .None
-        loop {
-            let name = take_name(line.tokens, mut at, mut errors) ?? return .None
-            let name_span = name.span
-            let known = graph.nodes.find_index(|n| n.name == name.text)
-            let ix = known ?? graph.nodes.len()
-            if known is .None {
-                if !charge(mut left, 1, name_span, mut errors) { return .None }
-                graph.nodes.push(Node { name: name.text, span: name_span })
-            }
-            let mention = GraphMention { node: ix, span: name_span }
-            if previous is .Some(pending) {
-                if !charge(mut left, 1, name_span, mut errors) { return .None }
-                let (from, arrow_span) = pending
-                graph.edges.push(GraphEdge { from, arrow_span, to: mention })
-            }
-            if at == line.tokens.len() { break }
-            let arrow = line.tokens[at].span
-            if !expect_token(line.tokens, mut at, "->", mut errors) { return .None }
-            previous = .Some((mention, arrow))
-        }
-    }
-    .Some(Block { span, content: .Chain(graph) })
-}
+/// After the item limit nothing more can be read.
+priv fn spent(errors: Vec<Diagnostic>) -> bool { errors.any(|e| e.code == "limit_items") }
 
 priv fn parse_syntax(lines: Vec<SourceLine>, mut doc: Document) {
     if lines.len() == 0 || lines[0].tokens.len() != 2 || lines[0].tokens[0].text != "glide" || lines[0].tokens[1].text != "1" {
@@ -192,26 +158,41 @@ priv fn parse_syntax(lines: Vec<SourceLine>, mut doc: Document) {
     }
     let left = MAX_ITEMS
     let row = 1u64
+    let names = new_names()
+    let graph = new_graph(lines)
     while row < lines.len() && doc.errors.len() < MAX_ERRORS {
+        if spent(doc.errors) { return }
         let line = lines[row]
+        row += 1
         let tokens = line.tokens
-        if tokens.len() == 0 { row += 1; continue }
+        if tokens.len() == 0 { continue }
+        // A keyword can be a name on the left of '=', '->' or '.'.
+        if graph.open.len() > 0 || graph_line(tokens) {
+            read_graph_line(line, mut graph, mut names, mut left, mut doc)
+            continue
+        }
         if !charge(mut left, 1, line.span, mut doc.errors) { return }
-        // A keyword can be a name on the left of '=' or '->'.
-        if starts_chain(tokens) {
-            let .Some(block) = parse_chains(lines, mut row, mut left, mut doc.errors) else { continue }
-            doc.blocks.push(block)
-        } else if tokens.len() >= 2 && tokens[1].text == "=" {
-            row += 1
-            let .Some(fact) = parse_fact(tokens, mut doc.errors) else { continue }
+        if tokens.len() >= 2 && tokens[1].text == "=" {
+            let .Some(fact) = parse_fact(tokens, mut doc.errors) else {
+                skip_group(tokens, 0, mut graph, mut names)
+                continue
+            }
+            let _ = declare(mut names, 0, fact.name, fact.span, .Value, 0, mut doc.errors)
             doc.facts.push(fact)
         } else if tokens[0].text == "frame" {
-            let .Some(block) = parse_drawing(lines, mut row, mut left, mut doc.errors) else { continue }
+            let .Some(frame) = parse_frame(tokens, mut doc.errors) else {
+                skip_group(tokens, 0, mut graph, mut names)
+                continue
+            }
+            let .Some(block) = parse_drawing(lines, line.span, frame, mut row, mut left, mut doc.errors) else { continue }
             doc.blocks.push(block)
         } else {
-            row += 1
             if tokens[0].text == "scene" {
-                let .Some(scene) = parse_scene(tokens, mut doc.errors) else { continue }
+                let .Some(scene) = parse_scene(tokens, mut doc.errors) else {
+                    skip_group(tokens, 0, mut graph, mut names)
+                    continue
+                }
+                let _ = declare(mut names, 0, scene.name, scene.span, .Scene, 0, mut doc.errors)
                 doc.scenes.push(scene)
             } else if tokens[0].text == "say" {
                 if tokens.len() < 2 || tokens[1].kind != Kind.Quoted {
@@ -224,8 +205,10 @@ priv fn parse_syntax(lines: Vec<SourceLine>, mut doc: Document) {
                 if doc.errors.len() != before { continue }
                 doc.blocks.push(Block { span: line.span, content: .Caption(runs) })
             } else {
-                report(mut doc.errors, tokens[0].span, "syntax_statement", "Expected a named value, an arrow chain, a scene, a frame or a caption.")
+                report(mut doc.errors, tokens[0].span, "syntax_statement", "Expected a named value or thing, an arrow, a scene, a frame or a caption.")
+                skip_group(tokens, 0, mut graph, mut names)
             }
         }
     }
+    close_graph(graph, mut names, mut doc)
 }
