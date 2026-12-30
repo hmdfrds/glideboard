@@ -102,6 +102,7 @@ test "only what is seen is compared: another shape alone is no difference, hidde
     // Code shows no name, so a new one is not seen.
     assert !differs(CODE, "${CODE}\na.label: Dig")
     std.test.assert_eq_str("code with a name", change("${CODE}\na.label: Dig", BOX), "()Bed|||dig()")
+    std.test.assert_eq_str("note with a name", change("${NOTE}\na.label: Dig", BOX), "()Bed|||dig it")
     // A note that says the very name of the other card: the same words are seen, so only the column is a difference.
     let says_bed = "a: |md\n  Bed\n|"
     for same in [BOX, "a: Bed { shape: sql_table }"] { assert !differs(same, says_bed) && !differs(says_bed, same) }

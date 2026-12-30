@@ -117,6 +117,8 @@ test "a space at the end of a name or a value is seen" {
     let pasted = beside("a: Bed { shape: sql_table; x: red }", "a: Bed { shape: sql_table; x: \"red\u{a0}\" }", 1.0)
     let seen = letters(mut pasted)
     assert seen.any(|w| w.red && w.text == "red") && seen.any(|w| w.green && w.text == "\"red\u{a0}\"")
+    let before = beside("a: Bed { shape: sql_table; x: red }", "a: Bed { shape: sql_table; x: \" red\" }", 1.0)
+    assert letters(mut before).any(|w| w.green && w.text == "\" red\"")
     // The second value has the marks as its own words.
     let marks = beside("a: Bed { shape: sql_table; x: \"red \" }", "a: Bed { shape: sql_table; x: \"\"red \"\" }", 1.0)
     let both = letters(mut marks)
@@ -207,7 +209,10 @@ test "all that a card shows now stands above the strip" {
         for w in all { if w.red { strip = std.num.min(strip, w.y) } }
         for w in all { assert w.red || w.y + w.high <= strip }
         // `set_at` makes a box from the corner of the board to the end of the icon.
-        if new.contains("star") { assert d.at(board_id().child("ground").child("cards").child("at").index(0)).h <= strip }
+        if new.contains("star") {
+            let end = d.at(board_id().child("ground").child("cards").child("at").index(0)).h
+            assert end > card_of(d).y && end <= strip
+        }
     }
 }
 
