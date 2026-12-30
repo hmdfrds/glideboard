@@ -74,6 +74,11 @@ test "a queued press or reply cannot take a newer drag or one in another opening
     assert live.held && a.deliver(live, .Raw(.Move { x: g.x, y: g.y - 20.0 * g.area.zoom }))
     assert_east(a.s, 3000, true)
 
+    // A second press seen during capture has the current origin, unlike
+    // a duplicate queued before the first press. Neither may steal capture.
+    assert !a.deliver(live, down) && !a.deliver(live, press)
+    assert a.origin == live && a.s.drag is .Some(_)
+    assert_east(a.s, 3000, true)
     assert !a.deliver(start, down) && !a.deliver(start, press)
     assert !a.deliver(again, down)
     let focus = a.scene.focused()
