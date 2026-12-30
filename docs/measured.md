@@ -68,6 +68,14 @@ A second drive could also move the square, but a change of record would then lea
 
 A second reading of the same cell costs another expression node. The limit is 256 nodes per record at the requested input. The reader uses the original tokens for all records. A named anchor needs one declaration check. Its position still depends on the record and is checked for every one.
 
+### Keep the drawn point with its source
+
+A drive can put a circle at x = 35. A second drawing can put it at x = 45 with the same caption, names and byte positions. This also works if a table in one drawing fits in the space occupied by comments in the other. A caption or a list of source positions cannot distinguish those circles.
+
+For a model or a drawing with arrows, the reader keeps one copy of the selected frames, paint list and decisions. It checks them with the selected reading before returning an inspection, a frame caption or an SVG. Keeping the copy for models without tables matters when the caller gives one of them a frame from another drawing. The [caller tests](../cmd/glide/measured_tests.blood) try both swaps and put the original frame back.
+
+Use the composition returned by the reader as a whole. Call `matches_source` with the bytes you plan to inspect. Treat `ok` as a check for a drawing and a clean report only. A drawing without a model or arrows has no saved copy of its geometry. Read the source again if you have changed fields in memory.
+
 ### What if a measurement is missing?
 
 Use a required numeric column in a [calculation](models.md) after a drive. Match the units. Changing `high m` to `high m?` makes `view.high` invalid in the formula even when the selected row has a number. Expect `formula_field` and no drawing. Text and closed choices cannot supply a coordinate either.

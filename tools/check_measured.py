@@ -1,5 +1,5 @@
 """Check measured cells, comparisons, printed SVG geometry and selected native pixels."""
-from copy import deepcopy
+from copy import copy, deepcopy
 import json
 from pathlib import Path
 import sys
@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 sys.dont_write_bytecode = True
 from arrow_probes import check_arrows, painted, wings
 from check_arrows import point
-from check_art_svg import PALETTE, checked_page, coords, frame_checks, near
+from check_art_svg import PALETTE, checked_page, colour, coords, frame_checks, near
 from check_choices import check_table as check_records
 from check_composition import paint_fields, spelling
 from check_conditions import span
@@ -180,7 +180,7 @@ def check_ruler(data, marks, calls, anchors, river):
         line = statement(data, f"  label{n}")
         assert label["statement"] == line
         assert label["links"] == [dict(path=path, span=span(data, path, line["start"]))]
-        assert label["kind"] == "text" and label["text"] == str(n) and label["size"] == 16, "wrong tick number"
+        assert label["kind"] == "text" and label["text"] == str(n) and label["size"] == (16 if river else 19), "wrong tick number"
         assert point(label, "at") == centre and point(label, "offset") == offset, "wrong tick label position"
 
 
@@ -437,6 +437,10 @@ def visible_words(root, report, theme):
     block(f"{left} = {low} {unit}  ·  {right} = {high} {unit}", 15, 400)
     model = f"Model · {sample['name']} = {value} {unit} · {int(value) - start + 1} of {total}"
     assert sample["reading"] == model
+    selection = f"{table} · {pick['name']} = {pick['key']}"
+    assert root[0].tag == NS + "title" and root[0].text == f"{selection} · {model}", "wrong title"
+    assert root[1].tag == NS + "desc" and root[1].text.startswith(
+        f"Illustration · {theme.title()} {selection} "), "wrong selection"
     block(model, 15, 600)
     block(report["caption"], 18, 400)
     block(f"{q['name']} · {low} {unit} to {high} {unit} · >= {value} {unit}. {answer} values qualify.", 16, 600)
@@ -447,6 +451,11 @@ def challenge_words(root, report, theme):
     visible_words(root, report, theme)
     key = report["pick"]["key"]
     high = report["classification"]["high"]["value"]
+    for index, reason in enumerate(("wrong title", "wrong selection")):
+        wrong = deepcopy(root)
+        binding = f"{report['pick']['name']} = {key}"
+        wrong[index].text = wrong[index].text.replace(binding, binding + "x", 1)
+        reject(reason, visible_words, wrong, report, theme)
     # Leave the description, drawing, inks and every y-coordinate intact.
     for size, token, replacement in (("20", key, "equal"), ("18", high, str(int(high) + 1))):
         wrong = deepcopy(root)
@@ -489,6 +498,35 @@ def check_print(svg, report, width, theme):
     reject("overlapping backing on " + name, check_panels, cover, frame)
 
 
+def ruler_pixels(tile, frame, theme):
+    """Keep the entire host surround out of the sample, even at 320 pixels."""
+    paper = bytes(rgb(colour(frame["ground"], theme)))
+    labels = [m for m in frame["marks"] if m["kind"] == "text"]
+    assert sum(m["path"] == "unit" for m in labels) == 1
+    for mark in labels:
+        x, y = (mark["at"][d] + mark["offset"][d] for d in "xy")
+        ink = rgb(colour(mark["ink"], theme))
+        left, right = (int(tile.left + i * tile.k) for i in (x - 12, x + 12))
+        top, bottom = (int(tile.top + i * tile.k) for i in (y - 14, y))
+        assert round(tile.left) + 2 <= left < right <= round(tile.left + tile.width) - 2
+        assert round(tile.top) + 2 <= top < bottom <= round(tile.top + tile.height) - 2
+
+        def present(view):
+            count = sum(close(view.pixel(u, v), ink, 32)
+                        for v in range(top, bottom) for u in range(left, right))
+            assert count > 4, "missing ruler ink " + mark["path"]
+
+        present(tile)
+        # Blank only this label in the real image. Leave nearby strokes and host pixels intact.
+        blank = copy(tile)
+        blank.rows = tile.rows.copy()
+        l, r = (int(tile.left + i * tile.k) for i in (x - 14, x + 14))
+        for v in range(int(tile.top + (y - 18) * tile.k), int(tile.top + (y + 3) * tile.k)):
+            row = tile.rows[v]
+            blank.rows[v] = row[:3*l] + paper * (r - l) + row[3*r:]
+        reject("missing ruler ink " + mark["path"], present, blank)
+
+
 def pictures(run, data, args, report, key, width, theme, height=1180):
     svg = run.invoke(data, run.cli, "render", run.path, *args, "--width", str(width), "--theme", theme)
     assert svg.returncode == 0 and not svg.stderr, (theme, width, svg.stderr[:200])
@@ -496,6 +534,7 @@ def pictures(run, data, args, report, key, width, theme, height=1180):
     frame, = report["frames"]
     png = run.capture(data, *args, width=width, height=height, theme=theme)
     tile = check_arrows(png, frame, key, width, theme)
+    ruler_pixels(tile, frame, theme)
     return svg.stdout, png, tile
 
 
