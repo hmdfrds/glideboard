@@ -56,10 +56,11 @@ test "groups, words and link names are drawn as a list of things and a list of l
     assert svg(trial, true, 720) is .Some(page) && page.contains(">3 an hour</text>") && !page.contains("2 an hour")
 }
 
-/// Every row, box and line of the lists with its place, in the order of the page. `|` begins a row at its x, `^` puts its middle there.
+/// Every row, box and line of the lists with its place, in the order of the page, from the first list on. `|` begins a row at its x, `^` puts its middle there.
 priv fn placed(page: str) -> str {
     let out: Vec<str> = []
-    for line in page.replace("/><path", "/>\n<path").split("\n") {
+    let lists = page.split("<g role=\"list\" aria-label=\"Things\">")[1]
+    for line in lists.replace("/><path", "/>\n<path").split("\n") {
         let q = line.split("\"")
         if line.starts_with("<rect x=") { out.push("box ${q[1]} ${q[3]} ${q[5]} ${q[7]} round ${q[9]}") }
         if line.contains("aria-hidden=") {
@@ -89,6 +90,31 @@ test "every row, box and arrow of the lists has its own place" {
         "box 24 381 272 52 round 9", "^160 404 A", "^160 421 g.a", "M24 445h272",
         "box 24 457 272 52 round 9", "^160 480 A", "^160 497 g.a", "M48 514V532", "M48 539l-5 -9h10Z",
         "box 24 543 272 52 round 9", "^160 566 A", "^160 583 g.a"], "\n"))
+}
+
+test "a link is as high as the tallest of its start, label and end, and the others stand in its middle" {
+    // Eight words take three rows between the ends at 720, three words in each, and two rows of four at 320.
+    // Three rows and a path are 76 high, with the room around them 92, and "A" with its path (36) begins 28 below the top of that box.
+    let long = "word word word word word word word word"
+    let source = "glide 1\na = \"A\"\nb = \"$long\"\na -> b\nb -> a\na -> a \"$long\""
+    std.test.assert_eq_str("beside", placed(outlined(source, 720)), std.text.join([
+        "|32 150 A", "|32 167 a", "box 24 127 672 52 round 9",
+        "|32 214 word word word word word word word word", "|32 231 b", "box 24 191 672 52 round 9", "box 24 281 224 92 round 9",
+        "^136 324 A", "^136 341 a", "M253 327H460", "M467 327l-9 -5v10Z", "box 472 281 224 92 round 9", "^584 304 word word word ",
+        "^584 324 word word word ", "^584 344 word word", "^584 361 b", "box 24 385 224 92 round 9", "^136 408 word word word ",
+        "^136 428 word word word ", "^136 448 word word", "^136 465 b", "M253 431H460", "M467 431l-9 -5v10Z", "box 472 385 224 92 round 9",
+        "^584 428 A", "^584 445 a", "box 24 489 224 76 round 9", "^136 524 A", "^136 541 a", "M253 557H460", "M467 557l-9 -5v10Z",
+        "^360 504 word word word ", "^360 524 word word word ", "^360 544 word word", "box 472 489 224 76 round 9",
+        "^584 524 A", "^584 541 a"], "\n"))
+    std.test.assert_eq_str("below", placed(outlined(source, 320)), std.text.join([
+        "|32 150 A", "|32 167 a", "box 24 127 272 52 round 9",
+        "|32 214 word word word word ", "|32 234 word word word word", "|32 251 b", "box 24 191 272 72 round 9", "box 24 301 272 52 round 9",
+        "^160 324 A", "^160 341 a", "M48 358V376", "M48 383l-5 -9h10Z", "box 24 387 272 72 round 9", "^160 410 word word word word ",
+        "^160 430 word word word word", "^160 447 b", "M24 471h272", "box 24 483 272 72 round 9", "^160 506 word word word word ",
+        "^160 526 word word word word", "^160 543 b", "M48 560V578", "M48 585l-5 -9h10Z", "box 24 589 272 52 round 9",
+        "^160 612 A", "^160 629 a", "M24 653h272", "box 24 665 272 52 round 9", "^160 688 A", "^160 705 a", "M48 722V762",
+        "M48 769l-5 -9h10Z", "|64 740 word word word word ", "|64 760 word word word word", "box 24 773 272 52 round 9",
+        "^160 796 A", "^160 813 a"], "\n"))
 }
 
 test "twelve groups in each other keep room for words on the narrowest page" {
@@ -152,7 +178,7 @@ test "a graph that no reader gives is refused as a whole" {
     if !pic.ok() || pic.panels.len() != 1 { assert false; return }
     let .Chain(whole) = pic.panels[0].output.clone() else { assert false; return }
     assert svg(pic, false, 720) is .Some(_)
-    for fault in 0..11u64 {
+    for fault in 0..13u64 {
         let g = whole.clone()
         if fault == 0 { g.nodes[1].group = .Some(9) }
         if fault == 1 { g.nodes[0].group = .Some(2) }
@@ -165,6 +191,9 @@ test "a graph that no reader gives is refused as a whole" {
         if fault == 8 { g.nodes[1].words = [Run { span: Span {}, text: "a\nb" }] }
         if fault == 9 { g.nodes[1].name = "a b" }
         if fault == 10 { g.edges[0].name = "a b" }
+        if fault == 11 { g.edges[0].from.node = 9 }
+        // A thing that is no group holds no link.
+        if fault == 12 { g.edges[0].group = .Some(1) }
         pic.panels[0].output = .Chain(g)
         if svg(pic, false, 720) is .Some(_) { std.test.assert_eq_str("fault $fault", "drawn", "refused") }
     }

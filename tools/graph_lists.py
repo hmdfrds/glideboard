@@ -67,16 +67,19 @@ def _link(item, wide):
     ends = [_rows(part, box, box[0] + box[2] // 2, True) for part, box in ((parts[0], first), (parts[-1], second))]
     x, y, width, height = first
     line, head = (p.get("d") for p in item.findall(NS + "path"))
-    start, start_y = map(float, re.match(r"M(\d+) (\d+)[HV]", line).groups())
-    tip, tip_y = map(float, re.match(r"M(\d+) (\d+)l", head).groups())
+    start, start_y, way, stop = re.fullmatch(r"M(\d+) (\d+)([HV])(\d+)", line).groups()
+    tip, tip_y, shape = re.fullmatch(r"M(\d+) (\d+)(l.*)", head).groups()
+    start, start_y, stop, tip, tip_y = map(float, (start, start_y, stop, tip, tip_y))
     if wide:
         assert second == (x + 2 * width, y, width, height)
         between, at = (x + width, y, width, height), x + width + width // 2
-        assert start_y == tip_y and y < tip_y < y + height and 0 < start - x - width < 8 and 0 < second[0] - tip < 8 and head.endswith("l-9 -5v10Z")
+        assert (way, shape) == ("H", "l-9 -5v10Z") and start_y == tip_y and y < tip_y < y + height
+        assert 0 < start - x - width < 8 and start < stop and 0 < tip - stop < 9 and 0 < second[0] - tip < 8, "an arrow with a gap"
     else:
         assert second[0] == x and second[2] == width and second[1] > y + height
         between, at = (x + 32, y + height, width - 32, second[1] - y - height), x + 40
-        assert start == tip == x + 24 and 0 < start_y - y - height < 8 and 0 < second[1] - tip_y < 8 and head.endswith("l-5 -9h10Z")
+        assert (way, shape) == ("V", "l-5 -9h10Z") and start == tip == x + 24
+        assert 0 < start_y - y - height < 8 and start_y < stop and 0 < tip_y - stop < 9 and 0 < second[1] - tip_y < 8, "an arrow with a gap"
     names = ["from " + _named(*ends[0]), "to " + _named(*ends[1])]
     told = [_rows(part, between, at, wide) for part in label]
     for words, path in told:
@@ -90,6 +93,14 @@ def _link(item, wide):
     return (ends[0], (words, path), ends[1]), low, second[1] + second[3]
 
 
+def _heading(svg, holder, words, low):
+    """The line above a list, clear of what ends at `low`. Returns where the list may begin."""
+    line = svg[list(svg).index(holder) - 1]
+    assert line.tag == NS + "text" and line.text == words, line.text
+    assert low <= float(line.get("y")) - int(line.get("font-size")), "a heading on a box"
+    return float(line.get("y"))
+
+
 def graph_lists(svg, things, links):
     """`things` holds (path, words, things in it), and `links` (start, label, end) with words and path each. Both are written by hand, in the order
     of the page. A screen reader hears what is seen, and nothing leaves its own place."""
@@ -97,11 +108,16 @@ def graph_lists(svg, things, links):
     width, height = (float(svg.get(k)) for k in ("width", "height"))
     lists = _parts(svg, "list")
     assert [g.get("aria-label") for g in lists] == ["Things", "Links"][: 1 + bool(links)]
-    assert _things(lists[0], (0, 0, width, height)) == things
+    # Words in one colour, paths in another.
+    inks = {(row.get("font-size"), row.get("fill")) for row in svg.iter(NS + "text") if row.get("aria-hidden")}
+    assert len(inks) == len({size for size, _ in inks}) == len({fill for _, fill in inks}) == 2, inks
+    count = sum(1 for item in lists[0].iter(NS + "g") if item.get("role") == "listitem")
+    low = _heading(svg, lists[0], f"{count} thing" + "s" * (count != 1), 0)
+    assert _things(lists[0], (0, low, width, height - low)) == things
     if not links:
         return
-    # The heading of the second list stands between both.
-    low = max(y + h for _, y, _, h in map(_box, lists[0].iter(NS + "rect"))) + 14
+    low = max(y + h for _, y, _, h in map(_box, lists[0].iter(NS + "rect")))
+    low = _heading(svg, lists[1], f"{len(links)} link" + "s" * (len(links) != 1), low)
     found = []
     for item in _parts(lists[1], "listitem"):
         link, top, bottom = _link(item, width >= 720)
