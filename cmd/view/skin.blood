@@ -18,8 +18,8 @@ priv fn label(mut v: ui.View<Msg>, key: str, text: str, size: f32, strong: bool,
     v.text(key, text, v.style(ui.Style { font: font_of(size, strong), color: .Some(ink) }))
 }
 
-/// Text remains readable on a narrow page, even for an unbroken identifier.
-priv fn lines(mut v: ui.View<Msg>, key: str, text: str, width: f32, size: f32, strong: bool, ink: ui.Color, at_press: bool = false) {
+/// Text remains readable on a narrow page, even for an unbroken identifier. A path has no space, so `dots` lets it break behind a dot.
+priv fn lines(mut v: ui.View<Msg>, key: str, text: str, width: f32, size: f32, strong: bool, ink: ui.Color, at_press: bool = false, dots: bool = false) {
     let font = font_of(size, strong)
     let style = v.style(ui.Style { font, color: .Some(ink) })
     v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: 2.0 }) { mut v =>
@@ -35,7 +35,7 @@ priv fn lines(mut v: ui.View<Msg>, key: str, text: str, width: f32, size: f32, s
                     if word > start { end = word }
                     break
                 }
-                if glide.breakable_space(text, end) { word = next }
+                if glide.breakable_space(text, end) || (dots && text.byte(end) == '.') { word = next }
                 end = next
             }
             if end == start { break }

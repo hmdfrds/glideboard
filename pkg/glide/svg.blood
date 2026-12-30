@@ -320,10 +320,12 @@ pub fn svg(pic: Picture, dark: bool, width: u64) -> Option<str> {
                 if graph.nodes.len() > room || graph.edges.len() > room - graph.nodes.len() { return .None }
                 room -= graph.nodes.len() + graph.edges.len()
                 if !svg_words(mut page, "Graph · panel ${i + 1}", 16, 600, accent) { return .None }
-                if beyond_drawing(graph) is .Some(_) {
+                if graph.plain() {
+                    if !svg_chain(mut page, graph) { return .None }
+                } else {
                     if !svg_outline(mut page, pic, graph) { return .None }
                     outline = true
-                } else if !svg_chain(mut page, graph) { return .None }
+                }
             }
         }
         page.y += 12

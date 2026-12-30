@@ -49,18 +49,26 @@ priv fn dark(s: State) -> bool { glide.dark_theme(s.theme, s.hint) ?? false }
 /// Keep the worst case within the native frame budget even in a comparison.
 /// SVG and the text reading remain available outside the desktop limits.
 priv fn within_limits(pic: glide.Picture) -> bool {
-    if !pic.ok() || pic.panels.len() > 16 || pic.bindings.len() > 32 || glide.undrawn(pic) is .Some(_) { return false }
+    if !pic.ok() || pic.panels.len() > 16 || pic.bindings.len() > 32 { return false }
     let count = 0u64
     let words = 0u64
     let edges = 0u64
+    let things = 0u64
     for panel in pic.panels {
         match panel.output {
             .Caption { text, .. } => words += text.len
             .Drawing(_) => count += 1
-            .Chain(graph) => edges += graph.edges.len()
+            .Chain(graph) => {
+                edges += graph.edges.len()
+                let all = pic.outline(graph) ?? return false
+                things += all.things.len()
+                for thing in all.things { words += thing.text.words.len }
+                for link in all.links { words += link.text.words.len }
+            }
         }
     }
-    count <= 6 && words <= 4096 && edges <= 32
+    // The ends of 32 links can be 64 things. A group and a thing without a link count like them.
+    count <= 6 && words <= 4096 && edges <= 32 && things <= 64
 }
 
 priv fn open_view(doc: glide.Document, selection: glide.Selection, theme: str, hint: Option<bool>) -> Option<State> {

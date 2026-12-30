@@ -199,11 +199,11 @@ test "a graph that no reader gives is refused as a whole" {
     }
 }
 
-test "a thirteenth group in the others is refused before it is drawn" {
+test "a fourteenth group in the others is refused before it is drawn" {
     let pic = evaluate(read(OUTLINE_PORT), Selection {})
     if !pic.ok() || pic.panels.len() != 1 { assert false; return }
     let .Chain(whole) = pic.panels[0].output.clone() else { assert false; return }
-    // Twelve groups and one thing in them. The reader refuses more, so only a caller can bring them.
+    // Twelve groups may stand around a thing, here one more group. The reader refuses more, so only a caller can bring them.
     for (count, fits) in [(13u64, true), (14, false)] {
         let g = whole.clone()
         g.nodes = []

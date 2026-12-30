@@ -27,7 +27,7 @@ flowchart LR
 
 Inside `dock`, `a` is the red boat. From there `park.a` is the blue one. The words of the arrow read `rate`. The arrow is `dock.one`, because it was written in `dock`. `park` can have an arrow `one` as well, even between the same two boats.
 
-**The viewer does not show these forms yet.** It refuses them with `graph_not_drawn` and the first place that it cannot show. `glide check`, `inspect`, `set` and `render` work with them. `render --frame` draws one frame by its number and skips captions and graphs.
+`glide check`, `inspect`, `set`, `render` and the [viewer](viewer.md) work with these forms. `render --frame` draws one frame by its number and skips captions and graphs.
 
 ## The picture
 
@@ -45,6 +45,12 @@ Inside `dock`, `a` is the red boat. From there `park.a` is the blue one. The wor
 Opened by itself, the page is a document with two lists for a screen reader. Each item has its parts as images with a name: a thing, or the start, the label and the end of a link, such as “from Red boat, dock.a”, “named dock.one, words 2 an hour” and “to Blue boat, park.a”. The structure follows the [W3C guidance on names](https://www.w3.org/WAI/ARIA/apg/practices/names-and-descriptions/) and was not tried with a screen reader yet. Shown through an `<img>`, the page needs a text of its own there, as every picture does.
 
 **Decision ([#182](https://github.com/hmdfrds/glideboard/issues/182)).** A list leaves nothing out, whatever the graph looks like. Placing the boxes in two dimensions comes as a step of its own, with a new layout. A copy of the placement that the old boards use drew 16 of 100 random graphs with 24 boxes without a fault to the right, and none downwards ([measurement and its limits](https://github.com/hmdfrds/glideboard/issues/182#issuecomment-8231632328)). The list stays for graphs that a placement cannot show.
+
+## In the viewer
+
+The [viewer](viewer.md) shows the same two lists, with the same names for a screen reader. While a ring is dragged, the words of the graph stay as they were at the press. On release they show the new value. With Compare, the graph of the source says that it is the pinned one.
+
+A window takes 64 things, 32 links and 4,096 bytes of words, captions included. The ends of a link stand beside each other when the panel has 672 units of room. Its text is measured in the real font, so its rows can break in other places than those of `glide render`.
 
 ## The rules
 
