@@ -89,8 +89,9 @@ EXACT_REPORTS = {
     "check_paint_scope": "PASS  105 calls, 32 outlines, 60 strokes, 50 with a local paint and 16 SVGs.",
     "check_print_view": "PASS  28 print and inspection calls, 4 stale wheels detected, "
                         "4 arrow budget probes at 256 and 257 strokes.",
-    "check_measured": "PASS  122 calls, 6 focused arrows, 29 SVG/PNG pairs, 14 comparisons, 6 refusals on a hidden "
-                      "record, 4 frame exports, 3 guide figures, 4 false cell addresses and 80 pixel substitutions rejected.",
+    "check_measured": "PASS  128 calls, 6 focused arrows, 29 SVG/PNG pairs, 14 comparisons, 6 refusals on a hidden "
+                      "record, 4 frame exports, 3 guide figures, 6 misleading readings, "
+                      "4 false cell addresses and 80 pixel substitutions rejected.",
     "check_arrows": "PASS  129 calls, 27 SVG/PNG pairs, 2 frame SVGs, 3 reversals, 10 paired refusals. "
                     "Rejected 12 SVG changes, 4 stale heads, 6 leftover wings and 8 covered wings. "
                     "One link 46 bytes vs three lines 171 bytes. Fixed wings missed by 24 units.",

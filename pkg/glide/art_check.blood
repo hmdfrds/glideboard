@@ -61,12 +61,16 @@ priv fn watch_stretch(s: Sample, axis: ArtRatio, mut sites: Vec<StretchSite>) {
     }
 }
 
+priv fn measured_stretch_error(span: Span, record: Row, mut errors: Vec<Diagnostic>) -> bool {
+    report(mut errors, span, "stretch_range", "Both stretch factors must be positive for row '${record.key}'.")
+    false
+}
+
 priv fn valid_stretches(s: Sample, sites: Vec<StretchSite>, record: Row,
                         mut errors: Vec<Diagnostic>) -> bool {
     for site in sites {
         if s.terms[site.index].value <= 0.0 {
-            report(mut errors, site.span, "stretch_range", "Both stretch factors must be positive for row '${record.key}'.")
-            return false
+            return measured_stretch_error(site.span, record, mut errors)
         }
     }
     true
@@ -114,8 +118,14 @@ priv fn check_art_shape(spec: ArtSpec, scope: ArtScope, body: Vec<ArtLine>, i: u
             let .Some(x) = measure_ratio(spec, scope, call.x, binder, 0, mut uses, mut errors) else { return false }
             let .Some(y) = measure_ratio(spec, scope, call.y, binder, 0, mut uses, mut errors) else { return false }
             if x <= 0.0 || y <= 0.0 {
-                let span = if x <= 0.0 { call.x.span } else { call.y.span }
-                report(mut errors, span, "stretch_range", "Both stretch factors must be positive, including at index zero.")
+                // The first row is evaluated during the static pass. Name it
+                // only if this factor actually uses a measured value.
+                let axis = if x <= 0.0 { call.x } else { call.y }
+                if spec.table.rows.len() > 0 && spec.sample is .Some(sample) &&
+                   axis.parameter is .Some(link) && reads_measurement(sample.terms, [link.clone()]) {
+                    return measured_stretch_error(axis.span, spec.table.rows[0], mut errors)
+                }
+                report(mut errors, axis.span, "stretch_range", "Both stretch factors must be positive, including at index zero.")
                 return false
             }
             if spec.table.rows.len() > 1 && spec.sample is .Some(sample) {

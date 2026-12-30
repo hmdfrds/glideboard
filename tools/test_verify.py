@@ -29,8 +29,9 @@ FRAMES = "PASS  84 candidate calls for frame identity, fitting, readings and ref
 PAINT = "PASS  105 calls, 32 outlines, 60 strokes, 50 with a local paint and 16 SVGs.\n"
 PRINTS = ("PASS  28 print and inspection calls, 4 stale wheels detected, "
           "4 arrow budget probes at 256 and 257 strokes.\n")
-MEASURED = ("PASS  122 calls, 6 focused arrows, 29 SVG/PNG pairs, 14 comparisons, 6 refusals on a hidden "
-            "record, 4 frame exports, 3 guide figures, 4 false cell addresses and 80 pixel substitutions rejected.\n")
+MEASURED = ("PASS  128 calls, 6 focused arrows, 29 SVG/PNG pairs, 14 comparisons, 6 refusals on a hidden "
+            "record, 4 frame exports, 3 guide figures, 6 misleading readings, "
+            "4 false cell addresses and 80 pixel substitutions rejected.\n")
 ARROWS = ("PASS  129 calls, 27 SVG/PNG pairs, 2 frame SVGs, 3 reversals, 10 paired refusals. "
           "Rejected 12 SVG changes, 4 stale heads, 6 leftover wings and 8 covered wings. "
           "One link 46 bytes vs three lines 171 bytes. Fixed wings missed by 24 units.\n")
@@ -260,13 +261,14 @@ class Verification(unittest.TestCase):
             ("print", "check_print_view", PRINTS.replace("4 stale", "3 stale") + PRINTS),
             ("print", "check_measured", ""),
             ("print", "check_measured", "PASS  fixture\n"),
-            ("print", "check_measured", MEASURED.replace("122 calls", "121 calls")),
+            ("print", "check_measured", MEASURED.replace("128 calls", "127 calls")),
             ("print", "check_measured", MEASURED.replace("6 focused", "5 focused")),
             ("print", "check_measured", MEASURED.replace("29 SVG", "28 SVG")),
             ("print", "check_measured", MEASURED.replace("14 comparisons", "13 comparisons")),
             ("print", "check_measured", MEASURED.replace("6 refusals", "5 refusals")),
             ("print", "check_measured", MEASURED.replace("4 frame", "3 frame")),
             ("print", "check_measured", MEASURED.replace("3 guide", "2 guide")),
+            ("print", "check_measured", MEASURED.replace("6 misleading", "5 misleading")),
             ("print", "check_measured", MEASURED.replace("4 false", "3 false")),
             ("print", "check_measured", MEASURED.replace("80 pixel", "79 pixel")),
             ("print", "check_measured", MEASURED * 2),

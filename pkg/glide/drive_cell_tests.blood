@@ -103,6 +103,53 @@ test "an invalid calculation, hidden stretch or impossible arrow in another row 
     model_refusal(s.replace("250 - 5 * (tip / 1 m)", "60 * view.size"), .None, "arrow_geometry", "shaft")
 }
 
+test "a failing stretch names its measured row in either order and on either axis" {
+    let source = measured_band()
+    let reverse = source.replace(" park 38 +45.000 1\n yard 38 46 2", " yard 38 46 2\n park 38 +45.000 1")
+    assert source != reverse
+    for original in [source, reverse] {
+        for axes in ["factor,1", "1,factor"] {
+            let hidden = "part hidden() {\n pin = cap() stretch ($axes)\n}\nframe 120"
+            let s = original.replace("frame 120", hidden)
+            for factor in ["2 - view.size", "2 - dx / 2", "ribbon / 1 m - 42"] {
+                let text = s.replace("classify", "let factor = $factor\nclassify")
+                let c = compose(text, RowPick {})
+                assert !c.ok() && c.frames.len() == 0 && c.words.len() == 0 && c.sample is .None
+                assert c.errors.len() == 1 && c.errors[0].code == "stretch_range"
+                expect_span(text, c.errors[0].span, "factor")
+                if factor == "ribbon / 1 m - 42" {
+                    assert !c.errors[0].message.contains("row")
+                    assert c.errors[0].message.contains("index zero")
+                } else {
+                    assert c.errors[0].message == "Both stretch factors must be positive for row 'yard'."
+                    assert compose(text.replace("yard 38 46 2", "yard 38 46 1"), RowPick {}).ok()
+                }
+            }
+        }
+    }
+}
+
+test "each of 64 rows can use 64 formulas with one literal and four nodes apiece" {
+    let source = "glide trial 1\nrows levels(n number) {\n"
+    for i in 0..64u64 {
+        let n = i + 1
+        source.push(" r$i $n\n")
+    }
+    source.push("}\npick p from levels at r0\ndrive d = 0 in 0..1 step 1\nlet v0 = +p.n + 1\n")
+    for i in 1..64u64 {
+        let j = i - 1
+        source.push("let v$i = +v$j + 1\n")
+    }
+    source.push("frame 160 50 fill paper {\n dot = circle (v63,20) radius 2 fill ink\n}\nsay \"{v63}\"")
+    let c = compose(source, RowPick { name: "p", key: "r63" })
+    assert c.ok() && c.caption() == "128"
+    let .Some(pose) = c.sample else { assert false; return }
+    assert pose.terms.len() == 65 && pose.work == 256 && pose.terms[64].value == 128.0
+    assert pose.terms[1].cells[0].cell.key == "r63"
+    assert c.frames[0].marks[0].shape is .Disc { centre, .. } && centre.x == 128.0
+    model_refusal(source.replace("let v63 = +v62", "let v63 = + +v62"), .None, "limit_operations", "1")
+}
+
 test "only required numeric pick fields enter calculations and units remain explicit" {
     let s = "glide trial 1\nrows visits(length cm, label text, side oneof(\"L\",\"R\"), other cm?) {\n"
     s.push(" first -0.125 \"4\" \"L\" 5\n last 0.5 \"5\" \"R\" 6\n}\npick view from visits at first\n")

@@ -185,6 +185,32 @@ def check_ruler(data, marks, calls, anchors, river):
         assert point(label, "at") == centre and point(label, "offset") == offset, "wrong tick label position"
 
 
+def linked_labels(data, marks, calls, anchors, river, lower, marker):
+    """Predict text positions from the keys and input, independently of the returned marks."""
+    if river:
+        labels = (
+            ("lowLabel", "lower.label", "openEnd", (0, -33), (lower, 167), "pine"),
+            ("highLabel", "guide.label", "note", (-38, 6), (141, 167), "pine"),
+            ("spanLabel", "marker.label", "diamond", (0, 36), (marker, 310), "poppy"),
+        )
+    else:
+        labels = (
+            ("lowLabel", "foot.caption", "rootMark", (-40, 6), (158, lower + 6), "ink"),
+            ("highLabel", "key.caption", "tag", (-38, 6), (103, 44), "ink"),
+            ("goalLabel", "marker.caption", "flag", (41, 6), (324, marker + 6), "coral"),
+        )
+    for name, path, part, local, expected, ink in labels:
+        check_anchor(data, anchors[path], calls[path.split(".")[0]], part, local, expected)
+        mark = marks[name]
+        assert mark["kind"] == "text" and mark["size"] == 17 and mark["ink"]["name"] == ink
+        assert point(mark, "at") == expected and point(mark, "offset") == (0, 0), "wrong position of " + name
+        line = statement(data, "  " + name)
+        assert mark["statement"] == line
+        reason = "wrong anchor of " + name
+        assert path in spelling(data, line), reason
+        assert mark["links"] == [dict(path=path, span=span(data, path, line["start"]))], reason
+
+
 def check_picture(data, report, item, river, value, marker):
     _, low, high, a, b, _, _ = item
     frame, = report["frames"]
@@ -197,22 +223,17 @@ def check_picture(data, report, item, river, value, marker):
         begin, finish = (a, 200), (b, 200)
         start, end = ("guide.start", (188, 161)), ("upper.tip", (b, 182))
         line, lower, upper = "interval", "lower", "upper"
-        reading = f"from {low} m to {high} m."
+        reading = (f"Cedar Bend. The rope could reach from {low} m to {high} m. "
+                   f"The square marks the upper bound. River span {value} m.")
         control, fixed = "marker.eye", (marker, 274)
         rim, square, stone = "lower.edge", "upper.block", "marker.stone"
         guide, source, target, offset = "guide", "note", "squareEnd", 6
     else:
         begin, finish = (198, a), (198, b)
-        # The name moves with the open end. It must not cover the previous reading.
-        baseline = (158, a + 6)
-        check_anchor(data, anchors["foot.caption"], calls["foot"], "rootMark", (-40, 6), baseline)
-        label = marks["lowLabel"]
-        assert point(label, "at") == baseline and point(label, "offset") == (0, 0), "wrong lower label"
-        line = statement(data, "  lowLabel")
-        assert label["links"] == [dict(path="foot.caption", span=span(data, "foot.caption", line["start"]))]
         start, end = ("key.start", (150, 38)), ("crown.tip", (198, b - 18))
         line, lower, upper = "range", "foot", "crown"
-        reading = f"from {low} cm to {high} cm."
+        reading = (f"The seedling is a sketch. Possible height runs from {low} cm to {high} cm. "
+                   f"The square marks the upper bound. Growth goal {value} cm.")
         control, fixed = "marker.dot", (283, marker)
         rim, square, stone = "foot.rim", "crown.square", "marker.jewel"
         guide, source, target, offset = "key", "tag", "topMark", 5
@@ -239,7 +260,8 @@ def check_picture(data, report, item, river, value, marker):
     check_anchor(data, anchors[start[0]], calls[guide], source, (9, 0), start[1])
     check_anchor(data, anchors[end[0]], calls[upper], target, (0, -18), end[1])
     assert report["words"][-1] == dict(text=f" pointer from {start[0]} to {end[0]}.", span=pointer)
-    assert reading in report["caption"] and report["caption"].endswith(report["words"][-1]["text"])
+    assert report["caption"] == reading + report["words"][-1]["text"], "wrong ruler reading"
+    assert "".join(word["text"] for word in report["words"]) == report["caption"], "wrong ruler words"
 
     terms = check_inputs(data, report, item, river, value, marker)
     assert [p for p in marks if "terms" in marks[p]] == [line]
@@ -252,6 +274,7 @@ def check_picture(data, report, item, river, value, marker):
         check_links(data, calls[call], [term])
     trace(data, report)
     check_ruler(data, marks, calls, anchors, river)
+    linked_labels(data, marks, calls, anchors, river, a, marker)
 
     expected = (["Low", "High", *map(str, range(38, 48)), "m", "Span"] if river else
                 ["Seedling", "High", "Low", "cm", *map(str, range(16, 7, -1)), "Goal"])
@@ -322,6 +345,17 @@ def altered_picture(data, report, item, river, value, marker):
     bad, marks = changed()
     marks["unit"]["text"] = unit
     refused("wrong ruler unit", bad)
+    bad, marks = changed()
+    word, = [w for w in bad["words"] if "the upper bound" in w["text"]]
+    word["text"] = word["text"].replace("the upper bound", "the lower bound")
+    refused("wrong ruler words", bad)
+    bad, marks = changed()
+    name = "spanLabel" if river else "goalLabel"
+    marks[name]["links"] = marks["highLabel"]["links"]
+    refused("wrong anchor of " + name, bad)
+    bad, marks = changed()
+    marks[name]["offset"]["x"] += 1
+    refused("wrong position of " + name, bad)
     bad, marks = changed()
     marks["highLabel"]["text"] = "Low"
     refused("wrong ruler labels", bad)
@@ -618,7 +652,11 @@ class Refusals:
     """Count only changes rejected by the expected assertion."""
 
     def __init__(self):
-        self.cells = self.pixels = 0
+        self.cells = self.pixels = self.readings = 0
+
+    def reading(self, reason, *args):
+        reject(reason, check_picture, *args)
+        self.readings += 1
 
     def pixel(self, reason, check, *args):
         reject(reason, check, *args)
@@ -689,6 +727,23 @@ def swaps(count, basil, thyme, sage, trial, theme):
 def replace_once(data, before, after):
     assert data.count(before) == 1, before
     return data.replace(before, after)
+
+
+def stale_readings(run, count, data, keys, river, pick, driver, value, marker, trial, temporary):
+    # A fixed label can be in the right place at first, then stay behind.
+    name = "spanLabel" if river else "goalLabel"
+    old = b"at marker.label" if river else b"at marker.caption"
+    fixed = replace_once(data, old, b"at (152,310)" if river else b"at (324,206)")
+    initial = run.inspect(fixed)
+    count.reading("wrong anchor of " + name, fixed, initial, keys[0], river, value, marker)
+    moved = run.inspect(fixed, "--sample", driver, str(trial))
+    count.reading("wrong position of " + name, fixed, moved, keys[0], river, trial, temporary)
+
+    # Keep the same numbers and addresses, but reverse the explanation.
+    swapped = replace_once(data, b"the upper bound", b"the lower bound")
+    other = run.inspect(swapped, "--pick", pick, keys[1][0])
+    assert "the lower bound" in other["caption"] and other["classification"]["result"] == "some"
+    count.reading("wrong ruler reading", swapped, other, keys[1], river, value, marker)
 
 
 def change_one(run, data, pictures_out):
@@ -1004,6 +1059,7 @@ def verify(run):
                     if not i:
                         _, _, pixels["trial"] = pairs(run, data, sampled, moved, moved_key, item,
                                                       width, height, theme, temporary)
+        stale_readings(run, count, data, keys, river, pick, driver, value, marker, trial, temporary)
         assert len(samples) == 4
         for (_, theme), pixels in samples.items():
             if river:
@@ -1015,10 +1071,11 @@ def verify(run):
         assert data == path.read_bytes()
     assert len(captures) == 5
     compare_guide(captures)
-    assert (stdin_calls, run.calls, focused_arrows) == (22, 100, 6), (stdin_calls, run.calls, focused_arrows)
-    assert (count.cells, count.pixels) == (4, 80), (count.cells, count.pixels)
+    assert (stdin_calls, run.calls, focused_arrows) == (22, 106, 6), (stdin_calls, run.calls, focused_arrows)
+    assert (count.readings, count.cells, count.pixels) == (6, 4, 80), vars(count)
     print(f"PASS  {stdin_calls + run.calls} calls, {focused_arrows} focused arrows, 29 SVG/PNG pairs, 14 comparisons, 6 refusals on a hidden "
-          f"record, 4 frame exports, 3 guide figures, {count.cells} false cell addresses and {count.pixels} pixel substitutions rejected.")
+          f"record, 4 frame exports, 3 guide figures, {count.readings} misleading readings, "
+          f"{count.cells} false cell addresses and {count.pixels} pixel substitutions rejected.")
     return captures
 
 

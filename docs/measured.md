@@ -74,6 +74,8 @@ A second drive could also move the square, but a change of record would then lea
 
 A second reading of the same cell costs another expression node. The limit is 256 nodes per record at the requested input. The reader uses the original tokens for all records. A named anchor needs one declaration check. Its position still depends on the record and is checked for every one.
 
+Even a part that no frame calls must have positive stretch factors. If a measurement makes a factor zero or negative, the error names the row. This also applies to the first row. A factor that uses only the drive has no row to name.
+
 ### Keep the drawn point with its source
 
 A drive can put a circle at x = 35. A second drawing can put it at x = 45 with the same caption, names and byte positions. This also works if a table in one drawing fits in the space occupied by comments in the other. A caption or a list of source positions cannot distinguish those circles.
@@ -88,7 +90,7 @@ For a table with more than one row, parse each numeric literal on the first row 
 
 Compare the two ways to evaluate `let x = p.level + 1.125`. In two steps the formula instead adds `base`, defined by `let base = 1.125`. The long input inserts 250,000 zeros before the 1. Both spellings must return the same result. Within each input the two implementations must agree byte for byte on the entire report, including the source spans, work and coordinates.
 
-The two cost columns show the median over five Windows `inspect` processes in CPU cycles, including startup. Both implementations ran on the same core. Each went first in 20 of the 40 pairs for cell inputs. On each long input the version that kept literals went first three times out of five. On short inputs the other version went first three times. Ratio divides the kept median by the reread median. Disjoint means their observed ranges did not overlap.
+The two cost columns show the median over five Windows `inspect` processes in CPU cycles, including startup. Both implementations ran on the same core. Each went first in 20 of the 40 pairs for cell inputs. On each long input the version that kept literals went first three times out of five. On short cell inputs the other version went first three times. Ratio divides the kept median by the reread median. Disjoint means their observed ranges did not overlap.
 
 | Input | Rows | Literal | Reread | Kept | Ratio | Disjoint | Rule |
 |---|---:|---|---:|---:|---:|---|---|
