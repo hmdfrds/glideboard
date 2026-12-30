@@ -286,7 +286,7 @@ When the best place has no room for bars, as in `a.label: Oak; b: Bud`, the edit
 - `${size}` between bars, when the board has that variable: D2 puts in its value.
 - `\${user_name}` between bars: D2 writes the signs of such a name as numbers, `&#95;` for `_`. `\${size}` stays.
 - White space at both ends of words that need bars.
-- A `\` where no place takes bars. That is so behind a name with an odd number of `"` or with a `\`, as in `6" pot.label: Oak`, and where the lines above leave open what D2 reads, as below `a: [@x]` or below a line that ends with a `\`. There the words are written as before. **`6" pot.label: Shelf\` still takes the next card with it in D2.** Give such a card a name without these signs, or other words.
+- Words that need bars, where no place takes them: words with a `\` or a `${`, and words that hold a `"` and begin with `'`, `[` or `@`. For example, no place takes bars behind a name with one `"` or with a `\`, as in `6" pot.label: Oak`, or where the lines above leave open what D2 reads, as below `a: [@x]` or below a line that ends with a `\`. There the words are written as before, or the edit is refused as before. **`6" pot.label: Shelf\` still takes the next card with it in D2.** Give such a card a name without these signs, or other words.
 - A `\` in a colour, for only a label has bars.
 
 **Decision.** Quotation marks for all such words do not help a `\` or a `${`. Bars for all of them would draw more labels as code in D2 and show them as empty cards in v0.1.2. So bars are the last choice.
