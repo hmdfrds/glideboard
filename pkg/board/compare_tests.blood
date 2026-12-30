@@ -174,7 +174,7 @@ test "the file of a picture is content: it came, it went, or another one took it
         ("a: Bed { icon: x/old.png }", PICTURE, "Bed|+x/bed.png||"), ("a: Bed { icon: star }", PICTURE, "Bed|+x/bed.png||"),
         // A picture can be a sign too.
         ("a: Bed { shape: image; icon: star }", "a: Bed { shape: image; icon: gear }", "Bed|+gear||star"),
-        // A picture is drawn also in a box with others in it.
+        // The file of a picture is compared also in a box with others in it.
         ("a: Bed { shape: image; icon: x/old.png; c: One }", "a: Bed { shape: image; icon: x/bed.png; c: One }", "Bed|+x/bed.png||x/old.png"),
         ("a: Bed { shape: image; icon: x/old.png; c: One }", "a: Bed { c: One }", "Bed|||x/old.png")
     ] {

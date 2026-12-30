@@ -221,7 +221,7 @@ priv const LONG_FILE: str = "a photo of the raised bed at the northern fence in 
 /// A view of two texts with a photo for every file of the tests below.
 priv fn pictured(old: str, new: str, zoom: f32, style: Style) -> Trial {
     let held = Held { style }
-    for file in ["x/old.png", "x/new.png", "y/new.png", "x/${LONG_FILE}"] { held.photos.insert(file.clone(), Photo { image: ui.ImageId { raw: 1 }, w: 220.0, h: 110.0 }) }
+    for file in ["x/old.png", "x/new.png", "y/new.png", "x/${LONG_FILE}", "y/", "y/\u{a0}", "x/old.png "] { held.photos.insert(file.clone(), Photo { image: ui.ImageId { raw: 1 }, w: 220.0, h: 110.0 }) }
     let s = State.both(old, new)
     s.fit = false
     s.cam = Cam { x: 40.0, y: 40.0, zoom }
@@ -242,6 +242,8 @@ test "the file of a picture that came or went is read, below the picture and on 
         // Behind the last `/` stands nothing, so a sign alone would be left.
         (old.clone(), "${plain} { shape: image; icon: y/ }", "− old.png", "+ y/"),
         ("${plain} { shape: image; icon: y/ }", "${plain} { shape: image; icon: x/new.png }", "− y/", "+ new.png"),
+        // A pasted no-break space looks like nothing too.
+        (old.clone(), "${plain} { shape: image; icon: \"y/\u{a0}\" }", "− old.png", "+ \"y/\u{a0}\""),
         // A space at the end is seen.
         (old.clone(), "${plain} { shape: image; icon: \"x/old.png \" }", "− old.png", "+ \"old.png \""),
         // A file whose name is wider than all else in the card.
@@ -254,8 +256,7 @@ test "the file of a picture that came or went is read, below the picture and on 
             let all = letters(mut d)
             std.test.assert_eq_str("${new}, gone", std.text.join([w.text.clone() for w in all if w.red], " "), gone)
             std.test.assert_eq_str("${new}, new", std.text.join([w.text.clone() for w in all if w.green], " "), came)
-            // The host has no photo for the other two files.
-            if new.contains("image") && !new.contains("y/") && !new.contains("png ") {
+            if new.contains("image") {
                 // `set_at` makes a box from the corner of the board to the end of the picture. The picture keeps its own width.
                 let end = d.at(board_id().child("ground").child("cards").child("at").index(0)).h
                 let picture = d.at(board_id().child("ground").child("cards").child("at").index(0).child("c"))
@@ -280,6 +281,7 @@ test "two files with the same last word are written in full, and an open box say
     assert title.any(|w| !w.red && w.text == "Bed") && title.any(|w| w.red && w.text == "− ${LONG_FILE}") && title.any(|w| w.green && w.text == "+ new.png")
 }
 
+priv const BED_OLD_PICTURE: str = "a: Bed { shape: image; icon: x/old.png }"
 priv const BED_PICTURE: str = "a: Bed { shape: image; icon: x/new.png }"
 
 test "no photo lies over the cards in a box or over its title" {
@@ -299,8 +301,9 @@ test "a closed box shows its name alone, and a round sign when its picture is an
         assert all.len() == 1 && all[0].text == "Bed"
         let card = card_of(d)
         assert all[0].x >= card.x && all[0].right <= card.x + card.w
-        let yellow = ui.Color.from_rgb(LIGHT.style().ink.yellow, 1.0)
-        assert [p.mark.fill for p in d.scene.slab.v.decl.paints if p.mark.fill == yellow].len() == signs
+        assert sign_disks(d).len() == signs
+        // Open, the title names the files, so there is no such sign.
+        assert sign_disks(pictured(old, new, 1.0, LIGHT.style())).len() == 0
     }
 }
 
@@ -339,16 +342,23 @@ test "a person has round ends only without a strip, which they would cut" {
     }
 }
 
-test "every row of the strip has its band" {
-    for old in [BED_TABLE, BED_CODE, BED_NOTE] {
-        let d = beside(old, BED, 1.0)
+/// Whether these letters stand on a band of this colour.
+priv fn banded(d: Trial, w: Letters, color: u32) -> bool {
+    let band = ui.Color.from_rgb(mix(d.s.held.style.ink.page, color, 0.16), 1.0)
+    d.scene.slab.v.decl.paints.any(|p| p.mark.fill == band && p.mark.at.x <= w.x && w.right <= p.mark.at.x + p.mark.at.w && p.mark.at.y <= w.y && w.y + w.high <= p.mark.at.y + p.mark.at.h)
+}
+
+test "every row of the strip has its band, and so has a new file" {
+    for (old, new) in [(BED_TABLE, BED), (BED_CODE, BED), (BED_NOTE, BED), (BED_OLD_PICTURE, BED_PICTURE)] {
+        let d = beside(old, new, 1.0)
         let t = d.s.held.style.ink
-        let band = ui.Color.from_rgb(mix(t.page, t.red, 0.16), 1.0)
-        let gone = [w.clone() for w in letters(mut d) if w.red]
-        assert gone.len() > 0
-        for w in gone {
-            assert d.scene.slab.v.decl.paints.any(|p| p.mark.fill == band && p.mark.at.x <= w.x && w.right <= p.mark.at.x + p.mark.at.w && p.mark.at.y <= w.y && w.y + w.high <= p.mark.at.y + p.mark.at.h)
+        let all = letters(mut d)
+        assert all.any(|w| w.red)
+        for w in all {
+            if w.red { assert banded(d, w, t.red) }
+            if w.text == "+ new.png" { assert w.green && banded(d, w, t.green) }
         }
+        assert all.any(|w| w.text == "+ new.png") == (new == BED_PICTURE)
     }
 }
 
@@ -363,6 +373,27 @@ test "without a strip a picture fills its card, and a long name does not make it
         let picture = d.at(board_id().child("ground").child("cards").child("at").index(0).child("c"))
         // One point on each side is the border.
         assert (card_of(d).w - wide).abs() < 0.01 && (picture.w - wide + 2.0).abs() < 0.01
+    }
+}
+
+test "a picture keeps the width of its own beside an older text" {
+    for (said, wide) in [("300", 300.0f32), ("150", 150.0)] {
+        let d = pictured("a: Bed { shape: image; icon: x/old.png; width: ${said} }", "a: Bed { shape: image; icon: x/new.png; width: ${said} }", 1.0, DARK.style())
+        check_card(mut d, "a picture with its own width")
+        let picture = d.at(board_id().child("ground").child("cards").child("at").index(0).child("c"))
+        // One point on each side is the border. The photo is twice as wide as high.
+        assert (picture.w - wide + 2.0).abs() < 0.01 && (picture.h - wide / 2.0 + 2.0).abs() < 0.01
+    }
+}
+
+test "in a view 320 wide a new picture and its old file are whole" {
+    for live in [false, true] {
+        for style in [DARK.style(), LIGHT.style()] {
+            let d = trial(Room { s: State.both(BED_OLD_PICTURE, BED_PICTURE), live, w: 320.0, h: 480.0, held: Held { style } })
+            check_card(mut d, "a picture at 320")
+            let all = letters(mut d)
+            assert all.any(|w| w.red && w.text == "− old.png") && all.any(|w| w.green && w.text == "+ new.png") && all.any(|w| !w.red && !w.green && w.text == "Bed")
+        }
     }
 }
 

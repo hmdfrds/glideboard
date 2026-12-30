@@ -73,7 +73,7 @@ Use this inside a draw function with a `ui.View<boardview.Msg>`. For an ongoing 
 
 - `Held {}` defaults to the adjusted dark colours, 14-point labels and notes and 13-point small text. `DARK.style()` and `LIGHT.style()` resolve the two palettes. For a host theme pass its **already adjusted** colours directly as `Style.ink`, set `code` and `small` in points and propagate `calm`. Pass `style.ink` to `code_words`. Keep sizes consistent between measurement, layout and nested previews.
 - [`Tones`](../pkg/boardview/style.blood) holds 16 RGB values. Map page, raised, side, active, line, quiet, soft, ink, accent, red, green, cyan, pink, yellow, orange and blue by name. The host owns the preference and the scene's motion policy. For reduced motion set `calm` and request `ui.MotionPref.Reduced`.
-- Use `s.photos()` and `s.links()` to discover local references. A host must decide which resources it may load. Supply the allowed results via `Held.photos` and `Held.boards`. A nested preview stops after one level.
+- Use `s.photos()` and `s.links()` to discover local references. A host must decide which resources it may load. Supply the allowed results via `Held.photos` and `Held.boards`. A picture that holds other cards is drawn as a box without its photo, so that one is not needed. A nested preview stops after one level.
 
 ## Route input and review edits
 

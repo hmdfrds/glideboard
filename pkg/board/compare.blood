@@ -137,8 +137,8 @@ priv fn name(n: Node, holds: bool) -> str { if holds { n.label.clone() } else if
 
 /// Only what is seen: a table without columns shows nothing under its name, and one that was given another shape hides its columns.
 /// A note that has only a name says that name, so it is compared as a name. Blank lines alone say nothing.
-/// A picture is drawn also in a box with others in it. Its `icon` is compared as it was read, whether a host has the file or not. The `icon` of a box that is
-/// no picture is not compared: a sign there is no difference, and a file is not drawn.
+/// The `icon` of a picture is compared as it was read, whether a host has the file or not, and also in a box with others in it: the view names it in the
+/// title. The `icon` of a box that is no picture is not compared: a sign there is no difference, and a file is not drawn.
 priv fn body(n: Node, holds: bool) -> Body {
     if n.shape is .Image { return if n.icon == "" { .Nothing } else { .Picture(n.icon.clone()) } }
     if holds { return .Nothing }
