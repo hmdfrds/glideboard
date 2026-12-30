@@ -430,6 +430,74 @@ test "a line reaches the card that its name means, however often and from wherev
     assert b.scenes[1].nodes[1].left == .Some(5.0) && b.scenes[0].nodes[0].left is .None
 }
 
+test "a removal cannot reach a card outside the open box" {
+    // The relative name b" spells an id already used outside this box.
+    for (last, reports) in [("b", 1u64), ("c", 0)] {
+        let b = read("5\".\"p.${last}\"\n5\".\"p {\nlabel: Pine\nchild: Seed\nb\": null\nlabel: X\n}")
+        let ns = b.scenes[0].nodes
+        assert ns.any(|n| n.id == "5\".\"p" && n.label == "X")
+        assert ns.any(|n| n.id == "5\".\"p.child" && n.label == "Seed")
+        assert ns.len() == 4 && ns[1].id == "5\".\"p.${last}\"" && ns[1].up == .Some(0)
+        assert ns[2].up == .Some(0) && ns[3].up == .Some(2)
+        assert b.bad.len() == reports
+        if reports > 0 {
+            assert b.bad[0].0 == 4
+            std.test.assert_eq_str("removal", b.bad[0].1, "this card lies outside an open box and was not removed")
+        }
+    }
+}
+
+test "the immediate parent can agree while the outer box disagrees" {
+    let b = read("5\".\".\".\".bud\n5\".\": {\nlabel: Outer\nchild: Seed\n\".\": {\nbud: null\n}\nlabel: Pine\n}")
+    let ns = b.scenes[0].nodes
+    assert ns.any(|n| n.id == "5\".\"" && n.label == "Pine")
+    assert ns.any(|n| n.id == "5\".\".child" && n.label == "Seed")
+    assert ns.len() == 6 && ns[3].id == "5\".\".\".\".bud" && ns[3].up == .Some(2)
+    assert ns[2].up == .Some(1) && ns[4].up == .Some(0) && ns[5].up == .Some(4)
+    assert b.bad.len() == 1 && b.bad[0].0 == 5
+}
+
+test "the first and last boxes can agree while a middle one disagrees" {
+    let b = read("room: {\n5\".\".\".\".bud\n5\".\": {\nlabel: Outer\nchild: Seed\n\".\": {\nbud: null\n}\nlabel: Pine\n}\n}")
+    let ns = b.scenes[0].nodes
+    assert b.bad.len() == 1 && b.bad[0].0 == 6 && ns.len() == 7
+    assert ns[5].label == "Pine" && ns[6].label == "Seed" && ns[4].up == .Some(3)
+}
+
+test "a removal still needs the right parent when no open card would move" {
+    let b = read("5\".\"p {\nlabel: Pine\nchild: Seed\n}\n5\".\"p.b\"\n5\".\"p {\nb\": null\nlabel: X\n}")
+    let ns = b.scenes[0].nodes
+    assert ns.len() == 4 && ns[3].id == "5\".\"p.b\"" && ns[3].up == .Some(0)
+    assert ns[1].label == "X" && ns[2].label == "Seed" && ns[2].up == .Some(1)
+    assert b.bad.len() == 1 && b.bad[0].0 == 6
+}
+
+test "a conflicting removal keeps the card, its own children and their arrows" {
+    let plain = read("5\".\".\".\"\n5\".\": { \".\": null }")
+    assert plain.scenes[0].nodes.len() == 4 && plain.bad.len() == 1 && plain.bad[0].0 == 1
+    let b = read("5\".\".\".\".bud -> leaf\n5\".\": { \".\": null }")
+    let s = b.scenes[0]
+    assert b.bad.len() == 1 && b.bad[0].0 == 1 && s.nodes.len() == 6 && s.edges.len() == 1
+    assert s.nodes[s.edges[0].from].id == "5\".\".\".\".bud" && s.nodes[s.edges[0].to].id == "leaf"
+}
+
+test "a real descendant may go through a dotted path, a scene or a quoted box" {
+    let b = read("a.mid.hut.bud -> leaf\nscenarios: { late: { a.mid: { hut: null; missing: null; label: Green } } }")
+    assert b.bad.len() == 0 && b.scenes.len() == 2
+    assert told(b.scenes[0]) == "a a.mid a.mid.hut a.mid.hut.bud leaf | a.mid.hut.bud>leaf:"
+    assert told(b.scenes[1]) == "a a.mid leaf | " && b.scenes[1].nodes[1].label == "Green"
+    // The boxes on the stack need not be immediate neighbours in the tree.
+    let gaps = read("a: { mid.hut: { bud; bud: null; label: Hut }; label: A }")
+    assert gaps.bad.len() == 0 && told(gaps.scenes[0]) == "a a.mid a.mid.hut | "
+    assert gaps.scenes[0].nodes[0].label == "A" && gaps.scenes[0].nodes[2].label == "Hut"
+    let local = read("5\".\": { \".\": { bud: Seed; bud: null; label: Inner }; label: Outer }")
+    assert local.bad.len() == 0 && local.scenes[0].nodes.len() == 3
+    assert local.scenes[0].nodes[1].label == "Outer" && local.scenes[0].nodes[2].label == "Inner"
+    let edge = read("a: { mid.hut.bud; mid.hut: null; p -> q: { mark: null; label: Walk }; label: Home }")
+    assert edge.bad.len() == 0 && told(edge.scenes[0]) == "a a.mid a.p a.q | a.p>a.q:Walk"
+    assert edge.scenes[0].nodes[0].label == "Home"
+}
+
 test "words between bars are the words of a card, with every sign" {
     for (text, says) in [
         ("a.label: |glideboard 5\"; 6\"; 7\" |\r\nb: Bud", "a=5\"; 6\"; 7\" / b=Bud"), ("a.label: |glideboard   5\"  |; b: Bud", "a=  5\"  / b=Bud"),

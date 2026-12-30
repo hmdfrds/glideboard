@@ -208,6 +208,14 @@ test "null between quotation marks is a word, and without them it takes away" {
     assert arrow.edges.len() > 0 && arrow.edges[arrow.edges.len() - 1].label == "null" && read("a -> b\na -> b: null").scenes[0].edges.len() == 0
 }
 
+test "a position cannot make a new card for a later grouped removal" {
+    let text = "room {\n5\".\": { \".\": { bud } }\n}\nroom.5\".\".\".\".bud.left: null\nroom {\n5\".\".\": null\n}"
+    let change: Vec<Edit> = [.Set { scene: "", id: "room.5\".\".\".\".bud", key: "left", value: "7" }]
+    assert read(text).bad.len() == 0 && applied(text, change) is .None && edited(text, change) == text
+    let ordinary = "bed: { bud: Seed; old: null }\nbed.bud.left: null"
+    assert put(ordinary, "bed.bud", "left", "7") == ordinary.replace("left: null", "left: 7")
+}
+
 test "a place that is no number is mended by the next one, and other lines that cannot be read stay" {
     let text = "a.left: wide\nb: { shape: blob }"
     let one = put(text, "a", "left", "7")
