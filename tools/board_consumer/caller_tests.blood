@@ -28,3 +28,1887 @@ test "the external caller changes a colour and a scene, and compares two texts" 
     assert alone.light("harvest") && alone.on(.Paint { color: "pink" }) is .Some(.Write(_))
     assert alone.board.scenes[0].nodes[0].color == "pink"
 }
+
+test "page arrow keeps the accented name" {
+    let s = boardview.State.of("Café -> pot: fits")
+    assert s.board.bad.len() == 0 && s.board.scenes.len() == 1
+    let page = s.board.scenes[0]
+    assert page.nodes.len() == 2 && page.edges.len() == 1
+    assert page.nodes[0].id == "Café" && page.nodes[0].label == "Café"
+    assert page.nodes[1].id == "pot" && page.nodes[1].label == "pot"
+    let e = page.edges[0]
+    assert e.from == 0 && e.to == 1 && e.label == "fits" && !e.back && !e.plain
+}
+
+test "page arrow with plain letters" {
+    let s = boardview.State.of("Cafe -> pot: fits")
+    assert s.board.bad.len() == 0 && s.board.scenes.len() == 1
+    let page = s.board.scenes[0]
+    assert page.nodes.len() == 2 && page.edges.len() == 1
+    assert page.nodes[0].id == "Cafe" && page.nodes[0].label == "Cafe"
+    assert page.nodes[1].id == "pot" && page.edges[0].label == "fits"
+}
+
+test "nested word keeps the following card" {
+    let s = boardview.State.of("a: One\nb: {\n  scenarios: { late: { a: null } }\n  c: Two\n}")
+    assert s.board.bad.len() == 0 && s.board.scenes.len() == 1
+    let page = s.board.scenes[0]
+    assert page.nodes.len() == 5 && page.edges.len() == 0
+    let cards = page.nodes
+    assert cards[0].id == "a" && cards[0].label == "One" && cards[0].up is .None
+    assert cards[1].id == "b" && cards[1].up is .None
+    assert cards[2].id == "b.scenarios" && cards[2].up == .Some(1)
+    assert cards[3].id == "b.scenarios.late" && cards[3].up == .Some(2)
+    assert cards[4].id == "b.c" && cards[4].up == .Some(1) && cards[4].label == "Two"
+}
+
+test "outer word still makes a scene" {
+    let s = boardview.State.of("a: One\nb: {\n  c: Two\n}\nscenarios: { late: { a: null } }")
+    assert s.board.bad.len() == 0 && s.board.scenes.len() == 2
+    let now = s.board.scenes[0]
+    let later = s.board.scenes[1]
+    assert now.nodes.len() == 3 && now.nodes[0].id == "a" && now.nodes[2].id == "b.c" && now.nodes[2].up == .Some(1)
+    assert later.name == "late" && later.nodes.len() == 2
+    assert later.nodes[0].id == "b" && later.nodes[1].id == "b.c" && later.nodes[1].up == .Some(0)
+}
+
+test "a closing line retains its neighbour" {
+    let s = boardview.State.of("a: |md\n Example\n|; b: Two")
+    assert s.board.bad.len() == 0 && s.board.scenes.len() == 1
+    assert s.board.scenes[0].nodes.len() == 2
+    assert s.board.scenes[0].nodes[0].shape is .Note && s.board.scenes[0].nodes[0].lines == ["Example"]
+    assert s.board.scenes[0].nodes[1].label == "Two" && s.light("b") && s.at == "b"
+    // A shared indent ends before the first byte of a nonbreaking space.
+    for space in ["", " "] {
+        let mixed = board.read("n:${space}|js\r\n a\r\n\u{a0}b\r\n|; z: End")
+        assert mixed.bad.len() == 0 && mixed.scenes[0].nodes.len() == 2
+        assert mixed.scenes[0].nodes[0].lines == [" a", "\u{a0}b"]
+        assert mixed.scenes[0].nodes[1].label == "End"
+        let ordinary = board.read("n:${space}|js\r\n a\r\n  b\r\n|; z: End")
+        assert ordinary.bad.len() == 0 && ordinary.scenes[0].nodes[0].lines == ["a", " b"]
+    }
+}
+
+test "a comparison rejects a paint request" {
+    let s = boardview.State.both(SAMPLE, SAMPLE)
+    assert s.light("seed")
+    assert s.on(.Paint { color: "pink" }) is .None
+    assert s.text == SAMPLE && s.at == "seed"
+}
+
+test "equal colours keep their own scene when a caller saves the edit" {
+    let text = "a: Oak { style.fill: red }\nscenarios: { late: { a.style.fill: red }; next: { d } }"
+    let s = boardview.State.of(text)
+    assert s.board.bad.len() == 0 && s.board.scenes.len() == 3
+    assert s.on(.Scene(1)) is .None && s.light("a")
+    let .Some(.Write(changes)) = s.on(.Paint { color: "blue" }) else { assert false; return }
+    assert changes.len() == 1
+    let .Set { scene, id, key, value } = changes[0] else { assert false; return }
+    assert scene == "late" && id == "a" && key == "style.fill" && value == "blue"
+    let .Some(saved) = board.applied(text, changes) else { assert false; return }
+    assert saved == s.text && board.edited(text, changes) == saved
+    let b = board.read(saved)
+    assert b.bad.len() == 0 && [z.nodes[0].color.clone() for z in b.scenes] == ["red", "blue", "red"]
+    assert b.scenes[1].nodes[0].local("style.fill") && !b.scenes[2].nodes[0].local("style.fill")
+    assert s.on(.Paint { color: "blue" }) is .None
+}
+
+test "a refused second edit keeps the whole source distinct from an unchanged value" {
+    let text = "a: Oak\r\nb: Bud"
+    let both: Vec<board.Edit> = [
+        .Set { scene: "", id: "a", key: "left", value: "7" },
+        .Set { scene: "", id: "a", key: "top", value: "far" },
+    ]
+    assert board.applied(text, [both[0].clone()]) is .Some(next) && next != text
+    assert board.applied(text, both) is .None && board.edited(text, both) == text
+    assert board.applied(text, [.Set { scene: "", id: "a", key: "label", value: "Oak" }]) == .Some(text)
+}
+
+test "tidy keeps the table column and the rest of the original bytes" {
+    let tail = "t: {\r\n  shape: sql_table\r\n  c.top: 3\r\n}\r\n# keep"
+    let text = "a: Oak\r\na.top: 1\r\n$tail"
+    let s = boardview.State.of(text)
+    assert s.board.bad.len() == 0 && board.placed(text)
+    let .Some(.Write(changes)) = s.on(.Tidy) else { assert false; return }
+    assert changes.len() == 1 && changes[0] is .Tidy
+    let want = "a: Oak\r\n$tail"
+    assert s.text == want && board.edited(text, changes) == want
+    assert !board.placed(want) && s.on(.Tidy) is .None
+}
+
+test "renaming the card with a quoted dot keeps its neighbour and its arrow" {
+    let text = "\"v1.2\": Six\nv1.2: Six\n\"v1.2\" -> v1.2: feeds"
+    let s = boardview.State.of(text)
+    assert s.board.bad.len() == 0 && s.light("\"v1.2\"") && s.at == "\"v1.2\""
+    let saved = text.clone()
+    for label in ["6\" Pot; long", "6\" Pot; long \\"] {
+        let .Some(.Write(changes)) = s.on(.Name { words: label.clone() }) else { assert false; return }
+        saved = board.edited(saved, changes)
+        assert saved == s.text && s.at == "\"v1.2\""
+        let b = board.read(saved)
+        assert b.bad.len() == 0 && b.scenes.len() == 1
+        let scene = b.scenes[0]
+        assert scene.nodes.len() == 3 && scene.edges.len() == 1
+        let e = scene.edges[0]
+        assert e.label == "feeds"
+        let left = scene.nodes[e.from]
+        let right = scene.nodes[e.to]
+        assert left.id == "\"v1.2\"" && left.up is .None && left.label == label
+        assert right.id == "v1.2" && right.up is .Some(_) && right.label == "Six"
+    }
+}
+
+/// Count the joined shafts and check each tip against the last piece of
+/// its own arrow, in painting order, before the window is presented.
+priv struct ArrowPage { state: boardview.State, dark: bool }
+
+priv fn draw_connections(page: ArrowPage, mut v: ui.View<boardview.Msg>) {
+    let style = if page.dark { boardview.DARK.style() } else { boardview.LIGHT.style() }
+    style.calm = true
+    boardview.small(mut v, page.state, 8192.0, 8192.0, boardview.Held { style })
+}
+
+/// These unselected edges have no explicit colour or flow effects. The
+/// renderer stores premultiplied half floats. With alpha one the stored
+/// channels are exactly the three theme channels rounded to half precision.
+priv fn route_ink(ink: simd<f16, 4>, expected: ui.Color) -> bool {
+    let rgba = std.simd.f16x4.to_array(ink)
+    rgba[3u64].to_f32() == 1.0 &&
+    rgba[0u64].to_f32() == expected.r.to_f16().to_f32() &&
+    rgba[1u64].to_f32() == expected.g.to_f16().to_f32() &&
+    rgba[2u64].to_f32() == expected.b.to_f16().to_f32()
+}
+
+priv fn expect_connections(text: str, dark: bool, cards: u64, links: u64, count: u32) {
+    let s = boardview.State.of(text)
+    assert s.board.bad.len() == 0 && s.board.scenes[0].nodes.len() == cards && s.board.scenes[0].edges.len() == links
+    let scene = ui.Scene.new<boardview.Msg>(8192.0, 8192.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let page = ArrowPage { state: s, dark }
+    let _ = scene.step_with(page, mut shell, ui.OutlineText {}, draw_connections)
+    let strokes = 0u32
+    let tips = 0u64
+    for c in scene.slab.v.decl.canvases {
+        assert c.dropped == 0
+        strokes += c.to - c.from
+        for t in scene.slab.v.decl.tris { if t.node == c.node { tips += 1 } }
+    }
+    assert strokes == count && tips == links
+    assert scene.slab.v.decl.strokes.len() == count.to_u64() && scene.slab.v.decl.tris.len() == links
+    // A lost shaft or tip can leave the same number of records.
+    let palette = if dark { boardview.DARK } else { boardview.LIGHT }
+    // The host resolves the palette against its surfaces before drawing.
+    let quiet: u32 = if dark { 0x9e9e9e } else { 0x656565 }
+    assert palette.style().ink.quiet == quiet && quiet != palette.quiet && quiet != palette.page
+    let expected = ui.Color.from_rgb(quiet, 1.0)
+    // These drawings use one tip per arrow. Each shaft is a consecutive
+    // run of joined pieces, even if an extra canvas holds the rest of it.
+    let ends: Vec<(f32, f32)> = []
+    for i in 0..scene.slab.v.decl.strokes.len() {
+        let line = scene.slab.v.decl.strokes[i]
+        let start = std.simd.f32x4.to_array(line.ctrl)
+        let end = std.simd.f32x4.to_array(line.end_w)
+        assert end[2u64] > 0.0 && end[2u64].is_finite()
+        assert route_ink(line.ink, expected)
+        assert start[0u64].is_finite() && start[1u64].is_finite() && start[2u64].is_finite() && start[3u64].is_finite()
+        assert end[0u64].is_finite() && end[1u64].is_finite()
+        if i + 1 < scene.slab.v.decl.strokes.len() {
+            let next = std.simd.f32x4.to_array(scene.slab.v.decl.strokes[i + 1].ctrl)
+            if end[0u64] == next[0u64] && end[1u64] == next[1u64] { continue }
+        }
+        ends.push((end[0u64], end[1u64]))
+    }
+    assert ends.len() == links
+    let points: Vec<(f32, f32)> = []
+    for tip in scene.slab.v.decl.tris {
+        assert route_ink(tip.tri.ink_a, expected)
+        assert route_ink(tip.tri.ink_b, expected)
+        assert route_ink(tip.tri.ink_c, expected)
+        let a = std.simd.f32x2.to_array(tip.tri.a)
+        let b = std.simd.f32x2.to_array(tip.tri.b)
+        let c = std.simd.f32x2.to_array(tip.tri.c)
+        let cross = (b[0u64] - a[0u64]) * (c[1u64] - a[1u64]) - (b[1u64] - a[1u64]) * (c[0u64] - a[0u64])
+        assert cross.is_finite() && cross != 0.0
+        // Each end in these two drawings has its own place. The shaft
+        // reaches four fifths of the way from the tip to the base.
+        let (x, y) = (a[0u64], a[1u64])
+        for p in points {
+            let dx = p.0 - x
+            let dy = p.1 - y
+            assert dx * dx + dy * dy > 0.0004
+        }
+        points.push((x, y))
+        let join_x = x + 0.4 * ((b[0u64] - x) + (c[0u64] - x))
+        let join_y = y + 0.4 * ((b[1u64] - y) + (c[1u64] - y))
+        let (last_x, last_y) = ends[points.len() - 1]
+        let gap_x = last_x - join_x
+        let gap_y = last_y - join_y
+        assert gap_x * gap_x + gap_y * gap_y < 0.0001
+    }
+}
+
+priv const LONG_CONNECTION: str = "n -> z\nn -> y\no -> z\nn -> o -> p -> q -> r -> s -> t -> u -> v -> w -> x -> y -> z"
+
+test "the short chain keeps both tips on the light ground" {
+    expect_connections("a -> b -> c", false, 3, 2, 8)
+}
+
+test "the short chain keeps both tips on the dark ground" {
+    expect_connections("a -> b -> c", true, 3, 2, 8)
+}
+
+test "the third long connection keeps every stroke on the light ground" {
+    expect_connections(LONG_CONNECTION, false, 13, 15, 328)
+}
+
+test "the third long connection keeps every stroke on the dark ground" {
+    expect_connections(LONG_CONNECTION, true, 13, 15, 328)
+}
+
+/// A host applies each change to the bytes it owns before sending another event.
+priv struct Page {
+    view: boardview.State
+    saved: str
+    writes: u64 = 0
+    document: str = "document"
+}
+
+impl ui.App<boardview.Msg> for Page {
+    fn draw(p: Page, mut v: ui.View<boardview.Msg>) {
+        v.col(p.document, ui.Box { h: .Fill }) { mut v =>
+            boardview.large(mut v, p.view, 1000.0, 700.0, boardview.Held {})
+        }
+    }
+
+    fn on(mut p: Page, msg: boardview.Msg, mut cmds: ui.Cmds<boardview.Msg>) {
+        if p.view.on(msg.clone()) is .Some(.Write(changes)) {
+            let .Some(next) = board.applied(p.saved, changes) else { assert false; return }
+            assert next != p.saved && next == p.view.text
+            p.saved = next.clone()
+            p.writes += 1
+        }
+    }
+}
+
+test "the host keeps undo with the author of the words" {
+    let source = "a: Oak\nb: Oaks"
+    let page = Page { view: boardview.State.of(source), saved: source }
+    let shell = ui.FakeShell {}
+    let ui_scene = ui.Scene.new<boardview.Msg>(1000.0, 700.0)
+    ui_scene.prefer(.Instant)
+    let typed = "a: Oak\nb: Oaks\na.label: Oaks"
+    for card in ["a", "b"] {
+        assert page.view.light(card)
+        ui_scene.invalidate()
+        let _ = ui_scene.step(page, mut shell, ui.OutlineText {})
+        assert ui_scene.slab.v.fields.len() == 1
+        let id = ui_scene.slab.v.fields[0].id
+        ui_scene.input(mut page, .Focus { id })
+        let _ = ui_scene.step(page, mut shell, ui.OutlineText {})
+        assert ui_scene.focused() == id
+        ui_scene.input(mut page, .Key { key: .End, mods: ui.Mods {} })
+        let _ = ui_scene.step(page, mut shell, ui.OutlineText {})
+        if card == "a" {
+            ui_scene.input(mut page, .Commit { text: "s" })
+        } else {
+            ui_scene.input(mut page, .Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true } })
+            assert ui_scene.key_handled
+        }
+        let _ = ui_scene.step(page, mut shell, ui.OutlineText {})
+        assert page.writes == 1 && page.saved == typed && page.view.text == typed
+    }
+    // A new edit and Undo here both belong to b. A disabled field would fail.
+    ui_scene.input(mut page, .Commit { text: "!" })
+    let _ = ui_scene.step(page, mut shell, ui.OutlineText {})
+    assert page.writes == 2 && page.saved == "$typed\nb.label: Oaks!" && page.view.text == page.saved
+    ui_scene.input(mut page, .Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true } })
+    let _ = ui_scene.step(page, mut shell, ui.OutlineText {})
+    assert page.writes == 3 && page.saved == "$typed\nb.label: Oaks" && page.view.text == page.saved
+}
+
+/// Compare the saved bytes and the request. The same text can be visible in two scenes while only one owns the label.
+priv fn label_change(mut view: boardview.State, card: str, area: str, words: str, expected: str) needs { std.test.Asserts } {
+    let before = view.text.clone()
+    assert view.light(card) && view.at == card
+    let .Some(.Write(changes)) = view.on(.Name { words: words.clone() }) else { assert false; return }
+    assert changes.len() == 1
+    let .Some(next) = board.applied(before, changes) else { assert false; return }
+    std.test.assert_eq_str("one label", next, expected)
+    assert next == view.text
+    let .Set { scene, id, key, value } = changes[0] else { assert false; return }
+    assert scene == area && id == card && key == "label" && value == words
+}
+
+priv fn dotted_owner(local: str) needs { std.test.Asserts } {
+    let literal = "\"v1.2\""
+    let child = "v1.2"
+    let top = "\"v1.2\": One\nv1.2: One\nv1.2.left: 40"
+    let late = "scenarios: { late: { ${local}.label: One } }"
+    let view = boardview.State.of("${top}\n${late}")
+    assert view.on(.Scene(1)) is .None && view.scene == 1
+    if local == literal {
+        let changed = late.replace("One", "Two")
+        label_change(mut view, literal, "late", "Two", "${top}\n${changed}")
+        label_change(mut view, child, "", "Three", "${top}\nv1.2.label: Three\n${changed}")
+    } else {
+        let changed = "${top}\n\"v1.2\".label: Two"
+        label_change(mut view, literal, "", "Two", "${changed}\n${late}")
+        label_change(mut view, child, "late", "Three", "${changed}\nscenarios: { late: { v1.2.label: Three } }")
+    }
+    assert view.scene == 1
+    let b = board.read(view.text)
+    assert b.bad.len() == 0 && b.scenes.len() == 2
+    for j in 0..2u64 {
+        let ns = b.scenes[j].nodes
+        assert [n.id.clone() for n in ns] == [literal.clone(), "v1", child.clone()]
+        assert ns[0].up is .None && ns[0].left is .None && ns[2].up == .Some(1) && ns[2].left == .Some(40.0)
+        assert ns[0].label == (if j == 0 && local == literal { "One" } else { "Two" })
+        assert ns[2].label == (if j == 0 && local == child { "One" } else { "Three" })
+        if j == 1 {
+            assert ns[0].local("label") == (local == literal)
+            assert ns[2].local("label") == (local == child)
+        }
+    }
+}
+
+test "the source keeps a literal dotted name apart from an address in a box" {
+    let old = "\"v1.2\": One\nv1.2.left: 40"
+    let s = boardview.State.of(old)
+    assert s.board.bad.len() == 0
+    let nodes = s.board.scenes[0].nodes
+    assert [n.id.clone() for n in nodes] == ["\"v1.2\"", "v1", "v1.2"]
+    assert nodes[0].label == "One" && nodes[0].up is .None && nodes[0].left is .None
+    assert nodes[2].up == .Some(1) && nodes[2].left == .Some(40.0)
+    assert s.light("\"v1.2\"") && s.at == "\"v1.2\""
+    let .Some(.Write(one)) = s.on(.Name { words: "Two" }) else { assert false; return }
+    let .Some(next) = board.applied(old, one) else { assert false; return }
+    assert next == s.text && next == "$old\n\"v1.2\".label: Two"
+    assert s.light("v1.2") && s.at == "v1.2"
+    let .Some(.Write(two)) = s.on(.Name { words: "Three" }) else { assert false; return }
+    assert board.edited(next, two) == s.text && s.text == "$next\nv1.2.label: Three"
+    let saved = board.read(s.text)
+    assert saved.bad.len() == 0 && saved.scenes[0].nodes.len() == 3
+    assert saved.scenes[0].nodes[0].label == "Two" && saved.scenes[0].nodes[0].left is .None
+    assert saved.scenes[0].nodes[2].label == "Three" && saved.scenes[0].nodes[2].left == .Some(40.0)
+    for (id, ix) in [("\"v1.2\"", 0u64), ("v1.2", 1)] {
+        let source = "${id}: One\n${id}.left: 40"
+        let view = boardview.State.of(source)
+        let parent: Option<u64> = if ix == 0 { .None } else { .Some(0) }
+        for name in ["One", "Two", "Three"] {
+            if name != "One" {
+                label_change(mut view, id, "", name, "${source}\n${id}.label: ${name}")
+            }
+            let repaired = board.read(view.text)
+            assert repaired.bad.len() == 0 && repaired.scenes[0].nodes.len() == ix + 1
+            let owner = repaired.scenes[0].nodes[ix]
+            assert owner.id == id && owner.label == name && owner.left == .Some(40.0) && owner.up == parent
+            if ix == 1 { assert repaired.scenes[0].nodes[0].id == "v1" }
+        }
+        dotted_owner(id)
+    }
+}
+
+test "Tidy keeps the file mark and the column even with the table on the first line" {
+    let plain = "t.shape: sql_table\nt: {\n  c.top: 3\n}\na: One\na.top: 1"
+    let want = "t.shape: sql_table\nt: {\n  c.top: 3\n}\na: One"
+    for mark in ["", "\u{feff}"] {
+        let source = "${mark}${plain}"
+        let s = boardview.State.of(source)
+        assert s.board.bad.len() == 0 && s.placed
+        let .Some(.Write(changes)) = s.on(.Tidy) else { assert false; return }
+        assert changes.len() == 1 && changes[0] is .Tidy
+        assert board.applied(source, changes) == .Some("${mark}${want}")
+        assert s.text == "${mark}${want}" && !s.placed && s.on(.Tidy) is .None
+        assert board.edited(s.text, [.Tidy]) == "${mark}${want}"
+    }
+}
+
+test "the file mark and a letter in a second name have different owners" {
+    let mark = "\u{feff}"
+    let plain = "seed: Seed bed\r\nseed -> pot"
+    let source = "${mark}${plain}"
+    let b = board.read(source)
+    assert b.bad.len() == 0 && b.scenes.len() == 1
+    let s = b.scenes[0]
+    assert [n.id.clone() for n in s.nodes] == ["seed", "pot"]
+    assert s.nodes[0].label == "Seed bed" && s.nodes[0].line == 0
+    assert s.edges.len() == 1 && s.edges[0].from == 0 && s.edges[0].to == 1
+    assert board.without_byte_order_mark(source) == plain && board.without_byte_order_mark("${mark}${source}") == source
+    let twice = board.read("${mark}${source}")
+    assert twice.bad.len() == 0 && twice.scenes[0].nodes.len() == 3
+    assert [n.id.clone() for n in twice.scenes[0].nodes] == ["${mark}seed", "seed", "pot"]
+    assert twice.scenes[0].edges.len() == 1 && twice.scenes[0].edges[0].from == 1
+    assert !boardview.State.both(plain, source).board.marked()
+    assert !board.differs(plain, source) && !board.differs(source, plain)
+
+    // An existing file can still name two cards that look alike. Only
+    // the very first mark is part of the file format.
+    let other = "${mark}seed"
+    let saved = "${mark}${other}: Oak\nseed: Bud\n$other -> seed"
+    for words in ["Leaf", "Pear"] {
+        saved = renamed_for_test(saved, other, words)
+        let after = board.read(saved)
+        assert after.bad.len() == 0 && saved.starts_with("${mark}${other}")
+        let scene = after.scenes[0]
+        assert [n.id.clone() for n in scene.nodes] == [other.clone(), "seed"]
+        assert [n.label.clone() for n in scene.nodes] == [words.clone(), "Bud"]
+        assert scene.edges.len() == 1 && scene.edges[0].from == 0 && scene.edges[0].to == 1
+    }
+}
+
+test "the first quoted name, two edits and an offer preserve one file mark" {
+    let mark = "\u{feff}"
+    let first = "\"v1.2\": One\r\nv1.2: Two\r\n\"v1.2\" -> v1.2"
+    let view = boardview.State.of("${mark}${first}")
+    assert view.light("\"v1.2\"") && view.at == "\"v1.2\""
+    let saved = first.clone()
+    for words in ["Leaf", "6\" Pot; long"] {
+        let .Some(.Write(changes)) = view.on(.Name { words: words.clone() }) else { assert false; return }
+        let .Some(next) = board.applied(saved, changes) else { assert false; return }
+        saved = next.clone()
+        assert view.text == "${mark}${saved}" && !saved.starts_with(mark)
+        let s = view.board.scenes[0]
+        assert view.board.bad.len() == 0 && s.nodes.len() == 3 && s.edges.len() == 1
+        let a = s.nodes[s.edges[0].from]
+        let b = s.nodes[s.edges[0].to]
+        assert a.id == "\"v1.2\"" && a.up is .None && a.label == words
+        assert b.id == "v1.2" && b.up is .Some(_) && b.label == "Two"
+    }
+    let legacy = "${mark}pipe: \"6\\\" Pot; long\"; can\r\nz: Tree"
+    let .Some(offer) = board.escaped_label(legacy, 0) else { assert false; return }
+    std.test.assert_eq_str("first line", offer, "${mark}pipe.label: |glideboard 6\" Pot; long |; can\r\nz: Tree")
+    assert board.escaped_label(legacy, 1) is .None
+
+    // White space can be the only thing between a name and byte zero.
+    let card = "${mark}pipe"
+    let start = "\u{a0}${card}"
+    let padded = "${start}: \"6\\\" Pot; long\"; can\r\nz: Tree"
+    let .Some(safe) = board.escaped_label(padded, 0) else { assert false; return }
+    assert safe == "${start}.label: |glideboard 6\" Pot; long |; can\r\nz: Tree"
+    assert board.without_byte_order_mark(safe) == safe
+    let named = board.read(safe).scenes[0]
+    assert named.nodes[0].id == card && named.nodes[0].label == "6\" Pot; long"
+
+    let placed = "${start}.left: 5\npipe: Pine"
+    let .Some(moved) = board.applied(placed, [.Set { scene: "", id: card.clone(), key: "left", value: "7" }]) else { assert false; return }
+    assert moved == "${start}.left: 7\npipe: Pine" && board.placed(moved)
+    let .Some(clean) = board.applied(moved, [.Tidy]) else { assert false; return }
+    assert clean == "${start}\npipe: Pine"
+    assert [n.id.clone() for n in board.read(clean).scenes[0].nodes] == [card.clone(), "pipe"]
+}
+
+test "a second edit must leave a possible whole line remark untouched" {
+    for line in ["a: Oak # keep; b.label: Bud", "a: \"x; y\" # note; b.label: Bud"] {
+        let s = boardview.State.of(line)
+        assert s.light("b") && s.at == "b"
+        let saved = line.clone()
+        for word in ["Leaf", "Pear"] {
+            let .Some(.Write(changes)) = s.on(.Name { words: word.clone() }) else { assert false; return }
+            let .Some(new_text) = board.applied(saved, changes) else { assert false; return }
+            assert board.edited(saved, changes) == new_text && s.text == new_text
+            std.test.assert_eq_str("one new line", s.text, "$line\nb.label: $word")
+            saved = new_text.clone()
+            let b = board.read(saved)
+            assert b.scenes[0].nodes.len() == 2 && b.scenes[0].nodes[1].label == word
+        }
+    }
+    let inside = "a: \"Oak # keep\"; b.label: Bud"
+    let change: Vec<board.Edit> = [.Set { scene: "", id: "b", key: "label", value: "Pear" }]
+    assert board.edited(inside, change) == "a: \"Oak # keep\"; b.label: Pear"
+    assert board.read("a # keep; b.label: Bud").scenes[0].nodes.len() == 1
+}
+
+test "the text of a doubtful line survives even when the last value wins" {
+    for line in ["a.label: 6\" Pot; b: Bud", "a.label: \"6\\\" Pot; b.label: Bud\""] {
+        let s = boardview.State.of(line)
+        assert s.board.bad.len() > 0 && s.light("a")
+        let .Some(.Write(changes)) = s.on(.Name { words: "Pear" }) else { assert false; return }
+        let next = board.edited(line, changes)
+        assert next == s.text && next == "$line\na.label: Pear"
+        let again = board.read(next)
+        assert again.bad.len() > 0 && again.scenes[0].nodes[0].label == "Pear"
+        assert board.edited(next, [.Tidy]) == next
+    }
+}
+
+test "a label block is distinct from a code card and from ordinary languages" {
+    for (line, word) in [
+        ("a.label: |glideboard Bud |", "Bud"),
+        ("a.label: |glideboarx Bud |", ""),
+        ("a.label: |label Bud |", ""),
+        ("a.label: |glideboard Bud |\na.label: Fog", "Fog"),
+        ("a.label: ||glideboard 6\" | # keep; A ||", "6\" | # keep; A")
+    ] {
+        let s = boardview.State.of(line)
+        assert s.board.bad.len() == 0 && s.board.scenes[0].nodes.len() == 1
+        let n = s.board.scenes[0].nodes[0]
+        assert n.id == "a" && n.shape is .Box && n.label == word && n.lines.len() == 0
+        assert s.light("a")
+        let .Some(.Write(changes)) = s.on(.Paint { color: "red" }) else { assert false; return }
+        let next = board.edited(line, changes)
+        assert next == s.text && next == "$line\na.style.fill: red"
+        let saved = board.read(next)
+        assert saved.bad.len() == 0 && saved.scenes[0].nodes[0].label == word
+        assert saved.scenes[0].nodes[0].color == "red"
+    }
+    let code = board.read("a: |glideboard Bud |")
+    assert code.bad.len() == 0 && code.scenes[0].nodes.len() == 1
+    let n = code.scenes[0].nodes[0]
+    assert n.shape is .Code && n.tongue == "glideboard" && n.lines == ["Bud"] && n.label == ""
+}
+
+priv fn name_at_end(mut p: Page, mut scene: ui.Scene<boardview.Msg>, mut shell: ui.FakeShell) -> ui.Id {
+    scene.invalidate()
+    let _ = scene.step(p, mut shell, ui.OutlineText {})
+    assert scene.slab.v.fields.len() == 1
+    let field = scene.slab.v.fields[0].id
+    scene.input(mut p, .Focus { id: field })
+    let _ = scene.step(p, mut shell, ui.OutlineText {})
+    scene.input(mut p, .Key { key: .End, mods: ui.Mods {} })
+    let _ = scene.step(p, mut shell, ui.OutlineText {})
+    assert scene.focused() == field
+    field
+}
+
+test "a typed quotation mark survives Backspace and Undo with an inherited label" {
+    let source = "a: 6\nb: Bud\nscenarios: { late: { a.style.fill: red } }"
+    let p = Page { view: boardview.State.of(source), saved: source }
+    let scene = ui.Scene.new<boardview.Msg>(1000.0, 700.0)
+    let shell = ui.FakeShell {}
+    scene.prefer(.Instant)
+    assert p.view.on(.Scene(1)) is .None && p.view.light("a") && p.view.scene == 1
+    let field = name_at_end(mut p, mut scene, mut shell)
+    for (which, want) in [(0u64, "6\""), (1, "6"), (2, "6\""), (3, "6\" "), (4, "6\" Pot; long")] {
+        match which {
+            0 => scene.input(mut p, .Commit { text: "\"" })
+            1 => scene.input(mut p, .Key { key: .Backspace, mods: ui.Mods {} })
+            2 => scene.input(mut p, .Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true } })
+            3 => scene.input(mut p, .Commit { text: " " })
+            _ => scene.input(mut p, .Commit { text: "Pot; long" })
+        }
+        let _ = scene.step(p, mut shell, ui.OutlineText {})
+        assert scene.focused() == field && p.saved == p.view.text && p.view.scene == 1
+        let b = board.read(p.saved)
+        assert b.bad.len() == 0 && b.scenes.len() == 2
+        for step in b.scenes {
+            assert step.nodes.len() == 2 && step.nodes[0].label == want && step.nodes[1].label == "Bud"
+        }
+        assert b.scenes[1].nodes[0].color == "red" && !b.scenes[1].nodes[0].local("label")
+    }
+    assert p.writes == 5
+}
+
+/// Start the redo on a label back at Oak. Another field saying Oak must leave both texts alone.
+priv fn pending_redo(card: str, local: bool) {
+    let last = if local { "scenarios: { late: { a.label: Oak } }" } else { "scenarios: { late: { a.style.fill: red } }" }
+    let source = "a: Oak\nb: Oak\n$last"
+    let page = Page { view: boardview.State.of(source), saved: source }
+    let shell = ui.FakeShell {}
+    let scene = ui.Scene.new<boardview.Msg>(1000.0, 700.0)
+    scene.prefer(.Instant)
+    assert page.view.light("a")
+    let before = name_at_end(mut page, mut scene, mut shell)
+    scene.input(mut page, .Commit { text: "s" })
+    let _ = scene.step(page, mut shell, ui.OutlineText {})
+    let typed = "a: Oak\nb: Oak\na.label: Oaks\n$last"
+    let back = "a: Oak\nb: Oak\na.label: Oak\n$last"
+    assert page.writes == 1 && page.saved == typed
+    scene.input(mut page, .Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true } })
+    let _ = scene.step(page, mut shell, ui.OutlineText {})
+    assert page.writes == 2 && page.saved == back && page.view.text == back
+    if card == "a" {
+        ui.dispatch(mut scene, mut page, .Scene(1))
+        let _ = scene.step(page, mut shell, ui.OutlineText {})
+        assert page.view.scene == 1
+    } else { assert page.view.light(card) && page.view.scene == 0 }
+    assert page.view.at == card
+    let owner = name_at_end(mut page, mut scene, mut shell)
+    let inherited = card == "a" && !local
+    assert (owner == before) == inherited
+    scene.input(mut page, .Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true, shift: true } })
+    let _ = scene.step(page, mut shell, ui.OutlineText {})
+    assert scene.focused() == owner && scene.key_handled && page.view.text == page.saved
+    if inherited { assert page.writes == 3 && page.saved == typed } else { assert page.writes == 2 && page.saved == back }
+}
+
+test "undo follows the writer across scenes and leaves an equally named override alone" {
+    pending_redo("b", false)
+    for local in [false, true] { pending_redo("a", local) }
+    for local in [false, true] {
+        let last = if local { "scenarios: { late: { a.label: Oaks } }" } else { "scenarios: { late: { a.style.fill: red } }" }
+        let source = "a: Oak\n$last"
+        let page = Page { view: boardview.State.of(source), saved: source }
+        let shell = ui.FakeShell {}
+        let scene = ui.Scene.new<boardview.Msg>(1000.0, 700.0)
+        scene.prefer(.Instant)
+        assert page.view.light("a")
+        let before = name_at_end(mut page, mut scene, mut shell)
+        scene.input(mut page, .Commit { text: "s" })
+        let _ = scene.step(page, mut shell, ui.OutlineText {})
+        assert page.writes == 1 && page.saved == "a: Oak\na.label: Oaks\n$last"
+        ui.dispatch(mut scene, mut page, .Scene(1))
+        let _ = scene.step(page, mut shell, ui.OutlineText {})
+        assert page.view.scene == 1 && page.view.at == "a"
+        let owner = name_at_end(mut page, mut scene, mut shell)
+        assert (owner != before) == local
+        for redo in [false, true] {
+            scene.input(mut page, .Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true, shift: redo } })
+            let _ = scene.step(page, mut shell, ui.OutlineText {})
+            assert scene.key_handled && scene.focused() == owner && page.view.text == page.saved
+            let want = if local || redo { "Oaks" } else { "Oak" }
+            assert page.saved == "a: Oak\na.label: $want\n$last"
+            assert page.writes == (if local { 1 } else if redo { 3 } else { 2 })
+        }
+    }
+}
+
+test "a multibyte letter inside a name leaves a whole arrow in each direction" {
+    for (from, to) in [("Größe", "pot"), ("pot", "Größe")] {
+        let s = boardview.State.of("$from -> ${to}: fits")
+        assert s.board.bad.len() == 0 && s.board.scenes.len() == 1
+        let p = s.board.scenes[0]
+        assert p.nodes.len() == 2 && p.edges.len() == 1
+        let edge = p.edges[0]
+        assert p.nodes[edge.from].label == from && p.nodes[edge.to].id == to && edge.label == "fits"
+        assert s.light("Größe") && s.at == "Größe"
+    }
+}
+
+test "a link cannot give a neighbouring label to a different card after an unrelated edit" {
+    for (address, owner) in [
+        ("https://x.example/y#z", "d"),
+        ("\"https://x.example/y#z\"", "b")
+    ] {
+        let original = "a.link: $address; b.label: |glideboard Bud |\r\nd: Bud\r\ne: Soil"
+        let page = boardview.State.of(original)
+        assert page.board.bad.len() == 0 && page.light("Bud") && page.at == owner
+        let saved = original.clone()
+        for value in ["vars", "classes", "Soil"] {
+            assert page.light("e") && page.at == "e"
+            let .Some(.Write(changes)) = page.on(.Name { words: value.clone() }) else { assert false; return }
+            let .Some(next) = board.applied(saved, changes) else { assert false; return }
+            assert next == page.text && next.starts_with(original)
+            let again = boardview.State.of("$next\r\n# vars")
+            assert again.board.bad.len() == 0
+            assert again.light("Bud") && again.at == owner
+            assert page.light("Bud") && page.at == owner
+            saved = next.clone()
+        }
+    }
+}
+
+test "a caller can inspect a proposed reading without changing a stored revision" {
+    let before = "# Pond\r\npipe: \"6\\\" Pot; long\"; can\r\nz: Tree"
+    let s = boardview.State.of(before)
+    assert s.board.bad.len() > 0
+    assert board.escaped_label(before, 0) is .None && board.escaped_label(before, 3) is .None
+    let .Some(offer) = board.escaped_label(before, 1) else { assert false; return }
+    std.test.assert_eq_str("proposal", offer, "# Pond\r\npipe.label: |glideboard 6\" Pot; long |; can\r\nz: Tree")
+    assert s.text == before && s.board.bad.len() > 0
+    let check = board.read(offer)
+    assert check.bad.len() == 0 && check.scenes.len() == 1
+    let ns = check.scenes[0].nodes
+    assert [n.id.clone() for n in ns] == ["pipe", "can", "z"]
+    assert ns[0].label == "6\" Pot; long" && ns[2].label == "Tree"
+    assert board.escaped_label(offer, 1) is .None
+    let unsafe = "b: Cat\na.label: \"6\\\" Pot; b.left: 40; y\"\nb.left: 50"
+    assert board.escaped_label(unsafe, 1) is .None
+
+    // The words on b are identical. The explicit override was inside
+    // the repaired string, so check who receives the next edit too.
+    let start = "b: Pine\nscenarios: { late: {\n"
+    let old = "${start}pipe: \"6\\\" Pot; b.label: Pine; long\"\n} }"
+    let .Some(converted) = board.escaped_label(old, 2) else { assert false; return }
+    assert converted == "${start}pipe.label: |glideboard 6\" Pot; b.label: Pine; long |\n} }"
+    let separate = "${start}pipe.label: |glideboard 6\" Pot; b.label: Pine; long |\nb.label: Pine\n} }"
+    let initial = board.read(old)
+    assert initial.scenes.len() == 2 && initial.scenes[1].nodes[0].id == "b"
+    assert initial.scenes[1].nodes[0].local("label") && initial.scenes[1].nodes[0].label == "Pine"
+    for text in [converted.clone(), separate.clone()] {
+        let preview = boardview.State.of(text)
+        assert preview.board.bad.len() == 0 && preview.board.scenes.len() == 2
+        assert preview.on(.Scene(1)) is .None && preview.light("b")
+        assert preview.scene == 1 && preview.at == "b"
+        let node = preview.board.scenes[1].nodes[0]
+        assert node.id == "b" && node.label == "Pine" && node.local("label") == (text == separate)
+        let .Some(.Write(changes)) = preview.on(.Name { words: "Pear" }) else { assert false; return }
+        assert changes.len() == 1
+        let .Set { scene, id, key, value } = changes[0] else { assert false; return }
+        assert scene == (if text == separate { "late" } else { "" })
+        assert id == "b" && key == "label" && value == "Pear"
+        assert preview.board.scenes[0].nodes[0].label == (if text == separate { "Pine" } else { "Pear" })
+        assert preview.board.scenes[1].nodes[0].label == "Pear"
+    }
+}
+
+test "the lookup keeps a spelling collision distinct from a removal of the child" {
+    let id = "5\".\"p.b\""
+    let tail = "\n5\".\"p {\nlabel: Pine\nchild: Seed\nb\": null\nlabel: X\n}"
+    let before = "${id}.left: 7${tail}"
+    let s = boardview.State.of(before)
+    let .Some(.Write(remove)) = s.on(.Tidy) else { assert false; return }
+    let .Some(tidy) = board.applied(before, remove) else { assert false; return }
+    assert tidy == "${id}${tail}" && s.text == tidy
+    assert s.light(id) && s.at == id
+    let .Some(.Write(write)) = s.on(.Name { words: "Elm" }) else { assert false; return }
+    let .Some(last) = board.applied(tidy, write) else { assert false; return }
+    assert last == "${tidy}\n${id}.label: Elm" && s.text == last
+    let reopened = boardview.State.of(last)
+    let saved = reopened.board
+    assert saved.bad.len() == 1 && saved.bad[0].0 == 4
+    let kept = saved.scenes[0].nodes
+    assert kept.len() == 4 && kept[1].id == id && kept[1].up == .Some(0) && kept[1].label == "Elm"
+    assert kept[2].label == "X" && kept[3].up == .Some(2) && kept[3].label == "Seed"
+
+    let a = "5\".\"p { \"a.#.c\" }\n5\".\"p.\"a.#.c\": null"
+    let b = "5\".\"p { \"a.x.c\" }\n5\".\"p.\"a.x.c\": null"
+    for (source, count) in [(a, 3u64), (b, 2)] {
+        let checked = board.read(source)
+        assert checked.bad.len() == 0 && checked.scenes.len() == 1
+        let ns = checked.scenes[0].nodes
+        assert ns.len() == count
+        assert ns[0].up is .None && ns[1].up == .Some(0)
+        if count == 3 { assert ns[2].up == .Some(1) }
+    }
+}
+
+priv fn safe_override(line: str) needs { std.test.Asserts } {
+    let saved = line.clone()
+    for word in ["Leaf", "Pear"] {
+        let view = boardview.State.of(saved)
+        assert view.light("b") && view.at == "b"
+        let edit: Vec<board.Edit> = [.Set { scene: "", id: "b", key: "label", value: word.clone() }]
+        saved = board.edited(saved, edit)
+        std.test.assert_eq_str("one separate override", saved, "$line\nb.label: $word")
+        let b = board.read(saved)
+        assert b.bad.len() == 0 && b.scenes[0].nodes.len() == 2 && b.scenes[0].nodes[1].label == word
+    }
+}
+
+test "preserve the unquoted remark and a later assignment" {
+    safe_override("a: Oak # keep; b.label: Bud")
+}
+
+test "preserve the remark behind a quoted value and a later assignment" {
+    safe_override("a: \"x; y\" # note; b.label: Bud")
+}
+
+test "preserve the unquoted hash in a head before a later assignment" {
+    safe_override("a# keep; b.label: Bud")
+}
+
+test "a hash between marks still gives a second assignment" {
+    let s = "a: \"Oak # keep\"; b.label: Bud"
+    let b = board.read(s)
+    assert b.bad.len() == 0 && b.scenes[0].nodes.len() == 2 && b.scenes[0].nodes[0].label == "Oak # keep"
+    assert b.scenes[0].nodes[1].label == "Bud"
+    assert board.read("a # keep; b.label: Bud").scenes[0].nodes.len() == 1
+}
+
+test "a refused edit cannot consume the opening of a block" {
+    for head in ["a.label: |md", "a.label: |", "a.label: |glideboard"] {
+        let before = "a: Oak\r\n$head"
+        let b = board.read(before)
+        assert b.bad.len() > 0
+        let edits: Vec<board.Edit> = [.Set { scene: "", id: "a", key: "label", value: "Next" }]
+        assert board.applied(before, edits) is .None && board.edited(before, edits) == before
+    }
+}
+
+test "a later assignment cannot hide a lost earlier setting in the same line" {
+    let t = "a.label: |glideboard 6\"; |\r\nvars: |md x |; a.label: Old"
+    let controls: Vec<board.Edit> = [.Set { scene: "", id: "a", key: "label", value: "6\";" }]
+    let .Some(next) = board.applied(t, controls) else { assert false; return }
+    std.test.assert_eq_str("one override", next, "$t\r\na.label: |glideboard 6\"; |")
+    let second = board.edited(next, [.Set { scene: "", id: "a", key: "label", value: "7\";" }])
+    std.test.assert_eq_str("replace only the added line", second, "$t\r\na.label: |glideboard 7\"; |")
+    assert board.read(second).scenes[0].nodes[0].label == "7\";"
+}
+
+test "the lookup stops at a statement hidden by a possible remark" {
+    for (text, target) in [
+        ("a: Oak # keep; b.label: |glideboard Bud |\nc: Bud", "c"),
+        ("a: \"Oak # keep\"; b.label: |glideboard Bud |\nc: Bud", "b"),
+        ("a: Oak\nb.label: |glideboard Bud |\nc: Bud", "b"),
+        ("a: Oak\nb.label: |glideboarx Bud |\nc: Bud", "c")
+    ] {
+        let viewer = boardview.State.of(text)
+        assert viewer.board.bad.len() == 0 && viewer.light("Bud") && viewer.at == target
+        let .Some(.Write(edits)) = viewer.on(.Name { words: "Tulip" }) else { assert false; return }
+        assert viewer.at == target && board.applied(text, edits) == .Some(viewer.text.clone())
+        let saved = boardview.State.of(viewer.text)
+        assert saved.light("Tulip") && saved.at == target
+    }
+}
+
+priv fn comment_label(source: str) needs { std.test.Asserts } {
+    let view = boardview.State.of(source)
+    assert view.board.bad.len() == 0 && view.board.scenes[0].nodes.len() == 1
+    assert view.light("a")
+    let previous = source.clone()
+    for word in ["Leaf", "Pear"] {
+        let .Some(.Write(edits)) = view.on(.Name { words: word.clone() }) else { assert false; return }
+        let .Some(saved) = board.applied(previous, edits) else { assert false; return }
+        std.test.assert_eq_str("retain the remark", saved, "$source\na.label: $word")
+        assert saved == view.text && view.board.bad.len() == 0
+        previous = saved.clone()
+    }
+}
+
+test "a quoted phrase inside a comment leaves the board available to an exporter" {
+    comment_label("a: Oak # was \"Elm; Ash\"")
+}
+
+test "an inch in a comment leaves the board available to an exporter" {
+    comment_label("a: Oak # 6\" deep; keep dry")
+}
+
+test "a caller follows the selected id after a stale press on an old spelling" {
+    let source = "\"v1.2\": Oak\nb: Oak"
+    let view = boardview.State.of(source)
+    let id = view.board.scenes[0].nodes[0].id.clone()
+    assert id == "\"v1.2\"" && view.light("b") && view.at == "b"
+    let stale: Vec<board.Edit> = [.Set { scene: "", id: "v1.2", key: "label", value: "Leaf" }]
+    assert board.applied(source, stale) is .None && board.edited(source, stale) == source
+    let cam = boardview.Cam {}
+    assert view.on(.Hold { id: "v1.2", x: 5.0, y: 5.0, left: 0.0, top: 0.0, cam }) is .None
+    assert view.on(.Drop) is .None && view.at == "b" && view.text == source
+    // Name addresses the current selection. Do not send it after a missed press.
+    assert view.on(.Hold { id: id.clone(), x: 5.0, y: 5.0, left: 0.0, top: 0.0, cam }) is .None
+    assert view.on(.Drop) is .None && view.at == id && view.text == source
+    let .Some(.Write(edits)) = view.on(.Name { words: "Leaf" }) else { assert false; return }
+    assert board.applied(source, edits) == .Some(view.text.clone())
+    let again = board.read(view.text)
+    assert again.scenes[0].nodes.len() == 2
+    assert again.scenes[0].nodes[0].label == "Leaf" && again.scenes[0].nodes[1].label == "Oak"
+}
+
+test "a refused label leaves no write to replay and keeps the earlier revision" {
+    let source = "6\" C#: Pot\nb: Bud"
+    let view = boardview.State.of(source)
+    assert view.light("Pot") && view.refused is .None
+    assert view.on(.Name { words: "Leaf" }) is .None && view.refused == .Some("Pot")
+    view.take(source)
+    assert view.refused == .Some("Pot") && view.text == source
+    assert view.light("b") && view.at == "b"
+    let .Some(.Write(edits)) = view.on(.Name { words: "Pear" }) else { assert false; return }
+    assert board.applied(source, edits) == .Some(view.text.clone()) && view.refused is .None
+    assert view.board.scenes[0].nodes[0].label == "Pot"
+    assert view.board.scenes[0].nodes[1].label == "Pear"
+}
+
+test "equal words keep history only inside one opened document" {
+    for reopen in [false, true] {
+        for redo in [false, true] {
+            let source = "a: Oak"
+            let page = Page { view: boardview.State.of(source), saved: source }
+            let scene = ui.Scene.new<boardview.Msg>(1000.0, 700.0)
+            scene.prefer(.Instant)
+            let shell = ui.FakeShell {}
+            assert page.view.light("a")
+            let id = name_at_end(mut page, mut scene, mut shell)
+            scene.input(mut page, .Commit { text: "s" })
+            let _ = scene.step(page, mut shell, ui.OutlineText {})
+            assert page.writes == 1 && page.saved == "a: Oak\na.label: Oaks"
+            if redo {
+                scene.input(mut page, .Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true } })
+                let _ = scene.step(page, mut shell, ui.OutlineText {})
+                assert page.writes == 2 && page.saved == "a: Oak\na.label: Oak"
+            }
+            let next = if redo { "a: Oak\nb: Elm" } else { "a: Oaks\nb: Elm" }
+            if reopen { page.document = "other" }
+            page.saved = next.clone()
+            page.writes = 0
+            page.view.take(next)
+            scene.invalidate()
+            let _ = scene.step(page, mut shell, ui.OutlineText {})
+            assert page.view.at == "a" && scene.focused().is_none() == reopen
+            let target = name_at_end(mut page, mut scene, mut shell)
+            assert (id != target) == reopen
+            scene.input(mut page, .Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true, shift: redo } })
+            let _ = scene.step(page, mut shell, ui.OutlineText {})
+            assert scene.key_handled && scene.focused() == target
+            let word = if redo { "Oaks" } else { "Oak" }
+            let wanted = if reopen { next.clone() } else { "$next\na.label: $word" }
+            assert page.saved == wanted && page.view.text == wanted
+            assert page.writes == (if reopen { 0 } else { 1 })
+        }
+    }
+}
+
+/// Evaluate a revision-bound write on a copy. The real host must compare and save together.
+priv fn replay(seen: u64, current: u64, text: str, edits: Vec<board.Edit>) -> Option<str> {
+    if seen != current { return .None }
+    board.applied(text, edits)
+}
+
+test "a label message and an old write have different owners after a new override" {
+    let first = "a: Oak\nscenarios: { late: { a.style.fill: red } }"
+    let next = "a: Oak\nscenarios: { late: { a.style.fill: red; a.label: Oak } }"
+    let page = boardview.State.of(first)
+    assert page.on(.Scene(1)) is .None && page.light("a")
+    let .Some(.Write(old)) = page.on(.Name { words: "Oaks" }) else { assert false; return }
+    assert old.len() == 1
+    let .Set { scene, id, key, value } = old[0] else { assert false; return }
+    assert scene == "" && id == "a" && key == "label" && value == "Oaks"
+    let base = "a: Oak\na.label: Oaks\nscenarios: { late: { a.style.fill: red } }"
+    assert page.text == base && replay(1, 1, first, old) == .Some(base)
+    assert replay(1, 2, next, old) is .None
+    // An unguarded replay succeeds on different bytes and changes only the base.
+    let .Some(stale) = board.applied(next, old) else { assert false; return }
+    assert stale == "a: Oak\na.label: Oaks\nscenarios: { late: { a.style.fill: red; a.label: Oak } }"
+    let parsed = board.read(stale)
+    assert parsed.bad.len() == 0 && [s.nodes[0].label.clone() for s in parsed.scenes] == ["Oaks", "Oak"]
+    // Delivering the same words to the new view instead targets late.
+    page.take(next)
+    assert page.scene == 1 && page.at == "a"
+    let .Some(.Write(now)) = page.on(.Name { words: "Oaks" }) else { assert false; return }
+    assert now.len() == 1
+    let .Set { scene: destination, id: card, key: setting, value: word } = now[0] else { assert false; return }
+    assert destination == "late" && card == "a" && setting == "label" && word == "Oaks"
+    assert page.text == "a: Oak\nscenarios: { late: { a.style.fill: red; a.label: Oaks } }"
+    assert replay(2, 2, next, now) == .Some(page.text.clone())
+    assert [s.nodes[0].label.clone() for s in page.board.scenes] == ["Oak", "Oaks"]
+}
+
+test "an unsupported setting refuses the write and a failed save reloads the original" {
+    let source = "a: Oak"
+    let other: Vec<board.Edit> = [.Set { scene: "", id: "a", key: "link", value: "leaf" }]
+    assert board.applied(source, other) is .None && board.edited(source, other) == source
+    let page = boardview.State.of(source)
+    assert page.light("a")
+    let .Some(.Write(first)) = page.on(.Name { words: "Leaf" }) else { assert false; return }
+    let wanted = "a: Oak\na.label: Leaf"
+    assert page.text == wanted && board.applied(source, first) == .Some(wanted.clone())
+    assert page.on(.Name { words: "Leaf" }) is .None
+    page.take(source)
+    assert page.text == source && page.at == "a"
+    let .Some(.Write(retry)) = page.on(.Name { words: "Leaf" }) else { assert false; return }
+    assert page.text == wanted && board.applied(source, retry) == .Some(wanted)
+}
+
+test "an apparent block inside an apostrophe name or its remark cannot erase the source" {
+    for first in ["x.'p; '#'; b.label:|glideboard KEEP |", "x.'p; '#'; b.label: |glideboard KEEP |", "'p; b.label: |glideboard KEEP |; q': Oak"] {
+        let original = "$first\nc: KEEP"
+        let s = boardview.State.of(original)
+        assert s.light("KEEP") && s.at == "c"
+        assert s.board.scenes[0].nodes.any(|n| n.id == "b" && n.label == "")
+        let text = original.clone()
+        for word in ["Leaf", "Pear"] {
+            let updates: Vec<board.Edit> = [.Set { scene: "", id: "b", key: "label", value: word.clone() }]
+            let .Some(next) = board.applied(text, updates) else { assert false; return }
+            std.test.assert_eq_str("separate override", next, "$original\nb.label: $word")
+            assert next == board.edited(text, updates)
+            let view = boardview.State.of(next)
+            assert view.light(word) && view.at == "b"
+            assert view.light("KEEP") && view.at == "c"
+            text = next
+        }
+    }
+}
+
+test "a place after a split apostrophe name needs a separate line through Tidy" {
+    let first = "x.'p; '#'; b.left: 5"
+    let text = first.clone()
+    for word in ["7", "9"] {
+        let edit: Vec<board.Edit> = [.Set { scene: "", id: "b", key: "left", value: word.clone() }]
+        let .Some(next) = board.applied(text, edit) else { assert false; return }
+        std.test.assert_eq_str("protected place", next, "$first\nb.left: $word")
+        text = next
+    }
+    assert board.applied(text, [.Tidy]) == .Some(first.clone())
+    let literal = "x.'C#'; b.left: 5"
+    let update: Vec<board.Edit> = [.Set { scene: "", id: "b", key: "left", value: "7" }]
+    assert board.applied(literal, update) == .Some("x.'C#'; b.left: 7")
+}
+
+test "a repair of words cannot introduce a link or pass it down to another scene" {
+    for suffix in ["", "\nsteps: { late: {} }"] {
+        for rest in ["b.link: kid.board", "b; b.link: kid.board"] {
+            let text = "a: \"6\\\" x\"; $rest\nc: b$suffix"
+            let s = boardview.State.of(text)
+            assert s.links().len() == 0 && s.light("b") && s.at == "c"
+            assert board.escaped_label(text, 0) is .None
+            assert s.text == text && s.at == "c" && s.links().len() == 0
+        }
+    }
+    let intentional = boardview.State.of("b\nb.link: kid.board\nc: b")
+    assert intentional.links() == ["kid.board"] && intentional.light("b") && intentional.at == "b"
+}
+
+test "recovering a bare card cannot silently introduce a place or a shape" {
+    let bare = "a: \"6\\\" x\"; b"
+    let .Some(offer) = board.escaped_label(bare, 0) else { assert false; return }
+    std.test.assert_eq_str("bare name", offer, "a.label: |glideboard 6\" x |; b")
+    for extra in ["b.left: 5", "b.shape: person"] {
+        let text = "$bare; $extra\nc: b"
+        assert board.escaped_label(text, 0) is .None
+    }
+}
+
+test "a repair cannot open a block across a later statement" {
+    let prefix = "a: \"6\\\" | x\"; b; b.label: |md"
+    for join in ["\n", "\r\n"] {
+        let text = "${prefix}${join}N: null${join}|${join}|: null"
+        let s = boardview.State.of(text)
+        assert board.escaped_label(text, 0) is .None
+        std.test.assert_eq_str("preserve every statement", s.text, text)
+    }
+}
+
+test "a label inside a comment or list cannot take the next card's words" {
+    let line = "b.label: |glideboard KEEP |"
+    for end in ["\n", "\r\n"] {
+        for (above, below) in [("\"\"\"", "\"\"\""), ("x: [", "]")] {
+            let original = std.text.join([above.clone(), line.clone(), below.clone(), "c: KEEP"], end)
+            let view = boardview.State.of(original)
+            assert view.board.bad.len() == 0 && view.light("KEEP") && view.at == "c"
+            let text = original.clone()
+            for word in ["Leaf", "Pear"] {
+                let updates: Vec<board.Edit> = [.Set { scene: "", id: "b", key: "label", value: word.clone() }]
+                let .Some(next) = board.applied(text, updates) else { assert false; return }
+                std.test.assert_eq_str("one later override", next, "${original}${end}b.label: $word")
+                view.take(next)
+                assert view.light(word) && view.at == "b" && view.light("KEEP") && view.at == "c"
+                text = next
+            }
+            let .Some(placed) = board.applied(original, [.Set { scene: "", id: "b", key: "left", value: "17" }]) else { assert false; return }
+            assert board.applied(placed, [.Tidy]) == .Some(original.clone())
+        }
+    }
+}
+
+test "the same label after a closing line is active and can be edited in place" {
+    let line = "b.label: |glideboard KEEP |"
+    for end in ["\n", "\r\n"] {
+        for above in ["\"\"\"${end}x: Oak${end}\"\"\"", "x: [${end}Bud${end}]", "x: ||md${end}Bud${end}||"] {
+            let original = "${above}${end}${line}${end}c: KEEP"
+            let view = boardview.State.of(original)
+            assert view.board.bad.len() == 0 && view.light("KEEP") && view.at == "b"
+            let .Some(next) = board.applied(original, [.Set { scene: "", id: "b", key: "label", value: "Leaf" }]) else { assert false; return }
+            std.test.assert_eq_str("keeps the rest", next, original.replace(line, "b.label: Leaf"))
+            view.take(next)
+            assert view.light("Leaf") && view.at == "b" && view.light("KEEP") && view.at == "c"
+        }
+    }
+}
+
+test "a remark after the block leaves its words and its neighbour intact" {
+    let original = "a.label: |glideboard 5\"; 6\" | # note\nb: Text"
+    let view = boardview.State.of(original)
+    assert view.board.bad.len() == 0 && view.light("5\"; 6\"") && view.at == "a"
+    let text = original.clone()
+    for word in ["Leaf", "Pear"] {
+        let .Some(next) = board.applied(text, [.Set { scene: "", id: "a", key: "label", value: word.clone() }]) else { assert false; return }
+        std.test.assert_eq_str("remark kept", next, "$original\na.label: $word")
+        view.take(next)
+        assert view.light(word) && view.at == "a" && view.light("Text") && view.at == "b"
+        text = next
+    }
+}
+
+test "a repair cannot make a card from a connection or from a comment" {
+    let words = "\"6\\\" x; y\""
+    let comment = "\"\"\"\na: $words\n\"\"\""
+    assert board.escaped_label(comment, 1) is .None
+    for key in ["a < b", "a--b", "a -> b"] {
+        assert board.escaped_label("$key: $words", 0) is .None
+    }
+    assert board.escaped_label("a: $words", 0) == .Some("a.label: |glideboard 6\" x; y |")
+}
+
+test "a remark after an address cannot silence a later card or disable its editor" {
+    for url in ["https://x.example/y", "\"https://x.example/y\"", "https://x.example/y#part"] {
+        let prefix = "a.link: $url #[note]\r\n"
+        let before = "${prefix}b.label: |glideboard Bud |\r\nd: Bud"
+        let page = boardview.State.of(before)
+        assert page.board.bad.len() == 0 && page.light("Bud") && page.at == "b"
+        let saved = before.clone()
+        for words in ["6\"; x", "Leaf"] {
+            let .Some(.Write(changes)) = page.on(.Name { words: words.clone() }) else { assert false; return }
+            let .Some(next) = board.applied(saved, changes) else { assert false; return }
+            assert next == page.text && next.starts_with(prefix)
+            let again = boardview.State.of(next)
+            assert again.board.bad.len() == 0 && again.light(words) && again.at == "b"
+            assert again.light("Bud") && again.at == "d"
+            saved = next.clone()
+        }
+    }
+}
+
+priv fn renamed_for_test(text: str, id: str, words: str) -> str {
+    board.edited(text, [.Set { scene: "", id: id.clone(), key: "label", value: words.clone() }])
+}
+
+test "a quoted endpoint and its later setting can change owners together" {
+    for value in ["Bud", "Oak"] {
+        let start = "a: Oak\n\"a\" -> b"
+        let original = "$start\n\"a\".label: $value"
+        let before = board.read(original)
+        assert before.bad.len() == 0 && before.scenes.len() == 1
+        let base = before.scenes[0]
+        assert base.edges.len() == 1
+        assert [n.id.clone() for n in base.nodes] == ["a", "b"]
+        assert base.nodes[0].label == value && base.edges[0].from == 0 && base.edges[0].to == 1
+        let saved = original.clone()
+        for words in ["Leaf", "Pear"] {
+            saved = renamed_for_test(saved, "a", words)
+            std.test.assert_eq_str("one owner", saved, "$start\n\"a\".label: $words")
+            let after = board.read(saved)
+            assert after.bad.len() == 0 && after.scenes[0].nodes[0].label == words
+        }
+    }
+}
+
+test "an independent endpoint name keeps both owners through two edits" {
+    for value in ["Bud", "Oak"] {
+        let original = "a: Oak\nsecond -> b\nsecond.label: $value"
+        let saved = original.clone()
+        for words in ["Leaf", "Pear"] {
+            saved = renamed_for_test(saved, "a", words)
+            std.test.assert_eq_str("only a changes", saved, "$original\na.label: $words")
+            let after = board.read(saved)
+            assert after.bad.len() == 0 && after.scenes.len() == 1
+            let base = after.scenes[0]
+            assert [n.id.clone() for n in base.nodes] == ["a", "second", "b"]
+            assert base.nodes[0].label == words && base.nodes[1].label == value
+            assert base.edges.len() == 1 && base.edges[0].from == 1 && base.edges[0].to == 2
+        }
+    }
+}
+
+test "a later setting follows the new scope of a nested steps card" {
+    let original = "a: Oak\nscenarios: { late: {} }\ng: { steps: { now: {} } }\na.label: Bud; c"
+    let before = board.read(original)
+    assert before.bad.len() == 0
+    let names = ["", "late"]
+    assert [s.name.clone() for s in before.scenes] == names
+    assert [s.nodes[0].label.clone() for s in before.scenes] == ["Bud", "Bud"]
+    assert before.scenes[0].nodes.any(|n| n.id == "g.steps.now")
+    let saved = original.clone()
+    for word in ["Leaf", "Pear"] {
+        saved = renamed_for_test(saved, "a", word)
+        std.test.assert_eq_str("current scope", saved, original.replace("a.label: Bud", "a.label: $word"))
+        let after = board.read(saved)
+        assert after.bad.len() == 0
+        assert [s.name.clone() for s in after.scenes] == names
+        assert [s.nodes[0].label.clone() for s in after.scenes] == [word.clone(), word.clone()]
+    }
+}
+
+test "a space beside the dot matters before tidying" {
+    let original = "a: Oak\na. left: 5"
+    let before = board.read(original)
+    assert before.bad.len() == 0
+    assert before.scenes[0].nodes.len() == 1 && before.scenes[0].nodes[0].left == .Some(5.0)
+    assert board.placed(original) && board.edited(original, [.Tidy]) == "a: Oak"
+    let table = "t: {\nshape: sql_table\na. left: 5\n}"
+    assert board.read(table).scenes[0].nodes[0].columns.len() == 1
+    assert board.edited(table, [.Tidy]) == table
+    let separate = "a: Oak\na.leftChild: 5"
+    assert board.edited(separate, [.Tidy]) == separate
+}
+
+test "an exact block that becomes editable must be reviewed before typing" {
+    let original = "a.label: |glideboard Bud |"
+    let before = board.read(original)
+    assert before.bad.len() == 0
+    assert before.scenes[0].nodes[0].label == "Bud"
+    let saved = original.clone()
+    for word in ["Leaf", "Pear"] {
+        saved = renamed_for_test(saved, "a", word)
+        std.test.assert_eq_str("new spelling", saved, "a.label: $word")
+        assert board.read(saved).scenes[0].nodes[0].label == word
+    }
+}
+
+test "neighbouring block spellings and earlier assignments are preserved" {
+    for original in ["a.label: |glideboarx Bud |", "a: |glideboard Bud |", "a.label: |glideboard Bud |"] {
+        let saved = if original == "a.label: |glideboard Bud |" { "$original\na.label: Fog" } else { original.clone() }
+        for word in ["Leaf", "Pear"] {
+            saved = renamed_for_test(saved, "a", word)
+            std.test.assert_eq_str("keep original", saved, "$original\na.label: $word")
+            assert board.read(saved).scenes[0].nodes[0].label == word
+        }
+    }
+}
+
+test "a label from a compact block can change its owner on upgrade" {
+    for gap in ["", " ", "  ", "\t"] {
+        let first = "a: Oak\nnote:${gap}|md"
+        let saved = "$first\na.label: Pine\n|"
+        let before = board.read(saved)
+        assert before.bad.len() == 0 && before.scenes.len() == 1
+        let s = before.scenes[0]
+        assert s.nodes[0].id == "a" && s.nodes[1].id == "note"
+        assert s.nodes[0].label == "Oak"
+        assert s.nodes[1].lines == ["a.label: Pine"]
+        let renamed = renamed_for_test(saved, "a", "Leaf")
+        assert renamed == "$saved\na.label: Leaf"
+        let check = board.read(renamed)
+        assert check.bad.len() == 0 && check.scenes[0].nodes[0].label == "Leaf"
+        assert check.scenes[0].nodes[1].lines == ["a.label: Pine"]
+        let moved = "$first\n|\na.label: Pine"
+        let recovered = board.read(moved)
+        assert recovered.bad.len() == 0 && recovered.scenes[0].nodes[0].label == "Pine"
+        assert renamed_for_test(moved, "a", "Fir") == moved.replace("Pine", "Fir")
+    }
+}
+
+
+test "the blank before a number sign can hide an old edit" {
+    for gap in ["", " ", "\t"] {
+        let name = "a$gap#b"
+        let original = "${name}: Oak"
+        let saved = "$original\n${name}.label: Pine"
+        let found = board.read(saved)
+        assert found.bad.len() == 0 && found.scenes.len() == 1
+        let nodes = found.scenes[0].nodes
+        assert nodes.len() == 1
+        if gap == "" {
+            assert nodes[0].id == name && nodes[0].label == "Pine"
+        } else {
+            assert nodes[0].id == "a" && nodes[0].label == "a"
+        }
+    }
+}
+
+test "a setting beyond a block end can shadow a saved edit" {
+    for tail in ["; a.label: Ash", " # stop; a.label: Ash"] {
+        let entered = "a.label: Seed\nn: |md\n|$tail"
+        let saved = entered.replace("Seed", "Pine")
+        let found = board.read(saved)
+        assert found.bad.len() == 0 && found.scenes.len() == 1
+        let nodes = found.scenes[0].nodes
+        assert nodes.len() == 2 && nodes[0].id == "a"
+        assert nodes[0].label == (if tail == "; a.label: Ash" { "Ash" } else { "Pine" })
+    }
+}
+
+test "spacing after a colon can change the old words of a label block" {
+    let literal = "|glideboard Bud |"
+    for gap in ["", " ", "  ", "\t"] {
+        let source = "a.label:${gap}$literal"
+        let before = board.read(source)
+        assert before.bad.len() == 0 && before.scenes[0].nodes.len() == 1
+        let target = before.scenes[0].nodes[0]
+        assert target.id == "a"
+        std.test.assert_eq_str("block reading", target.label, "Bud")
+    }
+    let kept = board.read("a.label: \"|glideboard Bud |\"")
+    assert kept.bad.len() == 0 && kept.scenes[0].nodes.len() == 1
+    std.test.assert_eq_str("keep literal bars", kept.scenes[0].nodes[0].label, literal)
+}
+
+test "a tab before a number sign can hide a declaration" {
+    for lead in ["", "a"] {
+        let text = "$lead\t# note"
+        let found = board.read(text)
+        assert found.bad.len() == 0 && found.scenes.len() == 1
+        let nodes = found.scenes[0].nodes
+        if lead == "" { assert nodes.len() == 0 } else { assert nodes.len() == 1 && nodes[0].id == "a" }
+    }
+}
+
+test "search can select a different node even for an exact endpoint id" {
+    let start = "A: Oak\n\"a\" -> b"
+    let source = "$start\n\"a\".label: Oak"
+    let view = boardview.State.of(source)
+    assert view.board.bad.len() == 0 && view.board.scenes.len() == 1
+    let z = view.board.scenes[0]
+    assert z.nodes.len() == 3 && z.edges.len() == 1
+    assert z.edges[0].from == 1 && z.edges[0].to == 2
+    let origin = z.nodes[1].id.clone()
+    assert origin == "a" && z.nodes[0].id == "A"
+    assert z.nodes[0].label == "Oak" && z.nodes[1].label == "Oak"
+    assert view.light(origin) && view.at == "A" && view.scene == 0
+    let exact = renamed_for_test(source, origin, "Pine")
+    std.test.assert_eq_str("only the endpoint", exact, "$start\n\"a\".label: Pine")
+    let seen = board.read(exact)
+    assert seen.bad.len() == 0 && seen.scenes[0].nodes[0].label == "Oak"
+    assert seen.scenes[0].nodes[1].label == "Pine"
+}
+
+test "a quoted child can keep the same id and place in another parent" {
+    let id = "shop.\"v1.2\""
+    let source = "${id}: One\n${id}.left: 40"
+    let found = board.read(source)
+    assert found.bad.len() == 0 && found.scenes.len() == 1
+    let nodes = found.scenes[0].nodes
+    assert nodes.len() == 2 && nodes[0].id == "shop"
+    let child = nodes[nodes.len() - 1]
+    assert child.id == id && child.label == "One" && child.left == .Some(40.0)
+    let .Some(parent) = child.up else { assert false; return }
+    assert parent == 0 && nodes[parent].id == "shop"
+}
+
+
+test "identical labels can conceal two different settings after a block" {
+    let agreed = "a.label: Pine\nn: |md\n|; a.label: Pine"
+    let first = "a.label: Fir\nn: |md\n|; a.label: Pine"
+    let last = "a.label: Pine\nn: |md\n|; a.label: Fir"
+    for (text, label) in [(agreed.clone(), "Pine"), (first.clone(), "Pine"), (last.clone(), "Fir")] {
+        let read = board.read(text)
+        assert read.bad.len() == 0 && read.scenes.len() == 1
+        assert read.scenes[0].nodes.len() == 2 && read.scenes[0].nodes[0].label == label
+    }
+    let edited = renamed_for_test(agreed, "a", "Fir")
+    std.test.assert_eq_str("winning position", edited, last)
+    let separate = "a.label: Pine\nn: |md\n|\na.label: Pine"
+    let both = renamed_for_test(separate, "a", "Fir")
+    std.test.assert_eq_str("shared position", both, "a.label: Pine\nn: |md\n|\na.label: Fir")
+    let after = board.read(both)
+    assert after.bad.len() == 0 && after.scenes[0].nodes[0].label == "Fir"
+}
+
+test "a proposed repair cannot replace a variable by its spelling" {
+    // D2 tolerates spaces up to the opening brace in a string, including a no-break space.
+    for term in ["$${size}", "$$ {size}", "$$\t{size}", "$$ {size}"] {
+        let line = "a: \"${term} 6\\\" Pot\""
+        assert board.escaped_label(line, 0) is .None
+        assert board.escaped_label("vars: {size: Hazelnut}\n$line", 1) is .None
+    }
+    let before = "a: \"$$5 6\\\" Pot\""
+    let after = "a.label: |glideboard $$5 6\" Pot |"
+    assert board.escaped_label(before, 0) == .Some(after.clone())
+    assert board.escaped_label(after, 0) is .None
+}
+
+test "a statement behind a single line block can change the following lines" {
+    let line = "note: |md Oak |; b: Bud"
+    let single = board.read(line)
+    let rest = "note: |md Oak |; b: Bud\na.label: Ash\nnext: |md\n|\ntail: Last"
+    let before = "a.label: Pine\n$rest"
+    let done = renamed_for_test(before, "a", "Fir")
+    let reloaded = board.read(done)
+    let original = board.read(before)
+    assert original.bad.len() == 0 && reloaded.bad.len() == 0
+    let nodes = original.scenes[0].nodes
+    assert single.bad.len() == 0
+    assert single.scenes[0].nodes.len() == 2 && single.scenes[0].nodes[1].label == "Bud"
+    assert [n.id.clone() for n in nodes] == ["a", "note", "b", "next", "tail"]
+    assert nodes[0].label == "Ash" && nodes[2].label == "Bud"
+    assert nodes[1].shape is .Note && nodes[1].lines == ["Oak"]
+    assert done == "a.label: Pine\nnote: |md Oak |; b: Bud\na.label: Fir\nnext: |md\n|\ntail: Last"
+    assert reloaded.scenes[0].nodes[0].label == "Fir"
+    let own = board.read("note: |md Oak |\nb: Bud")
+    assert own.bad.len() == 0 && own.scenes[0].nodes.len() == 2
+    assert own.scenes[0].nodes[1].id == "b" && own.scenes[0].nodes[1].label == "Bud"
+}
+
+test "the list of nearby boards can stay empty when a link becomes active" {
+    let destination = "https://example.invalid/leaf"
+    for (tail, active) in [("|;", true), ("| # stop;", false), ("|\n", true)] {
+        let sample = "a: Oak\nn: |md\n$tail a.link: $destination"
+        let state = boardview.State.of(sample)
+        assert state.board.bad.len() == 0 && state.board.scenes.len() == 1
+        let nodes = state.board.scenes[0].nodes.clone()
+        assert [n.id.clone() for n in nodes] == ["a", "n"]
+        assert nodes[0].label == "Oak" && state.links().len() == 0
+        let result = state.on(.Enter { id: "a" })
+        if active {
+            assert nodes[0].link == destination
+            let .Some(.Enter { link }) = result else { assert false; return }
+            assert link == destination
+        } else { assert nodes[0].link == "" && result is .None }
+        assert state.text == sample
+    }
+}
+
+test "the list of files alone cannot tell which card gained a picture" {
+    for (tail, active) in [("|;", true), ("| # stop;", false), ("|\n", true)] {
+        let sample = "b: Twin { shape: image; icon: one.png }\na: Oak { shape: image }\nn: |md\n$tail a.icon: one.png"
+        let state = boardview.State.of(sample)
+        assert state.board.bad.len() == 0 && state.board.scenes.len() == 1
+        let nodes = state.board.scenes[0].nodes
+        assert [n.id.clone() for n in nodes] == ["b", "a", "n"]
+        assert nodes[0].shape is .Image && nodes[1].shape is .Image && nodes[0].icon == "one.png"
+        assert state.photos() == ["one.png"]
+        if active { assert nodes[1].icon == "one.png" } else { assert nodes[1].icon == "" }
+    }
+}
+
+test "the words returned to a host can cover an empty label" {
+    let state = boardview.State.of("a: \"\"")
+    assert state.board.bad.len() == 0 && state.light("a")
+    assert state.board.scenes[0].nodes[0].label == ""
+    let .Some(.Ask { id, words }) = state.on(.Ask) else { assert false; return }
+    assert id == "a" && words == "a"
+}
+
+test "reloading after a rejected save can restore a different scene of the same name" {
+    let original = "a: Oak\nscenarios: { late: { a.label: Oak }; late: { a } }"
+    let page = boardview.State.of(original)
+    assert page.board.bad.len() == 0 && page.board.scenes.len() == 3
+    assert page.on(.Scene(2)) is .None && page.light("a")
+    assert page.scene == 2 && page.at == "a"
+    let .Some(.Write(first)) = page.on(.Name { words: "Pine" }) else { assert false; return }
+    let wanted = page.text.clone()
+    assert page.scene == 2 && board.applied(original, first) == .Some(wanted.clone())
+    assert [s.nodes[0].label.clone() for s in page.board.scenes] == ["Pine", "Oak", "Pine"]
+    page.take(original)
+    assert page.text == original && page.scene == 1 && page.at == "a"
+    assert page.board.scenes[1].nodes[0].local("label") && !page.board.scenes[2].nodes[0].local("label")
+    assert page.refused is .None
+    assert page.on(.Name { words: "Pine" }) is .None && page.text == original
+    assert page.scene == 1 && page.at == "a" && page.refused == .Some("Oak")
+    assert page.on(.Scene(2)) is .None && page.light("a")
+    let .Some(.Write(again)) = page.on(.Name { words: "Pine" }) else { assert false; return }
+    assert page.scene == 2 && page.text == wanted && board.applied(original, again) == .Some(wanted)
+}
+
+test "the old code and note travel with the changed card in a comparison" {
+    let code = "a: |js\n  dig()\n|"
+    let note = "a: |md\n  dig it\n|"
+    let table = "a: Bed { shape: sql_table; beans: 3 }"
+    let left = boardview.State.both(code, note)
+    let right = boardview.State.both(note, table)
+    assert left.board.bad.len() == 0 && right.board.bad.len() == 0
+    assert left.board.marked() && right.board.marked()
+    let was_code = left.board.scenes[0].nodes[0]
+    let was_note = right.board.scenes[0].nodes[0]
+    assert was_code.before == board.Body.Lines(["dig()"]) && was_code.marked()
+    assert was_note.before == board.Body.Words("dig it") && was_note.marked()
+    assert was_note.column_marks.len() == 1 && was_note.column_marks[0] == board.Mark.New
+    assert boardview.State.of(table).board.scenes[0].nodes[0].before == board.Body.Nothing
+    assert !boardview.State.both(note, note).board.marked()
+}
+
+test "moving a word across a column boundary shows the two exact fields in both directions" {
+    let left = "plan { shape: sql_table; zone east: red }"
+    let right = "plan { shape: sql_table; zone: east red }"
+    assert board.differs(left, right) && board.differs(right, left)
+    for reverse in [false, true] {
+        let old = if reverse { right } else { left }
+        let new_text = if reverse { left } else { right }
+        let s = boardview.State.both(old, new_text)
+        assert s.board.bad.len() == 0 && s.board.marked() && s.text == new_text
+        let card = s.board.scenes[0].nodes[0]
+        assert card.before == board.Body.Nothing && card.marked()
+        assert card.columns.len() == 2 && card.column_marks.len() == 2
+        let first = if reverse { 1u64 } else { 0u64 }
+        let second = if reverse { 0u64 } else { 1u64 }
+        assert card.columns[first].0 == "zone east" && card.columns[first].1 == "red"
+        assert card.columns[second].0 == "zone" && card.columns[second].1 == "east red"
+        assert card.column_marks[0] == board.Mark.Gone && card.column_marks[1] == board.Mark.New
+        assert s.light("plan") && s.on(.Name { words: "Other" }) is .None
+        assert s.text == new_text && s.board.marked()
+    }
+}
+
+test "a comparison can be quiet when a code card gets a new search name" {
+    let oak = "a: Oak { shape: code }"
+    let elm = "a: Elm { shape: code }"
+    assert !board.differs(oak, elm) && !board.differs(elm, oak)
+    assert board.differs("a: Oak", "a: Elm")
+    let s = boardview.State.of(oak)
+    for (text, present, absent) in [(oak.clone(), "Oak", "Elm"), (elm.clone(), "Elm", "Oak")] {
+        s.take(text)
+        assert s.text == text && s.board.bad.len() == 0
+        assert !s.light(absent) && s.light(present) && s.at == "a"
+        let .Some(.Ask { id, words }) = s.on(.Ask) else { assert false; return }
+        assert id == "a" && words == present
+    }
+}
+
+test "a caller that builds a scene removes children by parent before numbering the surviving edges" {
+    let source = "a: One\nb: Two\nc: Three\nd: Four\nb -> c\nc -> d"
+    let parsed = board.read(source)
+    assert parsed.bad.len() == 0
+    let scene = parsed.scenes[0].clone()
+    assert [n.id.clone() for n in scene.nodes] == ["a", "b", "c", "d"] && scene.edges.len() == 2
+    // This application grouped Two under One without changing the names.
+    scene.nodes[1].up = .Some(0)
+    scene.drop(0)
+    assert [n.id.clone() for n in scene.nodes] == ["c", "d"]
+    assert scene.edges.len() == 1 && scene.edges[0].from == 0 && scene.edges[0].to == 1
+    let control = parsed.scenes[0].clone()
+    control.drop(0)
+    assert [n.id.clone() for n in control.nodes] == ["b", "c", "d"]
+    assert control.edges.len() == 2 && control.edges[0].from == 0 && control.edges[0].to == 1
+}
+
+test "one coordinate owns the drag but can inherit the other coordinate" {
+    let text = "a: Oak\na.top: 20\nscenarios: {\n  late: {\n    a.left: 10\n  }\n  fixed: { a.top: 20 }\n}"
+    let b = board.read(text)
+    assert b.bad.len() == 0 && b.scenes.len() == 3
+    let late = b.scenes[1].nodes[0]
+    assert late.local("top") && late.local("left")
+    assert late.top == .Some(20.0) && late.left == .Some(10.0)
+    let .Some(next) = board.applied(text, [.Set { scene: "", id: "a", key: "top", value: "30" }]) else { assert false; return }
+    let now = board.read(next)
+    assert now.bad.len() == 0 && now.scenes.len() == 3
+    assert now.scenes[0].nodes[0].top == .Some(30.0)
+    assert now.scenes[1].nodes[0].top == .Some(30.0) && now.scenes[1].nodes[0].left == .Some(10.0)
+    assert now.scenes[2].nodes[0].top == .Some(20.0)
+
+    let page = boardview.State.of(text)
+    assert page.on(.Scene(1)) is .None && page.scene == 1
+    assert page.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 10.0, top: 20.0, cam: boardview.Cam {} }) is .None
+    assert page.on(.Pull { x: 30.0, y: 50.0 }) is .None && page.hand is .Some(_)
+    let .Some(.Write(edits)) = page.on(.Drop) else { assert false; return }
+    assert edits.len() == 2 && board.applied(text, edits) == .Some(page.text.clone())
+    for k in 0..edits.len() {
+        let .Set { scene, id, key, value } = edits[k] else { assert false; return }
+        assert scene == "late" && id == "a"
+        if k == 0 { assert key == "left" && value == "40" }
+        else { assert key == "top" && value == "70" }
+    }
+    let moved = board.read(page.text)
+    assert moved.bad.len() == 0 && moved.scenes.len() == 3
+    assert moved.scenes[0].nodes[0].left is .None && moved.scenes[0].nodes[0].top == .Some(20.0)
+    assert moved.scenes[1].nodes[0].left == .Some(40.0) && moved.scenes[1].nodes[0].top == .Some(70.0)
+    assert moved.scenes[2].nodes[0].left is .None && moved.scenes[2].nodes[0].top == .Some(20.0)
+}
+
+test "quotes keep a table column whose name could be a style" {
+    let style = board.read("t { shape: sql_table; style . fill: red }")
+    let field = board.read("t { shape: sql_table; \"style . fill\": red }")
+    assert style.bad.len() == 0 && field.bad.len() == 0
+    let painted = style.scenes[0].nodes[0]
+    let raw = field.scenes[0].nodes[0]
+    assert painted.shape is .Table && raw.shape is .Table
+    assert painted.color == "red" && painted.columns.len() == 0
+    assert raw.color == "" && raw.columns.len() == 1
+    assert raw.columns[0].0 == "style . fill" && raw.columns[0].1 == "red"
+}
+
+test "a written path can select another node than an exact id supplied by a host" {
+    let scene = board.read("a: One\nb: Two").scenes[0].clone()
+    assert scene.find(.Root, "b") == .Some(1u64)
+    scene.nodes[1].id = "\"a\""
+    let written = "\"a\""
+    assert scene.find(.Root, "b") is .None
+    assert scene.find(.Root, written) == .Some(0u64)
+    assert scene.nodes.find_index(|n| n.id == written) == .Some(1u64)
+    assert scene.nodes[0].label == "One" && scene.nodes[1].label == "Two"
+}
+
+test "a picture keeps its own name and the complete paths of changed files" {
+    let left = "a: Bed { shape: image; icon: \"old/bed.png\" }"
+    let right = "a: Bed { shape: image; icon: new/bed.png }"
+    let plain = "a: Bed"
+    let renamed = "a: Plan { shape: image; icon: new/bed.png }"
+    assert !board.differs(left, "a: Bed { shape: image; icon: old/bed.png }")
+    for (before, after, gone, came) in [
+        (left.clone(), right.clone(), "old/bed.png", "new/bed.png"),
+        (right.clone(), left.clone(), "new/bed.png", "old/bed.png"),
+        (left.clone(), plain.clone(), "old/bed.png", ""),
+        (plain.clone(), left.clone(), "", "old/bed.png")
+    ] {
+        assert board.differs(before, after)
+        let s = boardview.State.both(before, after)
+        assert s.text == after && s.board.bad.len() == 0 && s.board.marked()
+        let card = s.board.scenes[0].nodes[0]
+        assert card.marked() && card.label == "Bed" && card.was is .None
+        if gone == "" { assert card.before == board.Body.Nothing }
+        else { assert card.before == board.Body.Picture(gone.clone()) }
+        assert card.icon == came
+        if came == "" {
+            assert card.shape is .Box && card.rows.len() == 0 && s.photos().len() == 0
+        } else {
+            assert card.shape is .Image && s.photos() == [came.clone()]
+            assert card.rows.len() == 1 && card.rows[0].0 == came && card.rows[0].1 == board.Mark.New
+        }
+    }
+    let both = boardview.State.both(left, renamed).board.scenes[0].nodes[0]
+    assert both.label == "Plan" && both.icon == "new/bed.png" && both.was == .Some("Bed")
+    assert both.before == board.Body.Picture("old/bed.png")
+    assert both.rows.len() == 1 && both.rows[0].0 == "new/bed.png" && both.rows[0].1 == board.Mark.New
+    let name = boardview.State.both(right, renamed).board.scenes[0].nodes[0]
+    assert name.label == "Plan" && name.icon == "new/bed.png" && name.was == .Some("Bed")
+    assert name.before == board.Body.Nothing && name.rows.len() == 0
+    // This is a comparison of declarations. A display can draw a sign
+    // for an icon such as star. A host can decline to load any path.
+    let star = "a: Bed { shape: image; icon: star }"
+    let gear = "a: Bed { shape: image; icon: gear }"
+    let remote = "a: Bed { shape: image; icon: \"https://example.invalid/bed.png\" }"
+    assert !board.differs("a: Bed { icon: star }", "a: Bed { icon: gear }")
+    let signs = boardview.State.both(star, gear)
+    assert signs.photos() == ["gear"] && signs.board.marked()
+    let icon = signs.board.scenes[0].nodes[0]
+    assert icon.before == board.Body.Picture("star") && icon.icon == "gear"
+    assert icon.rows.len() == 1 && icon.rows[0].0 == "gear" && icon.rows[0].1 == board.Mark.New
+    let address = boardview.State.both(gear, remote)
+    assert address.board.bad.len() == 0 && address.board.marked() && address.photos().len() == 0
+    let web = address.board.scenes[0].nodes[0]
+    assert web.before == board.Body.Picture("gear") && web.icon == "https://example.invalid/bed.png"
+    assert web.rows.len() == 1 && web.rows[0].0 == web.icon && web.rows[0].1 == board.Mark.New
+    // A removed card carries its own file. No current card took its place.
+    let removal = boardview.State.both(left, "b: Bed")
+    let nodes = removal.board.scenes[0].nodes
+    assert nodes.len() == 2 && nodes[0].id == "b" && nodes[0].mark == board.Mark.New
+    assert nodes[1].id == "a" && nodes[1].mark == board.Mark.Gone
+    assert nodes[1].icon == "old/bed.png" && nodes[1].before == board.Body.Nothing
+    assert removal.photos() == ["old/bed.png"]
+}
+
+test "a file mark can change who owns a label despite an unchanged scene and selection" {
+    let mark = "\u{feff}"
+    let source = "${mark}a: a\nscenarios: { late: { a } }"
+    let s = boardview.State.of(source)
+    assert s.board.bad.len() == 0 && s.board.scenes.len() == 2
+    assert s.on(.Scene(1)) is .None && s.light("a")
+    assert s.scene == 1 && s.at == "a"
+    let late = s.board.scenes[1]
+    assert late.name == "late" && late.nodes.len() == 1
+    let selected = late.nodes[0]
+    assert selected.id == "a" && selected.label == "a"
+    let .Some(.Write(changes)) = s.on(.Name { words: "Pine" }) else { assert false; return }
+    assert changes.len() == 1
+    let .Set { scene, id, key, value } = changes[0] else { assert false; return }
+    assert scene == "" && id == "a" && key == "label" && value == "Pine"
+    assert s.text == board.edited(source, changes)
+    assert s.board.bad.len() == 0 && s.board.scenes.len() == 2
+    let root = s.board.scenes[0]
+    assert root.nodes.len() == 1 && root.nodes[0].id == "a" && root.nodes[0].label == "Pine"
+    assert s.board.scenes[1].nodes[0].label == "Pine"
+
+    // A valid request against these same bytes can belong to a different
+    // owner. Treat queued work as stale when changing readers.
+    let .Some(copy) = board.applied(source, [.Set { scene: "late", id: "a", key: "label", value: "Pine" }]) else { assert false; return }
+    let different = board.read(copy)
+    assert different.bad.len() == 0 && different.scenes.len() == 2
+    assert different.scenes[0].nodes[0].label == "a" && different.scenes[1].nodes[0].label == "Pine"
+}
+
+test "a file mark can reassign a picture and a link with unchanged words and file lists" {
+    let mark = "\u{feff}"
+    let other = "${mark}p"
+    let source = "${other}: Oak { shape: image; icon: bed.png; link: plants.board }\np: Pine\n${other}.label: Pine"
+    let s = boardview.State.of(source)
+    assert s.board.bad.len() == 0 && s.board.scenes.len() == 1
+    let all = s.board.scenes[0].nodes
+    assert [n.id.clone() for n in all] == ["p", other.clone()]
+    assert [n.label.clone() for n in all] == ["Pine", "Pine"]
+    assert s.photos() == ["bed.png"] && s.links() == ["plants.board"]
+    assert all[0].shape is .Image && all[0].link == "plants.board" && all[0].icon == "bed.png"
+    assert all[1].shape is .Box && all[1].link == "" && all[1].icon == ""
+    let .Some(.Enter { link }) = s.on(.Enter { id: "p" }) else { assert false; return }
+    assert link == "plants.board" && s.on(.Enter { id: "${mark}p" }) is .None
+}
+
+test "a repeated mark can separate a column from the table that used to own it" {
+    let mark = "\u{feff}"
+    let source = "${mark}t.shape: sql_table\n${mark}t: {\n  c.top: 3\n}"
+    let b = board.read(source)
+    assert b.bad.len() == 0 && b.scenes.len() == 1
+    let nodes = b.scenes[0].nodes
+    assert nodes[0].shape is .Table
+    assert [n.id.clone() for n in nodes] == ["t", "${mark}t", "${mark}t.c"]
+    assert nodes[0].columns.len() == 0 && nodes[1].shape is .Box && nodes[2].up == .Some(1)
+    assert nodes[2].top == .Some(3.0) && board.placed(source)
+    assert board.edited(source, [.Tidy]) == "${mark}t.shape: sql_table\n${mark}t: {\n  c\n}"
+}
+
+test "an old saved override with a repeated mark can leave the original label visible" {
+    let mark = "\u{feff}"
+    let source = "${mark}a: Oak\n${mark}a.label: Pine"
+    let b = board.read(source)
+    assert b.bad.len() == 0 && b.scenes.len() == 1
+    let nodes = b.scenes[0].nodes
+    assert [n.id.clone() for n in nodes] == ["a", "${mark}a"]
+    assert [n.label.clone() for n in nodes] == ["Oak", "Pine"]
+}
+
+test "a new card with the old name in late owns its own words" {
+    let original = "a\nscenarios: { late: { a: null; a } }"
+    let page = boardview.State.of(original)
+    assert page.board.bad.len() == 0 && page.board.scenes.len() == 2
+    assert [s.nodes[0].id.clone() for s in page.board.scenes] == ["a", "a"]
+    assert [s.nodes[0].label.clone() for s in page.board.scenes] == ["a", "a"]
+    assert page.board.scenes[1].nodes.len() == 1 && page.board.scenes[1].edges.len() == 0
+    assert page.on(.Scene(1)) is .None && page.light("a")
+    assert page.scene == 1 && page.at == "a"
+    assert page.board.scenes[1].nodes[0].local("label") == true
+    let .Some(.Write(changes)) = page.on(.Name { words: "Pine" }) else { assert false; return }
+    assert changes.len() == 1
+    let .Set { scene, id, key, value } = changes[0] else { assert false; return }
+    assert scene == "late" && id == "a" && key == "label" && value == "Pine"
+    assert page.text == "a\nscenarios: { late: { a: null; a; a.label: Pine } }"
+    assert board.edited(original, changes) == page.text
+    assert page.board.bad.len() == 0 && page.board.scenes.len() == 2
+    assert [s.nodes[0].label.clone() for s in page.board.scenes] == ["a", "Pine"]
+    // Replay the old owner's proposal against the identical input.
+    let .Some(copy) = board.applied(original, [.Set { scene: "", id: "a", key: "label", value: "Pine" }]) else { assert false; return }
+    assert copy == "a\na.label: Pine\nscenarios: { late: { a: null; a } }"
+    let stale = board.read(copy)
+    assert stale.bad.len() == 0 && stale.scenes.len() == 2
+    assert [s.nodes[0].label.clone() for s in stale.scenes] == ["Pine", "a"]
+}
+
+test "a card made again by an arrow owns its own words" {
+    let original = "a\nscenarios: { late: { a: null; a -> b } }"
+    let page = boardview.State.of(original)
+    assert page.board.bad.len() == 0 && page.board.scenes.len() == 2
+    assert [s.nodes[0].id.clone() for s in page.board.scenes] == ["a", "a"]
+    assert [s.nodes[0].label.clone() for s in page.board.scenes] == ["a", "a"]
+    assert page.board.scenes[1].nodes.len() == 2 && page.board.scenes[1].edges.len() == 1
+    assert page.on(.Scene(1)) is .None && page.light("a")
+    assert page.scene == 1 && page.at == "a"
+    assert page.board.scenes[1].nodes[0].local("label") == true
+    let .Some(.Write(changes)) = page.on(.Name { words: "Pine" }) else { assert false; return }
+    assert changes.len() == 1
+    let .Set { scene, id, key, value } = changes[0] else { assert false; return }
+    assert scene == "late" && id == "a" && key == "label" && value == "Pine"
+    assert page.text == "a\nscenarios: { late: { a: null; a -> b; a.label: Pine } }"
+    assert board.edited(original, changes) == page.text
+    assert page.board.bad.len() == 0 && page.board.scenes.len() == 2
+    assert [s.nodes[0].label.clone() for s in page.board.scenes] == ["a", "Pine"]
+    // Replay the old owner's proposal against the identical input.
+    let .Some(copy) = board.applied(original, [.Set { scene: "", id: "a", key: "label", value: "Pine" }]) else { assert false; return }
+    assert copy == "a\na.label: Pine\nscenarios: { late: { a: null; a -> b } }"
+    let stale = board.read(copy)
+    assert stale.bad.len() == 0 && stale.scenes.len() == 2
+    assert [s.nodes[0].label.clone() for s in stale.scenes] == ["Pine", "a"]
+}
+
+test "mentioning an inherited name leaves its words in the base" {
+    let original = "a\nscenarios: { late: { a } }"
+    let page = boardview.State.of(original)
+    assert page.board.bad.len() == 0 && page.board.scenes.len() == 2
+    assert [s.nodes[0].id.clone() for s in page.board.scenes] == ["a", "a"]
+    assert [s.nodes[0].label.clone() for s in page.board.scenes] == ["a", "a"]
+    assert page.board.scenes[1].nodes.len() == 1 && page.board.scenes[1].edges.len() == 0
+    assert page.on(.Scene(1)) is .None && page.light("a")
+    assert page.scene == 1 && page.at == "a"
+    assert page.board.scenes[1].nodes[0].local("label") == false
+    let .Some(.Write(changes)) = page.on(.Name { words: "Pine" }) else { assert false; return }
+    assert changes.len() == 1
+    let .Set { scene, id, key, value } = changes[0] else { assert false; return }
+    assert scene == "" && id == "a" && key == "label" && value == "Pine"
+    assert page.text == "a\na.label: Pine\nscenarios: { late: { a } }"
+    assert board.edited(original, changes) == page.text
+    assert page.board.bad.len() == 0 && page.board.scenes.len() == 2
+    assert [s.nodes[0].label.clone() for s in page.board.scenes] == ["Pine", "Pine"]
+}
+
+test "a vertical move can look the same while it changes a different scene" {
+    for (source, owned) in [("a.left: 10", true), ("a", false)] {
+        let original = "a.left: 10\na.top: 20\nscenarios: { late: { ${source} } }"
+        let page = boardview.State.of(original)
+        assert page.board.bad.len() == 0 && page.board.scenes.len() == 2
+        for s in page.board.scenes {
+            assert s.nodes.len() == 1 && s.nodes[0].id == "a"
+            assert s.nodes[0].left == .Some(10.0) && s.nodes[0].top == .Some(20.0)
+        }
+        assert page.on(.Scene(1)) is .None && page.scene == 1
+        assert page.on(.Hold { id: "a", x: 0.0, y: 0.0, left: 10.0, top: 20.0, cam: boardview.Cam {} }) is .None
+        assert page.on(.Pull { x: 0.0, y: 50.0 }) is .None && page.hand is .Some(_)
+        let .Some(.Write(edits)) = page.on(.Drop) else { assert false; return }
+        assert edits.len() == 2 && board.edited(original, edits) == page.text
+        let owner = if owned { "late" } else { "" }
+        for i in 0..edits.len() {
+            let .Set { scene, id, key, value } = edits[i] else { assert false; return }
+            assert scene == owner && id == "a"
+            if i == 0 { assert key == "left" && value == "10" }
+            else { assert key == "top" && value == "70" }
+        }
+        let moved = board.read(page.text)
+        assert moved.bad.len() == 0 && moved.scenes.len() == 2
+        assert moved.scenes[1].nodes[0].top == .Some(70.0)
+        assert moved.scenes[0].nodes[0].top == .Some(if owner == "" { 70.0 } else { 20.0 })
+        let after = board.read(board.edited(page.text, [.Set { scene: "", id: "a", key: "top", value: "80" }]))
+        assert after.bad.len() == 0 && after.scenes.len() == 2
+        assert after.scenes[0].nodes[0].top == .Some(80.0)
+        assert after.scenes[1].nodes[0].top == .Some(if owner == "" { 80.0 } else { 70.0 })
+        let .Some(copy) = board.applied(original, [
+            .Set { scene: "", id: "a", key: "left", value: "10" },
+            .Set { scene: "", id: "a", key: "top", value: "70" }
+        ]) else { assert false; return }
+        assert (copy != page.text) == owned
+        let stale = board.read(copy)
+        assert stale.bad.len() == 0 && stale.scenes.len() == 2
+        assert stale.scenes[0].nodes[0].top == .Some(70.0) && stale.scenes[1].nodes[0].top == .Some(70.0)
+        let later = board.read(board.edited(copy, [.Set { scene: "", id: "a", key: "top", value: "80" }]))
+        assert later.bad.len() == 0 && later.scenes.len() == 2
+        assert later.scenes[0].nodes[0].top == .Some(80.0) && later.scenes[1].nodes[0].top == .Some(80.0)
+    }
+}
+
+// The host can decline a visual comparison before choosing a new baseline.
+priv fn comparisons_ok(text: str) -> bool {
+    let b = board.read(text)
+    if b.bad.len() != 0 { return false }
+    for i in 1..b.scenes.len() {
+        if b.scenes[i].name == "" { return false }
+        for j in 0..i {
+            if b.scenes[i].name == b.scenes[j].name { return false }
+        }
+    }
+    true
+}
+
+test "the host checks scene names and unread lines on each side of a comparison" {
+    let one = "scenarios: { late: { a } }"
+    let two = "scenarios: { late: { a }; after: { b } }"
+    let same = "scenarios: { late: { a }; late: { b } }"
+    assert comparisons_ok(one) && comparisons_ok(two)
+    assert board.read(same).bad.len() == 0 && !comparisons_ok(same)
+    assert !comparisons_ok("-> pot")
+    for (left, right) in [(one.clone(), same.clone()), (same, one.clone()), (one.clone(), "-> pot"), ("-> pot", one.clone())] {
+        assert !(comparisons_ok(left) && comparisons_ok(right))
+    }
+    assert board.differs(two, one) && board.differs(one, two)
+    assert !boardview.State.both(two, two).board.marked()
+}
+
+test "a whole scene carries the comparison mark for its cards and arrows" {
+    let base = "t: Home"
+    let with_scene = "t: Home\nscenarios: { late: { a -> b } }"
+    for gone in [true, false] {
+        let current = if gone { boardview.State.both(with_scene, base) } else { boardview.State.both(base, with_scene) }
+        assert current.scene == 1 && current.board.bad.len() == 0 && current.board.scenes.len() == 2
+        let s = current.board.scenes[1]
+        assert s.name == "late" && s.mark == (if gone { board.Mark.Gone } else { board.Mark.New })
+        assert s.nodes.len() == 3 && s.edges.len() == 1
+        for n in s.nodes { assert n.mark == board.Mark.Same }
+        assert s.edges[0].mark == board.Mark.Same
+    }
+    let first = "scenarios: { late: One { a } }"
+    let second = "scenarios: { late: Two { a } }"
+    assert comparisons_ok(first) && comparisons_ok(second)
+    let renamed = boardview.State.both(first, second)
+    assert renamed.scene == 1 && renamed.board.scenes.len() == 2
+    let changed = renamed.board.scenes[1]
+    assert changed.name == "late" && changed.label == "One → Two" && changed.mark == board.Mark.New
+    assert changed.nodes.len() == 1 && changed.nodes[0].id == "a" && changed.nodes[0].mark == board.Mark.Same
+}
+
+test "the host resets name history when a replacement keeps the same scene, card and words" {
+    for redo in [false, true] {
+        let source = "a: Elm\nscenarios: { late: { a.label: Oak } }"
+        let page = Page { view: boardview.State.of(source), saved: source.clone() }
+        let scene = ui.Scene.new<boardview.Msg>(1000.0, 700.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        assert page.view.on(.Scene(1)) is .None && page.view.light("a") && page.view.scene == 1
+        let id = name_at_end(mut page, mut scene, mut shell)
+        scene.input(mut page, .Commit { text: "s" })
+        let _ = scene.step(page, mut shell, ui.OutlineText {})
+        assert page.writes == 1 && page.saved == "a: Elm\nscenarios: { late: { a.label: Oaks } }"
+        if redo {
+            scene.input(mut page, .Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true } })
+            let _ = scene.step(page, mut shell, ui.OutlineText {})
+            assert page.writes == 2 && page.saved == source
+        }
+        let words = if redo { "Oak" } else { "Oaks" }
+        let next = "a: Elm\nscenarios: { late: { a: null; a: $words } }"
+        page.document = "replacement"
+        page.saved = next.clone()
+        page.writes = 0
+        page.view.take(next)
+        scene.invalidate()
+        let _ = scene.step(page, mut shell, ui.OutlineText {})
+        assert page.view.at == "a" && page.view.scene == 1 && scene.focused().is_none()
+        let now = page.view.board.scenes[1].nodes[0]
+        assert page.view.board.bad.len() == 0 && now.label == words && now.local("label")
+        let target = name_at_end(mut page, mut scene, mut shell)
+        assert id != target
+        scene.input(mut page, .Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true, shift: redo } })
+        let _ = scene.step(page, mut shell, ui.OutlineText {})
+        assert scene.key_handled && scene.focused() == target
+        assert page.writes == 0 && page.saved == next && page.view.text == next
+    }
+}
