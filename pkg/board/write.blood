@@ -38,6 +38,7 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str>
     let own = addressed(id, notes.marked) ?? return .None
     let spots = places(text, all, scene, id, key, notes)
     // First every place with the forms that D2 reads alike. `Shelf\` in `a.label: Oak; b: Bud` needs bars, and only a line below has room for them (#190).
+    // The other forms come last: behind a name such as `6" pot` no place takes bars, and there the words are kept for this reader as before.
     for exact in [true, false] { for at in spots {
         for (words, block, alike) in ways {
             if alike != exact || block && !at.free { continue }
@@ -52,8 +53,9 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str>
 }
 
 /// How a value can be written, the plainest first, whether that is a block, and whether D2 (v0.12.0) reads the same words there: as it is, between quotation
-/// marks, and for the words of a card between bars. Marks also around words that need none, for behind some names only those read back. D2 keeps every letter
-/// between bars but a variable that the board has, and there no form keeps it. Empty: there is no way to write it. Tests: "a label is written so that D2 …" (#190).
+/// marks, and for the words of a card between bars. Marks also around words that need none, for behind some names only those read back. Between bars D2 changes
+/// a variable that the board has, the signs of a name in `\${…}` and white space at the ends, and no form that both read keeps those. Empty: there is no way to
+/// write it. Tests: "a label is written so that D2 …" (#190).
 priv fn spellings(key: str, value: str) -> Vec<(str, bool, bool)> {
     let all: Vec<(str, bool, bool)> = []
     let marks = !value.contains("\"") && !escapes(value)
@@ -80,11 +82,11 @@ priv fn spellings(key: str, value: str) -> Vec<(str, bool, bool)> {
 priv fn escapes(words: str) -> bool { words.contains("\\") || variable_in(words, 0, words.len) }
 
 /// Whether D2 takes a value for something else than words when it stands without quotation marks: a list, an import, a string between apostrophes, a word with a
-/// meaning, a truth value, which it gives back in small letters, or white space at an end (v0.12.0, d2parser/parse.go:1335-1349, 1906-1988). The other signs
-/// get marks for this reader already.
+/// meaning, a truth value, which it gives back in small letters, or white space at an end (v0.12.0, d2parser/parse.go:1335-1349, 1906-1988). It
+/// compares the words with `strings.EqualFold`, for which a long s is an s. The other signs get marks for this reader already.
 priv fn means_more(value: str) -> bool {
     for sign in ["[", "@", "...@", "'"] { if value.starts_with(sign) { return true } }
-    let low = std.text.lower(value)
+    let low = std.text.lower(value).replace("\u{17f}", "s")
     trimmed(value) != value || low == "suspend" || low == "unsuspend" || value != low && (low == "true" || low == "false")
 }
 

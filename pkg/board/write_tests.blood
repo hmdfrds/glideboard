@@ -672,7 +672,7 @@ test "a label is written so that D2 reads the same words, in the plainest form t
         // As it is, or between quotation marks where this reader has needed them all along. These are written as before.
         ("Oak", "Oak"), ("Tom's", "Tom's"), ("6\" Pot", "6\" Pot"), ("5 cm", "5 cm"), ("trueish", "trueish"), ("a [b] @c", "a [b] @c"), ("$5", "$5"), ("true", "true"), ("false", "false"), ("x -> y", "x -> y"), ("5 * 3", "5 * 3"), ("a & b", "a & b"), ("...", "..."), ("1/2", "1/2"), ("-- x", "-- x"), ("#1", "\"#1\""), ("null", "\"null\""), ("", "\"\""), (" Oak", "\" Oak\""), ("a: b", "\"a: b\""),
         // Between quotation marks: a list, an import, a string, a word with a meaning, a truth value in other letters, white space that is not of ASCII.
-        ("[spare]", "\"[spare]\""), ("@shed", "\"@shed\""), ("...@shed", "\"...@shed\""), ("'til May", "\"'til May\""), ("'May'", "\"'May'\""), ("suspend", "\"suspend\""), ("Unsuspend", "\"Unsuspend\""), ("True", "\"True\""), ("FALSE", "\"FALSE\""), ("\u{a0}Oak", "\"\u{a0}Oak\""), ("Oak\u{3000}", "\"Oak\u{3000}\""),
+        ("[spare]", "\"[spare]\""), ("@shed", "\"@shed\""), ("...@shed", "\"...@shed\""), ("'til May", "\"'til May\""), ("'May'", "\"'May'\""), ("suspend", "\"suspend\""), ("Unsuspend", "\"Unsuspend\""), ("True", "\"True\""), ("FALSE", "\"FALSE\""), ("\u{17f}uspend", "\"\u{17f}uspend\""), ("fal\u{17f}e", "\"fal\u{17f}e\""), ("\u{a0}Oak", "\"\u{a0}Oak\""), ("Oak\u{3000}", "\"Oak\u{3000}\""),
         // Between bars: a `\` and a variable, which count between quotation marks too.
         ("Shelf\\", "|glideboard Shelf\\ |"), ("N:\\", "|glideboard N:\\ |"), ("N:\\pots", "|glideboard N:\\pots |"), ("a\\nb", "|glideboard a\\nb |"), ("$${size}", "|glideboard $${size} |"), ("$ {size}", "|glideboard $ {size} |"), ("a|b\\", "||glideboard a|b\\ ||")
     ] {
@@ -699,6 +699,15 @@ test "a form that D2 reads in another way is taken only where no place has a bet
     ] {
         std.test.assert_eq_str(text, put(text, "a", "label", words, scene), want)
         std.test.assert_eq_str("words", read(want).scenes[if scene == "" { 0u64 } else { 1u64 }].nodes[0].label, words)
+    }
+    // No place takes bars behind a name with one `"`, or below a list that D2 may read on. The words are kept as before, and only D2 goes on to the next line.
+    for (text, id, words, want) in [
+        ("6\" pot.label: Oak\nb: Bud", "6\" pot", "Shelf\\", "6\" pot.label: Shelf\\\nb: Bud"), ("6\" pot.label: Oak\nb: Bud", "6\" pot", "[spare]", "6\" pot.label: \"[spare]\"\nb: Bud"),
+        ("a: [@x]\nb", "b", "Shelf\\", "a: [@x]\nb\nb.label: Shelf\\")
+    ] {
+        std.test.assert_eq_str(text, put(text, id, "label", words), want)
+        let nodes = read(want).scenes[0].nodes
+        assert nodes.len() == 2 && nodes.any(|n| n.id == id && n.label == words)
     }
     // A colour has no bars. What quotation marks can keep they keep, and a `\` stays as it was typed.
     for (value, form) in [("red", "red"), ("#ff0000", "\"#ff0000\""), ("true", "true"), ("[x", "\"[x\""), ("x\\y", "x\\y")] {
