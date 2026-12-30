@@ -50,7 +50,7 @@ part dawn() {
 part rootMark() {
   rim = circle (0,0) radius 9 fill ink
   centre = circle (0,0) radius 5 fill paper
-  anchor caption = (-11,38)
+  anchor caption = (-40,6)
 }
 
 part topMark() {
@@ -77,14 +77,14 @@ part flag() {
 
 frame 360 392 fill paper {
   sun = dawn() at (39,90)
-  shelf = line (26,321) (136,321) stroke ink width 3
+  shelf = line (32,321) (130,321) stroke ink width 3
   pot = planter() at (81,266)
   stem = quad pot.soil (96,208) (69,134) stroke ink width 4
   first = leaflet(teal) turn (-56) at (85,225)
   second = leaflet(moss) turn (51) at (84,199)
   third = leaflet(moss) turn (-47) at (79,172)
   bud = leaflet(teal) stretch (0.75,0.75) turn (24) at (69,138)
-  divider = line (155,76) (155,371) stroke teal width 1.5
+  divider = line (155,76) (155,250) stroke teal width 1.5
 
   range = line (198,bottomY) (198,topY) stroke teal width 6
   foot = rootMark() at (198,bottomY)

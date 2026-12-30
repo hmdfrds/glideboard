@@ -202,6 +202,13 @@ def check_picture(data, report, item, river, value, marker):
         guide, source, target, offset = "guide", "note", "squareEnd", 6
     else:
         begin, finish = (198, a), (198, b)
+        # The name moves with the open end. It must not cover the previous reading.
+        baseline = (158, a + 6)
+        check_anchor(data, anchors["foot.caption"], calls["foot"], "rootMark", (-40, 6), baseline)
+        label = marks["lowLabel"]
+        assert point(label, "at") == baseline and point(label, "offset") == (0, 0), "wrong lower label"
+        line = statement(data, "  lowLabel")
+        assert label["links"] == [dict(path="foot.caption", span=span(data, "foot.caption", line["start"]))]
         start, end = ("key.start", (150, 38)), ("crown.tip", (198, b - 18))
         line, lower, upper = "range", "foot", "crown"
         reading = f"from {low} cm to {high} cm."
@@ -404,6 +411,13 @@ def check_panels(group, frame):
     for mark in frame["marks"][start:paths.index("pointer")]:
         protected.append(tuple(n * scale for n in bounds(mark)))
     assert protected
+    if "range" in paths:
+        # Both possible ring positions must remain clear of labels, including
+        # the empty spot used to detect a stale ring after changing rows.
+        protected.extend((189 * scale, (y - 9) * scale, 207 * scale, (y + 9) * scale)
+                         for y in (272, 308))
+        protected.extend(tuple(n * scale for n in bounds(frame["marks"][paths.index(p)]))
+                         for p in ("shelf", "divider"))
     for panel, label in zip(clip[1::2], clip[2::2]):
         assert not len(panel) and not len(label)
         assert label.attrib.keys() == {"id", "data-path", "x", "y", "font-size", "fill", "text-anchor", SPACE}
@@ -531,6 +545,14 @@ def check_print(svg, report, width, theme):
     panel.set(axis, str(origin))
     panel.set(length, str(end - origin))
     reject("overlapping backing on " + name, check_panels, cover, frame)
+    if not river and report["pick"]["key"] == "sage":
+        wrong = deepcopy(group)
+        panel, = [p for p, t in zip(wrong[2][1::2], wrong[2][2::2]) if t.get("data-path") == "lowLabel"]
+        # Restore the previous offset (-11,38), changing no word or ring.
+        scale = float(wrong[1].get("width")) / frame["width"]
+        panel.set("x", str(float(panel.get("x")) + 29 * scale))
+        panel.set("y", str(float(panel.get("y")) + 32 * scale))
+        reject("overlapping backing on lowLabel", check_panels, wrong, frame)
 
 
 def ruler_pixels(tile, frame, theme):
