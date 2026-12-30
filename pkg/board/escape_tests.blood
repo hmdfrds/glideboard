@@ -9,6 +9,12 @@ priv fn offered(before: str, line: str, after: str, want: str, says: str) needs 
     let .Some(offer) = escaped_label(text, row) else { std.test.assert_eq_str(text, "no offer", want); return }
     std.test.assert_eq_str(text, offer, "${before}${want}${after}")
     std.test.assert_eq_str(text, listed(read(offer).scenes[0]), says)
+    // The statements of all other lines are the same as before, in the same order.
+    let none: Vec<(u64, str)> = []
+    let old = [p.clone() for p in parts(text, mut none) if p.line != row]
+    let new = [p.clone() for p in parts(offer, mut none) if p.line != row]
+    assert old.len() == new.len()
+    for j in 0..old.len() { assert new[j].line == old[j].line && new[j].last == old[j].last && says_as(new[j], old[j]) }
     // Asked again there is nothing left to choose, and asking has not changed how the original reads.
     assert escaped_label(offer, row) is .None && read(offer).bad.len() == 0
     std.test.assert_eq_str("original", listed(read(text).scenes[0]), was)
@@ -20,6 +26,11 @@ test "words with an escaped quotation mark are offered as D2 reads them, and eve
     // The end of each line, a missing last one, a remark and white space stay.
     offered("# Shed\r\nz: End\r\n", "  pipe: \"6\\\" Pot; long\"; can", "\r\n\r\nz -> pipe  # keep\r\n", "  pipe.label: |glideboard 6\" Pot; long |; can", "z=End / pipe=6\" Pot; long / can=can / z>pipe=")
     offered("", "a.label: \"6\\\" Pot; x\" # note", "", "a.label: |glideboard 6\" Pot; x | # note", "a=6\" Pot; x")
+    // A later line stays what it is.
+    offered("", "a.label: \"6\\\" Pot\"", "\nb.left: 5", "a.label: |glideboard 6\" Pot |", "a=6\" Pot / b=b")
+    // A card that comes may have words of its own, in both forms.
+    offered("", "a: \"6\\\" x\"; b; b.label: Bud", "\nc: b", "a.label: |glideboard 6\" x |; b; b.label: Bud", "a=6\" x / b=Bud / c=b")
+    offered("", "a: \"6\\\" x\"; b: Bud", "", "a.label: |glideboard 6\" x |; b: Bud", "a=6\" x / b=Bud")
     // Alone in its line, and with a `\` and a bar in the words.
     offered("", "a.label: \"6\\\" Pot\"", "\nb", "a.label: |glideboard 6\" Pot |", "a=6\" Pot / b=b")
     offered("", "a: \"C:\\\\ 6\\\" | x\"", "", "a.label: ||glideboard C:\\ 6\" | x ||", "a=C:\\ 6\" | x")
@@ -46,6 +57,8 @@ test "the offer shows what a card loses, and the original keeps it until somebod
 test "only the card whose whole path holds the last mark goes, and none that shares a name with it" {
     // In its own box. The card of the same name in another box, in front and behind, stays with its words.
     offered("q.y\": One\nk: {\n", "  a.label: \"6\\\" x; y\"", "\n}\nr.y\": Two", "  a.label: |glideboard 6\" x; y |", "q=q / q.y\"=One / k=k / k.a=6\" x; y / r=r / r.y\"=Two")
+    // The same name in this box, but in a line of its own: it stays too.
+    offered("y\": One\n", "a.label: \"6\\\" x; y\"", "", "a.label: |glideboard 6\" x; y |", "y\"=One / a=6\" x; y")
     // A card behind the words is one of the same box.
     offered("k: {\n", "  a.label: \"6\\\" x; y\"; c", "\n}", "  a.label: |glideboard 6\" x; y |; c", "k=k / k.a=6\" x; y / k.c=c")
     // Its box is named before, so it stays.
@@ -59,8 +72,16 @@ test "the offer is for the first words of this line that hold an escaped mark" {
         ("a: \"6\\\" x \\\"\"; }", 0, "a.label: |glideboard 6\" x \" |; }"), ("a: \"6\\\" \\\"\"; can", 0, "a.label: |glideboard 6\" \" |; can"),
         // First comes another value that is in doubt: one with a box behind it, or one that holds no mark itself.
         ("a: \"6\\\" k {\\\"\"; b: \"6\\\" x\"", 0, "a: \"6\\\" k {\\\"\"; b.label: |glideboard 6\" x |"), ("19\" r: \"Oak\"; k: 6\"; a: \"6\\\" x\"", 0, "19\" r: \"Oak\"; k: 6\"; a.label: |glideboard 6\" x |"),
+        // What stands before the words or behind them today already may be anything.
+        ("a: \"6\\\" | \\\"\"; b.label: |glideboard K |\nb.label: Late", 0, "a.label: ||glideboard 6\" | \" ||; b.label: |glideboard K |\nb.label: Late"), ("a: \"6\\\" \\\"\"; x.'p; '#'; b.left: 5", 0, "a.label: |glideboard 6\" \" |; x.'p; '#'; b.left: 5"), ("a: \"6\\\" \\\"\"; b; b", 0, "a.label: |glideboard 6\" \" |; b; b"),
+        ("b.left: 5; a: \"6\\\" x; y\"", 0, "b.left: 5; a.label: |glideboard 6\" x; y |"),
+        ("b\na: \"6\\\" \\\"\"; b.left: 5", 1, "b\na.label: |glideboard 6\" \" |; b.left: 5"),
         // A block without its end in another line stays as it is.
-        ("a: \"6\\\" x; y\"\nb: Bud\nb.label: |md", 0, "a.label: |glideboard 6\" x; y |\nb: Bud\nb.label: |md")
+        ("a: \"6\\\" x; y\"\nb: Bud\nb.label: |md", 0, "a.label: |glideboard 6\" x; y |\nb: Bud\nb.label: |md"),
+        // The label of another card goes with the words. With a block in it that goes on below there is no offer, see the next test.
+        ("N\nb\na: \"6\\\" x; b.label: md\"\nN", 2, "N\nb\na.label: |glideboard 6\" x; b.label: md |\nN"),
+        // A `$` with another sign behind it is a letter.
+        ("a: \"$5 {b} 6\\\" Pot\"", 0, "a.label: |glideboard $5 {b} 6\" Pot |")
     ] { std.test.assert_eq_str(text, escaped_label(text, line) ?? "no offer", want) }
 }
 
@@ -85,6 +106,32 @@ test "there is no offer when it would take or move something else" {
         ("a: \"6\\\" Pot; b.label: Bud\"\nb", 0), ("b\na: \"6\\\" x; b: |md y\"; b: null", 1), ("b\na: \"6\\\" x\"; b: y\"; b: null", 1), ("a.label: \"6\\\" x; \"; y\": \"\"", 0),
         // Behind the words an arrow, the name of the scene or a new report would come.
         ("b\na: \"6\\\" x\"; a -> b", 1), ("a: \"6\\\" x\"; title: T", 0), ("b\na: \"6\\\" Pot; b.label: Bud\"; b.left: 6\"", 1),
+        // The name of a card may come, but nothing that is set for it: a link, a place, a shape, a picture, a block, also in the scenes below.
+        ("a: \"6\\\" x\"; b; b.link: kid.board\nc: b", 0), ("a: \"6\\\" x\"; b; b.left: 5", 0), ("a: \"6\\\" x\"; b; b.shape: person", 0), ("a: \"6\\\" x\"; b; b.icon: bud", 0), ("a: \"6\\\" x\"; b; b.style.fill: red", 0),
+        ("a: \"6\\\" x\"; b; b.link: kid.board\nsteps: { late: { c: b } }", 0),
+        // Nor when a later line hides it, so that the board shows nothing of it.
+        ("a: \"6\\\" x\"; b; b.link: kid.board\nb: null", 0), ("b\na: \"6\\\" x\"; b.left: 5\nb.left: 10", 1), ("a: \"6\\\" x\"; title: T\ntitle: Shed", 0), ("a: \"6\\\" x\"; b: null", 0),
+        ("a: \"6\\\" x\"; b.left: 5\n;;;;;;;;;;;b\nb: null", 0), ("a: \"6\\\" | x\"; b: |md N |", 0),
+        // And nothing behind the words may go because the marks there close in another order: an arrow, a title, a direction, a place that a later line says again.
+        ("b\na: \"6\\\" x\"; c: y\"; a -> b", 1), ("a: \"6\\\" x\"; c: y\"; title: Shed", 0), ("a: \"6\\\" x\"; c: y\"; direction: right", 0), ("b\na: \"6\\\" x\"; c: y\"; b.left: 5\nb.left: 5", 1),
+        // The bars of the offer end the block before it, and a later line has the same words.
+        ("a\nvars: |md x |; a: \"6\\\" x; y\"\na.label: |glideboard 6\" x; y |", 1),
+        // Nor may a report or a bracket come, also when nobody would see it.
+        ("a: \"6\\\" | x\"; b.label: |glideboard K|", 0), ("a: \"6\\\" | x\"; b; b.label: |md N |", 0), ("a: \"6\\\" | x\"; b: |glideboard N |", 0),
+        ("a: \"6\\\" x\"; b; b.label: |md N |", 0), ("a: \"6\\\" x\"; b; b.label: |glideboard N |", 0),
+        // Nor may a bracket stand somewhere else, though the line has as many as before.
+        ("a.label: \"6\\\" \" }y\"; }", 0), ("k: {\na: \"6\\\" \" }y\"; }", 1),
+        // The same with a statement that stands in the line twice: the first one comes, and the second one goes.
+        ("a: \"6\\\" \"; label: ; tooltip:  left: 5b 6\\\" ; label: ", 0), ("k.a: Oak\r\nk.a: \"6\\\" \"; k: { a: \"6\\\" b: Bud\"; k: {", 1),
+        // Behind the words D2 has a remark, and a card in it would come. Or a block inside of the words would go, and a later line says the same.
+        ("a: \"6\\\" x\"; c: z # q; d", 0), ("b\na: \"6\\\" x; b: |md N |; y\"\nb: |md Z |", 1), ("b\na: \"6\\\" x; b: |md N |; y\"\nb: null", 1),
+        // This reader has a card with that name, and D2 an arrow, a pattern or an escape.
+        ("a--b: \"6\\\" x; y\"", 0), ("a < b: \"6\\\" x; y\"", 0), ("a*: \"6\\\" x; y\"", 0), ("a\\: \"6\\\" x; y\"", 0),
+        // Behind the words this reader has a remark today and words between bars in the offer. A later line hides both.
+        ("a: \"6\\\" | # \\\"\"; b.label: |glideboard K |\nb.label: Late", 0),
+        // A block that goes on below would swallow lines, and later ones can hide it: one line less, as many as before, or a scene.
+        ("a: \"6\\\" | x\"; b; b.label: |md\nN: null\n|\n|: null", 0), ("a: \"6\\\" | x\"; b; b.label: |md\r\nN: null\r\n|\r\n|: null", 0), ("a: \"6\\\" | x\"; b; b.label: |md\nM: null\nN: ||md\n|; y: null\n||\nN: null\n||: null", 0),
+        ("a: \"6\\\" | x\"; b; b.label: |md\nN: null\n|\n|: null\nsteps: { late: { c: b } }", 0), ("a: \"6\\\" x\"; c {\n}", 0), ("a: \"6\\\" x\" {\n}", 0), ("b\na: \"6\\\" x; b.label: z { y\"\nc\nc: null", 1),
         // The bars of the offer would end the block before it.
         ("vars: |md x |; a: \"6\\\" x; y\"", 0),
         // A bracket would open or close in another place, or a box opens behind the words.
@@ -108,7 +155,11 @@ test "there is no offer when it would take or move something else" {
         // A block that is only begun.
         ("a.label: |md", 0), ("a.label: |", 0), ("a: \"6\\\" x; y\"; c: |md", 0), ("a: \"6\\\" x; y\"; c: |", 0),
         // A block begins in the line.
-        ("a: \"6\\\" x; y\"; c: |md\n  N\n|", 0), ("a: \"6\\\" x; b: |md\"\n# n; y\"", 0)
+        ("a: \"6\\\" x; y\"; c: |md\n  N\n|", 0), ("a: \"6\\\" x; b: |md\"\n# n; y\"", 0),
+        // The block in the words is a label, and the last line is a part of it. In the offer that line would name a card, which is there already.
+        ("N\nb\na: \"6\\\" x; b.label: |md\"\nN", 2),
+        // A variable can have white space behind its `$`. Between bars it would be letters.
+        ("a: \"$ {size} 6\\\" Pot\"", 0), ("a: \"$\t{size} 6\\\" Pot\"", 0), ("a: \"$\u{a0}{size} 6\\\" Pot\"", 0)
     ] {
         if escaped_label(text, line) is .Some(offer) { std.test.assert_eq_str(text, offer, "no offer") }
     }

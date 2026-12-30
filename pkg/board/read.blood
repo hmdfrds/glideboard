@@ -63,9 +63,9 @@ enum Within { Root, Node(u64), Edge(u64), Style, Scenes, Skip }
 /// What a change of the text has to know beside the board, and no caller of the package. `hands`: the number of each statement that gives a card a
 /// place (#88). `marked`: the ids of the cards whose own name stands between quotation marks somewhere. `Node.id` leaves out marks that this reader
 /// does not need, but D2 may need them (#146). `labels`: the number of each statement that gives a card its words as `label`, and the id of that card. Only there a block can be words,
-/// and only `take` knows it. `doubt`: the lines
+/// and only `take` knows it. `cards`: the number of each statement that names a card or gives it words and does nothing else, as `b`, `b: Bud` and `b.label: Bud`. `doubt`: the lines
 /// that are reported because nobody can tell where their words end (#163).
-priv struct Notes { hands: Vec<u64> = [], marked: Vec<str> = [], labels: Vec<(u64, str)> = [], doubt: Vec<u64> = [] }
+priv struct Notes { hands: Vec<u64> = [], marked: Vec<str> = [], labels: Vec<(u64, str)> = [], cards: Vec<u64> = [], doubt: Vec<u64> = [] }
 
 pub fn read(text: str) -> Board {
     let notes = Notes {}
@@ -220,7 +220,7 @@ priv fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>
                 s.nodes[ix].shape = shape_of(p.value)
                 return .Skip
             }
-            "label" => { s.nodes[ix].label = p.words.clone() ?? p.value.clone(); s.nodes[ix].said |= LABEL; notes.labels.push((p.nth, s.nodes[ix].id.clone())); return .Skip }
+            "label" => { s.nodes[ix].label = p.words.clone() ?? p.value.clone(); s.nodes[ix].said |= LABEL; notes.labels.push((p.nth, s.nodes[ix].id.clone())); notes.cards.push(p.nth); return .Skip }
             "icon" => { s.nodes[ix].icon = p.value.clone(); return .Skip }
             "link" => { s.nodes[ix].link = p.value.clone(); return .Skip }
             "left" | "top" => {
@@ -256,6 +256,7 @@ priv fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>
         s.nodes[ix].label = ""
         s.nodes[ix].said |= LABEL
     } else if p.value != "" || p.quoted { s.nodes[ix].label = p.value.clone(); s.nodes[ix].said |= LABEL }
+    notes.cards.push(p.nth)
     .Node(ix)
 }
 
