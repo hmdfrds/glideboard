@@ -336,8 +336,8 @@ test "each rule of the guide on signs in and around a name" {
         ("'v1.2': One", "'v1='v1 / 'v1.2'=One"), ("\"a\" \"b.c\": x", "\"a\" \"b=\"a\" \"b / \"a\" \"b.c\"=x"),
         // `--` beside another arrow needs no space, and between marks it is no arrow.
         ("a--b -> c", "a=a / b=b / c=c / a>b= / b>c="), ("\"a--b\" -> c", "a--b=a--b / c=c / a--b>c="),
-        // A remark needs an ordinary space before it, and one mark hides a bracket behind it.
-        ("b\u{a0}# x: y", "b\u{a0}# x=y"), ("19\" rack: Rack { a }", "19\" rack=Rack { a }"),
+        // A remark needs an ordinary space before it.
+        ("b\u{a0}# x: y", "b\u{a0}# x=y"),
         ("a.style: Blue", "a=a / a.\"style\"=Blue")
     ] {
         let b = read(text)
@@ -428,4 +428,181 @@ test "a line reaches the card that its name means, however often and from wherev
     let b = read("a: One\nb\nscenarios: { late: { a: null; a: Again; a.left: 5 } }")
     std.test.assert_eq_str("scenes", std.text.join([listed(z) for z in b.scenes], " | "), "a=One / b=b | b=b / a=Again")
     assert b.scenes[1].nodes[1].left == .Some(5.0) && b.scenes[0].nodes[0].left is .None
+}
+
+test "words between bars are the words of a card, with every sign" {
+    for (text, says) in [
+        ("a.label: |glideboard 5\"; 6\"; 7\" |\r\nb: Bud", "a=5\"; 6\"; 7\" / b=Bud"), ("a.label: |glideboard   5\"  |; b: Bud", "a=  5\"  / b=Bud"),
+        // A remark behind them, in this statement or a later one, hides nothing before it.
+        ("a.label: |glideboard 5\"; 6\" |; b: Oak # note", "a=5\"; 6\" / b=Oak # note"), ("k: { a.label: |glideboard 5\"; 6\" | } # note", "k=k / k.a=5\"; 6\""),
+        // More bars, for words with some in them. A `#` between the bars is a letter, and behind them it begins a remark.
+        ("a.label: ||glideboard x | y ||; b: Bud", "a=x | y / b=Bud"), ("a.label: |glideboard 5\"; # in | # out", "a=5\"; # in"), ("a: { label: |glideboard 5\"; | }", "a=5\";"),
+        // Only a label of a card has words. Everywhere else, and with another language, a block is what it was before.
+        ("a: |glideboard code |", "a="), ("x -> y: { label: |glideboard z | }", "x=x / y=y / x>y="), ("a.style.fill: |glideboard keep |", "a=a"), ("vars: { label: |glideboard x | }\nb", "b=b"),
+        ("a.label: |label Bud |\nb", "a= / b=b"), ("a.label: |glideboards T |", "a="), ("a: |glideboard|", "a=")
+    ] {
+        let b = read(text)
+        std.test.assert_eq_str(text, listed(b.scenes[0]), says)
+        assert b.bad.len() == 0
+    }
+    // Nearly the form: no words, and the line says so. The card is there as before.
+    for text in ["a.label: |glideboard|\nb", "a.label: |glideboard Bud|\nb", "a.label: |glideboard\tBud |\nb", "a.label: |glideboard A |; b: x|y z", "a.label: |glideboard\n  A\n|\nb", "a.label: |glideboard |\nb", "a.label: | glideboard Bud |\nb", "a.label: |glideboard A |; b.label: |glideboard B |", "a.label: |glideboard Bud | # 6\" |"] {
+        let b = read(text)
+        assert b.scenes[0].nodes[0].label == ""
+        // The fourth has no end, and that is reported beside this.
+        assert b.bad.any(|x| x.0 == 0 && x.1 == "words between bars count in a line of their own that nothing above goes on in, as in: |glideboard Seed bed |")
+    }
+    // A board that held exactly this form before #163 gives words now, and a search finds them (docs/board.md, "Words between bars").
+    std.test.assert_eq_str("find", found(read("a.label: |glideboard Bud |\nb: Bud"), "Bud"), "0 a")
+}
+
+test "a line whose words may end somewhere else is reported, and read as before" {
+    for (text, says) in [
+        ("a.label: 6\" Pot; b: Bud", "a=6\" Pot; b: Bud"), ("pipe: \"6\\\" Pot; long\"; can", "pipe=\"6\\\" Pot / long\"; can=long\"; can"), ("a.label: \"6\\\" Pot; b.label: Bud\"", "a=\"6\\\" Pot / b=Bud\""),
+        ("a.label: \"6\\\" Pot\"", "a=6\\\" Pot"), ("a.label: 'Big pot; b.label: Bud'", "a='Big pot / b=Bud'"), ("a.label: \"6\"\" }\"; b: Bud", "a=6\"\" } / b=Bud"), ("19\" rack: Rack { a }", "19\" rack=Rack { a }"),
+        // A doubled apostrophe is a letter for D2, so its string goes on behind the `;`. And D2 refuses words behind a string, so nobody knows what the `;` is.
+        ("a.label: 'it''s; x'; b", "a='it''s / x'=x' / b=b"), ("a.label: \"6;\" x\"", "a=6;\" x"),
+        // The mark stands in the name and hides a sign of the words.
+        ("19\" rack.label: Rack; b: Bud", "19\" rack=Rack; b: Bud"), ("a.label: 6\" Pot {\nb", "a=6\" Pot { / b=b"), ("6\" p: 'x; y", "6\" p='x; y"),
+        // Before a remark it is as open as anywhere. And here D2 has no remark, or not surely: in its string, behind a `\`, at the beginning, in a web address.
+        ("a: 6\" Pot; b: Bud # keep", "a=6\" Pot; b: Bud # keep"), ("a.label: \"a \\\" # b; c\"", "a=\"a \\\" # b / c\"=c\""), ("a.label: \"6\\\" Pot # z; long\"; can", "a=\"6\\\" Pot # z / long\"; can=long\"; can"), ("a.label: 'x \"y'; z\" # n", "a='x \"y'; z\" # n"),
+        ("a.label: 6\" \\# y; b", "a=6\" \\# y; b"), ("a.label: #6\" x; b", "a=#6\" x; b"), ("a.link: https://x.example/y#6\" ; b", "a=a"), ("a.link: https://x.example/y#; b: 6\" Pot; c", "a=a / b=6\" Pot; c"), ("a: 'C#'; b: 6\" x; y", "a='C#' / b=6\" x; y"),
+        // Nor surely where it reads names and values in another way than this reader: a string or a block in a name, an array, an import, a variable, an escape, or words behind a string.
+        ("'Bed: no. #1': Oak; c: 6\" Pot; d", "'Bed=no. #1': Oak / c=6\" Pot; d"), ("x.\"p #1\": 6\" a; b", "x=x / x.\"p #1\"=6\" a; b"), ("x.'p: k #1': 6\" a; b", "x=x / x.'p=k #1': 6\" a; b"),
+        ("x.|p: k #1|: 6\" a; b", "x=x / x.|p=k #1|: 6\" a; b"), ("|p: k #1|: 6\" a; b", "|p=k #1|: 6\" a; b"), ("a.class: [\"x#1\"]; b: 6\" Pot; c", "a=a / a.class=[\"x#1\"] / b=6\" Pot; c"),
+        ("a: @\"x#1\"; b: 6\" Pot; c", "a=@\"x#1\" / b=6\" Pot; c"), ("a: \"$${\"#1\"}\"; b: 6\" Pot; c", "a=$${\"#1\"} / b=6\" Pot; c"), ("a: \"$ {\"#1\"}\"; b: 6\" Pot; c", "a=$ {\"#1\"} / b=6\" Pot; c"),
+        ("a.link: https:\\/\\/x.example/y#z; b: 6\" Pot; c", "a=a / b=6\" Pot; c"), ("a: x; 'p: k #1': 6\" a; b", "a=x / 'p=k #1': 6\" a; b"), ("a: x; c: #6\" p; q", "a=x / c=#6\" p; q"),
+        ("k: { 'p: k #1': 6\" a; b\" }", "k=k / k.'p=k #1': 6\" a; b\""), ("k: { a: x }'p: k #1': 6\" a; b", "k=k / k.a=x / 'p=k #1': 6\" a; b"), ("a: ' # 6\" p; q", "a=' # 6\" p; q"),
+        ("a:\u{a0}'k #1'; b: 6\" p; q", "a=\u{a0}'k #1' / b=6\" p; q"), ("a: \"x\" y; b: Oak # \"p; q\"", "a=\"x\" y / b=Oak # \"p; q\""), ("'é: k #1': 6\" a; b", "'é=k #1': 6\" a; b")
+    ] {
+        let b = read(text)
+        std.test.assert_eq_str(text, listed(b.scenes[0]), says)
+        assert b.bad.len() == 1 && b.bad[0].0 == 0
+        std.test.assert_eq_str(text, b.bad[0].1, "a quotation mark leaves open where these words end")
+    }
+    // A mark that hides nothing is a letter, and nobody has to hear of it.
+    for text in ["a.label: 6\" Pot", "a.label: 6\" Pot # keep", "a.label: \"x; y\"", "a.label: \"x; y\" # keep", "a.label: '6\" # keep'", "a.label: \"C:\\\"; b: Bud", "a.label: \"6;\\\"\nb", "a.label: \" z\" ", "a.label: \"x; y\" ", "a.label: 'x\\'; y'", "a.label: \"He said \"\"hi\"\"\"", "a: Tom's; b"] { assert read(text).bad.len() == 0 }
+    // What a mark hides in a remark is hidden from nobody: D2 reads none of it. The words stay what they were (#180).
+    for (text, says) in [
+        ("a: Oak # was \"Elm; Ash\"", "a=Oak # was \"Elm; Ash\""), ("a: Oak # 6\" deep; keep dry\r\nb", "a=Oak # 6\" deep; keep dry / b=b"), ("a: \"x; y\" # 6\" keep; z", "a=\"x; y\" # 6\" keep; z"), ("a: \"x\" # \"p; q\"; b.left: 5", "a=x\" # \"p; q / b=b"),
+        ("a: #ff0000 # was \"p; q\"", "a=#ff0000 # was \"p; q\""), ("a.link: https://x.example/y#z # was \"p; q\"", "a=a"), ("\"a # b\": Oak # \"p; q\"", "\"a # b\"=Oak # \"p; q\""), ("a: Tom's # \"p; q\"", "a=Tom's # \"p; q\""),
+        // Also in a later statement of the line, behind a block, and when the remark begins in a name.
+        ("a: Oak # dry; size: 6\" deep; keep", "a=Oak # dry / size=6\" deep; keep"),
+        ("C#: 6\" Pot; b", "C#=6\" Pot; b"), ("a: Oak # k; b: |md x |; c: 6\" p; q", "a=Oak # k / b= / c=6\" p; q"), ("a: b:#x \"p; q\"", "a=b:#x \"p; q\""),
+        ("a.link: https://x.example/y # was \"p; q\"", "a=a"), ("a.link: \"https://x.example/y#z\" # was \"p; q\"", "a=a"), ("a: \"é; y\" # was \"p; q\"", "a=é; y\" # was \"p; q"),
+        ("\"v1.2\".label: Oak # \"p; q\"", "\"v1.2\"=Oak # \"p; q\""), ("a: \"x\"#y \"p; q\"", "a=x\"#y \"p; q"), ("'a#b': Oak # \"p; q\"", "'a#b'=Oak # \"p; q\""),
+        ("a: #; c: 6\" p; q", "a=# / c=6\" p; q"), ("a#b: https://x.example/; c: 6\" p; q", "a#b=https://x.example/ / c=6\" p; q")
+    ] {
+        let b = read(text)
+        std.test.assert_eq_str(text, listed(b.scenes[0]), says)
+        assert b.bad.len() == 0
+    }
+    // A name without words that hides a sign is one card without a report, as before. Whether that is right is a question of #179.
+    for (text, says) in [("6\" a; b", "6\" a; b=6\" a; b"), ("19\" rack { a }", "19\" rack { a }=19\" rack { a }")] {
+        let b = read(text)
+        std.test.assert_eq_str(text, listed(b.scenes[0]), says)
+        assert b.bad.len() == 0
+    }
+}
+
+test "what D2 surely reads in a line" {
+    for (l, begin, begins, remark, reach) in [
+        // Statements end at `;`, `{` and `}`. A line can begin behind the end of a block.
+        ("a: x; b: y", 0u64, "0 5", "-", 10u64), ("k: { a }; b", 0, "0 4 8 9", "-", 11), ("|; b: x", 1, "1 2", "-", 7),
+        // A string is one name or value, whatever it holds, also behind a dot. In a value a dot begins nothing.
+        ("x.'p; '#'; b: y", 0, "0", "7", 7), ("\"a\".b: x; c", 0, "0 9", "-", 11), ("a: \"6\\\" x; y\"; b", 0, "0 14", "-", 16), ("a: x.'y; z'", 0, "0 8", "-", 11), ("a: '$ x'; b", 0, "0 9", "-", 11),
+        // Inside of a name a mark is a letter, but behind these signs a string can begin.
+        ("Tom's; b", 0, "0 6", "-", 8), ("say, \"hi\"; b", 0, "0 10", "-", 12), ("a|b; c", 0, "0 4", "-", 6), ("x < 'p; y'", 0, "0", "-", 4), ("x <- 'p; y'", 0, "0", "-", 5), ("x <*'p; y'", 0, "0", "-", 4), ("x <>'p; y'", 0, "0", "-", 4), ("x.|p; y|", 0, "0", "-", 2), ("x < \"p; y\"", 0, "0", "-", 4), ("x < |p; y|", 0, "0", "-", 4), ("a: x < 'y; b", 0, "0 10", "-", 12), ("x < ('p; y'", 0, "0", "-", 5), ("x -> (a -> b)[0] * 'p; y'", 0, "0", "-", 19), ("a-'b; c", 0, "0 5", "-", 7),
+        // A group of arrows begins with a name, and so does a statement behind its `&` or `!&`. Everywhere else a `&` is a letter.
+        ("('p; y' -> x)", 0, "0", "-", 13), ("(\"a\" -> \"b\")[0]: x; c", 0, "0 19", "-", 21), ("&'p; y': z", 0, "0", "-", 10), ("!&'p; y': z", 0, "0", "-", 11), ("&&'p; y'", 0, "0 5", "-", 8), ("x.&'p; y'", 0, "0 6", "-", 9), ("Tom & \"Jo\"; b", 0, "0 11", "-", 13), ("a: ('x; b", 0, "0 7", "-", 9),
+        // Behind an arrow a name begins, and behind a string one can stand.
+        ("x -> \"p; y\"", 0, "0", "-", 11), ("\"a\" -> \"b; c\": x; d", 0, "0 17", "-", 19), ("x --> 'p; y'; b", 0, "0 13", "-", 15), ("x -- 'p; y'; b", 0, "0 12", "-", 14), ("\"a\" <-> \"b; c\": x; d", 0, "0 18", "-", 20), ("a: x -> 'y; z'", 0, "0 11", "-", 14), ("x -* 'p; y'", 0, "0", "-", 11), ("x -> 'p; y", 0, "0", "-", 5), ("x ->\u{a0}'p; y", 0, "0", "-", 6), ("x -> |p; y|", 0, "0", "-", 5), ("a: \"x\" -> y; b", 0, "0", "-", 3),
+        // A string without an end, with other words behind it, or with a variable.
+        ("a: 'x; y", 0, "0", "-", 3), ("a: '; b", 0, "0", "-", 3), ("a: \"x\" y; b", 0, "0", "-", 3), ("a: \"$${x}\"; b", 0, "0", "-", 3), ("a: '$${x}'; b", 0, "0 10", "-", 12), ("a: \"$ x\"; b", 0, "0 9", "-", 11),
+        // An import, an escape and a variable. A `$` without a bracket is a letter.
+        ("a: @x; b", 0, "0", "-", 3), ("a: \\; b", 0, "0", "-", 3), ("a: $\u{a0}{x}; b", 0, "0", "-", 3), ("a: $ 5; b", 0, "0 7", "-", 9), ("a: $5 {b}", 0, "0 7 9", "-", 9), ("US$ { a }", 0, "0 5 9", "-", 9), ("\"$${x}; y\": z; b", 0, "0 13", "-", 15),
+        // A block and an array, with and without an end. Their signs are letters where no value begins. A word outside of ASCII can be a language or a part of the bars.
+        ("a: |x | ; b", 0, "0 9", "-", 11), ("a: |x; b", 0, "0", "-", 8), ("a: |é; b", 0, "0", "-", 3), ("a: |_x |; b", 0, "0 9", "-", 11), ("a: |\u{b}!|; b", 0, "0 8", "-", 10), ("a: |x| ; b |", 0, "0", "-", 12), ("a: [1; [2]; x|y[]; b", 0, "0 18", "-", 20), ("a: [1; 2", 0, "0", "-", 8), ("[1]: x; b", 0, "0 7", "-", 9), ("a: x|y [z; b", 0, "0 10", "-", 12),
+        ("a: [\"]\"]; b", 0, "0 9", "-", 11), ("a: [']']; b", 0, "0 9", "-", 11), ("a: ['{']; b", 0, "0 9", "-", 11), ("a: [Tom's]; b", 0, "0 11", "-", 13), ("a: [.5; 1]; b", 0, "0 11", "-", 13), ("a: [\"\\\"]\"]; b", 0, "0 11", "-", 13), ("a: [$ 5]; b", 0, "0 9", "-", 11), ("a: [\"$${x}]\"]; b", 0, "0", "-", 3), ("a: [\"\"\" \" ] \"\"\"]; b", 0, "0", "-", 3), ("a: [\"x]; b", 0, "0", "-", 3), ("a: [|x ]|]; b", 0, "0", "-", 3), ("a: [@x]; b", 0, "0", "-", 3), ("a: [...x]; b", 0, "0", "-", 3), ("a: [{ ] }]; b", 0, "0", "-", 3), ("a: [x } ]; b", 0, "0", "-", 3), ("a: [x # ]; b", 0, "0", "-", 3), ("a: [\\]]; b", 0, "0", "-", 3), ("a: [$${x}]; b", 0, "0", "-", 3),
+        // A comment, only where a statement begins. Another one begins behind it.
+        ("\"\"\" a; b \"\"\" c; d", 0, "0 12 15", "-", 17), ("\"\"\" a; b", 0, "0", "-", 8), ("x.\"\"\" a; b", 0, "0", "-", 2),
+        // A `#` begins a remark in a name, and in a value when it is not its first letter or stands alone.
+        ("a#b: https://e.f/", 0, "0", "1", 1), ("#x; b", 0, "0", "0", 0), ("a: #; b", 0, "0", "3", 3), ("a: #x; b", 0, "0 6", "-", 8), ("a: x#y; b", 0, "0", "4", 4), ("a: |md x | # y", 0, "0", "11", 11),
+        // In a web address nobody knows, but white space and a word behind a later one settle it. Another value of the line says nothing.
+        ("a: https://e.f/#", 0, "0", "-", 15), ("a: https://e.f/#\r", 0, "0", "-", 15), ("a: https://e.f/#\u{a0}", 0, "0", "-", 15), ("a: https://e.f/# # y", 0, "0", "17", 15), ("a: https://e.f/# y", 0, "0", "15", 15),
+        // An address is one only when it is bare, without white space, and `http` or `https` in whatever letters. A second `#` in it is a remark.
+        ("a: \"https://e.f/y\" #[n]", 0, "0", "19", 19), ("a: https://e.f/y #[n]", 0, "0", "17", 17), ("a: https://e.f/y#p #[n]", 0, "0", "19", 16), ("a: https://e.f/y#p#q; b", 0, "0", "18", 16), ("a: |md https://e.f/ | #[n]", 0, "0", "22", 22), ("a: [https://e.f/] #[n]", 0, "0", "18", 18),
+        ("a: https://e.f/ y#x; b", 0, "0", "17", 17), ("a: see https://e.f/#x; b", 0, "0", "19", 19), ("a: ftp://e.f/#x; b", 0, "0", "13", 13), ("a: http://e.f/#x; b", 0, "0", "-", 14), ("a: HTTPS://e.f/#x; b", 0, "0", "-", 15), ("a:https://e.f/;b:x#y", 0, "0 15", "18", 18),
+        // Two that random texts found: the end of the line, and a no-break space before a second one.
+        ("'x' :https://e.f/#", 0, "0", "-", 17), ("b.label: |glideboard K |;&a: b;\"6\\\" x; y\": https://e.f/#\u{a0} # y\r", 0, "0 25 31", "59", 55),
+        ("a: https://e.f/#x; b", 0, "0", "-", 15), ("a: https://e.f/#x # y", 0, "0", "18", 15), ("a: x#y; c: https://e.f/", 0, "0", "4", 4), ("a: https://e.f/; b: x#y", 0, "0 16", "21", 21), ("a: https://e.f/#x; &'p # q'", 0, "0", "-", 15),
+        ("a: https://e.f/#x; c: |x", 0, "0", "-", 15), ("a: https://e.f/#x; c: @y", 0, "0", "-", 15), ("a: https://e.f/#x; c: 'y", 0, "0", "-", 15), ("a: https://e.f/#x; c: 'y' z", 0, "0", "-", 15), ("a: https://e.f/#x; c: [\" # y\"]", 0, "0", "-", 15)
+    ] {
+        let d = d2_line(l, begin)
+        let places = std.text.join(["$n" for n in d.begins], " ")
+        let found_at = if d.remark is .Some(at) { "$at" } else { "-" }
+        std.test.assert_eq_str(l, "$places | $found_at | ${d.reach}", "$begins | $remark | $reach")
+    }
+}
+
+test "what D2 surely has in the lines of a text" {
+    // For each line: where a statement with a block begins, and that block, and up to where D2 is known.
+    for (text, want) in [
+        ("a: |x\n|; b: |y |", "0-3 5 / 2-6 10"), ("a: |x y|\nb: |z |", "0-3 8 / 0-3 7"),
+        // An array and a comment that go on below. A line inside of them has nothing.
+        ("a: [1\n2]; b: |x y|\nc: |z |", "5 / 3-7 12 / 0-3 7"), ("a: [\n  [1;\nb: |x |\n  ]; 2\n]; c: |z |", "4 / 5 / 7 / 6 / 2-6 10"), ("\"\"\"\nb: |x |\n\"\"\" c: |x |", "3 / 7 / 3-7 11"), ("a: [1\n\"]\"; 2\n]\nb: |x |", "5 / 6 / 1 / 0-3 7"), ("\"\"\" n \"\"\" c: |x |", "9-13 17"),
+        // Other signs than bars belong to the end too, and the end can stand anywhere in a line.
+        ("a: |`x\n|\n`|; b: |x |", "0-3 6 / 1 / 3-7 11"), ("a: ||x\n | y || ; b: |x |", "0-3 6 / 9-13 17"),
+        // Nobody knows whether something goes on, so all below is open.
+        ("a: \\ |\nb: |x |", "3 / 0"), ("a: [@x\nb: |x |\n]\nc: |x |", "3 / 0 / 0 / 0"), ("a: [1\n@x\n]\nb: |x |", "5 / 0 / 0 / 0"), ("a: [1\nb: |x |", "5 / 0"), ("a: [1\nb: |x |\n}", "5 / 0 / 0"), ("\"\"\"\nb: |x |", "3 / 0"), ("x.\"\"\"\nb: |x |", "2 / 0"), ("a: $${x}:\u{a0}|x\nb: |x |", "3 / 0"),
+        // A `\` joins one line, and nothing goes on behind a remark, an error, or a bar inside of a word.
+        ("a: x\\\nb\nc: |x |", "4 / 0 / 0-3 7"), ("a: x # [ \\\nb: |x |", "5 / 0-3 7"), ("a: \"x\nb: |x |", "3 / 0-3 7"), ("a: \\x| [y|z\nb: |x |", "3 / 0"), ("a: C:\\pots [old]\nb: |x |", "5 / 0-3 7"),
+        ("a --\\  \nb: |x |", "4 / 0"), ("a --\\\u{a0}\nb: |x |", "4 / 0"), ("a: https://e.f/#x; c: |x\nb: |x |", "15 / 0"), ("a: https://e.f/#\nb: |x |", "15 / 0-3 7"), ("a: https://e.f/# # [\nb: |x |", "15 / 0-3 7"), ("a.link: \"https://x.example/y\" #[note]\nb: |x |", "30 / 0-3 7"), ("a.link: https://x.example/y #[note]\nb: |x |", "28 / 0-3 7"), ("a.link: https://x.example/y#part #[note]\nb: |x |", "27 / 0-3 7"), ("a: |x", "0-3 5"),
+        // This block ends at two signs. So the bar in its second line ends nothing, and what stands behind that bar is a part of the block and no statement.
+        ("a: |`x\n|; c: |y |\n`|; b: |x |", "0-3 6 / 10 / 3-7 11")
+    ] {
+        let lines = [l.clone() for l in text.split("\n")]
+        let says: Vec<str> = []
+        for d in d2_lines(lines) {
+            let blocks = std.text.join(["${x.0}-${x.1} " for x in d.blocks], "")
+            says.push("${blocks}${d.reach}")
+        }
+        std.test.assert_eq_str(text, std.text.join(says, " / "), want)
+    }
+}
+
+test "words in a remark of D2 are nobody's choice of our language" {
+    for (text, id, says, card) in [
+        ("a: Oak # keep; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("a# keep; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("a: Oak # keep; b.label: |glideboard Bud|\nc: Bud", "b", "", "c"),
+        // The name of the card itself begins the remark, so its own words lie in it.
+        ("a#keep.label: |glideboard Bud |\nc: Bud", "a#keep", "", "c"), ("a#keep.label: |glideboard Bud|\nc: Bud", "a#keep", "", "c"), ("a#keep: { label: |glideboard Bud | }\nc: Bud", "a#keep", "", "c"),
+        ("\"a#keep\".label: |glideboard Bud |\nc: Bud", "a#keep", "Bud", "a#keep"), ("\"a#keep\": { label: |glideboard Bud | }\nc: Bud", "a#keep", "Bud", "a#keep"),
+        // Where D2's remark is not sure, the statement itself still says that there may be one.
+        ("Tom's C#: Cat; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("Tom's: #\u{a0}x; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"),
+        // White space behind the `#`, whichever Unicode has, makes it a remark, and another letter does not.
+        ("a: #\u{a0}x; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("a: #x; b.label: |glideboard Bud |\nc: Bud", "b", "Bud", "b"), ("a: #; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("a: ##x; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"),
+        // A web address counts like every value, whichever words the text has: which box is open for D2 can hang on every line above. Between marks it hides nothing.
+        ("vars: { t: 1 # }\na.link: https://x.example/y#z; b.label: |glideboard Bud |\nc: test # {\n}\nd: Bud", "b", "", "d"), ("a.link: https://x.example/y#z; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"),
+        ("a.link: \"https://x.example/y#z\"; b.label: |glideboard Bud |\nc: Bud", "b", "Bud", "b"),
+        // D2 cuts these in another way: a name and a remark, with and without a space before the bars, and one name with all of it inside.
+        ("x.'p; '#'; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("x.'p; '#'; b.label:|glideboard Bud |\nc: Bud", "b", "", "c"), ("'p; b.label: |glideboard Bud |; q': Oak\nc: Bud", "b", "", "c"), ("'p; b.label: |glideboard Bud|; q': Oak\nc: Bud", "b", "", "c"),
+        // Or it begins a statement at the same place, but no block at the same bar: the bars stand in its next name, or in its value. And here it has the block under another name.
+        ("5\"; 'q\".label: |glideboard Bud |; r': Oak\nc: Bud", "5\"; 'q\"", "", "c"), ("5\": 'q\".label: |glideboard Bud |; r'\nc: Bud", "5\": 'q\"", "", "c"), ("5\"; 6\".label: |glideboard Bud |\nc: Bud", "5\"; 6\"", "", "c"), ("5\": |x\".label: |glideboard Bud |\nc: Bud", "5\": |x\"", "", "c"),
+        // Where nobody knows how D2 goes on, the signs of a statement itself still say that its remark hides what follows.
+        ("a: @x; C#: Cat; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("a: @x; d: #\u{a0}x; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"), ("a: @x; d: #; b.label: |glideboard Bud |\nc: Bud", "b", "", "c"),
+        // And these as this reader does, so the words count.
+        ("say \"hi\": Cat; b.label: |glideboard Bud |\nc: Bud", "b", "Bud", "b"), ("a: ||md x ||; b.label: |glideboard Bud |\nc: Bud", "b", "Bud", "b"), ("a: [1; 2]; b.label: |glideboard Bud |\nc: Bud", "b", "Bud", "b"),
+        // Also when the name holds a sign that begins something only in a value.
+        ("a$ b.label: |glideboard Bud |\nc: Bud", "a$ b", "Bud", "a$ b"), ("\"a$ b\".label: |glideboard Bud |\nc: Bud", "a$ b", "Bud", "a$ b"), ("[1].label: |glideboard Bud |\nc: Bud", "[1]", "Bud", "[1]"),
+        ("Tom's: Cat; b.label: |glideboard Bud |\nc: Bud", "b", "Bud", "b"), ("x.'C#'; b.label: |glideboard Bud |\nc: Bud", "b", "Bud", "b"), ("c: |md\n  N\n|; b.label: |glideboard Bud |", "b", "Bud", "b"),
+        // Between marks it is no remark, and for a name apostrophes are marks too.
+        ("'C#': Cat; b.label: |glideboard Bud |\nc: Bud", "b", "Bud", "b"),
+        ("a: \"Oak # keep\"; b.label: |glideboard Bud |\nc: Bud", "b", "Bud", "b")
+    ] {
+        let b = read(text)
+        assert b.bad.len() == 0
+        let .Some(ix) = b.scenes[0].nodes.find_index(|n| n.id == id) else { assert false; continue }
+        std.test.assert_eq_str(text, b.scenes[0].nodes[ix].label, says)
+        std.test.assert_eq_str(text, found(b, "Bud"), "0 ${card}")
+    }
 }

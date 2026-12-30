@@ -35,6 +35,9 @@ priv fn State.bad_high(s: State, most: u64) -> f32 {
     if many == 0 { 0.0 } else { std.num.min(many, most + 1).to_f32() * BAD + 8.0 }
 }
 
+/// The room for the line about a refused change, reserved as that of the lines above it.
+priv fn State.refused_high(s: State) -> f32 { if s.refused is .Some(_) { BAD + 8.0 } else { 0.0 } }
+
 /// On a page, as large as `State.high` says. A click opens it large.
 pub fn small(mut v: ui.View<Msg>, s: State, wide: f32, high: f32, held: Held) {
     let style = held.style
@@ -67,11 +70,8 @@ pub fn large(mut v: ui.View<Msg>, s: State, w: f32, h: f32, held: Held) {
                     .Some(owner) => "name/${owner.len}:${owner}${s.at}"
                     .None => "name/blocked/${s.scene}:${s.at}"
                 }
-                // The field sends each letter. On the way to `6" Pot` stands `6" `, which the notation cannot say, and a refused letter would vanish
-                // from the field. So a typed `"` becomes `'` here, where it is seen at once, until #163. A name that holds a `"` already, from the file or
-                // a host, must keep it: its words go on as they are, and a step that cannot be written with it is refused.
-                let marked = now.nodes[ix].label.contains("\"")
-                v.field(key, "Name", now.nodes[ix].label, ui.FieldSpec { w: .Fixed(200.0), h: .Fixed(30.0), style: field }, |move next| .Name { words: if marked { move next } else { next.replace("\"", "'") } })
+                // The field sends each letter, and each goes on as it was typed: since #163 the words of a card can hold every sign.
+                v.field(key, "Name", now.nodes[ix].label, ui.FieldSpec { w: .Fixed(200.0), h: .Fixed(30.0), style: field }, |move next| .Name { words: move next })
                 for n in NAMES {
                     let on = now.nodes[ix].color == n.0
                     v.rect(n.0, ui.Box { w: .Fixed(20.0), h: .Fixed(20.0), style: v.style(ui.Style { corners: .Circle, bg: .Some(ui.Color.from_rgb(n.1, 1.0)), border_w: 2.0, border: .Some(ui.Color.from_rgb(if on { style.ink.ink } else { style.ink.page }, 1.0)), hover_border: .Some(ui.Color.from_rgb(style.ink.soft, 1.0)) }) })
@@ -85,13 +85,31 @@ pub fn large(mut v: ui.View<Msg>, s: State, w: f32, h: f32, held: Held) {
             if !s.fit { button(mut v, "fit", "Show all", false, .Fit, style) }
         }
         wrong(mut v, s, MORE, 16.0, style)
-        ground(mut v, s, w, h - BAR - s.bad_high(MORE), true, held)
+        refusal(mut v, s, w, style)
+        ground(mut v, s, w, h - BAR - s.bad_high(MORE) - s.refused_high(), true, held)
     }
 }
 
 priv fn scenes(mut v: ui.View<Msg>, s: State, style: Style) {
     if s.board.scenes.len() < 2 { return }
     for ix in 0..s.board.scenes.len() { button(mut v, "scene ${ix}", s.board.scenes[ix].label, ix == s.scene, .Scene(ix), style) }
+}
+
+/// After a change that has no way into the text. What can be done stands first and whole. The name of the card gets the room that is left, and is cut or
+/// left out when that is too little. Without this the row would make its longest text narrower, and that is the advice: it would break into two lines
+/// (Blood 0.0.25, pkg/ui/slab/layout.blood, text_wraps). Test: "the advice about a refused change stays whole …".
+priv fn refusal(mut v: ui.View<Msg>, s: State, w: f32, style: Style) {
+    let .Some(of) = s.refused else { return }
+    let (what, way, side, gap) = ("Not changed.", "Edit the text of the board.", 16.0f32, 10.0f32)
+    let font = ui.Font.sized(style.small, ui.FACE_REGULAR)
+    let room = w - side * 2.0 - gap * 2.0 - v.measure_text(what, ui.Font.sized(style.small, ui.FACE_SEMIBOLD)) - v.measure_text(way, font)
+    let name = cut_short(mut v, of, room, font)
+    v.row("refused", ui.Box { h: .Fixed(s.refused_high()), align: .Center, gap, pad: ui.Insets.xy(side, 0.0), style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        say(mut v, "what", what, style.small, ui.FACE_SEMIBOLD, ui.Color.from_rgb(style.ink.yellow, 1.0))
+        say(mut v, "way", way, style.small, ui.FACE_REGULAR, ui.Color.from_rgb(style.ink.ink, 1.0))
+        // `cut_short` cuts by the share of the bytes. When narrow letters or letters of many bytes stand last, the rest can still be too wide.
+        if name != "" && v.measure_text(name, font) <= room { say(mut v, "of", name, style.small, ui.FACE_REGULAR, ui.Color.from_rgb(style.ink.soft, 1.0)) }
+    }
 }
 
 /// The lines that cannot be read: which one, what stands there, and why. The rest is drawn below.

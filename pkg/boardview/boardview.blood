@@ -36,6 +36,8 @@ pub struct State {
     about: str = ""
     /// The card clicked on release. A press alone cannot begin a double click.
     last_click: str = ""
+    /// The words of the card whose last change has no way into the text, "" for Tidy. `large` says it in a line of its own (`State.refuse`, #163).
+    refused: Option<str> = .None
 }
 
 /// A picture that a card shows: `name` as the board says it, and its size in points.
@@ -128,6 +130,7 @@ priv fn State.newer(mut s: State, before: board.Scene) {
     // A later release must never place a card in a different text or scene.
     s.cancel_grab()
     s.turned = false
+    s.refused = .None
     s.fresh = [n.id.clone() for n in s.now().nodes if !before.nodes.any(|o| o.id == n.id)]
     if !s.now().nodes.any(|n| n.id == s.at) { s.at = "" }
 }
@@ -176,12 +179,13 @@ pub fn State.on(mut s: State, move msg: Msg) -> Option<Out> {
         .Escape => return s.on(if s.grab is .Some(_) { .Cancel } else if s.at != "" { .Leave } else { .Close })
         .Scene(ix) => if ix < s.board.scenes.len() { let before = s.now(); s.scene = ix; s.newer(before) }
         .Open => { s.fit = true; return .Some(.Open) }
-        .Close => { s.cancel_grab(); s.at = ""; return .Some(.Close) }
+        .Close => { s.cancel_grab(); s.refused = .None; s.at = ""; return .Some(.Close) }
         .Fit => s.fit = true
-        .Leave => { s.last_click = ""; s.at = "" }
+        .Leave => { s.last_click = ""; s.refused = .None; s.at = "" }
         .Enter { id } => if s.now().nodes.find_index(|n| n.id == id && n.link != "") is .Some(ix) {
             // Whoever comes back sees all of this one.
             s.cancel_grab()
+            s.refused = .None
             s.fit = true
             return .Some(.Enter { link: s.now().nodes[ix].link.clone() })
         }
@@ -215,28 +219,41 @@ pub fn State.on(mut s: State, move msg: Msg) -> Option<Out> {
             s.grab = .None
             s.hand = .None
             if hand is .Some(h) {
-                let left = s.edit(h.0, "left", "${(h.1 + 0.5).to_u32()}") ?? return .None
-                let top = s.edit(h.0, "top", "${(h.2 + 0.5).to_u32()}") ?? return .None
-                return s.write([left, top])
+                let (x, y) = ((h.1 + 0.5).to_u32(), (h.2 + 0.5).to_u32())
+                let same = s.now().nodes.any(|n| n.id == h.0 && n.left == .Some(x.to_f32()) && n.top == .Some(y.to_f32()))
+                let left = s.edit(h.0, "left", "$x") ?? return s.refuse(h.0, same)
+                let top = s.edit(h.0, "top", "$y") ?? return s.refuse(h.0, same)
+                return s.write(h.0, same, [left, top])
             }
         }
-        .Tidy => return s.write([.Tidy])
-        .Paint { color } => if s.at != "" { let e = s.edit(s.at, "style.fill", color) ?? return .None; return s.write([e]) }
-        .Name { words } => if s.at != "" { let e = s.edit(s.at, "label", words) ?? return .None; return s.write([e]) }
+        .Tidy => return s.write("", false, [.Tidy])
+        .Paint { color } => if s.at != "" { let same = s.now().nodes.any(|n| n.id == s.at && n.color == color); let e = s.edit(s.at, "style.fill", color) ?? return s.refuse(s.at.clone(), same); return s.write(s.at.clone(), same, [e]) }
+        .Name { words } => if s.at != "" { let same = s.now().nodes.any(|n| n.id == s.at && n.label == words); let e = s.edit(s.at, "label", words) ?? return s.refuse(s.at.clone(), same); return s.write(s.at.clone(), same, [e]) }
     }
     .None
 }
 
 /// Seen at once, and handed out for the file. The only way out for an edit.
-priv fn State.write(mut s: State, move edits: Vec<board.Edit>) -> Option<Out> {
+/// `id`: the card that they are about, "" for Tidy. `same`: it shows this value already, so nobody misses it when a scene cannot say it for itself.
+priv fn State.write(mut s: State, id: str, same: bool, move edits: Vec<board.Edit>) -> Option<Out> {
     if !s.editable() { return .None }
     // Nothing is handed out when it cannot be said without changing something else, or when the text says so already.
-    let text = board.applied(s.text, edits) ?? return .None
+    let text = board.applied(s.text, edits) ?? return s.refuse(id, same)
+    s.refused = .None
     if text == s.text { return .None }
     // For each edit, board.applied checks every scene in order. Looking up the name again
     // could take us to a different scene with the same name between two letters or after Tidy.
     s.read_again(text, true)
     .Some(.Write(move edits))
+}
+
+/// Nothing is handed out and nothing else changes: not the text, the scene, the chosen card or the camera. The person hears of it, but only when a change was
+/// really refused: not on a comparison, not when the card is gone since the press, and not when the value is there already (`same`).
+/// Tests: refusal_tests.blood.
+priv fn State.refuse(mut s: State, id: str, same: bool) -> Option<Out> {
+    let of = if id == "" { "" } else { let ix = s.now().nodes.find_index(|n| n.id == id) ?? return .None; s.now().nodes[ix].words() }
+    s.refused = if s.editable() && !same { .Some(of) } else { .None }
+    .None
 }
 
 /// The field and its edits use the same destination. An empty name means the base.

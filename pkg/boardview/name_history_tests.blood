@@ -1,7 +1,7 @@
 /// Name is the one field in the bar. Find it as drawn, without relying on how it is keyed.
 namespace boardview
 
-priv fn Trial.choose_card(mut d: Trial, id: str) {
+fn Trial.choose_card(mut d: Trial, id: str) {
     let (x, y) = middle_of(mut d, id)
     d.give(.Down { x, y })
     d.give(.Up { x, y })
@@ -13,7 +13,7 @@ fn Trial.name_field(d: Trial) -> ui.Id {
     d.scene.slab.v.fields[0].id
 }
 
-priv fn Trial.focus_name(mut d: Trial) {
+fn Trial.focus_name(mut d: Trial) {
     let id = d.name_field()
     let r = d.at(id)
     assert r.w > 0.0 && r.h > 0.0
@@ -24,14 +24,14 @@ priv fn Trial.focus_name(mut d: Trial) {
     assert d.scene.focused() == id
 }
 
-priv fn Trial.history(mut d: Trial, redo: bool) {
+fn Trial.history(mut d: Trial, redo: bool) {
     assert d.scene.focused() == d.name_field()
     d.give(.Key { key: .Char { ch: 'z' }, mods: ui.Mods { cmd: true, shift: redo } })
     assert d.scene.key_handled && d.scene.focused() == d.name_field()
 }
 
 /// Check both what the board shows and what the caller would save.
-priv fn Trial.writes(d: Trial, text: str, count: u64, want: str) needs { std.test.Asserts } {
+fn Trial.writes(d: Trial, text: str, count: u64, want: str) needs { std.test.Asserts } {
     std.test.assert_eq_str("board", d.s.s.text, want)
     std.test.assert_eq_str("caller", kept(d, text), want)
     assert d.s.outs.len() == count
