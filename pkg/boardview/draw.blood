@@ -118,11 +118,19 @@ priv fn wrong(mut v: ui.View<Msg>, s: State, most: u64, left: f32, style: Style)
     if many == 0 { return }
     v.col("bad", ui.Box { h: .Fixed(s.bad_high(most)), pad: ui.Insets { left, top: 6.0, right: left, bottom: 0.0 } }) { mut v =>
         for k in 0..std.num.min(many, most) {
-            let (line, why) = s.board.bad[k]
-            v.row_at("line", k, ui.Box { h: .Fixed(BAD), align: .Center, gap: 10.0 }) { mut v => bad_line(mut v, "Line ${line + 1}", s.line_of(line), why, style) }
+            let x = s.board.bad[k].clone()
+            let of = if x.mark == board.Mark.Gone { "Old line" } else { "Line" }
+            v.row_at("line", k, ui.Box { h: .Fixed(BAD), align: .Center, gap: 10.0 }) { mut v => bad_line(mut v, "$of ${x.line + 1}", x.words, x.why, style) }
         }
-        if many > most { v.row("rest", ui.Box { h: .Fixed(BAD), align: .Center }) { mut v => say(mut v, "n", "and ${many - most} more", style.small, ui.FACE_REGULAR, ui.Color.from_rgb(style.ink.quiet, 1.0)) } }
+        if many > most { v.row("rest", ui.Box { h: .Fixed(BAD), align: .Center }) { mut v => say(mut v, "n", and_more(s.board.bad, most), style.small, ui.FACE_REGULAR, ui.Color.from_rgb(style.ink.quiet, 1.0)) } }
     }
+}
+
+/// The last line of them. It says how many of those that have no room are of the older text, for no other line does.
+fn and_more(bad: Vec<board.Unread>, most: u64) -> str {
+    let many = bad.len() - most
+    let old = [true for k in most..bad.len() if bad[k].mark == board.Mark.Gone].len()
+    "and $many more${if old == 0 { "" } else if old == many { " of the older text" } else { ", $old of the older text" }}"
 }
 
 priv fn bad_line(mut v: ui.View<Msg>, line: str, words: str, why: str, style: Style) {

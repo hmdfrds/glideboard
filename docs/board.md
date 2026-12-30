@@ -410,14 +410,15 @@ In the large view of a comparison, a press on the board is always sent as the gr
 
 ### What counts as a difference
 
-A comparison compares what a card shows. A new place, colour or link is no difference, and neither is a new sign on a card that is no picture. Neither is another shape, as long as both show the same words in the same way: a cylinder and a box with one name, or a `class` and an `sql_table` with the same columns.
+A comparison compares what the picture shows. A new place, colour or link is no difference, and neither is a new sign on a card that is no picture. Neither is another shape, as long as both show the same words in the same way: a cylinder and a box with one name, or a `class` and an `sql_table` with the same columns.
 
-| The card shows | Compared |
+| The picture shows | Compared |
 |---|---|
 | Columns of a table | The name and the value of each column, each on its own, and the order |
 | Lines of code | Each line |
 | Words of a note | The words. Where a line ends is no difference. A blank line between words is, and so are more spaces between them |
 | A picture | The name and the `icon`, each on its own |
+| Lines that could not be read | The words of the line and the reason. Its number is no difference |
 | Other cards in it | Its name, the `icon` when it is a picture, and each of those cards. Its own columns, lines or words are not seen, so they are not compared |
 
 | Before [#90](https://github.com/hmdfrds/glideboard/issues/90) | Now |
@@ -429,6 +430,7 @@ A comparison compares what a card shows. A new place, colour or link is no diffe
 - **Another kind of content.** When a table becomes a note, all columns went and all words came. What went stands in a strip at the bottom of the same card, with `−` and in red. The same holds for lines of code, for the words of a note and for the file of a picture. An old name stands before the new one, or above the new lines or words. When a note says just the name of the other card, the same words are seen, so they are no difference.
 - **Spaces at an end.** The name or value of a column that came or went stands between quotation marks when it begins or ends with white space, or begins with a quotation mark of its own. So does the file of a picture.
 - **Pictures.** A new file stands below the name of the picture, with `+` and in green. The old one stands in the strip. The last word of a path is enough, unless both files have the same one in two folders or there is none, as in `garden/`. A box with other cards in it shows no photo, which would lie over them. It says the files that came or went beside its name. When it is too small to be open, it has a round sign instead. Compared is what `icon` says on a card with `shape: image`: a file, also one that the host has not loaded, or a sign such as `star`. On any other card `icon` is not compared. A sign is drawn there and is no difference, and a file is not drawn.
+- **Lines that could not be read.** They stand above the board, each with its number, its words and the reason. A line of the newer text is called "Line 3" as on any board. One that only the older text has is called "Old line 3" and stands below them. A line that both texts have is named once, with its number in the newer text. When there is no room for all, the last line counts the others and says how many of them are of the older text.
 - **Long fields and files.** A long old field or the long name of a file makes the card wide, as a long column does in any table. When the whole board has to fit a narrow window, its letters can become too small to be drawn. The red band stays. Open the board and zoom in to read it.
 - **Long notes.** The strip shows at most nine lines of an old note and ends with `…`, as every note does. The rest is in the older text.
 - **A note that is only a name.** `plan: Dig the bed { shape: text }` has no lines of its own. Its words count as the name of the card. They stand where an old name stands, and not in the strip.
@@ -436,6 +438,10 @@ A comparison compares what a card shows. A new place, colour or link is no diffe
 - **Not shown yet.** A table, code or note that becomes a box with other cards in it counts as a difference, but the strip is missing there. On the way back, the new columns, lines or words are missing ([#176](https://github.com/hmdfrds/glideboard/issues/176)).
 
 **For a host.** `board.differs`, `board.both`, `State.both` and `marked()` follow these rules. v0.1.2 does not have them yet: it misses, for example, a table that becomes a note with the same name. A host that draws a `board.Node` itself finds the old content of another kind in `before`, a `board.Body`. Old lines of code that became a note are there too, and no longer in `rows`. A card that becomes code has its old name as the first of the `rows`, and no longer in `was`, because code has no place for a name, unless it has or had other cards in it. A picture keeps its `label`. A file that went is in `before` and one that came is in `rows`, each with its whole path. With the same file, both stay empty, also when the name is new. No difference means only that nothing changed that is compared. A place, a colour or a link can be another one. So can the name of a card with code: `State.light` finds the card by it and `Ask` sends it. So do not skip a search index or your own fields when `differs` is false. From `a: Oak { shape: code }` to `a: Elm { shape: code }` it is false. From `a: Oak` to `a: Elm` it is true.
+
+**For a host that reads `board.bad`.** It is a list of `board.Unread` with `line`, `why`, `words` and `mark`. Up to v0.1.3 it was a list of pairs: `.0` is now `.line`, still counted from 0, and `.1` is `.why`. `words` is the line without the white space around it. In a comparison `mark` says which text it is from: with `Gone` the number counts in the older text, with `Same` and `New` in the newer one. On any other board it is `Same`. `differs` and `marked()` are true when such a line came or went. A host that saves a comparison only when `differs` is true now saves these too.
+
+**Decision ([#206](https://github.com/hmdfrds/glideboard/issues/206)).** An unread line has a mark, as cards, arrows and columns have. Before, only those of the newer text were named. So a card could look new although the older text names it too, in a line that could not be read. A count alone, "2 lines of the older text could not be read", needs less room, but nobody finds the line by it. A second list for the older text leaves `bad` as it was, but only the words tell that both texts have the same line, and neither list has them. The reason alone does not tell it either: `-> pot` and `-> bud` have the same one.
 
 **Decision ([#90](https://github.com/hmdfrds/glideboard/issues/90)).** One card keeps one name and one place, so its arrows keep their end. Git treats a file that becomes a link in the same way: one deletion and one creation under one name. Two cards would share a name, and arrows and choices find a card by its name. Drawing the old words in the new shape would lose the two fields of a column.
 

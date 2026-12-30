@@ -21,7 +21,7 @@ pub fn escaped_label(text: str, line: u64) -> Option<str> {
     let bad: Vec<(u64, str)> = []
     let all = parts(inner, mut bad)
     let notes = Notes {}
-    let was = read_parts(mut all, bad, [], mut notes)
+    let was = read_parts(inner, mut all, bad, [], mut notes)
     if all.any(|p| p.line == line && p.last != line) { return .None }
     for k in 0..all.len() {
         let p = all[k].clone()
@@ -90,7 +90,7 @@ priv fn only_labels(was: Board, notes: Notes, all: Vec<Part>, k: u64, end: u64, 
     // The bars of the new block can end a block that begins further left in the line. Then the statements between are gone. And a box can open right behind them.
     if now.len() <= k || now[k].opens || now[k].words != .Some(words.clone()) { return false }
     let seen = Notes {}
-    let b = read_parts(mut now, told, [], mut seen)
+    let b = read_parts(offer, mut now, told, [], mut seen)
     // Below no bracket may come or go, so the scenes are the same. Asked all the same, for one that is missing would stop the program.
     if b.scenes.len() != was.scenes.len() { return false }
     // Each statement outside of the words stands at its place again and says the same, for the marks behind them can close in another order now and hide one, or
@@ -116,7 +116,7 @@ priv fn only_labels(was: Board, notes: Notes, all: Vec<Part>, k: u64, end: u64, 
     first[k].value = offer.clone()
     first[k].quoted = true
     let none = Notes {}
-    if !read_parts(mut first, [], [], mut none).scenes.any(|s| s.nodes.any(|n| n.id == card && n.label == offer)) { return false }
+    if !read_parts(offer, mut first, [], [], mut none).scenes.any(|s| s.nodes.any(|n| n.id == card && n.label == offer)) { return false }
     free.push(card.clone())
     // The box around the statement: every card that this line names by itself lies in it.
     let around = if setting(now[k].head) is .Some((own, _)) { let short = path(own); if card == short { "" } else { card[0..card.len - short.len].clone() } } else { "${card}." }

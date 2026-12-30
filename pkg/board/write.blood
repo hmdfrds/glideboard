@@ -31,7 +31,7 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str>
     let bad: Vec<(u64, str)> = []
     let all = parts(text, mut bad)
     let notes = Notes {}
-    let b = read_parts(mut all, bad, [], mut notes)
+    let b = read_parts(text, mut all, bad, [], mut notes)
     let want = b.with(scene, id, key, value) ?? return .None
     if same(b, want) { return .Some(text.clone()) }
     let ways = spellings(key, value)
@@ -43,7 +43,7 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str>
             let told: Vec<(u64, str)> = []
             let now = parts(next, mut told)
             let seen = Notes {}
-            if !gains_mark(text, next) && only_one(all, now, at.nth, id, key) && same(read_parts(mut now, told, [], mut seen), want) { return .Some(next) }
+            if !gains_mark(text, next) && only_one(all, now, at.nth, id, key) && same(read_parts(next, mut now, told, [], mut seen), want) { return .Some(next) }
         }
     }
     .None
@@ -140,7 +140,7 @@ priv fn Board.with(b: Board, scene: str, id: str, key: str, value: str) -> Optio
 /// read may be gone, for `left: wide` ends when a hand gives a number. No new one may come.
 priv fn same(now: Board, want: Board) -> bool {
     for x in now.bad {
-        let (count, most) = ([true for y in now.bad if y.1 == x.1].len(), [true for y in want.bad if y.1 == x.1].len())
+        let (count, most) = ([true for y in now.bad if y.why == x.why].len(), [true for y in want.bad if y.why == x.why].len())
         if count > most { return false }
     }
     now.unnumbered() == want.unnumbered()

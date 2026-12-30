@@ -5,7 +5,7 @@
 /// is compared: the words, the lines of code, the columns, the file of a picture. When a table becomes a note, all of the old goes and all of the
 /// new comes, as git shows a file that became a link. What a box does not show is not compared: a box with others in it
 /// shows only its name and the file of its picture (#90, #165). What the `icon` of a picture names is compared, a file or a sign, and on any other box
-/// it is not (#165). Where a box stands, its colour, its shape and what it leads to are no difference. Red and green mean only gone and new here, so no box and no arrow keeps a colour of its own. Tests: compare_tests.blood and content_tests.blood.
+/// it is not (#165). Where a box stands, its colour, its shape and what it leads to are no difference. A line that could not be read is compared as well (#206). Red and green mean only gone and new here, so no box and no arrow keeps a colour of its own. Tests: compare_tests.blood and content_tests.blood.
 namespace board
 
 @derive(Copy, Eq)
@@ -21,12 +21,12 @@ priv const NEW: str = "green"
 /// Whether a person who saw `old` last has something new to see in `new`. False does not mean that the two say the same: what no card shows can differ.
 pub fn differs(old: str, new: str) -> bool { old != new && both(read(old), read(new)).marked() }
 
-pub fn Board.marked(b: Board) -> bool { b.scenes.any(|s| s.marked()) }
+pub fn Board.marked(b: Board) -> bool { b.bad.any(|x| x.mark != Mark.Same) || b.scenes.any(|s| s.marked()) }
 pub fn Scene.marked(s: Scene) -> bool { s.mark != Mark.Same || s.nodes.any(|n| n.marked()) || s.edges.any(|e| e.mark != Mark.Same || e.was is .Some(_)) }
 pub fn Node.marked(n: Node) -> bool { n.mark != Mark.Same || n.was is .Some(_) || n.before != Body.Nothing || n.rows.any(|r| r.1 != Mark.Same) || n.column_marks.any(|m| m != Mark.Same) }
 
 pub fn both(old: Board, new: Board) -> Board {
-    let b = Board { bad: new.bad.clone() }
+    let b = Board { bad: both_unread(old.bad, new.bad) }
     for s in new.scenes {
         // Nothing moves in it: it is looked at, not walked through.
         if old.scenes.find_index(|o| o.name == s.name) is .Some(ix) { b.scenes.push(joined(old.scenes[ix], s)) }
@@ -43,6 +43,39 @@ pub fn both(old: Board, new: Board) -> Board {
     }
     b
 }
+
+/// First those of the newer text, for they can still be corrected, then those that only the older one has. Two are the same line when the words and the
+/// reason are the same, wherever they stand, and as often as both texts have them. The reason alone is not enough: `-> pot` and `-> bud` have the same one.
+/// Tests: "a line that could not be read …" (#206).
+priv fn both_unread(old: Vec<Unread>, new: Vec<Unread>) -> Vec<Unread> {
+    let all: Vec<Unread> = []
+    // How many of the older ones have no line in the newer text yet. Counted, for a text can have thousands.
+    let left: std.Map<str, u64> = std.Map.new<str, u64>()
+    for x in old {
+        let key = x.key()
+        let many = left.get_cloned(key) ?? 0
+        left.insert(key, many + 1)
+    }
+    for x in new {
+        let key = x.key()
+        let many = left.get_cloned(key) ?? 0
+        all.push(Unread { mark: if many > 0 { .Same } else { .New }, ..x.clone() })
+        if many > 0 { left.insert(key, many - 1) }
+    }
+    // From the end, so that of lines that are the same the last ones are too many.
+    let gone: Vec<Unread> = []
+    for k in 0..old.len() {
+        let x = old[old.len() - 1 - k].clone()
+        let key = x.key()
+        let many = left.get_cloned(key) ?? 0
+        if many > 0 { left.insert(key, many - 1); gone.push(Unread { mark: .Gone, ..x }) }
+    }
+    gone.reverse()
+    for x in gone { all.push(x.clone()) }
+    all
+}
+
+priv fn Unread.key(x: Unread) -> str { field(x.words, x.why) }
 
 priv fn still(s: Scene) -> Scene { Scene { nodes: [Node { color: "", ..n.clone() } for n in s.nodes], edges: [Edge { flows: false, color: "", ..e.clone() } for e in s.edges], ..s.clone() } }
 
@@ -151,7 +184,7 @@ priv fn body(n: Node, holds: bool) -> Body {
     .Nothing
 }
 
-/// A column as one line for `rows`. How long its name is stands in front, or `zone east: red` would be the same as `zone: east red`.
+/// Two texts as one, for a column and `rows`, and for a line that could not be read. How long the first one is stands in front, or `zone east: red` would be the same as `zone: east red`.
 priv fn field(name: str, says: str) -> str { "${name.len}:${name}${says}" }
 
 /// What a note says, on however many lines it is written.
