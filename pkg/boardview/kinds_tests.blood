@@ -216,6 +216,127 @@ test "all that a card shows now stands above the strip" {
     }
 }
 
+priv const LONG_FILE: str = "a photo of the raised bed at the northern fence in spring.png"
+
+/// A view of two texts with a photo for every file of the tests below.
+priv fn pictured(old: str, new: str, zoom: f32, style: Style) -> Trial {
+    let held = Held { style }
+    for file in ["x/old.png", "x/new.png", "y/new.png", "x/${LONG_FILE}", "y/", "y/\u{a0}", "x/old.png "] { held.photos.insert(file.clone(), Photo { image: ui.ImageId { raw: 1 }, w: 220.0, h: 110.0 }) }
+    let s = State.both(old, new)
+    s.fit = false
+    s.cam = Cam { x: 40.0, y: 40.0, zoom }
+    trial(Room { s: move s, held })
+}
+
+test "the file of a picture that came or went is read, below the picture and on nothing else" {
+    let plain = "a: Raised bed north of the path"
+    let old = "${plain} { shape: image; icon: x/old.png }"
+    for (before, new, gone, came) in [
+        (old.clone(), plain.clone(), "− old.png", ""),
+        (old.clone(), "${plain} { shape: image; icon: x/new.png }", "− old.png", "+ new.png"),
+        (old.clone(), "a: Raised bed south of the path { shape: image; icon: x/new.png }", "− Raised bed north of the path − old.png", "+ Raised bed south of the path + new.png"),
+        (old.clone(), "a: \"\" { shape: image; icon: x/old.png }", "− Raised bed north of the path", ""),
+        (old.clone(), "${plain} { shape: sql_table; beans: 3 }", "− old.png", "+ beans 3"),
+        // Nothing went into the strip here, and the two names are wider than the picture.
+        (plain.clone(), "a: Raised bed south of the path { shape: image; icon: x/new.png }", "− Raised bed north of the path", "+ Raised bed south of the path + new.png"),
+        // Behind the last `/` stands nothing, so a sign alone would be left.
+        (old.clone(), "${plain} { shape: image; icon: y/ }", "− old.png", "+ y/"),
+        ("${plain} { shape: image; icon: y/ }", "${plain} { shape: image; icon: x/new.png }", "− y/", "+ new.png"),
+        // A pasted no-break space looks like nothing too.
+        (old.clone(), "${plain} { shape: image; icon: \"y/\u{a0}\" }", "− old.png", "+ \"y/\u{a0}\""),
+        // A space at the end is seen.
+        (old.clone(), "${plain} { shape: image; icon: \"x/old.png \" }", "− old.png", "+ \"old.png \""),
+        // A file whose name is wider than all else in the card.
+        ("a: Bed { shape: image; icon: x/${LONG_FILE} }", "a: Bed", "− ${LONG_FILE}", ""),
+        ("a: Bed", "a: Bed { shape: image; icon: x/${LONG_FILE} }", "", "+ ${LONG_FILE}")
+    ] {
+        for (zoom, style) in [(1.0f32, DARK.style()), (0.75f32, LIGHT.style())] {
+            let d = pictured(before, new, zoom, style)
+            check_card(mut d, new)
+            let all = letters(mut d)
+            std.test.assert_eq_str("${new}, gone", std.text.join([w.text.clone() for w in all if w.red], " "), gone)
+            std.test.assert_eq_str("${new}, new", std.text.join([w.text.clone() for w in all if w.green], " "), came)
+            if new.contains("image") {
+                // `set_at` makes a box from the corner of the board to the end of the picture. The picture keeps its own width, in the middle of the card.
+                let card = card_of(d)
+                let to = d.at(board_id().child("ground").child("cards").child("at").index(0))
+                let end = to.h
+                let picture = d.at(board_id().child("ground").child("cards").child("at").index(0).child("c"))
+                assert end > card_of(d).y + 60.0 * zoom && (picture.w - (220.0 * zoom - 2.0)).abs() < 0.01 && (picture.h - (110.0 * zoom - 2.0)).abs() < 0.01
+                assert (to.w - picture.w / 2.0 - card.x - card.w / 2.0).abs() < 0.5
+                for w in all { assert w.y >= end }
+            }
+        }
+    }
+}
+
+test "two files with the same last word are written in full, and an open box says its files in the title" {
+    let signs = pictured("a: Bed { shape: image; icon: star }", "a: Bed { shape: image; icon: gear }", 1.0, DARK.style())
+    check_card(mut signs, "a picture that is a sign")
+    let named = letters(mut signs)
+    assert named.any(|w| w.red && w.text == "− star") && named.any(|w| w.green && w.text == "+ gear")
+    let folders = pictured("a: Bed { shape: image; icon: x/new.png }", "a: Bed { shape: image; icon: y/new.png }", 1.0, DARK.style())
+    let all = letters(mut folders)
+    assert all.any(|w| w.red && w.text == "− x/new.png") && all.any(|w| w.green && w.text == "+ y/new.png")
+    let group = pictured("a: Bed { shape: image; icon: x/${LONG_FILE}; c: One }", "a: Bed { shape: image; icon: x/new.png; c: One }", 1.0, DARK.style())
+    check_card(mut group, "a box with a picture")
+    let title = letters(mut group)
+    assert title.any(|w| !w.red && w.text == "Bed") && title.any(|w| w.red && w.text == "− ${LONG_FILE}") && title.any(|w| w.green && w.text == "+ new.png")
+}
+
+priv const BED_OLD_PICTURE: str = "a: Bed { shape: image; icon: x/old.png }"
+priv const BED_PICTURE: str = "a: Bed { shape: image; icon: x/new.png }"
+
+test "no photo lies over the cards in a box or over its title" {
+    // The last pair is one that D2 takes on both sides: a box became a picture, and the card that was in it is still drawn as gone.
+    for (old, new, photos) in [(BED, BED_PICTURE, 1u64), (BED_PICTURE, "a: Bed { shape: image; icon: x/new.png; c: One }", 0), ("a: Bed { c: One }", BED_PICTURE, 0)] {
+        let d = pictured(old, new, 1.0, DARK.style())
+        assert d.scene.slab.v.decl.images.len() == photos
+    }
+}
+
+test "a closed box shows its name alone, and a round sign when its picture is another one" {
+    let old = "a: Bed { shape: image; icon: x/${LONG_FILE}; c: One }"
+    for (new, signs) in [("a: Bed { c: One }", 1u64), ("a: Bed { shape: image; icon: x/new.png; c: One }", 1), (old.clone(), 0)] {
+        // At this size the box is lower than 84, so it is closed.
+        let d = pictured(old, new, 0.4, LIGHT.style())
+        let all = letters(mut d)
+        assert all.len() == 1 && all[0].text == "Bed"
+        let card = card_of(d)
+        assert all[0].x >= card.x && all[0].right <= card.x + card.w
+        let yellow = ui.Color.from_rgb(LIGHT.style().ink.yellow, 1.0)
+        assert sign_disks(d).len() == signs && [p.mark.fill for p in d.scene.slab.v.decl.paints if p.mark.fill == yellow].len() == signs
+        // Open, the title names the files, so there is no such sign.
+        assert sign_disks(pictured(old, new, 1.0, LIGHT.style())).len() == 0
+    }
+}
+
+test "the name of a new picture stands at its place while the card glides" {
+    // In the first scene the card has just its name in both texts. A comparison opens at the first scene with a difference, which is the second one.
+    let base = "a: Bed\nscenarios: {\n  late: Late {\n"
+    for calm in [false, true] {
+        let d = pictured("${base}    a.link: one\n  }\n}", "${base}    a.shape: image\n    a.icon: x/new.png\n  }\n}", 1.0, DARK.style())
+        d.scene.prefer(if calm { ui.MotionPref.Reduced } else { ui.MotionPref.Full })
+        d.send(.Scene(0))
+        d.wait(1500)
+        d.wait(30)
+        assert d.s.s.scene == 0 && letters(mut d).len() == 1
+        ui.dispatch(mut d.scene, mut d.s, .Scene(1))
+        d.show()
+        let first = heights(mut d)
+        d.wait(1)
+        let start = card_of(d).h
+        d.wait(100)
+        let half = heights(mut d)
+        d.wait(1500)
+        d.wait(30)
+        let end = heights(mut d)
+        check_card(mut d, "a new picture, at rest")
+        assert end.len() == 2 && first == end && half == end
+        assert (start == card_of(d).h) == calm
+    }
+}
+
 test "a person has round ends only without a strip, which they would cut" {
     let person = "a: Bed { shape: person }"
     for (old, round) in [(person.clone(), true), (BED_TABLE, false)] {
@@ -225,21 +346,28 @@ test "a person has round ends only without a strip, which they would cut" {
     }
 }
 
-test "every row of the strip has its band" {
-    for old in [BED_TABLE, BED_CODE, BED_NOTE] {
-        let d = beside(old, BED, 1.0)
+/// Whether these letters stand on a band of this colour.
+priv fn banded(d: Trial, w: Letters, color: u32) -> bool {
+    let band = ui.Color.from_rgb(mix(d.s.held.style.ink.page, color, 0.16), 1.0)
+    d.scene.slab.v.decl.paints.any(|p| p.mark.fill == band && p.mark.at.x <= w.x && w.right <= p.mark.at.x + p.mark.at.w && p.mark.at.y <= w.y && w.y + w.high <= p.mark.at.y + p.mark.at.h)
+}
+
+test "every row of the strip has its band, and so has a new file" {
+    for (old, new) in [(BED_TABLE, BED), (BED_CODE, BED), (BED_NOTE, BED), (BED_OLD_PICTURE, BED_PICTURE)] {
+        let d = beside(old, new, 1.0)
         let t = d.s.held.style.ink
-        let band = ui.Color.from_rgb(mix(t.page, t.red, 0.16), 1.0)
-        let gone = [w.clone() for w in letters(mut d) if w.red]
-        assert gone.len() > 0
-        for w in gone {
-            assert d.scene.slab.v.decl.paints.any(|p| p.mark.fill == band && p.mark.at.x <= w.x && w.right <= p.mark.at.x + p.mark.at.w && p.mark.at.y <= w.y && w.y + w.high <= p.mark.at.y + p.mark.at.h)
+        let all = letters(mut d)
+        assert all.any(|w| w.red)
+        for w in all {
+            if w.red { assert banded(d, w, t.red) }
+            if w.text == "+ new.png" { assert w.green && banded(d, w, t.green) }
         }
+        assert all.any(|w| w.text == "+ new.png") == (new == BED_PICTURE)
     }
 }
 
-test "without a strip a picture fills its card, also one with others in it" {
-    for text in ["p: Pic { shape: image; icon: bed.png; width: 300 }", "p: Pic { shape: image; icon: bed.png; direction: right; c: One; d: Two; c -> d }"] {
+test "without a strip a picture fills its card, and a long name does not make it wider" {
+    for (text, wide) in [("p: Pic { shape: image; icon: bed.png; width: 300 }", 300.0f32), ("p: The raised bed north of the path in the first warm week { shape: image; icon: bed.png }", 220.0)] {
         let held = Held { style: DARK.style() }
         held.photos.insert("bed.png", Photo { image: ui.ImageId { raw: 1 }, w: 220.0, h: 110.0 })
         let s = State.of(text)
@@ -247,8 +375,29 @@ test "without a strip a picture fills its card, also one with others in it" {
         s.cam = Cam { x: 40.0, y: 40.0, zoom: 1.0 }
         let d = trial(Room { s: move s, held })
         let picture = d.at(board_id().child("ground").child("cards").child("at").index(0).child("c"))
-        // The second is a group, wider than the 220 of a picture alone. One point on each side is the border.
-        assert picture.w > 280.0 && (picture.w - card_of(d).w + 2.0).abs() < 0.01
+        // One point on each side is the border.
+        assert (card_of(d).w - wide).abs() < 0.01 && (picture.w - wide + 2.0).abs() < 0.01
+    }
+}
+
+test "a picture keeps the width of its own beside an older text" {
+    for (said, wide) in [("300", 300.0f32), ("150", 150.0)] {
+        let d = pictured("a: Bed { shape: image; icon: x/old.png; width: ${said} }", "a: Bed { shape: image; icon: x/new.png; width: ${said} }", 1.0, DARK.style())
+        check_card(mut d, "a picture with its own width")
+        let picture = d.at(board_id().child("ground").child("cards").child("at").index(0).child("c"))
+        // One point on each side is the border. The photo is twice as wide as high.
+        assert (picture.w - wide + 2.0).abs() < 0.01 && (picture.h - wide / 2.0 + 2.0).abs() < 0.01
+    }
+}
+
+test "in a view 320 wide a new picture and its old file are whole" {
+    for live in [false, true] {
+        for style in [DARK.style(), LIGHT.style()] {
+            let d = trial(Room { s: State.both(BED_OLD_PICTURE, BED_PICTURE), live, w: 320.0, h: 480.0, held: Held { style } })
+            check_card(mut d, "a picture at 320")
+            let all = letters(mut d)
+            assert all.any(|w| w.red && w.text == "− old.png") && all.any(|w| w.green && w.text == "+ new.png") && all.any(|w| !w.red && !w.green && w.text == "Bed")
+        }
     }
 }
 

@@ -23,6 +23,8 @@ test "content: a table that loses its columns in one scene only" {
     content_change_seen(base, base.replace("Late { }", "Late { harvest.shape: text }"))
 }
 
+test "content: a picture that becomes a plain card loses its file (#165)" { content_change_seen(BED_PICTURE, "bed") }
+
 test "content control: a plain card that becomes a picture" { assert differs("bed", BED_PICTURE) }
 test "content control: two pictures" { content_change_seen(BED_PICTURE, BED_PICTURE.replace("bed.png", "pot.png")) }
 test "content control: a note on other lines is the same note" {

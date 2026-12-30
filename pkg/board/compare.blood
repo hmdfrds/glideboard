@@ -3,22 +3,22 @@
 ///
 /// A box is the same one as long as its name in the text is the same, an arrow as long as it joins the same two boxes in the same way. What they say
 /// is compared: the words, the lines of code, the columns, the file of a picture. When a table becomes a note, all of the old goes and all of the
-/// new comes, as git shows a file that became a link. What a box does not show is not compared: a box with others in it shows only its name (#90).
-/// The file of a picture is compared when the new box is one, so a picture that went has no sign yet. Where a box stands, its colour, its sign, its shape and what it
-/// leads to are no difference. Red and green mean only gone and new here, so no box and no arrow keeps a colour of its own. Tests: compare_tests.blood and content_tests.blood.
+/// new comes, as git shows a file that became a link. What a box does not show is not compared: a box with others in it
+/// shows only its name and the file of its picture (#90, #165). What the `icon` of a picture names is compared, a file or a sign, and on any other box
+/// it is not (#165). Where a box stands, its colour, its shape and what it leads to are no difference. Red and green mean only gone and new here, so no box and no arrow keeps a colour of its own. Tests: compare_tests.blood and content_tests.blood.
 namespace board
 
 @derive(Copy, Eq)
 pub enum Mark { Same, Gone, New }
 
-/// What a box shows under its name. The columns of a table by their name and what stands behind it.
+/// What a box shows beside its name. The columns of a table by their name and what stands behind it, and a picture by what its `icon` says: the whole path of a file, or the name of a sign.
 @derive(Eq)
-pub enum Body { Nothing, Columns(Vec<(str, str)>), Lines(Vec<str>), Words(str) }
+pub enum Body { Nothing, Columns(Vec<(str, str)>), Lines(Vec<str>), Words(str), Picture(str) }
 
 priv const GONE: str = "red"
 priv const NEW: str = "green"
 
-/// Whether a person who saw `old` last has something new to see in `new`.
+/// Whether a person who saw `old` last has something new to see in `new`. False does not mean that the two say the same: what no card shows can differ.
 pub fn differs(old: str, new: str) -> bool { old != new && both(read(old), read(new)).marked() }
 
 pub fn Board.marked(b: Board) -> bool { b.scenes.any(|s| s.marked()) }
@@ -78,7 +78,8 @@ priv fn joined(old: Scene, new: Scene) -> Scene {
     s
 }
 
-/// Which boxes have others in them. The view draws only the name of such a box, whatever its shape is.
+/// Which boxes have others in them. The view draws only the name of such a box, whatever its shape is, and beside it the files of a picture that came
+/// or went.
 priv fn holding(s: Scene) -> Vec<bool> {
     let all = [false for _n in s.nodes]
     for n in s.nodes { if n.up is .Some(up) { all[up] = true } }
@@ -102,8 +103,7 @@ priv fn Node.beside(mut n: Node, old: Node, held: bool, holds: bool) {
     // The words of the note stand here as the name now: a reader sees the same words, so they neither went nor came. The other way is done above.
     let kept = old.shape is .Note && !held && !nameless && note(old) == n.label
     let (gone, past) = if kept { (n.label.clone(), Body.Nothing) } else { (name(old, held), body(old, held)) }
-    if nameless {} else if n.label != gone { n.was = .Some(gone.clone()) }
-    else if n.shape is .Image && n.icon != old.icon { n.was = .Some(name_of(old.icon)); n.label = name_of(n.icon) }
+    if !nameless && n.label != gone { n.was = .Some(gone.clone()) }
     match (move past, body(n, holds)) {
         (.Lines(a), .Lines(b)) => if a != b { n.rows = [(if m == Mark.Gone { a[at].clone() } else { b[at].clone() }, m) for (at, m) in rows(a, b)] }
         (.Columns(a), .Columns(b)) => if a != b {
@@ -111,6 +111,7 @@ priv fn Node.beside(mut n: Node, old: Node, held: bool, holds: bool) {
             n.columns = [if m == Mark.Gone { old.columns[at].clone() } else { n.columns[at].clone() } for (at, m) in all]
             n.column_marks = [r.1 for r in all]
         }
+        (.Picture(a), .Picture(b)) => if a != b { n.before = .Picture(a.clone()); n.rows = [(b.clone(), Mark.New)] }
         (a, b) => {
             n.before = a.clone()
             match b {
@@ -118,6 +119,7 @@ priv fn Node.beside(mut n: Node, old: Node, held: bool, holds: bool) {
                 .Columns(all) => n.column_marks = [Mark.New for _c in all]
                 // Only in a box that had others in it, any other note is done above. The view does not draw it yet (#176).
                 .Words(text) => n.rows = [(text.clone(), Mark.New)]
+                .Picture(file) => n.rows = [(file.clone(), Mark.New)]
                 .Nothing => {}
             }
         }
@@ -135,7 +137,10 @@ priv fn name(n: Node, holds: bool) -> str { if holds { n.label.clone() } else if
 
 /// Only what is seen: a table without columns shows nothing under its name, and one that was given another shape hides its columns.
 /// A note that has only a name says that name, so it is compared as a name. Blank lines alone say nothing.
+/// The `icon` of a picture is compared as it was read, whether a host has the file or not, and also in a box with others in it: the view names it in the
+/// title. The `icon` of a box that is no picture is not compared: a sign there is no difference, and a file is not drawn.
 priv fn body(n: Node, holds: bool) -> Body {
+    if n.shape is .Image { return if n.icon == "" { .Nothing } else { .Picture(n.icon.clone()) } }
     if holds { return .Nothing }
     match n.shape {
         .Table => if n.columns.len() > 0 { return .Columns([(c.0.clone(), c.1.clone()) for c in n.columns]) }
@@ -151,8 +156,6 @@ priv fn field(name: str, says: str) -> str { "${name.len}:${name}${says}" }
 
 /// What a note says, on however many lines it is written.
 pub fn note(n: Node) -> str { if n.lines.len() > 0 { std.text.join(n.lines, " ").trim().clone() } else { n.label.clone() } }
-
-priv fn name_of(path: str) -> str { let parts = [w.clone() for w in path.split("/")]; parts[parts.len() - 1].clone() }
 
 /// The lines of both, each by its number in the text that it is taken from: the old one when it is gone.
 priv fn rows(old: Vec<str>, new: Vec<str>) -> Vec<(u64, Mark)> {

@@ -73,7 +73,7 @@ Use this inside a draw function with a `ui.View<boardview.Msg>`. For an ongoing 
 
 - `Held {}` defaults to the adjusted dark colours, 14-point labels and notes and 13-point small text. `DARK.style()` and `LIGHT.style()` resolve the two palettes. For a host theme pass its **already adjusted** colours directly as `Style.ink`, set `code` and `small` in points and propagate `calm`. Pass `style.ink` to `code_words`. Keep sizes consistent between measurement, layout and nested previews.
 - [`Tones`](../pkg/boardview/style.blood) holds 16 RGB values. Map page, raised, side, active, line, quiet, soft, ink, accent, red, green, cyan, pink, yellow, orange and blue by name. The host owns the preference and the scene's motion policy. For reduced motion set `calm` and request `ui.MotionPref.Reduced`.
-- Use `s.photos()` and `s.links()` to discover local references. A host must decide which resources it may load. Supply the allowed results via `Held.photos` and `Held.boards`. A nested preview stops after one level.
+- Use `s.photos()` and `s.links()` to discover local references. A host must decide which resources it may load. Supply the allowed results via `Held.photos` and `Held.boards`. A picture that holds other cards is drawn as a box without its photo, so that one is not needed. A nested preview stops after one level.
 
 ## Route input and review edits
 
@@ -390,15 +390,15 @@ In the large view of a comparison, a press on the board is always sent as the gr
 
 ### What counts as a difference
 
-A comparison compares what a card shows. A new place, colour, link or sign is no difference. Neither is another shape, as long as both show the same words in the same way: a cylinder and a box with one name, or a `class` and an `sql_table` with the same columns.
+A comparison compares what a card shows. A new place, colour or link is no difference, and neither is a new sign on a card that is no picture. Neither is another shape, as long as both show the same words in the same way: a cylinder and a box with one name, or a `class` and an `sql_table` with the same columns.
 
 | The card shows | Compared |
 |---|---|
 | Columns of a table | The name and the value of each column, each on its own, and the order |
 | Lines of code | Each line |
 | Words of a note | The words. Where a line ends is no difference. A blank line between words is, and so are more spaces between them |
-| A picture | The name. When it is the same, the file, as long as the new card is a picture |
-| Other cards in it | Its name, its picture when it is one, and each of those cards. Its own columns, lines or words are not seen, so they are not compared |
+| A picture | The name and the `icon`, each on its own |
+| Other cards in it | Its name, the `icon` when it is a picture, and each of those cards. Its own columns, lines or words are not seen, so they are not compared |
 
 | Before [#90](https://github.com/hmdfrds/glideboard/issues/90) | Now |
 |---|---|
@@ -406,17 +406,26 @@ A comparison compares what a card shows. A new place, colour, link or sign is no
 
 *A fictional garden plan beside its older text. Harvest was a table and is a note, Seed store was a table, Plan was a note. In Zones the word `east` moved from the name of a field to its value.*
 
-- **Another kind of content.** When a table becomes a note, all columns went and all words came. What went stands in a strip at the bottom of the same card, with `−` and in red. The same holds for lines of code and for the words of a note. An old name stands before the new one, or above the new lines or words. When a note says just the name of the other card, the same words are seen, so they are no difference.
-- **Spaces at an end.** The name or value of a column that came or went stands between quotation marks when it begins or ends with white space, or begins with a quotation mark of its own.
-- **Long fields.** A long old field makes the card wide, as a long column does in any table. When the whole board has to fit a narrow window, its letters can become too small to be drawn. The red band stays. Open the board and zoom in to read the field.
+- **Another kind of content.** When a table becomes a note, all columns went and all words came. What went stands in a strip at the bottom of the same card, with `−` and in red. The same holds for lines of code, for the words of a note and for the file of a picture. An old name stands before the new one, or above the new lines or words. When a note says just the name of the other card, the same words are seen, so they are no difference.
+- **Spaces at an end.** The name or value of a column that came or went stands between quotation marks when it begins or ends with white space, or begins with a quotation mark of its own. So does the file of a picture.
+- **Pictures.** A new file stands below the name of the picture, with `+` and in green. The old one stands in the strip. The last word of a path is enough, unless both files have the same one in two folders or there is none, as in `garden/`. A box with other cards in it shows no photo, which would lie over them. It says the files that came or went beside its name. When it is too small to be open, it has a round sign instead. Compared is what `icon` says on a card with `shape: image`: a file, also one that the host has not loaded, or a sign such as `star`. On any other card `icon` is not compared. A sign is drawn there and is no difference, and a file is not drawn.
+- **Long fields and files.** A long old field or the long name of a file makes the card wide, as a long column does in any table. When the whole board has to fit a narrow window, its letters can become too small to be drawn. The red band stays. Open the board and zoom in to read it.
 - **Long notes.** The strip shows at most nine lines of an old note and ends with `…`, as every note does. The rest is in the older text.
 - **A note that is only a name.** `plan: Dig the bed { shape: text }` has no lines of its own. Its words count as the name of the card. They stand where an old name stands, and not in the strip.
 - **Code has no name.** A name given to a card with code is not seen, so it is not compared, unless there are other cards in it or were before.
-- **Not shown yet.** A table, code or note that becomes a box with other cards in it counts as a difference, but the strip is missing there. On the way back, the new columns, lines or words are missing ([#176](https://github.com/hmdfrds/glideboard/issues/176)). A picture that went has no sign for its file. Neither has one that came, when the card before it named the same file without showing it. When that card named another file or a sign, that one gets a `−`, although it was never seen ([#165](https://github.com/hmdfrds/glideboard/issues/165)).
+- **Not shown yet.** A table, code or note that becomes a box with other cards in it counts as a difference, but the strip is missing there. On the way back, the new columns, lines or words are missing ([#176](https://github.com/hmdfrds/glideboard/issues/176)).
 
-**For a host.** `board.differs`, `board.both`, `State.both` and `marked()` follow these rules. v0.1.2 does not have them yet: it misses, for example, a table that becomes a note with the same name. A host that draws a `board.Node` itself finds the old content of another kind in `before`, a `board.Body`. Old lines of code that became a note are there too, and no longer in `rows`. A card that becomes code has its old name as the first of the `rows`, and no longer in `was`, because code has no place for a name.
+**For a host.** `board.differs`, `board.both`, `State.both` and `marked()` follow these rules. v0.1.2 does not have them yet: it misses, for example, a table that becomes a note with the same name. A host that draws a `board.Node` itself finds the old content of another kind in `before`, a `board.Body`. Old lines of code that became a note are there too, and no longer in `rows`. A card that becomes code has its old name as the first of the `rows`, and no longer in `was`, because code has no place for a name, unless it has or had other cards in it. A picture keeps its `label`. A file that went is in `before` and one that came is in `rows`, each with its whole path. With the same file, both stay empty, also when the name is new. No difference means only that nothing changed that is compared. A place, a colour or a link can be another one. So can the name of a card with code: `State.light` finds the card by it and `Ask` sends it. So do not skip a search index or your own fields when `differs` is false. From `a: Oak { shape: code }` to `a: Elm { shape: code }` it is false. From `a: Oak` to `a: Elm` it is true.
 
 **Decision ([#90](https://github.com/hmdfrds/glideboard/issues/90)).** One card keeps one name and one place, so its arrows keep their end. Git treats a file that becomes a link in the same way: one deletion and one creation under one name. Two cards would share a name, and arrows and choices find a card by its name. Drawing the old words in the new shape would lose the two fields of a column.
+
+| Before [#165](https://github.com/hmdfrds/glideboard/issues/165) | Now |
+|---|---|
+| ![Under two pictures stand file names in place of the names of the cards. Tool shed is a plain card without a sign.](design/pictures/compare-pictures-before.png) | ![Raised bed and Gate keep their names, with the new file in green below. The old file of Raised bed and that of Tool shed stand in a red strip.](design/pictures/compare-pictures.png) |
+
+*A fictional garden plan beside its older text. Raised bed shows another picture, Tool shed lost its picture, Gate got one, and Pond stayed as it was.*
+
+**Decision ([#165](https://github.com/hmdfrds/glideboard/issues/165)).** The file of a picture is content like columns and lines. Before, the two files of a picture stood in the place of its name, so a reader did not see which card it was, and a picture that went had no sign. One more case for that would have needed another one for a new name together with a new file.
 
 **Decision ([#78](https://github.com/hmdfrds/glideboard/issues/78)).** `State.editable` is the one rule for changes. The tools, the drawing of a card on its way and `State.write` ask it. Hiding the tools alone was not enough, because the message handler is public. Returning early for every message would also stop panning and choosing. A check only in `State.write` comes too late, because a dragged card would already move on the screen. A separate type for comparisons would make a wrong call impossible to write, but it changes the calls that hosts use. That would be a question for [#94](https://github.com/hmdfrds/glideboard/issues/94).
 
