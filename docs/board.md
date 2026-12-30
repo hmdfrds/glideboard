@@ -419,6 +419,12 @@ A comparison compares what a card shows. A new place, colour or link is no diffe
 
 **Decision ([#90](https://github.com/hmdfrds/glideboard/issues/90)).** One card keeps one name and one place, so its arrows keep their end. Git treats a file that becomes a link in the same way: one deletion and one creation under one name. Two cards would share a name, and arrows and choices find a card by its name. Drawing the old words in the new shape would lose the two fields of a column.
 
+| Before [#165](https://github.com/hmdfrds/glideboard/issues/165) | Now |
+|---|---|
+| ![Under two pictures stand file names in place of the names of the cards. Tool shed is a plain card without a sign.](design/pictures/compare-pictures-before.png) | ![Raised bed and Gate keep their names, with the new file in green below. The old file of Raised bed and that of Tool shed stand in a red strip.](design/pictures/compare-pictures.png) |
+
+*A fictional garden plan beside its older text. Raised bed shows another picture, Tool shed lost its picture, Gate got one, and Pond stayed as it was.*
+
 **Decision ([#165](https://github.com/hmdfrds/glideboard/issues/165)).** The file of a picture is content like columns and lines. Before, the two files of a picture stood in the place of its name, so a reader did not see which card it was, and a picture that went had no sign. One more case for that would have needed another one for a new name together with a new file.
 
 **Decision ([#78](https://github.com/hmdfrds/glideboard/issues/78)).** `State.editable` is the one rule for changes. The tools, the drawing of a card on its way and `State.write` ask it. Hiding the tools alone was not enough, because the message handler is public. Returning early for every message would also stop panning and choosing. A check only in `State.write` comes too late, because a dragged card would already move on the screen. A separate type for comparisons would make a wrong call impossible to write, but it changes the calls that hosts use. That would be a question for [#94](https://github.com/hmdfrds/glideboard/issues/94).
