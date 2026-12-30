@@ -38,7 +38,7 @@ test "groups, words and link names are drawn as a list of things and a list of l
         assert std.text.count(page, "role=\"listitem\"") == 6 && std.text.count(page, "role=\"list\"") == 4
         // A link without a name says where it was written, for that is a part of the picture that `inspect` tells too.
         std.test.assert_eq_str("$width", heard(page), std.text.join([
-            "Things", "Dock, dock, group [Dock|dock]", "In Dock, dock", "Red boat, dock.a [Red boat|dock.a]", "Park, park, group [Park|park]", "In Park, park", "Blue boat, park.a [Blue boat|park.a]",
+            "Things", "Dock, dock, a group [Dock|dock]", "In Dock, dock", "Red boat, dock.a [Red boat|dock.a]", "Park, park, a group [Park|park]", "In Park, park", "Blue boat, park.a [Blue boat|park.a]",
             "Links", "from Red boat, dock.a [Red boat|dock.a]", "named dock.one, words 2 an hour [2 an hour|dock.one]", "to Blue boat, park.a [Blue boat|park.a]",
             "from Blue boat, park.a [Blue boat|park.a]", "in dock [in dock]", "to Red boat, dock.a [Red boat|dock.a]"], " / "))
         for part in ["<g role=\"listitem\" data-path=\"dock\">", "<g role=\"listitem\" data-path=\"dock.a\">",
@@ -56,13 +56,39 @@ test "groups, words and link names are drawn as a list of things and a list of l
     assert svg(trial, true, 720) is .Some(page) && page.contains(">3 an hour</text>") && !page.contains("2 an hour")
 }
 
-test "the arrow of a link runs from its start to its end" {
-    // The link begins at y = 217 and each end is 52 high. At 720 the ends are 224 wide, and the arrow has 5 to each. At 320 it goes down 34 from 269.
-    let source = "glide 1\na = \"A\"\na -> a"
-    let beside = outlined(source, 720)
-    assert beside.contains("\"M253 243H460\"") && beside.contains("\"M467 243l-9 -5v10Z\"") && beside.contains("<rect x=\"472\" y=\"217\" width=\"224\" height=\"52\"")
-    let below = outlined(source, 320)
-    assert below.contains("\"M48 274V292\"") && below.contains("\"M48 299l-5 -9h10Z\"") && below.contains("<rect x=\"24\" y=\"303\" width=\"272\" height=\"52\"")
+/// Every row, box and line of the lists with its place, in the order of the page. `|` begins a row at its x, `^` puts its middle there.
+priv fn placed(page: str) -> str {
+    let out: Vec<str> = []
+    for line in page.replace("/><path", "/>\n<path").split("\n") {
+        let q = line.split("\"")
+        if line.starts_with("<rect x=") { out.push("box ${q[1]} ${q[3]} ${q[5]} ${q[7]} round ${q[9]}") }
+        if line.contains("aria-hidden=") {
+            let bold = if line.contains("font-weight=\"600\"") { "bold " } else { "" }
+            let at = if line.contains("text-anchor=\"middle\"") { "^" } else { "|" }
+            out.push("$bold$at${q[1]} ${q[3]} ${line.split(">")[1].split("<")[0]}")
+        }
+        if line.starts_with("<path d=") { out.push(q[1].clone()) }
+    }
+    std.text.join(out, "\n")
+}
+
+test "every row, box and arrow of the lists has its own place" {
+    // Worked out by hand. The first box begins at y = 127. A row of words takes 20, a path 16, the room around them 8, so a thing is 52 high.
+    let source = "glide 1\ng = \"G\" {\na = \"A\"\n}\nx = g.a -> g.a \"L\"\ng.a -> g.a"
+    // Three columns of 224. The label is centred on the middle one, its words over the arrow and its name below it.
+    std.test.assert_eq_str("beside", placed(outlined(source, 720)), std.text.join([
+        "bold |32 150 G", "|32 167 g", "|46 202 A", "|46 219 g.a", "box 38 179 644 52 round 9", "box 24 127 672 112 round 12",
+        "box 24 277 224 52 round 9", "^136 300 A", "^136 317 g.a", "M253 305H460", "M467 305l-9 -5v10Z", "^360 292 L", "^360 325 x",
+        "box 472 277 224 52 round 9", "^584 300 A", "^584 317 g.a",
+        "box 24 341 224 52 round 9", "^136 364 A", "^136 381 g.a", "M253 367H460", "M467 367l-9 -5v10Z",
+        "box 472 341 224 52 round 9", "^584 364 A", "^584 381 g.a"], "\n"))
+    // One column of 272. The arrow goes down at x = 48 with the label beside it, 52 high with one and 34 without, and a line divides the links.
+    std.test.assert_eq_str("below", placed(outlined(source, 320)), std.text.join([
+        "bold |32 150 G", "|32 167 g", "|46 202 A", "|46 219 g.a", "box 38 179 244 52 round 9", "box 24 127 272 112 round 12",
+        "box 24 277 272 52 round 9", "^160 300 A", "^160 317 g.a", "M48 334V370", "M48 377l-5 -9h10Z", "|64 352 L", "|64 369 x",
+        "box 24 381 272 52 round 9", "^160 404 A", "^160 421 g.a", "M24 445h272",
+        "box 24 457 272 52 round 9", "^160 480 A", "^160 497 g.a", "M48 514V532", "M48 539l-5 -9h10Z",
+        "box 24 543 272 52 round 9", "^160 566 A", "^160 583 g.a"], "\n"))
 }
 
 test "twelve groups in each other keep room for words on the narrowest page" {
@@ -87,7 +113,8 @@ test "each part of a graph that changes alone is heard" {
         "a = \"A\" {\nb = \"B\"\n}\na -> a.b", "a = \"A\" {\nb = \"B\"\na -> b\n}", "a = \"A\"\nb = \"B\"", "b = \"B\"\na = \"A\"\na -> b",
         // Words that sound like a name or a place, and a group with a link but no thing in it.
         "a = \"A\"\nb = \"B\"\na -> b \"named x\"", "a = \"A\"\nb = \"B\"\nx = a -> b \"x\"", "a = \"A\"\nb = \"B\"\na -> b \"named x, words x\"",
-        "a = \"A\" {\nb = \"B\"\n}\na -> a.b \"in a\"", "a = \"A\"\nb = \"B\"\nc = \"C\" {\n}\na -> b", "a = \"A\"\nb = \"B\"\nc = \"C\" {\na -> b\n}"]
+        "a = \"A\" {\nb = \"B\"\n}\na -> a.b \"in a\"", "a = \"A\"\nb = \"B\"\nc = \"C\" {\n}\na -> b", "a = \"A\"\nb = \"B\"\nc = \"C\" {\na -> b\n}",
+        "a = \"A\" {\nc -> c\n}\ngroup = \"B, a\"\nc = \"C\"", "group = \"A, a\"\na = \"B\" {\nc -> c\n}\nc = \"C\""]
     let told = [heard(outlined("glide 1\n$s", 720), false) for s in all]
     for i in 0..told.len() {
         assert told[i] != ""
@@ -109,10 +136,10 @@ test "words that look like a list, a path or markup add nothing to the lists" {
 
 test "an empty group says so to the eye and to a screen reader" {
     let page = outlined("glide 1\na = \"A\" {\n}\nb = \"B\"", 720)
-    std.test.assert_eq_str("empty", heard(page), "Things / A, a, empty group [A|a · empty group] / B, b [B|b]")
+    std.test.assert_eq_str("empty", heard(page), "Things / A, a, an empty group [A|a · empty group] / B, b [B|b]")
     // A group that holds a link is not empty.
     let linked = outlined("glide 1\na = \"A\" {\nb -> b\n}\nb = \"B\"", 720)
-    std.test.assert_eq_str("with a link", heard(linked), "Things / A, a, group [A|a · group] / B, b [B|b] / Links / from B, b [B|b] / in a [in a] / to B, b [B|b]")
+    std.test.assert_eq_str("with a link", heard(linked), "Things / A, a, a group [A|a · group] / B, b [B|b] / Links / from B, b [B|b] / in a [in a] / to B, b [B|b]")
 }
 
 test "a plain graph stays an image without a list" {
@@ -170,9 +197,13 @@ test "a path breaks behind a dot first and inside of a name only when it has to"
     let page = outlined("glide 1\n$name = \"G\" {\nv$name = \"A\"\nu$name = v$name -> v$name\n}", 320)
     assert std.text.count(page, ">${name}.</text>") == 4 && std.text.count(page, ">$name</text>") == 1
     assert std.text.count(page, ">v$name</text>") == 3 && std.text.count(page, ">u$name</text>") == 1
+    // The rows of a broken path stand below each other.
+    assert placed(page).contains("|46 219 ${name}.\n|46 235 v$name")
     // Without the rule for paths a dot is a letter like any other.
     assert svg_split("a.bcdefgh", 30, 12) == .Some(["a.b", "cde", "fgh"]) && svg_split("a.bcdefgh", 30, 12, true) == .Some(["a.", "bcd", "efg", "h"])
     // The two ends of a link have 208 at a width of 720: "a" to "t" need 206.
     assert std.text.count(outlined("glide 1\nx = \"abcdefghijklmnopqrstu\"\nx -> x", 720), ">abcdefghijklmnopqrst</text>") == 2
+    // A label below has 216, for the arrow takes 40 of the 256 in the box.
+    assert outlined("glide 1\na = \"A\"\na -> a \"abcdefghijklmnopqrstu\"", 320).contains(">abcdefghijklmnopqrst</text>")
     assert svg_split("a", 1, 12) is .None && svg_split("", 80, 12) == .Some([])
 }

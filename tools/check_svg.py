@@ -4,10 +4,10 @@ import json
 import math
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 
+from graph_lists import graph_lists
 from static_svg import NS, check_mutations, static_svg
 
 ROLES = {
@@ -49,95 +49,6 @@ def centred(svg, width, source):
     for group in frames:
         left = float(group.get("transform").removeprefix("translate(").split()[0])
         assert math.isclose(left + float(group[1].get("width")) / 2, width / 2, rel_tol=1e-12)
-
-
-def outline(svg, things, links):
-    """The lists of a graph with groups, words or names: who is in whom, that no text or box leaves its own row, that each arrow meets the end of
-    its link, and that a screen reader hears what is seen. Returns the words that are seen of each thing, and of each start, label and end."""
-    assert svg.get("role") == "graphics-document document"
-    lists = [g for g in svg.findall(NS + "g") if g.get("role") == "list"]
-    assert [g.get("aria-label") for g in lists] == ["Things", "Links"][: 1 + bool(links)]
-
-    def rows(item):
-        """Top and bottom of its own box or boxes, and every text in it."""
-        boxes = [(float(r.get("x")), float(r.get("y")), float(r.get("width")), float(r.get("height"))) for r in item.findall(NS + "rect")]
-        assert boxes
-        left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
-        right, bottom = max(b[0] + b[2] for b in boxes), max(b[1] + b[3] for b in boxes)
-        for text in item.iter(NS + "text"):
-            size, y = float(text.get("font-size")), float(text.get("y"))
-            assert top <= y - size and y + size / 4 <= bottom, (text.text, y, top, bottom)
-            assert left < float(text.get("x")) < right
-        return left, top, right, bottom
-
-    def apart(items):
-        spots = [rows(i) for i in items]
-        for above, below in zip(spots, spots[1:]):
-            assert above[3] < below[1]
-        return spots
-
-    def said(item, starts):
-        """The name of each image in the item tells every row in it: words in 15, and below them a path in 12. Returns the words and paths."""
-        parts = [g for g in item.findall(NS + "g") if g.get("role") == "img"]
-        assert len(parts) == len(starts)
-        seen = []
-        for part, start in zip(parts, starts):
-            texts = part.findall(NS + "text")
-            assert [float(t.get("y")) for t in texts] == sorted({float(t.get("y")) for t in texts})
-            sizes = [t.get("font-size") for t in texts]
-            assert sizes == sorted(sizes, reverse=True) and set(sizes) <= {"15", "12"}, "a path above words"
-            words, path = ("".join(t.text for t in texts if t.get("font-size") == size) for size in ("15", "12"))
-            path, _, kind = path.partition(" \N{MIDDLE DOT} ")
-            if start == "label":
-                expected = ", ".join(filter(None, (path if path.startswith("in ") else path and "named " + path, words and "words " + words)))
-            else:
-                expected = start + ", ".join(filter(None, (words, path, kind)))
-            # A group with things in it shows them, and only says that it is one.
-            if start == "" and any(g.get("role") == "list" for g in item):
-                assert not kind
-                expected += ", group"
-            assert part.get("aria-label") == expected, (part.get("aria-label"), expected)
-            seen.append((words, path))
-        return seen
-
-    words = []
-
-    def nested(holder):
-        items = holder.findall(NS + "g")
-        found = []
-        for item, spot in zip(items, apart(items)):
-            assert item.get("role") == "listitem"
-            inner = [g for g in item.findall(NS + "g") if g.get("role") == "list"]
-            ((own, path),) = said(item, [""])
-            assert path == item.get("data-path")
-            words.append(own)
-            assert [g.get("aria-label") for g in inner] == [f"In {own}, {path}" if own else f"In {path}"] * len(inner)
-            found.append((path, nested(inner[0]) if inner else []))
-            for child in inner[0].findall(NS + "g") if inner else []:
-                left, top, right, bottom = rows(child)
-                assert spot[0] < left and spot[1] < top and right < spot[2] and bottom < spot[3]
-        return found
-
-    assert nested(lists[0]) == things
-    if links:
-        items = lists[1].findall(NS + "g")
-        apart(items)
-        assert [(i.get("data-from"), i.get("data-to"), i.get("data-path")) for i in items] == [link[:3] for link in links]
-        for item, (start, end, name, place) in zip(items, links):
-            label = name or place
-            told = said(item, ["from ", "label", "to "] if label else ["from ", "to "])
-            assert [path for _, path in told] == ([start, label, end] if label else [start, end])
-            words.append(tuple(own for own, _ in told))
-            # The tip of the arrow stands just before the second box, and its line begins just behind the first.
-            first, second = ({k: float(r.get(k)) for k in ("x", "y", "width", "height")} for r in item.findall(NS + "rect"))
-            line, head = (p.get("d") for p in item.findall(NS + "path"))
-            x, y = map(float, re.match(r"M(\d+) (\d+)", line).groups())
-            u, v = map(float, re.match(r"M(\d+) (\d+)l-[95] ", head).groups())
-            if second["x"] > first["x"]:
-                assert y == v and 0 < x - first["x"] - first["width"] < 8 and 0 < second["x"] - u < 8 and second["y"] < v < second["y"] + second["height"]
-            else:
-                assert x == u and 0 < y - first["y"] - first["height"] < 8 and 0 < second["y"] - v < 8
-    return words
 
 
 def verify(program, examples):
@@ -229,24 +140,26 @@ def verify(program, examples):
         + b'"\n}\npark = "Park" {\n a = "Blue boat"\n}\nempty = "Shed" {\n}\npark.a -> park.a'
     )
     deep = b"glide 1\n" + b'g = "Group" {\n' * 12 + b'a = "A"\n' + b"}\n" * 12
-    inside = [("g" + ".g" * 11 + ".a", [])]
+    nest = [("g" + ".g" * 11 + ".a", "A", [])]
     for count in range(12, 0, -1):
-        inside = [("g" + ".g" * (count - 1), inside)]
-    words = [
-        "Dock", "Red boat", long.decode(), "Park", "Blue boat", "Shed",
-        ("Red boat", "2 an hour", "Blue boat"), (long.decode(), long.decode(), "Red boat"), ("Blue boat", "Blue boat"),
+        nest = [("g" + ".g" * (count - 1), "Group", nest)]
+    red, sensor, blue = ("Red boat", "dock.a"), (long.decode(), "dock.b"), ("Blue boat", "park.a")
+    things = [
+        ("dock", "Dock", [("dock.a", "Red boat", []), ("dock.b", long.decode(), [])]),
+        ("park", "Park", [("park.a", "Blue boat", [])]),
+        ("empty", "Shed", []),
     ]
+    links = [(red, ("2 an hour", "dock.one"), blue), (sensor, (long.decode(), "in dock"), red), (blue, ("", ""), blue)]
     for width in (320, 719, 720, 1600):
         for theme in ("light", "dark"):
             size = ("--width", str(width), "--theme", theme)
-            shown = outline(
-                page(invoke(port, *size), width, theme),
-                [("dock", [("dock.a", []), ("dock.b", [])]), ("park", [("park.a", [])]), ("empty", [])],
-                [("dock.a", "park.a", "dock.one", None), ("dock.b", "dock.a", None, "in dock"), ("park.a", "park.a", None, None)],
-            )
-            assert shown == words
-            assert outline(page(invoke(deep, *size), width, theme), inside, []) == ["Group"] * 12 + ["A"]
+            graph_lists(page(invoke(port, *size), width, theme), things, links)
+            graph_lists(page(invoke(deep, *size), width, theme), nest, [])
     check_mutations(invoke(port))
+    # The guide shows its own example.
+    docs = examples.parent / "docs"
+    shown = (docs / "graph-groups.md").read_text("utf-8").split("```text\n")[1].split("```")[0].encode()
+    assert invoke(shown, "--width", "720") == (docs / "design/pictures/graph-lists.svg").read_bytes(), "the picture of the guide"
     many = b'glide 1\na = "A"\n' + b"a -> a\n" * 600
     assert invoke(many, status=1)["code"] == "render_limit"
     # One drawing by its number leaves out captions and graphs, whatever they say.

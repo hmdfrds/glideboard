@@ -114,7 +114,9 @@ priv fn outline_thing(mut page: SvgPage, graph: Graph, all: Outline, node: u64, 
     // A group without things looks like a thing, so it says what it is. It can still hold links between things outside of it.
     let kind = if !group { "" } else if within > 0 || graph.edges.any(|e| e.group == .Some(node)) { "group" } else { "empty group" }
     page.body.push("<g role=\"listitem\" data-path=\"${text.path}\">\n")
-    outline_said(mut page, if kind == "" { text.spoken() } else { "${text.spoken()}, $kind" })
+    // "a group" has a space and so is no path. Without it a thing called `group` could sound like this.
+    let more = if kind == "" { "" } else if kind == "group" { ", a group" } else { ", an empty group" }
+    outline_said(mut page, "${text.spoken()}$more")
     let top = page.y
     page.y += OUTLINE_PAD
     let shown = if group && within == 0 { OutlineText { words: text.words.clone(), path: "${text.path} · $kind" } } else { text.clone() }

@@ -190,10 +190,10 @@ pub fn undrawn(pic: Picture) -> Option<Diagnostic> {
     .None
 }
 
-/// One block plus its nodes and arrows must fit the reader's item budget.
+/// Names and arrows alone: `svg` asks `beyond_drawing` first. One block plus its nodes and arrows must fit the reader's item budget.
 /// Reject malformed external Graph values before indexing their endpoints.
 priv fn graph_svg(graph: Graph, dark: bool, width: u64) -> Option<(str, u64)> {
-    if width < 240 || width > 1600 || beyond_drawing(graph) is .Some(_) { return .None }
+    if width < 240 || width > 1600 { return .None }
     let n = graph.nodes.len()
     let m = graph.edges.len()
     if n == 0 || m == 0 || n >= MAX_ITEMS || m >= MAX_ITEMS || n + m >= MAX_ITEMS { return .None }

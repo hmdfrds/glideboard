@@ -33,10 +33,14 @@ Inside `dock`, `a` is the red boat. From there `park.a` is the blue one. The wor
 
 `glide render` draws such a graph as two lists: every thing within its groups, then one row for each link. A plain chain keeps its picture.
 
+![Two groups with one boat in each, and below them the row of the link from the red to the blue boat.](design/pictures/graph-lists.svg)
+
+*The example above, from `glide render` with `--width 720 --theme light`.*
+
 - Each box has the words and, below them in small letters, the path. So two boats called `a` stay apart, and words such as `dock.a` cannot pass for a path.
 - From a page width of 720 the ends of a link stand beside each other, with the words above the arrow and its name below. On a narrower page they stand one above the other.
 - A link without a name that was written in a group says so, as in `in dock`. A group with nothing in it says `empty group`.
-- A page is at most 16,384 units tall. That holds about 250 links with short words, and about 100 on a page narrower than 720. A longer graph gives `render_limit`. Read it with `glide inspect`.
+- A page is at most 16,384 units tall. That holds about 250 things and links together when their words are short. On a page narrower than 720 a link takes more room, so about 100 links fit. A longer graph gives `render_limit`. Read it with `glide inspect`.
 
 Opened by itself, the page is a document with two lists for a screen reader. Each item has its parts as images with a name: a thing, or the start, the label and the end of a link, such as “from Red boat, dock.a”, “named dock.one, words 2 an hour” and “to Blue boat, park.a”. The structure follows the [W3C guidance on names](https://www.w3.org/WAI/ARIA/apg/practices/names-and-descriptions/) and was not tried with a screen reader yet. Shown through an `<img>`, the page needs a text of its own there, as every picture does.
 
