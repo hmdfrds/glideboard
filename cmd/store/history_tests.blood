@@ -160,3 +160,59 @@ test "multiple values keep their own owners and every byte outside the changed n
     s.source.push("\n")
     assert !consistent(s, steps)
 }
+
+test "a receipt for the last control must agree with the editing permission" {
+    let s = State { document: CHANGE_DOC, revision: LIMIT + 1, source: "glide 1\nx=1" }
+    let pause = example_entry("pause", LIMIT, "stop")
+    let resume = example_entry("resume", LIMIT, "go")
+    let fence = example_entry("fence", LIMIT, "keep")
+    assert recorded(std.json.encode(resume), s, "go") is .Some(_)
+    assert recorded(std.json.encode(fence), s, "keep") is .Some(_)
+    assert recorded(std.json.encode(pause), s, "stop") is .None
+    s.editing = false
+    assert recorded(std.json.encode(pause), s, "stop") is .Some(_)
+    assert recorded(std.json.encode(fence), s, "keep") is .Some(_)
+    assert recorded(std.json.encode(resume), s, "go") is .None
+    s.revision += 1
+    assert recorded(std.json.encode(resume), s, "go") is .Some(_)
+}
+
+test "source cannot change after the last possible replacement or set" {
+    let s = State { document: CHANGE_DOC, revision: LIMIT + 2, source: "glide 1\nx=1" }
+    let imported = prior_text(LIMIT - 1, "load", s.source)
+    let set = numeric(LIMIT - 1, "rise", 0, 1000)
+    assert recorded(std.json.encode(imported), s, "load") is .Some(_)
+    assert recorded(std.json.encode(set), s, "rise") is .Some(_)
+    // A later source change could have superseded either of these requests.
+    assert recorded(std.json.encode(prior_text(LIMIT - 2, "old", "glide 1\nx=2")), s, "old") is .Some(_)
+    assert recorded(std.json.encode(numeric(LIMIT - 2, "old", 0, 2000)), s, "old") is .Some(_)
+    s.source = "glide 1\nx=2"
+    assert recorded(std.json.encode(imported), s, "load") is .None
+    assert recorded(std.json.encode(set), s, "rise") is .None
+    s.source = "glide 1\nx=+1.0"
+    assert recorded(std.json.encode(set), s, "rise") is .None
+    s.source = "glide 1\ny=1"
+    assert recorded(std.json.encode(set), s, "rise") is .None
+    s.source = "glide 1\nx=1\nx=1"
+    assert recorded(std.json.encode(set), s, "rise") is .None
+}
+
+test "even an immediately undone set must have fit at its own revision" {
+    let head = "glide 1\nx=1\n#"
+    let text = head.concat(" ".repeat(SOURCE_BYTES - head.len))
+    let initial = prior_text(1, "load", text)
+    let fit = numeric(2, "fit", 1000, 2000)
+    let grow = numeric(2, "grow", 1000, 22000)
+    let back = example_entry("undo", 3, "back")
+    let s = State { document: CHANGE_DOC, revision: 4, source: text.clone() }
+    assert consistent(s, [initial.clone(), fit.clone(), back.clone()])
+    assert !consistent(s, [initial.clone(), grow.clone(), back.clone()])
+    s.source = text[0..text.len - 1].clone()
+    assert consistent(s, [prior_text(1, "load", s.source), grow, back])
+    // Without a replacement, undo still leaves the exact initial spelling.
+    s.revision = 3
+    let undo = example_entry("undo", 2, "restore")
+    assert consistent(s, [numeric(1, "grow", 1000, 22000), undo.clone()])
+    s.source = text.clone()
+    assert !consistent(s, [numeric(1, "grow", 1000, 22000), undo])
+}
