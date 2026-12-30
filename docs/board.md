@@ -175,6 +175,10 @@ The fifth line is reported. The card on the first line stays, the box says X and
 
 **Decision ([#213](https://github.com/hmdfrds/glideboard/issues/213)).** Removing that outside card could move the box to an earlier position and put X on its child. Updating the positions of the open boxes would put X in the right place but still lose the outside card. Checking only the innermost box would miss [a matching parent in a different outer box](https://github.com/hmdfrds/glideboard/issues/213#issuecomment-8214705472). Instead the reader follows the card’s parents once, looking for each open box from inside out. It can pass over a level named by a dotted path. A parent always comes before its children, so a removal that passes this check keeps every open box in place.
 
+A later name can hide the effect of a removal. Suppose a line like `bed.bud.left: 7` first makes a card and a box below it removes that card. The last line can make it again. The last picture alone cannot tell whether the removal still worked. A warning can also move from one removal to the next on the same line.
+
+The reader records what each unquoted `null` inside a card did, in reading order. It can serve another purpose such as a table entry, have no card to remove, find one outside an open box or remove it. Tidy, a change of a value and the offer for an escaped label compare these results when they read the proposed text again. Tidy can keep the bare name of a card that a group tried to remove, even if the card is gone in the end. If no spelling preserves the results, the change is refused. This check concerns removals of cards inside boxes. Arrow deletion ([#91](https://github.com/hmdfrds/glideboard/issues/91)) and ambiguous names in other operations remain separate.
+
 ## Words between bars
 
 The words of a card can hold every sign when they stand between bars, with `glideboard` as the language:

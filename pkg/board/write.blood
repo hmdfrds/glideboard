@@ -43,7 +43,7 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str>
             let told: Vec<(u64, str)> = []
             let now = parts(next, mut told)
             let seen = Notes {}
-            if !gains_mark(text, next) && only_one(all, now, at.nth, id, key) && same(read_parts(mut now, told, [], mut seen), want) { return .Some(next) }
+            if !gains_mark(text, next) && only_one(all, now, at.nth, id, key) && same(read_parts(mut now, told, [], mut seen), want) && seen.removals == notes.removals { return .Some(next) }
         }
     }
     .None
@@ -269,7 +269,7 @@ priv fn tidy(text: str) -> Option<str> {
     let lines = [l.clone() for l in text.split("\n")]
     let notes = Notes {}
     let was = read_without(text, [], mut notes)
-    let made: Vec<u64> = []
+    let made = notes.targets.clone()
     for s in was.scenes { for n in s.nodes { made.push(n.line) } }
     let gone: Vec<u64> = []
     for k in notes.hands {
@@ -296,7 +296,8 @@ priv fn tidy(text: str) -> Option<str> {
             if ix + 1 == lines.len() && last > 0 && left[last - 1].ends_with("\r") { left[last - 1] = left[last - 1][0..left[last - 1].len - 1].clone() }
         }
         let next = std.text.join(left, "\n")
-        if !gains_mark(text, next) && same(read_inside(next), want) { return .Some(next) }
+        let seen = Notes {}
+        if !gains_mark(text, next) && same(read_without(next, [], mut seen), want) && seen.removals == notes.removals { return .Some(next) }
     }
     .None
 }
