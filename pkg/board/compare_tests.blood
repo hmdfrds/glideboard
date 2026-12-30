@@ -220,8 +220,10 @@ test "a line that could not be read in both texts is told once, wherever it stan
     // The reason is the same and the words are not, so these are two lines.
     std.test.assert_eq_str("words", unreads("bud: Bud\n-> pot", "bud: Bud\n-> tin"), "+2 -> tin: $SIDES; -2 -> pot: $SIDES")
     assert differs("bud: Bud\n-> pot", "bud: Bud\n-> tin")
-    // The words are the same and the reason is not.
-    std.test.assert_eq_str("reason", unreads("bud\nsteps: {", "scenarios: { late: {\nsteps: {\n}\n} }"), "+2 steps: {: a scene cannot hold \"steps\"; -2 steps: {: this \"{\" has no \"}\"")
+    // The words and the scene are the same and the reason is not. The older text has two reports with these words, and the one that went is named.
+    let open = "this \"{\" has no \"}\""
+    std.test.assert_eq_str("reason", unreads("scenarios: { late: {\nsteps: {", "scenarios: { late: {\nsteps: {\n}\n} }"),
+        "2 steps: {: a scene cannot hold \"steps\"; -1 scenarios: {: $open; -1 late: {: $open; -2 steps: {: $open")
     // As often as both have it. Of the older ones the last is the one too many.
     std.test.assert_eq_str("fewer", unreads("-> pot\n-> pot\nbud", "bud\n-> pot"), "2 -> pot: $SIDES; -2 -> pot: $SIDES")
     std.test.assert_eq_str("more", unreads("bud\n-> pot", "-> pot\n-> pot\nbud"), "1 -> pot: $SIDES; +2 -> pot: $SIDES")
@@ -240,6 +242,8 @@ test "the same words in another card or scene are another line that could not be
         ("out", "shed: { oak: { width: wide } }", "oak: { width: wide }", "+1 width: wide: $wide; -1 width: wide: $wide"),
         // Behind a block, whose bracket stands in its last line.
         ("block", "a: |md\n x\n| { width: wide }\nb: Bud", "a: |md\n x\n|\nb: Bud { width: wide }", "+4 width: wide: $wide; -3 width: wide: $wide"),
+        // What stands before the bracket in that last line is outside of the card, with the bracket and without it.
+        ("before", "a: |md\n x\n| loose {\n}", "a: |md\n x\n| loose", "3 loose: text behind the end of a block needs a \";\" before it"),
         // The same card, on another line, with another place and in the other way to write its path.
         ("same", "oak: Oak { width: wide }", "\n\"oak\": Oak { left: 5; width: wide }", "2 width: wide: $wide"),
         ("path", "shed: { oak: { width: wide } }", "shed.oak: { width: wide }", "1 width: wide: $wide"),
