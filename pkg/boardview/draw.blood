@@ -213,30 +213,32 @@ priv fn caption(n: board.Node) -> f32 { (if said(n.label, n.was).len() > 0 { 32.
 
 priv const FILE: f32 = 25.0      // the line of a new file, with 4 free below it
 
-/// The file of a picture that came or went with its sign, "" for none. Its last word is enough, unless both files have the same one in two folders.
+/// The file of a picture that came or went with its sign, "" for none. Its last word is enough, unless both files have the same one in two folders or
+/// there is none, as behind the `/` at the end of a web address.
 priv fn file_words(n: board.Node, m: board.Mark) -> str {
     let gone = match n.before { .Picture(file) => file.clone(), _ => "" }
     let came = if n.shape is .Image && n.rows.len() > 0 { n.rows[0].0.clone() } else { "" }
     let file = if m == board.Mark.Gone { gone.clone() } else { came.clone() }
     if file == "" { return "" }
-    signed(if last_word(gone) == last_word(came) { file } else { last_word(file) }, m)
+    let short = last_word(file)
+    signed(spaced(if last_word(gone) == last_word(came) || short.trim() == "" { file } else { short }, m), m)
 }
 
 priv fn last_word(path: str) -> str { let parts = [w.clone() for w in path.split("/")]; parts[parts.len() - 1].clone() }
 
 priv fn file_wide<M>(mut v: ui.View<M>, n: board.Node, m: board.Mark, held: Held) -> f32 { v.measure_text(file_words(n, m), ui.Font.sized(held.style.code, ui.FACE_REGULAR)) }
 
-/// The title of a box with others in it. It has no room below its name, so the files of a picture stand beside it.
+/// The title of an open box with others in it. It shows no picture, so the files of one stand beside its name.
 priv fn titled(n: board.Node) -> Vec<(str, board.Mark)> {
     let all = said(n.label, n.was)
     for m in [board.Mark.Gone, board.Mark.New] { let words = file_words(n, m); if words != "" { all.push((words, m)) } }
     all
 }
 
-/// The part of a card for what it says now. With a strip it is as high as that needs, and not what is left of `a`: while a card glides from a scene
-/// without the strip, `a` is still lower than the strip itself. So all in the card stands at its place from the first picture on, as the columns of a table do.
+/// The part of a card for what it says now. With a strip or the line of a new file it is as high as that needs, and not what is left of `a`: while a card
+/// glides from a scene without them, `a` is still lower. So all in the card stands at its place from the first picture on, as the columns of a table do.
 priv fn above<M>(mut v: ui.View<M>, n: board.Node, a: board.Area, z: f32, held: Held) -> board.Area {
-    if n.before is .Nothing { return a }
+    if n.before is .Nothing && file_words(n, .New) == "" { return a }
     board.Area { h: now_size(mut v, n, false, held).1 * z, ..a }
 }
 
@@ -456,7 +458,9 @@ priv fn signs(mut v: ui.View<Msg>, scene: board.Scene, shot: Shot, t: Tones) {
         let n = scene.nodes[ix]
         // What lies in a new box is new.
         if n.up is .Some(up) && n.mark != board.Mark.Same && scene.nodes[up].mark == n.mark { continue }
-        let hidden = [k for k in 0..scene.nodes.len() if shot.stands[k] == ix && k != ix && scene.nodes[k].marked()].len() > 0
+        // In a closed box one sees neither what lies in it nor the files of its picture.
+        let filed = file_words(n, .Gone) != "" || file_words(n, .New) != ""
+        let hidden = filed && shot.holds[ix] && closed_box(scene, shot, ix) || [k for k in 0..scene.nodes.len() if shot.stands[k] == ix && k != ix && scene.nodes[k].marked()].len() > 0
         if n.mark == board.Mark.Same && !hidden { continue }
         let a = shot.now.areas[ix]
         let at = board.Area { x: a.right() - size * 0.6, y: a.y - size * 0.4, w: size, h: size }
@@ -478,7 +482,7 @@ priv fn boxes(mut v: ui.View<Msg>, at: str, scene: board.Scene, shot: Shot, styl
         paint(mut v, a, washed(t.page, tone(scene, ix), if closed { 0.22 } else if n.color == "" { 0.05 } else { 0.09 }, if closed { t.active } else { t.raised }, on), border, 12.0 * std.num.min(z, 1.0), if at == n.id { 2.0 } else { 1.0 })
         let ink = ui.Color.from_rgb(if hue(n.color) is .Some(c) { mix(c, t.ink, 0.45) } else { t.soft }, on)
         if closed {
-            let name = titled(n)
+            let name = said(n.label, n.was)
             let size = closed_size(mut v, name, a.w - NEAR * 2.0, a.h)
             pieces(mut v, name, a.x + NEAR, a.y + a.h / 2.0 - size * 0.75, a.w - NEAR * 2.0, ui.Font { align: .Center, ..ui.Font.sized(size, ui.FACE_SEMIBOLD) }, ink, t)
         } else { pieces(mut v, titled(n), a.x + (board.PAD + (if sign(n.icon) != "" { 26.0 } else { 0.0 })) * z, a.y + 10.0 * z, a.w, ui.Font.sized(style.code * z, ui.FACE_SEMIBOLD), ink, t) }
@@ -572,10 +576,13 @@ priv fn cards(mut v: ui.View<Msg>, at: str, scene: board.Scene, shot: Shot, held
         let a = if shot.holds[ix] { shot.now.areas[ix] } else { above(mut v, n, shot.now.areas[ix], z, held) }
         let drawn = sign(n.icon)
         if drawn == "" {
-            let high = a.h - (if shot.holds[ix] { if n.label != "" { 32.0 } else { 0.0 } } else { caption(n) }) * z
+            // A photo would lie over the cards in a box and over its title with the signs. D2 refuses cards in a picture (d2compiler/compile.go:2247 of
+            // 0.12.0), but beside an older text a picture can hold those that are gone.
+            if shot.holds[ix] { continue }
+            let high = a.h - caption(n) * z
             // What came or went can make the card wider than its picture, which then stays as it is, in the middle. Else the picture fills the card,
-            // also while the card glides to another width. A box with others in it says that in its title.
-            let wide = if shot.holds[ix] || !changed(n) { a.w } else { std.num.min(picture_wide(n) * z, a.w) }
+            // also while the card glides to another width.
+            let wide = if !changed(n) { a.w } else { std.num.min(picture_wide(n) * z, a.w) }
             if n.shape is .Image && held.photos.lookup(n.icon) is .Some(p) { set_at(mut v, ix, a.x + (a.w - wide) / 2.0 + 1.0, a.y + 1.0, wide - 2.0, high - 2.0) { mut v => rounded(mut v, p.image, wide - 2.0, high - 2.0, 7.0 * std.num.min(z, 1.0), shot.strong[ix]) } }
         } else {
             let size = 16.0 * z

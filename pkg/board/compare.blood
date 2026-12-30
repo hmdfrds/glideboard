@@ -3,9 +3,9 @@
 ///
 /// A box is the same one as long as its name in the text is the same, an arrow as long as it joins the same two boxes in the same way. What they say
 /// is compared: the words, the lines of code, the columns, the file of a picture. When a table becomes a note, all of the old goes and all of the
-/// new comes, as git shows a file that became a link. What a box does not show is not compared: a box with others in it shows only its name (#90).
-/// What the `icon` of a picture names is compared, a file or a sign, and on any other box it is not (#165). Where a box stands, its colour, its shape and what it
-/// leads to are no difference. Red and green mean only gone and new here, so no box and no arrow keeps a colour of its own. Tests: compare_tests.blood and content_tests.blood.
+/// new comes, as git shows a file that became a link. What a box does not show is not compared: a box with others in it
+/// shows only its name and the file of its picture (#90, #165). What the `icon` of a picture names is compared, a file or a sign, and on any other box
+/// it is not (#165). Where a box stands, its colour, its shape and what it leads to are no difference. Red and green mean only gone and new here, so no box and no arrow keeps a colour of its own. Tests: compare_tests.blood and content_tests.blood.
 namespace board
 
 @derive(Copy, Eq)
@@ -78,7 +78,8 @@ priv fn joined(old: Scene, new: Scene) -> Scene {
     s
 }
 
-/// Which boxes have others in them. The view draws only the name of such a box, whatever its shape is.
+/// Which boxes have others in them. The view draws only the name of such a box, whatever its shape is, and beside it the files of a picture that came
+/// or went.
 priv fn holding(s: Scene) -> Vec<bool> {
     let all = [false for _n in s.nodes]
     for n in s.nodes { if n.up is .Some(up) { all[up] = true } }
