@@ -269,7 +269,7 @@ test "a place without an end is no number, and the other cards can still change"
     for word in ["nan", "-NaN", "inf", "-Infinity", "1e39"] {
         let text = "a.left: ${word}\nb"
         let b = read(text)
-        assert b.bad.len() == 1 && b.bad[0].1 == "\"left\" needs a number" && b.scenes[0].nodes[0].left is .None
+        assert b.bad.len() == 1 && b.bad[0].why == "\"left\" needs a number" && b.scenes[0].nodes[0].left is .None
         std.test.assert_eq_str(word, put(text, "b", "left", "7"), "${text}\nb.left: 7")
         std.test.assert_eq_str(word, put(text, "a", "left", "7"), "a.left: 7\nb")
         assert applied("a", [.Set { scene: "", id: "a", key: "left", value: word.clone() }]) is .None
@@ -486,7 +486,7 @@ test "a line with something behind a remark stays as it is, and the next change 
     for start in ["x < 'p; '#'; ", "a: [@x; 2]; ", "a: @x; ", "a: \\; ", "a: \"$${x}\"; ", "a: \"x\" y; "] {
         let text = "${start}b.label: |glideboard Bud |"
         let b = read(text)
-        assert b.scenes[0].nodes.any(|n| n.id == "b" && n.label == "") && b.bad.any(|x| x.0 == 0 && x.1 == "words between bars count in a line of their own that nothing above goes on in, as in: |glideboard Seed bed |")
+        assert b.scenes[0].nodes.any(|n| n.id == "b" && n.label == "") && b.bad.any(|x| x.line == 0 && x.why == "words between bars count in a line of their own that nothing above goes on in, as in: |glideboard Seed bed |")
         std.test.assert_eq_str(text, put(put(text, "b", "label", "Leaf"), "b", "label", "Pear"), "${text}\nb.label: Pear")
     }
     // A name with a `#` and a mark has no form that D2 reads as this card. So the board is not changed, instead of getting a line that is a remark.
@@ -540,7 +540,7 @@ test "words that D2 has in something from above stay as they are, and an edit go
         for above in ["a: [@x", "a: [draft", "\"\"\"", "a: Shelf\\", "a: @x; b: [", "x.|p; y", "a: \\\"\"\""] {
             let text = "${above}${end}${line}"
             let b = read(text)
-            assert b.bad.any(|x| x.0 == 1 && x.1.starts_with("words between bars count")) && b.scenes[0].nodes.any(|n| n.id == "b" && n.label == "")
+            assert b.bad.any(|x| x.line == 1 && x.why.starts_with("words between bars count")) && b.scenes[0].nodes.any(|n| n.id == "b" && n.label == "")
             std.test.assert_eq_str(text, put(put(text, "b", "label", "Leaf"), "b", "label", "Pear"), "${text}${end}b.label: Pear")
         }
         // Words that only bars can hold need a place below that is known. An array of strings leaves it known, and an import in it does not.

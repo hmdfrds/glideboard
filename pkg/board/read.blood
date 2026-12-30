@@ -48,7 +48,15 @@ pub struct Edge { from: u64, to: u64, label: str = "", color: str = "", flows: b
 @derive(Eq)
 pub struct Scene { name: str, label: str, way: str = "", nodes: Vec<Node> = [], edges: Vec<Edge> = [], mark: Mark = .Same }
 
-pub struct Board { scenes: Vec<Scene> = [], bad: Vec<(u64, str)> = [] }
+/// What could not be read: in which line, counted from 0, why, and its words as they are written there, without the white space around them. The words are
+/// those of its own statement, so what else stands in the line does not count in a comparison, and a line with many of them is not kept many times.
+/// Where nobody can tell what belongs to it, they are the whole line.
+/// `mark`: only beside an older text (compare.blood). A line that is gone has the number that it has in the older text.
+/// `within`: a number for the scene and the cards that it stands in, see `turns`. Only to compare, and 0 outside of all of them.
+@derive(Eq)
+pub struct Unread { line: u64, why: str, words: str, mark: Mark = .Same, within: u64 = 0 }
+
+pub struct Board { scenes: Vec<Scene> = [], bad: Vec<Unread> = [] }
 
 /// One statement: `head: value`, and whether a `{` opens behind it. `head` stands as it is written, with its quotation marks, so a word such as
 /// `left` has its meaning only without them, as in D2 (v0.12.0, d2ast/keywords.go, Keyword; #146). `from`, `at`: where in its line it begins and ends. `block`: the lines between two `|`.
@@ -56,8 +64,21 @@ pub struct Board { scenes: Vec<Scene> = [], bad: Vec<(u64, str)> = [] }
 /// words, also when they are none or `null`, as in D2 (v0.12.0, d2parser/parse.go, parseValue).
 /// `nth`: its number in the text. `bare`: it is read as if it only named its card (`read_without`).
 /// `words`: what a block says when it is written as `label_words` wants it, and `to`: where such a block in one line ends (#163). `doubt`: see `in_doubt`.
-/// `hidden`: for D2 it is a remark or a part of one, see `hide`. `barred`: a `|` begins its value, also when no language, line or end follows it. `pipe`: where that one stands.
-struct Part { head: str, value: str, opens: bool, closes: bool, line: u64, last: u64, from: u64, at: u64, block: Vec<str>, tongue: str, quoted: bool = false, nth: u64 = 0, bare: bool = false, words: Option<str> = .None, to: u64 = 0, doubt: bool = false, hidden: bool = false, barred: bool = false, pipe: u64 = 0 }
+/// `hidden`: for D2 it is a remark or a part of one, see `hide`. `barred`: a `|` begins its value, also when no language, line or end follows it. `pipe`: where that one stands. `bracket`: behind the `{` that opens after a block, in the line `last`.
+struct Part { head: str, value: str, opens: bool, closes: bool, line: u64, last: u64, from: u64, at: u64, block: Vec<str>, tongue: str, quoted: bool = false, nth: u64 = 0, bare: bool = false, words: Option<str> = .None, to: u64 = 0, doubt: bool = false, hidden: bool = false, barred: bool = false, pipe: u64 = 0, bracket: u64 = 0 }
+
+/// What could not be read, until `unread` cuts its words out of the text: from where to where in its line, and why.
+@derive(Copy)
+priv struct Stretch { line: u64, from: u64, to: u64 }
+priv struct Told { at: Stretch, why: str }
+
+/// With its bracket, and `to` where a block in one line ends.
+priv fn Part.stretch(p: Part) -> Stretch { Stretch { line: p.line, from: p.from, to: if p.barred { p.to } else if p.opens || p.closes { p.past_bracket() } else { p.at } } }
+
+/// Behind its `{` or `}`. A block has its own place for that, for `at` ends its first line.
+priv fn Part.past_bracket(p: Part) -> u64 { if p.barred { p.bracket } else { p.at + 1 } }
+
+priv fn whole_line(line: u64) -> Stretch { Stretch { line, from: 0, to: std.u64.MAX } }
 
 /// What the lines inside of a `{` belong to.
 enum Within { Root, Node(u64), Edge(u64), Style, Scenes, Skip }
@@ -107,66 +128,114 @@ priv fn read_inside(text: str) -> Board {
 /// The same, with its notes. A statement that is in `out` is read as if it only named its card. So Tidy knows the board that it has to reach, and
 /// what a place is stays with the reader: `a.left: 5` can also be a column or an arrow's words (#88).
 priv fn read_without(text: str, out: Vec<u64>, mut notes: Notes) -> Board {
-    let bad: Vec<(u64, str)> = []
+    let bad: Vec<Told> = []
     let all = parts(text, mut bad)
-    read_parts(mut all, bad, out, mut notes)
+    read_parts(text, mut all, bad, out, mut notes)
 }
 
-/// The board of the statements that `parts` cut a text into, and `bad`, what it reported there. For `set` and `escaped_label`, which compare the statements
+/// The board of the statements that `parts` cut this text into, and `bad`, what it reported there. For `set` and `escaped_label`, which compare the statements
 /// as well: so each text is cut once (#163). The statements get their numbers here and are otherwise left as they are.
-priv fn read_parts(mut all: Vec<Part>, bad: Vec<(u64, str)>, out: Vec<u64>, mut notes: Notes) -> Board {
-    let b = Board { scenes: [Scene { name: "", label: "Now" }], bad: bad.clone() }
+priv fn read_parts(text: str, mut all: Vec<Part>, bad: Vec<Told>, out: Vec<u64>, mut notes: Notes) -> Board {
+    let (scenes, told) = scenes_of(mut all, bad, out, mut notes)
+    Board { scenes, bad: unread(text, all, told) }
+}
+
+/// The scenes alone need no text. What could not be read comes in the order of the lines.
+priv fn scenes_of(mut all: Vec<Part>, bad: Vec<Told>, out: Vec<u64>, mut notes: Notes) -> (Vec<Scene>, Vec<Told>) {
+    let scenes: Vec<Scene> = [Scene { name: "", label: "Now" }]
+    let told = bad.clone()
     let stack: Vec<Within> = [.Root]
     // Where a scene ends: how deep the stack was when it began.
     let deep = 0u64
     let title = ""
     for k in 0..all.len() { all[k].nth = k; all[k].bare = out.contains(k) }
-    brackets(all, mut b.bad)
+    brackets(all, mut told)
     for p in scenes_last(all) {
         if p.closes {
             if stack.len() > 1 { stack.truncate(stack.len() - 1) }
             if stack.len() <= deep { deep = 0 }
             continue
         }
-        let now = b.scenes.len() - 1
+        let now = scenes.len() - 1
         let here = stack[stack.len() - 1].clone()
         let next = match here {
             .Skip => Within.Skip
             .Scenes => {
-                let base = b.scenes[0].clone()
-                b.scenes.push(Scene { name: called(p.head), label: if p.value != "" { p.value.clone() } else { called(p.head) }, way: base.way, nodes: [Node { said: 0, ..n.clone() } for n in base.nodes], edges: base.edges })
+                let base = scenes[0].clone()
+                scenes.push(Scene { name: called(p.head), label: if p.value != "" { p.value.clone() } else { called(p.head) }, way: base.way, nodes: [Node { said: 0, ..n.clone() } for n in base.nodes], edges: base.edges })
                 deep = stack.len()
                 Within.Root
             }
-            .Style => { let up = stack[stack.len() - 2].clone(); b.scenes[now].style(up, p.head, p, mut b.bad); Within.Skip }
+            .Style => { let up = stack[stack.len() - 2].clone(); scenes[now].style(up, p.head, p, mut told); Within.Skip }
             // Only outside of every card these two words begin scenes. In a card they are names like any other, as in D2 (v0.12.0,
             // d2compiler/nested_board_names_test.go). Scenes there would leave the number of the open card behind and could stop the program (#147).
             _ => if here is .Root && (p.head == "scenarios" || p.head == "steps") {
-                if deep == 0 { Within.Scenes } else { if p.opens { b.bad.push((p.line, "a scene cannot hold \"${p.head}\"")) }; Within.Skip }
-            } else if p.head == "style" { Within.Style } else { b.scenes[now].take(here, p, stack, mut b.bad, mut notes) }
+                if deep == 0 { Within.Scenes } else { if p.opens { told.push(Told { at: p.stretch(), why: "a scene cannot hold \"${p.head}\"" }) }; Within.Skip }
+            } else if p.head == "style" { Within.Style } else { scenes[now].take(here, p, stack, mut told, mut notes) }
         }
         if here is .Root && p.head == "title" && deep == 0 { title = p.value.clone() }
         if p.opens { stack.push(next) }
     }
-    if title != "" { b.scenes[0].label = title }
+    if title != "" { scenes[0].label = title }
     for p in all {
         let why = if p.doubt { "a quotation mark leaves open where these words end" } else if p.words is .None && !p.hidden && named_as_ours(p.tongue) && notes.labels.any(|x| x.0 == p.nth) { "words between bars count in a line of their own that nothing above goes on in, as in: |glideboard Seed bed |" } else { continue }
         // The line where a block ends can hold more statements, so it is protected too.
         // The statements come in the order of their lines, so only the last one noted can be the same.
-        for row in [p.line, p.last] { if notes.doubt.len() == 0 || notes.doubt[notes.doubt.len() - 1] != row { notes.doubt.push(row); b.bad.push((row, why.clone())) } }
+        for row in [p.line, p.last] { if notes.doubt.len() == 0 || notes.doubt[notes.doubt.len() - 1] != row { notes.doubt.push(row); told.push(Told { at: whole_line(row), why: why.clone() }) } }
     }
-    b.bad.sort_by_key(|x| x.0)
-    b
+    told.sort_by_key(|x| x.at.line)
+    (scenes, told)
+}
+
+/// Most boards have no such line, and a text is read again for each way to write an edit. So it is cut into lines only when there is one.
+/// The line behind a block can be empty. It is protected, but there is nothing to tell of it.
+priv fn unread(text: str, statements: Vec<Part>, told: Vec<Told>) -> Vec<Unread> {
+    if told.len() == 0 { return [] }
+    let lines = [l.clone() for l in text.split("\n")]
+    let homes = turns(statements)
+    let all: Vec<Unread> = []
+    for x in told {
+        // The last turn that is not behind it. The first one stands at the beginning of the text.
+        let past = homes.view_of().partition_point(|t| t.line < x.at.line || t.line == x.at.line && t.at <= x.at.from)
+        let l = lines[x.at.line]
+        let words = l[x.at.from..std.num.min(x.at.to, l.len)].trim().clone()
+        if words != "" { all.push(Unread { line: x.at.line, why: x.why.clone(), words, within: homes[past - 1].within }) }
+    }
+    all
+}
+
+/// From this place in the text on another card or scene is open, or none.
+@derive(Copy)
+priv struct Turn { line: u64, at: u64, within: u64 }
+
+/// Where each `{` and `}` leads to. The number is made of the names around it, from the outside in, so the same card has the same one in two texts, also when
+/// one says `shed.oak: {` and the other has `oak` inside of `shed`. The path itself could be long, and each of thousands of reports would keep it again.
+/// Two paths can share a number only by a chance of one in 2^64, and then a sign could be missing. Test: "the same words in another card …" (#206).
+priv fn turns(all: Vec<Part>) -> Vec<Turn> {
+    let list: Vec<Turn> = [Turn { line: 0, at: 0, within: 0 }]
+    let open: Vec<u64> = [0]
+    for p in all {
+        if !p.opens && !p.closes { continue }
+        if p.closes && open.len() > 1 { open.truncate(open.len() - 1) }
+        let within = open[open.len() - 1]
+        if p.opens {
+            for name in names(p.head) { within = std.hash.xxh64(called(name), within) }
+            open.push(within)
+        }
+        list.push(Turn { line: p.last, at: p.past_bracket(), within })
+    }
+    list
 }
 
 /// Each `{` belongs to a `}`. Without one, everything below lies in that box.
-priv fn brackets(all: Vec<Part>, mut bad: Vec<(u64, str)>) {
-    let open: Vec<u64> = []
+priv fn brackets(all: Vec<Part>, mut bad: Vec<Told>) {
+    let open: Vec<Stretch> = []
     for p in all {
-        if p.closes { if open.len() > 0 { open.truncate(open.len() - 1) } else { bad.push((p.line, "this \"}\" has no \"{\"")) } }
-        if p.opens { open.push(p.last) }
+        if p.closes { if open.len() > 0 { open.truncate(open.len() - 1) } else { bad.push(Told { at: p.stretch(), why: "this \"}\" has no \"{\"" }) } }
+        // Behind a block of several lines it stands in the last one, and what comes after it is no part of the report.
+        if p.opens { open.push(Stretch { line: p.last, from: if p.last == p.line { p.from } else { 0 }, to: p.past_bracket() }) }
     }
-    for line in open { bad.push((line, "this \"{\" has no \"}\"")) }
+    for at in open { bad.push(Told { at, why: "this \"{\" has no \"}\"" }) }
 }
 
 /// What its boxes are called, in small letters, with the whole name of each. In this order, and the first one with a name has it: the names in the text
@@ -212,7 +281,7 @@ priv fn scenes_last(all: Vec<Part>) -> Vec<Part> {
     first
 }
 
-priv fn Scene.style(mut s: Scene, of: Within, key: str, p: Part, mut bad: Vec<(u64, str)>) {
+priv fn Scene.style(mut s: Scene, of: Within, key: str, p: Part, mut bad: Vec<Told>) {
     let value = p.value.clone()
     if no_setting(key, p, mut bad) { return }
     match of {
@@ -228,13 +297,13 @@ priv fn Scene.style(mut s: Scene, of: Within, key: str, p: Part, mut bad: Vec<(u
 
 /// In a style and in the brackets of an arrow nothing can have a name of its own. So a word between marks there would go without a trace. D2 refuses
 /// it too (v0.12.0, d2compiler/compile.go:1649 and 1905), but not with `null`, which sets nothing.
-priv fn no_setting(key: str, p: Part, mut bad: Vec<(u64, str)>) -> bool {
+priv fn no_setting(key: str, p: Part, mut bad: Vec<Told>) -> bool {
     if !key.starts_with("\"") { return false }
-    if p.value != "null" || p.quoted { bad.push((p.line, "a setting stands without quotation marks here")) }
+    if p.value != "null" || p.quoted { bad.push(Told { at: p.stretch(), why: "a setting stands without quotation marks here" }) }
     true
 }
 
-priv fn Scene.take(mut s: Scene, here: Within, p: Part, stack: Vec<Within>, mut bad: Vec<(u64, str)>, mut notes: Notes) -> Within {
+priv fn Scene.take(mut s: Scene, here: Within, p: Part, stack: Vec<Within>, mut bad: Vec<Told>, mut notes: Notes) -> Within {
     // A place can disappear before a removal. A count of reports can even stay the same when two removals on one line exchange roles.
     let grouped = here is .Node(_) && !p.quoted && p.value == "null"
     if grouped { notes.removals.push(.Other) }
@@ -251,7 +320,7 @@ priv fn Scene.take(mut s: Scene, here: Within, p: Part, stack: Vec<Within>, mut 
     if here is .Node(ix) {
         match head {
             "shape" => {
-                if !SHAPES.contains(" ${p.value} ") { bad.push((p.line, "there is no shape \"${p.value}\"")) }
+                if !SHAPES.contains(" ${p.value} ") { bad.push(Told { at: p.stretch(), why: "there is no shape \"${p.value}\"" }) }
                 s.nodes[ix].shape = shape_of(p.value)
                 return .Skip
             }
@@ -272,7 +341,7 @@ priv fn Scene.take(mut s: Scene, here: Within, p: Part, stack: Vec<Within>, mut 
         if s.nodes[ix].shape is .Table { s.nodes[ix].columns.push((called(p.head), p.value.clone(), false)); return .Skip }
     } else if head == "direction" { s.way = p.value.clone(); return .Skip
     } else if head == "title" || head == "vars" || head == "classes" { return .Skip }
-    if gap_in(own) { bad.push((p.line, "a name is missing before \":\" or beside a \".\"")); return .Skip }
+    if gap_in(own) { bad.push(Told { at: p.stretch(), why: "a name is missing before \":\" or beside a \".\"" }); return .Skip }
     let sets = setting_at(own)
     // `null` takes a box away, with everything in it: so a scene can say that something is gone. Behind a setting it takes nothing away.
     if p.value == "null" && !p.quoted {
@@ -281,7 +350,7 @@ priv fn Scene.take(mut s: Scene, here: Within, p: Part, stack: Vec<Within>, mut 
             let removal = if found is .Some(ix) {
                 if grouped { notes.targets.push(s.nodes[ix].line) }
                 if s.in_open_boxes(ix, stack) { s.drop(ix); Removal.Removed } else {
-                    bad.push((p.line, "this card lies outside an open box and was not removed"))
+                    bad.push(Told { at: p.stretch(), why: "this card lies outside an open box and was not removed" })
                     Removal.Outside
                 }
             } else { Removal.Missing }
@@ -325,7 +394,7 @@ priv fn setting_at(own: Vec<str>) -> Option<u64> {
 }
 
 /// `a -> b -> c: words { ... }`. The words and what stands in the brackets belong to every arrow of the row; the brackets to the last.
-priv fn Scene.arrow(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>, mut notes: Notes) -> Within {
+priv fn Scene.arrow(mut s: Scene, here: Within, p: Part, mut bad: Vec<Told>, mut notes: Notes) -> Within {
     let rest = p.head.clone()
     let before: Option<u64> = .None
     let sign = ""
@@ -333,7 +402,7 @@ priv fn Scene.arrow(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)
     loop {
         let (at, next) = first_arrow(rest)
         let own = names(rest[0..at])
-        if gap_in(own) { bad.push((p.line, "an arrow needs a name on both sides")); return .Skip }
+        if gap_in(own) { bad.push(Told { at: p.stretch(), why: "an arrow needs a name on both sides" }); return .Skip }
         let ix = s.need(here, own, p.line, mut notes)
         if before is .Some(from) {
             let (a, b) = if sign == "<-" { (ix, from) } else { (from, ix) }
@@ -561,15 +630,15 @@ fn number(text: str) -> Option<f32> {
     if std.f32.is_finite(n) { .Some(n) } else { .None }
 }
 
-priv fn Part.as_number(p: Part, mut bad: Vec<(u64, str)>) -> Option<f32> {
+priv fn Part.as_number(p: Part, mut bad: Vec<Told>) -> Option<f32> {
     let n = number(p.value)
-    if n is .None { bad.push((p.line, "\"${p.head}\" needs a number")) }
+    if n is .None { bad.push(Told { at: p.stretch(), why: "\"${p.head}\" needs a number" }) }
     n
 }
 
 /// Cuts the text into statements. A statement ends at the end of its line, at `;`, `{` or `}`; a block between two `|` is one value.
 /// Behind the `|` that ends a block the line goes on like any other (docs/board.md, "Text behind a block").
-fn parts(text: str, mut bad: Vec<(u64, str)>) -> Vec<Part> {
+priv fn parts(text: str, mut bad: Vec<Told>) -> Vec<Part> {
     let all: Vec<Part> = []
     let lines: Vec<str> = []
     for l in text.split("\n") { lines.push(if l.ends_with("\r") { l[0..l.len - 1].clone() } else { l.clone() }) }
@@ -598,7 +667,7 @@ fn parts(text: str, mut bad: Vec<(u64, str)>) -> Vec<Part> {
             tongue = lines[row][start..lines[row].len].trim().clone()
             row += 1
             while row < lines.len() && !lines[row].trim().starts_with(fence) { block.push(lines[row].clone()); row += 1 }
-            if row < lines.len() { from = filled(lines[row], 0) + fence.len } else { bad.push((line, "the block has no \"${fence}\" at its end")) }
+            if row < lines.len() { from = filled(lines[row], 0) + fence.len } else { bad.push(Told { at: Stretch { line, from: begin, to }, why: "the block has no \"${fence}\" at its end" }) }
         }
         let last = std.num.min(row, lines.len() - 1)
         all.push(Part { head: trimmed(words[0..words.len - 1].clone()), value: "", opens: false, closes: false, line, last, from: begin, at: lines[line].len, block: unindented(block), tongue, words: words_of, to, barred: true, pipe })
@@ -715,18 +784,20 @@ fn one_line(l: str, start: u64, fence: str) -> Option<u64> {
 
 /// From where the line goes on behind a block. A `{` there belongs to the block's box. Other words need a `;` first: they are named and
 /// left out, and a `}` behind them still closes its box, as in D2 (v0.12.0, d2parser/parse.go, parseMap).
-fn behind(l: str, line: u64, from: u64, mut all: Vec<Part>, mut bad: Vec<(u64, str)>) -> u64 {
+priv fn behind(l: str, line: u64, from: u64, mut all: Vec<Part>, mut bad: Vec<Told>) -> u64 {
     let b: [u8] = l
     let at = filled(l, from)
     if at < l.len && !parts_here(b[at]) {
-        bad.push((line, "text behind the end of a block needs a \";\" before it"))
+        let first = at
         let quoted = false
         while at < l.len && (quoted || !parts_here(b[at])) { if b[at] == '"' { quoted = !quoted }; at += 1 }
+        bad.push(Told { at: Stretch { line, from: first, to: at }, why: "text behind the end of a block needs a \";\" before it" })
     }
     if at < l.len && b[at] == '{' {
         let block = all.len() - 1
         all[block].opens = true
         at += 1
+        all[block].bracket = at
     }
     at
 }

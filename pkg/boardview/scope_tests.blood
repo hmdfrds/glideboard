@@ -246,6 +246,6 @@ test "undo and redo bring a quotation mark back as it was typed" {
 /// The line is shown to a person who looks for it in an editor, and that one shows no byte order mark (#164).
 test "a line that cannot be read is shown without the byte order mark of its file" {
     let s = State.of("\u{feff}-> a\nb: Bud")
-    assert s.board.bad.len() == 1 && s.board.bad[0].0 == 0
-    std.test.assert_eq_str("line", s.line_of(0), "-> a")
+    assert s.board.bad.len() == 1 && s.board.bad[0].line == 0
+    std.test.assert_eq_str("line", s.board.bad[0].words, "-> a")
 }
