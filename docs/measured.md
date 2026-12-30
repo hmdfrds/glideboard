@@ -117,7 +117,7 @@ The [Vega formula transform](https://vega.github.io/vega/docs/transforms/formula
 
 ## Turn the ruler upright
 
-The [seedling](../examples/composition/sprout.glide) is a fixed sketch. On this ruler a taller measurement moves **up**, so y decreases. From `basil`, choose `thyme` to raise the upper square from 14 cm to 15 cm (y = 116 to 86). Choose `sage` from `basil` to raise only the lower circle from 9 cm to 10 cm. The diamond stays at 12 cm until you change the goal. At a 10 cm goal every possible `sage` height qualifies, including the lower endpoint.
+The [seedling](../examples/composition/sprout.glide) is a fixed sketch. On this ruler a taller measurement moves **up**, so y decreases. From `basil`, choose `thyme` to raise the upper square from 14 cm to 15 cm (y = 128 to 92). Choose `sage` from `basil` to raise only the lower circle from 9 cm to 10 cm. The diamond stays at 12 cm until you change the goal. At a 10 cm goal every possible `sage` height qualifies, including the lower endpoint.
 
 ```sh
 glideview examples/composition/sprout.glide --pick plant thyme --theme dark

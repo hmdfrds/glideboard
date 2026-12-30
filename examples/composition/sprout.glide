@@ -7,9 +7,9 @@ rows pots(minimum cm, maximum cm) {
 }
 pick plant from pots at basil
 drive target = 12 cm in 8..16 cm step 1 cm
-let bottomY = 296 - 30 * ((plant.minimum - 8 cm) / 1 cm)
-let topY = 296 - 30 * ((plant.maximum - 8 cm) / 1 cm)
-let goalY = 296 - 30 * ((target - 8 cm) / 1 cm)
+let bottomY = 344 - 36 * ((plant.minimum - 8 cm) / 1 cm)
+let topY = 344 - 36 * ((plant.maximum - 8 cm) / 1 cm)
+let goalY = 344 - 36 * ((target - 8 cm) / 1 cm)
 classify height = plant.minimum .. plant.maximum >= target
 
 part leaflet(tone paint) {
@@ -75,48 +75,48 @@ part flag() {
   anchor caption = (41,6)
 }
 
-frame 360 344 fill paper {
-  sun = dawn() at (39,66)
-  shelf = line (26,297) (136,297) stroke ink width 3
-  pot = planter() at (81,242)
-  stem = quad pot.soil (96,184) (69,110) stroke ink width 4
-  first = leaflet(teal) turn (-56) at (85,201)
-  second = leaflet(moss) turn (51) at (84,175)
-  third = leaflet(moss) turn (-47) at (79,148)
-  bud = leaflet(teal) stretch (0.75,0.75) turn (24) at (69,114)
-  divider = line (155,76) (155,323) stroke teal width 1.5
+frame 360 392 fill paper {
+  sun = dawn() at (39,90)
+  shelf = line (26,321) (136,321) stroke ink width 3
+  pot = planter() at (81,266)
+  stem = quad pot.soil (96,208) (69,134) stroke ink width 4
+  first = leaflet(teal) turn (-56) at (85,225)
+  second = leaflet(moss) turn (51) at (84,199)
+  third = leaflet(moss) turn (-47) at (79,172)
+  bud = leaflet(teal) stretch (0.75,0.75) turn (24) at (69,138)
+  divider = line (155,76) (155,371) stroke teal width 1.5
 
   range = line (198,bottomY) (198,topY) stroke teal width 6
   foot = rootMark() at (198,bottomY)
   crown = topMark() at (198,topY)
   key = tag() at (141,38)
-  rule = line (222,56) (222,296) stroke ink width 2
+  rule = line (222,56) (222,344) stroke ink width 2
   tick16 = notch() at (222,56)
-  tick15 = notch() at (222,86)
-  tick14 = notch() at (222,116)
-  tick13 = notch() at (222,146)
-  tick12 = notch() at (222,176)
-  tick11 = notch() at (222,206)
-  tick10 = notch() at (222,236)
-  tick9 = notch() at (222,266)
-  tick8 = notch() at (222,296)
+  tick15 = notch() at (222,92)
+  tick14 = notch() at (222,128)
+  tick13 = notch() at (222,164)
+  tick12 = notch() at (222,200)
+  tick11 = notch() at (222,236)
+  tick10 = notch() at (222,272)
+  tick9 = notch() at (222,308)
+  tick8 = notch() at (222,344)
   marker = flag() at (283,goalY)
 
   pointer = key.start -> crown.tip stroke ink width 3
 
-  plantLabel = text "Seedling" at (81,326) size 17 fill ink
+  plantLabel = text "Seedling" at (81,350) size 17 fill ink
   highLabel = text "High" at key.caption size 17 fill ink
   lowLabel = text "Low" at foot.caption size 17 fill ink
   unit = text "cm" at (252,27) size 20 fill ink
-  label16 = text "16" at tick16.centre offset (30,6) size 19 fill ink
-  label15 = text "15" at tick15.centre offset (30,6) size 19 fill ink
-  label14 = text "14" at tick14.centre offset (30,6) size 19 fill ink
-  label13 = text "13" at tick13.centre offset (30,6) size 19 fill ink
-  label12 = text "12" at tick12.centre offset (30,6) size 19 fill ink
-  label11 = text "11" at tick11.centre offset (30,6) size 19 fill ink
-  label10 = text "10" at tick10.centre offset (30,6) size 19 fill ink
-  label9 = text "9" at tick9.centre offset (30,6) size 19 fill ink
-  label8 = text "8" at tick8.centre offset (30,6) size 19 fill ink
+  label16 = text "16" at tick16.centre offset (30,6) size 22 fill ink
+  label15 = text "15" at tick15.centre offset (30,6) size 22 fill ink
+  label14 = text "14" at tick14.centre offset (30,6) size 22 fill ink
+  label13 = text "13" at tick13.centre offset (30,6) size 22 fill ink
+  label12 = text "12" at tick12.centre offset (30,6) size 22 fill ink
+  label11 = text "11" at tick11.centre offset (30,6) size 22 fill ink
+  label10 = text "10" at tick10.centre offset (30,6) size 22 fill ink
+  label9 = text "9" at tick9.centre offset (30,6) size 22 fill ink
+  label8 = text "8" at tick8.centre offset (30,6) size 22 fill ink
   goalLabel = text "Goal" at marker.caption size 17 fill coral
 }
 say "The seedling is a sketch. Possible height runs from {plant.minimum} to {plant.maximum}. The square marks the upper bound. Growth goal {target}."
