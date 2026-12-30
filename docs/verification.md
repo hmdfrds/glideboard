@@ -72,7 +72,7 @@ Run the examples from the checkout root. `--list` and `--coverage` never invoke 
 | `observations` | Typed tables, selected cells, missing data, choices and [ruler and paint comparisons](rulers.md#repeat-the-study) |
 | `print` | Composition, [shared paint](paint-scope.md), [frame and label boundaries](label-edges.md), [four computing diagrams and their program output](design/lesson-drawings.md), [five drawing edits](atlas.md#repeat-the-comparison), repeated artwork, fixed paint and drawing order |
 | `models` | Sampling, moving parts, [nearest settings](compare-settings.md), [temporary previews](preview-question.md), conditions, [two accounts](accounts.md) and [the indigo seam](indigo.md) |
-| `store` | Glide 1 private sessions, conflicts and recovery |
+| `store` | Glide 1 private sessions, conflicts, lost replies and recovery across a reader change |
 
 Each run checks the Blood version, fetches locked dependencies, type-checks the workspace and builds only the programs it needs. Groups in one run share temporary binaries. Use `--offline` if all locked dependencies are cached. Include `print` to use `--browser-shell PATH` for [composition prints](inspect-composition.md#recheck-text-in-a-browser), [observation outlines](read-observations.md) and [board pictures](board-svg.md#check-it). With this option the print record requires all three browser checks.
 
@@ -82,13 +82,15 @@ For [measured endpoints](measured.md), [check the two rulers](../tools/check_mea
 
 For [illustrated links](illustrated-links.md), [check arrows](../tools/check_arrows.py) expects 129 commands including 27 SVG and PNG pairs. Check two frame exports, three reversed connections, ten refusal pairs, 12 changed SVGs, four stale heads, six leftover wings and eight covered wings. The browser also checks a horizontal arrow in both themes and rejects six obscured strokes. The [native print check](../tools/check_print_view.py) keeps 28 calls and four stale wheels, then uses four calls to compare SVG and native output at 256 and 257 native strokes.
 
+For [saved drawings](store.md#when-the-drawing-needs-a-correction), the [language check](../tools/check_store_language.py) makes 204 requests to three executables. Start with the normal reader. In a temporary copy, reduce the reader's limits to 28 source bytes, 8 bytes per name and a magnitude of 10. In a second copy also restore the condition that blocked recovery. Check exact bytes on both sides of the limit, including a current drawing that fits after an edit whose previous spelling no longer fits. This is a test limit only. [The interruption check](../tools/check_recovery.py) also builds a history with 254 real fences and a final numeric edit. Check the exact comparison and permissions at revision 256, then pause, resume and ask for the earlier receipts at revision 258. In the disposable reader, omit one fence from the history in memory. Status, a later receipt, its retry and comparison must all refuse. Run the same requests with a visible fence, then reopen both sessions with the original program to check their sources and receipts.
+
 ## Check that the verifier notices a wrong answer
 
-Run `python tools/verify.py --group store --group models --group print` through the same queue. Each check starts with a real result and changes one part of a copy in memory. The original must pass. The copy must fail for the expected reason. Check the three result lines for six altered store reports, nine distinct model errors and four stale wheels.
+Run `python tools/verify.py --group store --group models --group print` through the same queue. Each check starts with a real result and changes one part of a copy in memory. The original must pass. The copy must fail for the expected reason. Check the three result lines for eleven altered store reports, nine distinct model errors and four stale wheels.
 
 | Group | What changes in the copy | What stays the same |
 |---|---|---|
-| [Store](../tools/check_store.py) | The effect of `init`, the undo rule for `fence`, the byte limit, a numeric type or the flags on a fence reply | The command names and argument order |
+| [Store](../tools/check_store.py) | The effect of `init`, the undo rule for `fence`, the rule for a refused drawing, the byte and name limits, the numeric range, a numeric type, the flags on a fence reply, an extra source field or the type of the correction flag | The command names and argument order |
 | [Models](../tools/check_sampling.py) | A pin or caption link disappears, references trade places, a call, caption or anchor borrows another span, or `rod` loses its declaration or a use | The crank geometry |
 | [Print](../tools/check_print_view.py) | Dune’s eight vanes replace Reed’s five | Reed’s controls and caption |
 
