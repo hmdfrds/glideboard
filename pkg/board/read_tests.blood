@@ -620,5 +620,5 @@ test "a byte order mark before the text is no part of the first name" {
     std.test.assert_eq_str("scene", listed(read("${mark}a: One\nscenarios: { late: { a } }").scenes[1]), "a=One")
     let b = read("${mark}title: Shed\na: Oak }")
     assert b.scenes[0].label == "Shed" && b.bad.len() == 1 && b.bad[0].0 == 1
-    assert unmarked("${mark}${mark}a") == "${mark}a" && unmarked("a${mark}") == "a${mark}" && unmarked("") == ""
+    assert without_byte_order_mark("${mark}${mark}a") == "${mark}a" && without_byte_order_mark("a${mark}") == "a${mark}" && without_byte_order_mark("") == ""
 }

@@ -13,7 +13,7 @@ namespace board
 /// - something else than a label of a card stands inside of the words today, or a card, an arrow or any other value would change. One card goes: that whose
 ///   name holds the last mark of the words, for it is there only because the line was cut inside of them.
 pub fn escaped_label(text: str, line: u64) -> Option<str> {
-    let inner = unmarked(text)
+    let inner = without_byte_order_mark(text)
     let mark = text[0..text.len - inner.len].clone()
     let lines = [l.clone() for l in inner.split("\n")]
     if line >= lines.len() { return .None }

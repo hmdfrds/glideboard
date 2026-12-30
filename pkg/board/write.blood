@@ -14,7 +14,7 @@ pub fn edited(text: str, edits: Vec<Edit>) -> str { applied(text, edits) ?? text
 
 /// The same, and None when one of the edits cannot be made without changing something else (#79). A text that says it all already comes back as it is.
 pub fn applied(text: str, edits: Vec<Edit>) -> Option<str> {
-    let now = unmarked(text)
+    let now = without_byte_order_mark(text)
     let mark = text[0..text.len - now.len].clone()
     for e in edits { now = match e { .Set { scene, id, key, value } => set(now, scene, id, key, value) ?? return .None, .Tidy => tidy(now) ?? return .None } }
     .Some("${mark}${now}")
@@ -200,7 +200,7 @@ priv fn places(text: str, was: Vec<Part>, scene: str, id: str, key: str, notes: 
         let l = lines[row].clone()
         let old = l[from..at].clone()
         let end = from + old.trim_end().len
-        if !kept.contains(row) { all.push(Place { from: begins[row] + from + (old.len - old.trim_start().len), to: begins[row] + end, free: l[end..l.len].trim() == "", nth: .Some(k) }) }
+        if !kept.contains(row) { all.push(Place { from: begins[row] + from + indent(old).len, to: begins[row] + end, free: l[end..l.len].trim() == "", nth: .Some(k) }) }
     }
     if scene != "" {
         if close is .Some((row, col)) {
@@ -324,14 +324,19 @@ priv fn stands(card: str) -> bool { let id = path(card); read_inside(card).scene
 
 /// Whether Tidy would change this text. It reads the text up to four times: ask once for each new text, and not for each frame.
 pub fn placed(text: str) -> bool {
-    let now = unmarked(text)
+    let now = without_byte_order_mark(text)
     tidy(now) is .Some(next) && next != now
 }
 
 /// Nothing else stands in the line of this statement, also not the end of a block.
 priv fn alone(all: Vec<Part>, p: Part) -> bool { !p.opens && p.tongue == "" && p.last == p.line && [o.line for o in all if o.line == p.line || o.last == p.line].len() == 1 }
 
-priv fn indent(line: str) -> str { line[0..line.len - line.trim_start().len].clone() }
+/// The white space before a statement, as Unicode counts it: `trimmed` takes the same off a name. With that of ASCII alone a no-break space got lost, and a
+/// name behind it that begins with a U+FEFF became the first one of the text (#164). Tests: "white space before a name stays …", "words with an escaped …".
+priv fn indent(line: str) -> str {
+    for (at, c) in line.char_indices() { if !std.text.is_whitespace(c) { return line[0..at].clone() } }
+    line.clone()
+}
 
 /// Words so that the reader gives back exactly them. Inside of other words `"` is a letter, here and in D2 (v0.12.0, d2parser/parse.go, parseValue).
 /// None: they begin with one, or need quotation marks around them and hold one. The notation has no way to write that.

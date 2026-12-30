@@ -26,6 +26,8 @@ test "words with an escaped quotation mark are offered as D2 reads them, and eve
     // The end of each line, a missing last one, a remark and white space stay.
     offered("# Shed\r\nz: End\r\n", "  pipe: \"6\\\" Pot; long\"; can", "\r\n\r\nz -> pipe  # keep\r\n", "  pipe.label: |glideboard 6\" Pot; long |; can", "z=End / pipe=6\" Pot; long / can=can / z>pipe=")
     offered("", "a.label: \"6\\\" Pot; x\" # note", "", "a.label: |glideboard 6\" Pot; x | # note", "a=6\" Pot; x")
+    // Also white space that is not of ASCII. Without it the name would be the first of the text, and its first letter the byte order mark (#164).
+    offered("", "\u{a0}\u{feff}a: \"6\\\" Pot; long\"", "", "\u{a0}\u{feff}a.label: |glideboard 6\" Pot; long |", "\u{feff}a=6\" Pot; long")
     // A later line stays what it is.
     offered("", "a.label: \"6\\\" Pot\"", "\nb.left: 5", "a.label: |glideboard 6\" Pot |", "a=6\" Pot / b=b")
     // A card that comes may have words of its own, in both forms.

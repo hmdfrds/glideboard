@@ -163,7 +163,7 @@ fn is_board(link: str) -> bool { link.ends_with(".board") && !link.contains("://
 /// A line of its text that cannot be read, as it is written.
 fn State.line_of(s: State, line: u64) -> str {
     let n = 0u64
-    for l in board.unmarked(s.text).split("\n") { if n == line { return l.trim().clone() }; n += 1 }
+    for l in board.without_byte_order_mark(s.text).split("\n") { if n == line { return l.trim().clone() }; n += 1 }
     ""
 }
 

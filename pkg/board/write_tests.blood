@@ -615,6 +615,8 @@ test "a byte order mark before the text changes no edit and stays before it" {
     let mark = "\u{feff}"
     for text in [
         "seed: Seed bed\nseed -> pot", "a.left: 5\na: One", "scenarios: { late: { c } }\na", "\"v1.2\": One\r\nb: Bud\r\n", "\"a -> b\": One", "# keep\na: One", "t: { shape: sql_table }\nt: {\n  c.top: 3\n}\na: One\na.top: 1",
+        // The two texts of #88: a table in the marked line, and a remark that looks like a place.
+        "t.shape: sql_table\nt: {\n  c.top: 3\n}\na: One\na.top: 1", "# a.top: 5\na: One\na.top: 1",
         // Only a column looks like a place here, so there is nothing to tidy.
         "t: { shape: sql_table }\nt: {\n  c.top: 3\n}",
         "a: 6\" Pot; b: Bud", "a# keep; b.left: 5", "a: |md\n  N\n|\nb", "a: {\n  b", "b\n${mark}a: One", "", "\n\na"
@@ -622,15 +624,15 @@ test "a byte order mark before the text changes no edit and stays before it" {
         let marked = "${mark}${text}"
         let b = read(text)
         assert same(read(marked), b) && placed(marked) == placed(text)
-        for n in b.scenes[0].nodes {
+        for (n, scene) in [(n.clone(), scene) for n in b.scenes[0].nodes for scene in ["", "late"]] {
             for (key, value) in [("label", "New"), ("label", "6\"; b"), ("left", "7"), ("style.fill", "red")] {
-                // Also an edit that is refused, and the same one again.
-                match applied(text, [.Set { scene: "", id: n.id.clone(), key: key.clone(), value: value.clone() }]) {
+                // Also an edit that is refused, and an accepted one again.
+                match applied(text, [.Set { scene: scene.clone(), id: n.id.clone(), key: key.clone(), value: value.clone() }]) {
                     .Some(want) => {
-                        std.test.assert_eq_str(text, put(marked, n.id, key, value), "${mark}${want}")
-                        std.test.assert_eq_str("again", put("${mark}${want}", n.id, key, value), "${mark}${want}")
+                        std.test.assert_eq_str(text, put(marked, n.id, key, value, scene), "${mark}${want}")
+                        std.test.assert_eq_str("again", put("${mark}${want}", n.id, key, value, scene), "${mark}${want}")
                     }
-                    .None => assert applied(marked, [.Set { scene: "", id: n.id.clone(), key: key.clone(), value: value.clone() }]) is .None && put(marked, n.id, key, value) == marked
+                    .None => assert applied(marked, [.Set { scene: scene.clone(), id: n.id.clone(), key: key.clone(), value: value.clone() }]) is .None && put(marked, n.id, key, value, scene) == marked
                 }
             }
         }
@@ -642,6 +644,15 @@ test "no edit makes a letter of a name the byte order mark of the file" {
     // The best place for this line is the first one of the text. There the next reader would take the first letter of the name for the mark.
     let text = "scenarios: { late: { c } }\n\u{feff}a: One"
     std.test.assert_eq_str("end", put(text, "\u{feff}a", "left", "5"), "${text}\n\u{feff}a.left: 5")
+    // A text that begins with two marks has such a letter already, and its card can be edited.
+    std.test.assert_eq_str("two", put("\u{feff}\u{feff}b: Two", "\u{feff}b", "left", "5"), "\u{feff}\u{feff}b: Two\n\u{feff}b.left: 5")
     // With a mark before the text the same place is taken, so both files stay alike.
     std.test.assert_eq_str("marked", put("\u{feff}${text}", "\u{feff}a", "left", "5"), "\u{feff}${text}\n\u{feff}a.left: 5")
+}
+
+test "white space before a name stays, whichever Unicode has" {
+    for white in [" ", "\t", "\u{a0}", "\u{2003} "] {
+        std.test.assert_eq_str("edit", put("${white}a.left: 5\nb: Bud", "a", "left", "7"), "${white}a.left: 7\nb: Bud")
+        std.test.assert_eq_str("Tidy", edited("${white}a.left: 5\nb: Bud", [.Tidy]), "${white}a\nb: Bud")
+    }
 }
