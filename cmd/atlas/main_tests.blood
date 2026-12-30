@@ -29,8 +29,23 @@ test "a title stays literal in both the mark and the interpolated reading" {
     assert page.caption() == "4 steps. 1. Draft, 2. \"a\"\"{day.x}\\\", 3. Pack, 4. Review."
     let labels = page.frames[0].marks
     let .Some(i) = labels.find_index(|mark| mark.path == "title2") else { assert false; return }
-    let .Label { text: title, .. } = labels[i].shape else { assert false; return }
-    assert title == name
+    let .Label { words, .. } = labels[i].shape else { assert false; return }
+    assert glide.words_text(words) == name
+}
+
+test "a title in the form of a reference is drawn as typed" {
+    for name in ["{depth}", "{{2}}"] {
+        let .Source { text } = steps(["steps", "--select", "2", "--rename", name.clone()]) else { assert false; return }
+        // Without the doubled braces this drawing would ask for a value named depth.
+        assert text.contains("text ${quote(name)} at") && !text.contains("text \"$name\" at")
+        let page = glide.compose(text, glide.RowPick {})
+        assert page.ok() && page.caption().contains(name)
+        let .Some(i) = page.frames[0].marks.find_index(|mark| mark.path == "title2") else { assert false; return }
+        let .Label { words, .. } = page.frames[0].marks[i].shape else { assert false; return }
+        assert glide.words_text(words) == name && words.len() == 1 && words[0].term is .None
+        let .Some(svg) = glide.art_svg(page, false, 320) else { assert false; return }
+        assert svg.contains(">$name</text>")
+    }
 }
 
 test "a label can fit its frame but intrude into the step column" {

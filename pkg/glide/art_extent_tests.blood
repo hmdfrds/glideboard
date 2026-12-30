@@ -100,7 +100,7 @@ test "a fractional slot keeps the last thousandth distinct from equality" {
         assert layout.frames.len() == 3
         for i in 0..3u64 {
             let tile = layout.frames[i]
-            assert art_labels_match(c.frames[i], tile)
+            assert art_overlays_match(c.frames[i], tile)
             assert svg.contains("data-path=\"edge$i\"")
             if frame == "29366.667 100" || frame == "998466.667 3400" {
                 assert tile.columns == 1 && tile.bounds.height > 3.0
@@ -121,11 +121,11 @@ test "detached unlabelled geometry retains its own precision" {
     c.frames[0].height = 1.0001
     let .Some(plan) = art_layout(c, false, 272) else { assert false; return }
     assert plan.frames[0].bounds.height == 1.0001
-    assert art_labels_match(c.frames[0], plan.frames[0])
+    assert art_overlays_match(c.frames[0], plan.frames[0])
     c.frames[0].height = 0.9999
     assert art_layout(c, false, 272) is .None
-    assert !art_labels_match(c.frames[0], plan.frames[0])
+    assert !art_overlays_match(c.frames[0], plan.frames[0])
     let small = plan.frames[0].clone()
     small.bounds.height = 0.9999
-    assert !art_labels_match(c.frames[0], small)
+    assert !art_overlays_match(c.frames[0], small)
 }

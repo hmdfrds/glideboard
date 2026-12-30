@@ -1,0 +1,39 @@
+/// The same published positions govern a live drawing and a detached frame.
+namespace glide
+
+/// The common unit is 1 / (5^9 * 2^63). A billionth takes 2^54 units.
+/// Reject out-of-frame centres below 0.0005 before converting. Every
+/// other possible centre has a binary exponent of at least -11, hence
+/// at most 52 + 11 fractional bits. Position numerators fit in 104 bits.
+/// Even the square of twice the width times a wing reach fits in 425.
+priv fn arrow_ticks(ticks: i64) -> std.bigint.BigInt {
+    std.bigint.BigInt.from_i64(ticks).shl(54)
+}
+
+priv fn arrow_units(value: f64) -> std.bigint.BigInt {
+    if art_ticks(value, POSITION_TICKS) is .Some(k) { return arrow_ticks(k) }
+    // A value off the decimal grid keeps every binary place. Split
+    // before scaling so the fractional part stays strictly below 2^63.
+    let whole = value.to_i64()
+    let part = ((value - whole.to_f64()) * 9223372036854775808.0).to_i64()
+    let binary = std.bigint.BigInt.from_i64(whole).shl(63).add(std.bigint.BigInt.from_i64(part))
+    binary.mul(std.bigint.BigInt.from_i64(1953125))
+}
+
+priv struct ArrowVector { x: std.bigint.BigInt, y: std.bigint.BigInt }
+
+priv fn arrow_point(p: Position) -> ArrowVector {
+    ArrowVector { x: arrow_units(p.x), y: arrow_units(p.y) }
+}
+
+priv fn arrow_difference(p: ArrowVector, q: ArrowVector) -> ArrowVector {
+    ArrowVector { x: p.x.sub(q.x), y: p.y.sub(q.y) }
+}
+
+priv fn arrow_dot(p: ArrowVector, q: ArrowVector) -> std.bigint.BigInt {
+    p.x.mul(q.x).add(p.y.mul(q.y))
+}
+
+priv fn arrow_cross(p: ArrowVector, q: ArrowVector) -> std.bigint.BigInt {
+    p.x.mul(q.y).sub(p.y.mul(q.x))
+}

@@ -24,7 +24,16 @@ ACCOUNTS = "PASS  340 commands, two accounts, 184 altered prints and the borrowe
 PREVIEWS = "PASS  59 commands, startup previews, printed scale, missing and incomplete questions.\n"
 INDIGO = "PASS  220 commands, two seam drawings, three editions and 368 altered prints.\n"
 QUESTIONS = "PASS  111 commands, 30 park questions, 26 printed tables and a refused oversized print.\n"
+DISCOVERY = "PASS  200 calls, three readers, literal and observed comparisons, repair and missing evidence.\n"
 FRAMES = "PASS  84 candidate calls for frame identity, fitting, readings and refusals.\n"
+PAINT = "PASS  105 calls, 32 outlines, 60 strokes, 50 with a local paint and 16 SVGs.\n"
+PRINTS = ("PASS  28 print and inspection calls, 4 stale wheels detected, "
+          "4 arrow budget probes at 256 and 257 strokes.\n")
+ARROWS = ("PASS  129 calls, 27 SVG/PNG pairs, 2 frame SVGs, 3 reversals, 10 paired refusals. "
+          "Rejected 12 SVG changes, 4 stale heads, 6 leftover wings and 8 covered wings. "
+          "One link 46 bytes vs three lines 171 bytes. Fixed wings missed by 24 units.\n")
+LAYOUTS = ("PASS  16 print layouts, 358 text boxes, 4 paint renders, "
+           "12 cover images and 2 hollow covers rejected. 2 arrow renders and 6 obscured strokes rejected.\n")
 EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 
 # Independent expectation. Each argument names its build entry point, so swapping
@@ -33,13 +42,14 @@ CLI, VIEW = "glidecli.main", "glideview.main"
 STORE = "glidestore.main"
 REQUIRED = {
     "native": [("test_verify",), ("test_record",), ("test_consumer",), ("test_board_headers",), ("test",)],
-    "author": [("smoke", CLI), ("check_agent", CLI), ("check_svg", CLI), ("check_single_frame", CLI),
+    "author": [("smoke", CLI), ("check_agent", CLI), ("check_discovery", CLI), ("check_svg", CLI), ("check_single_frame", CLI),
                ("check_cli_parity", CLI), ("check_view", VIEW), ("check_board_svg", "boardsvg.main")],
     "observations": [("check_rows", CLI), ("check_rows_svg", CLI), ("check_rows_view", VIEW, CLI),
                      ("check_choices", CLI), ("check_choices_view", VIEW, CLI), ("check_rulers", CLI)],
-    "print": [("check_composition", CLI), ("check_reuse", CLI),
+    "print": [("check_composition", CLI), ("check_paint_scope", CLI), ("check_reuse", CLI),
               ("check_lessons", CLI), ("check_art_svg", CLI),
-              ("check_print_view", VIEW, CLI), ("check_label_edges", VIEW, CLI), ("check_frame_edges", VIEW, CLI),
+              ("check_print_view", VIEW, CLI), ("check_arrows", VIEW, CLI),
+              ("check_label_edges", VIEW, CLI), ("check_frame_edges", VIEW, CLI),
               ("check_weave", CLI), ("check_weave_view", VIEW),
               ("check_order", "glideorder.main"), ("check_atlas", "glideatlas.main", CLI)],
     "models": [("check_sampling", CLI), ("check_mechanism", CLI), ("check_sampling_view", VIEW, CLI),
@@ -93,8 +103,9 @@ class Verification(unittest.TestCase):
             known = {"check_mechanism": CRANK + LANTERN, "check_cli_parity": EXPORTS,
                      "check_rulers": RULERS, "check_atlas": ATLAS, "check_accounts": ACCOUNTS,
                      "check_questions": QUESTIONS, "check_question_view": PREVIEWS,
-                     "check_indigo": INDIGO,
-                     "check_single_frame": FRAMES}
+                     "check_indigo": INDIGO, "check_paint_scope": PAINT, "check_print_browser": LAYOUTS,
+                     "check_print_view": PRINTS, "check_arrows": ARROWS,
+                     "check_discovery": DISCOVERY, "check_single_frame": FRAMES}
             text = self.reports.get(name, known.get(name, default))
         else:
             text = self.banner if args == ["blood", "--version"] else self.report if args == ["blood", "test"] else ""
@@ -187,6 +198,10 @@ class Verification(unittest.TestCase):
             ("author", "check_cli_parity", ""),
             ("author", "check_cli_parity", "PASS  fixture"),
             ("author", "check_cli_parity", EXPORTS * 2),
+            ("author", "check_discovery", ""),
+            ("author", "check_discovery", "PASS  fixture"),
+            ("author", "check_discovery", DISCOVERY.replace("200 calls", "199 calls")),
+            ("author", "check_discovery", DISCOVERY * 2),
             ("author", "check_single_frame", ""),
             ("author", "check_single_frame", "PASS  fixture"),
             ("author", "check_single_frame", FRAMES.replace("84", "83")),
@@ -227,7 +242,33 @@ class Verification(unittest.TestCase):
             ("native", "test_board_headers", UNIT.replace("OK", "OK (skipped=1)")),
             ("native", "test_verify", UNIT * 2),
             ("print", "check_lessons", ""),
+            ("print", "check_paint_scope", ""),
+            ("print", "check_paint_scope", "PASS  fixture"),
+            ("print", "check_paint_scope", PAINT.replace("105 calls", "104 calls")),
+            ("print", "check_paint_scope", PAINT * 2),
+            ("print", "check_print_view", ""),
+            ("print", "check_print_view", "PASS  fixture\n"),
+            ("print", "check_print_view", PRINTS.replace("28 print", "27 print")),
+            ("print", "check_print_view", PRINTS.replace("4 stale", "3 stale")),
+            ("print", "check_print_view", PRINTS.replace("4 arrow", "3 arrow")),
+            ("print", "check_print_view", PRINTS * 2),
+            ("print", "check_print_view", PRINTS + PRINTS.replace("4 stale", "3 stale")),
+            ("print", "check_print_view", PRINTS.replace("4 stale", "3 stale") + PRINTS),
+            ("print", "check_arrows", ""),
+            ("print", "check_arrows", ARROWS.replace("129 calls", "128 calls")),
+            ("print", "check_arrows", ARROWS.replace("27 SVG", "26 SVG")),
+            ("print", "check_arrows", ARROWS.replace("10 paired", "9 paired")),
+            ("print", "check_arrows", ARROWS.replace("4 stale", "3 stale")),
+            ("print", "check_arrows", ARROWS.replace("6 leftover", "5 leftover")),
+            ("print", "check_arrows", ARROWS.replace("8 covered", "7 covered")),
+            ("print", "check_arrows", ARROWS * 2),
             ("print", "check_print_browser", ""),
+            ("print", "check_print_browser", "PASS  16 image decodes, inline pages and 358 text boxes."),
+            ("print", "check_print_browser", LAYOUTS.replace("12 cover", "11 cover")),
+            ("print", "check_print_browser", LAYOUTS.replace("2 hollow", "1 hollow")),
+            ("print", "check_print_browser", LAYOUTS.replace("2 arrow", "1 arrow")),
+            ("print", "check_print_browser", LAYOUTS.replace("6 obscured", "5 obscured")),
+            ("print", "check_print_browser", LAYOUTS * 2),
             ("print", "check_rows_browser", ""),
             ("print", "check_board_pictures", ""),
         ]:
@@ -241,6 +282,7 @@ class Verification(unittest.TestCase):
         verify.confirm_client("test_board_headers", UNIT + "dark.png changed pixels\n")
         verify.confirm_client("check_mechanism", CRANK + LANTERN)
         verify.confirm_client("check_cli_parity", EXPORTS)
+        verify.confirm_client("check_discovery", DISCOVERY)
         verify.confirm_client("check_single_frame", FRAMES)
         verify.confirm_client("check_rulers", RULERS)
         verify.confirm_client("check_atlas", ATLAS)

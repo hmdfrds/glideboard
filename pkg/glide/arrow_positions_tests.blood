@@ -1,0 +1,105 @@
+/// Compare the published points without first rounding their difference.
+namespace glide
+
+priv fn twin_pin() -> str {
+    let s = "glide trial 1\npart pin() {\n anchor p = (0.003,0.003)\n}\n"
+    s.push("part knob() {\n inner = pin() stretch (0.333,0.333) at (0,0)\n anchor p = inner.p\n}\n")
+    s.push("frame 20 20 fill paper {\n")
+    s
+}
+
+test "two nested stretches publish the same displacement at both ends" {
+    for vertical in [false, true] {
+        let here = projected_pin(vertical, "16", "5")
+        for x in ["17.199", "17.2", "17.201"] {
+            let there = projected_pin(vertical, x, "5")
+            let s = twin_pin()
+            s.push(" a = knob() stretch (0.333,0.333) at $here\n")
+            s.push(" b = knob() stretch (0.333,0.333) at $there\n")
+            s.push(" feed = a.p -> b.p stroke ink width 0.2\n}\nsay \"Thread.\"")
+            if x == "17.199" {
+                model_refusal(s, .None, "arrow_geometry", "feed")
+                continue
+            }
+            let c = compose(s, RowPick {})
+            assert c.ok()
+            let .Arrow { a, b, width, arrow_span, .. } = c.frames[0].marks[0].shape else { assert false; return }
+            let end = if x == "17.2" { 17.200332667f64 } else { 17.201332667f64 }
+            if vertical { assert a.y == 16.000332667 && b.y == end }
+            else { assert a.x == 16.000332667 && b.x == end }
+            assert arrow_shape(a, b, width, 20.0, 20.0, arrow_span) == .Some(c.frames[0].marks[0].shape.clone())
+            assert arrow_shape(b, a, width, 20.0, 20.0, arrow_span) is .Some(_)
+            overlay_result(c, true)
+        }
+    }
+}
+
+test "nested translations keep the exact clearance between adjacent links" {
+    let feed = " feed = a.p -> b.p stroke ink width 0.3\n"
+    let draw = " draw = c.p -> d.p stroke ink width 0.3\n"
+    for x in ["16.599", "16.600", "16.601"] {
+        let s = twin_pin()
+        for (name, at) in [("a", "14"), ("b", "16"), ("c", x.clone()), ("d", "19")] {
+            s.push(" $name = knob() stretch (0.333,0.333) at ($at,5)\n")
+        }
+        for pair in [feed.concat(draw), draw.concat(feed)] {
+            let c = compose(s.concat(pair).concat("}\nsay \"Two threads.\""), RowPick {})
+            assert c.ok()
+            overlay_result(c, x == "16.601")
+        }
+    }
+}
+
+test "a difference that rounds to six widths still distinguishes adjacent endpoints" {
+    for (x, tip, w) in [(0.125f64, 0.875f64, 0.125f64), (16.000332667, 17.200332667, 0.2)] {
+        for start in [std.f64.from_bits(x.to_bits() - 1), x, std.f64.from_bits(x.to_bits() + 1)] {
+            let a = Position { x: start, y: 1.0 }
+            let b = Position { x: tip, y: 1.0 }
+            assert (arrow_shape(a, b, w, 20.0, 2.0, Span {}) is .Some(_)) == (start <= x)
+            assert (arrow_shape(b, a, w, 20.0, 2.0, Span {}) is .Some(_)) == (start <= x)
+        }
+    }
+}
+
+test "a gap that rounds to contact still distinguishes both neighbours" {
+    // The true gap exceeds 0.75 only at the predecessor of 0.25.
+    let x = 0.25f64
+    let a = Position { x: 1.0, y: 2.0 }
+    let b = Position { x: 1.0, y: 5.0 }
+    for first in [std.f64.from_bits(x.to_bits() - 1), x, std.f64.from_bits(x.to_bits() + 1)] {
+        for y in [2.0f64, 3.0] {
+            let c = Position { x: first, y }
+            let d = Position { x: first, y: y - 0.5 }
+            assert meets_segment(a, b, c, d, 1500) == (first >= x)
+            assert meets_segment(d, c, b, a, 1500) == (first >= x)
+        }
+    }
+}
+
+test "opposed large products cancel before the final coordinate is narrowed" {
+    let p = Position { x: 1000000.0, y: 1000000.0 }
+    // The individual products require more than 64 bits in billionths.
+    assert matrix_axis(500000.000001, -500000.0, 0.000000001, p) == 1.000000001
+    assert matrix_axis(-500000.000001, 500000.0, -0.000000001, p) == -1.000000001
+    let near = Position { x: 999999.999, y: 999999.999 }
+    assert matrix_axis(500000.000001, -500000.0, 0.000000001, near) == 1.0
+    assert !drawing_position(matrix_at(ArtMatrix { xx: 500000.000001 }, p))
+}
+
+test "the smallest cap and the far edge preserve every binary place" {
+    let x = 0.0005f64
+    let a = Position { x, y: 0.0025 }
+    let b = Position { x: 0.0065, y: 0.0025 }
+    assert arrow_shape(a, b, 0.001, 0.007, 0.005, Span {}) is .Some(_)
+    let low = Position { x: std.f64.from_bits(x.to_bits() - 1), y: a.y }
+    assert arrow_shape(low, b, 0.001, 0.007, 0.005, Span {}) is .None
+    // At exponent -11, a binary step is exactly 2^-63. At 1 and
+    // 1000000, step down twice to exercise the largest fractions.
+    let unit = std.bigint.BigInt.from_i64(1953125)
+    for (value, shift) in [(x, 0u64), (1.0, 10), (1000000.0, 30)] {
+        let bits = if value == x { value.to_bits() + 2 } else { value.to_bits() - 1 }
+        let upper = arrow_units(std.f64.from_bits(bits))
+        let lower = arrow_units(std.f64.from_bits(bits - 1))
+        assert upper.sub(lower) == unit.shl(shift)
+    }
+}

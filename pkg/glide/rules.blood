@@ -14,9 +14,11 @@ pub struct Evidence {
     cell: Option<CellRef> = .None, selected: bool = false
     driver: Option<SampleRef> = .None
 }
+@derive(Eq)
 pub struct Comparison {
     left: Evidence, right: Evidence, op: str, span: Span, result: Verdict
 }
+@derive(Eq)
 pub struct Decision {
     name: str, span: Span, statement: Span, result: Verdict
     comparisons: Vec<Comparison> = []
@@ -24,6 +26,7 @@ pub struct Decision {
 
 /// A use ties a sentence or a position in the paint order to a decision.
 /// A missing decision has no chosen span. An explicit omission does.
+@derive(Eq)
 pub struct DecisionUse {
     name: str, span: Span, yes: Span, no: Span
     chosen: Option<Span> = .None

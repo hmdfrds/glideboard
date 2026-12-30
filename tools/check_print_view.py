@@ -211,6 +211,29 @@ def stale_wheel(reed, dune):
     return rows
 
 
+def arrow_budget(run):
+    # One background, ordinary lines and six strokes for a backed arrow.
+    # Both pages are valid SVGs. The native canvas has 256 places.
+    for count in (249, 250):
+        lines = "".join(f" thread{i} = line ({i+20},15) ({i+20},45) stroke ink width 1\n"
+                        for i in range(count))
+        source = ("glide trial 1\npart tip() {\n anchor end = (0,0)\n}\n"
+                  "frame 360 240 fill paper {\n" + lines +
+                  " first = tip() at (40,100)\n second = tip() at (300,100)\n"
+                  ' feed = first.end -> second.end stroke ink width 3\n}\nsay "Threads."\n').encode()
+        svg = run.invoke(source, run.cli, "render", run.path, "--width", "768", "--theme", "light")
+        assert svg.returncode == 0 and not svg.stderr, (count, svg.stderr[:200])
+        assert svg.stdout.count(b'data-path="thread') == count
+        assert svg.stdout.count(b'data-path="feed"') == 1
+        if count == 250:
+            run.capture(source, width=768, height=900, refused=1)
+            continue
+        native = run.capture(source, width=768, height=900)
+        page = Probe(list(rgb_rows(native)), 24, 2, 360, 240, rgb("#FAF9F4"))
+        for x, y in ((170, 100), (291, 95.5), (291, 104.5)):
+            assert close(page.at(x, y), rgb("#152F38")), (x, y, page.at(x, y))
+
+
 def check(run):
     garden = (EXAMPLES / "garden.glide").read_bytes()
     wheel = (EXAMPLES / "wheels.glide").read_bytes()
@@ -297,8 +320,10 @@ def check(run):
     run.capture(wheel.replace(b"size 26 fill ink", b"size 26 fill paper"), refused=1)
     many = b"".join(f" d{i} = circle (90,50) radius 10 fill teal\n".encode() for i in range(256))
     run.capture(prefix + many + b'}\nsay "Over budget."\n', refused=1)
-    print(f"PASS  {run.calls} print and inspection calls, {len(rejected)} stale wheels detected, "
-          "labelled pixels, paint order, themes and refusals.")
+    prints = run.calls
+    arrow_budget(run)
+    print(f"PASS  {prints} print and inspection calls, {len(rejected)} stale wheels detected, "
+          f"{run.calls - prints} arrow budget probes at 256 and 257 strokes.")
 
 
 if __name__ == "__main__":

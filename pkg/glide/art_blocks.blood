@@ -17,7 +17,7 @@ priv fn read_repeated_call(lines: Vec<SourceLine>, mut row: u64, mut left: u64,
         return .None
     }
     if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
-    let line = parse_art_line(lines[row].tokens, mut errors) ?? return .None
+    let line = parse_art_line(lines[row].tokens, mut left, mut errors) ?? return .None
     if !(line.shape is .Call(_)) {
         report(mut errors, line.name.span, "syntax_repeat", "Repeat a part call here.")
         return .None
@@ -55,7 +55,7 @@ priv fn art_body(lines: Vec<SourceLine>, mut row: u64, mut left: u64,
             read_repeated_call(lines, mut row, mut left, mut errors) ?? return .None
         } else {
             row += 1
-            parse_art_line(tokens, mut errors) ?? return .None
+            parse_art_line(tokens, mut left, mut errors) ?? return .None
         }
         if body.find_index(|other| other.name.text == item.name.text) is .Some(_) {
             report(mut errors, item.name.span, "duplicate_mark", "Marks, anchors and calls in a block need distinct names.")

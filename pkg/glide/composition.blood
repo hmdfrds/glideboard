@@ -4,8 +4,11 @@ namespace glide
 
 /// A literal swatch has an exact packed 0xRRGGBB value, including black.
 /// For a theme role rgb is absent. Origin is the outermost supplied name.
+@derive(Eq)
 pub struct ArtInk { name: str, span: Span, origin: Span, rgb: Option<u32> = .None }
+@derive(Eq)
 pub enum ArgumentValue { Count(u64), Paint(ArtInk) }
+@derive(Eq)
 pub struct Argument {
     name: str, parameter: Span, argument: Span, origin: Span
     value: ArgumentValue, cell: Option<CellRef> = .None
@@ -13,10 +16,12 @@ pub struct Argument {
 
 /// A direct anchor reference can be followed separately from the parent
 /// chain. The span covers the qualified name in the referring statement.
+@derive(Eq)
 pub struct ArtLink { path: str, span: Span }
 
 /// Transform values are relative to this call's parent. The origin is the
 /// final frame-space position after all ancestors have been applied.
+@derive(Eq)
 pub struct ArtInstance {
     terms: Vec<SampleRef> = []
     path: str, parent: str, part: str
@@ -26,36 +31,41 @@ pub struct ArtInstance {
     repeat_span: Option<Span> = .None, uses: Vec<CellRef> = []
     stretch_x: f64, stretch_y: f64, turn: f64, origin: Position
 }
+@derive(Eq)
 pub struct ExposedPoint {
     terms: Vec<SampleRef> = []
     path: str, parent: str, span: Span, statement: Span, position: Position, links: Vec<ArtLink> = []
 }
+@derive(Eq)
 pub enum Artwork {
     Line { a: Position, b: Position, width: f64 }
+    /// Two ordered ArtMark.links identify a and b. All three strokes end at b.
+    Arrow { a: Position, b: Position, left: Position, right: Position, width: f64, arrow_span: Span }
     Quad { a: Position, control: Position, b: Position, width: f64 }
     Disc { centre: Position, radius: f64 }
-    Label { text: str, at: Position, offset: Position, size: f64 }
+    /// Typed words alone are one word without a source. Read the text with words_text.
+    Label { words: Vec<Words>, at: Position, offset: Position, size: f64 }
 }
+@derive(Eq)
 pub struct ArtMark {
     terms: Vec<SampleRef> = []
     path: str, parent: str, span: Span, statement: Span, ink: ArtInk, shape: Artwork, links: Vec<ArtLink> = []
 }
 /// The same call site may be deliberately omitted, or lack evidence.
+@derive(Eq)
 pub struct Branch { path: str, span: Span, before: u64, decision: DecisionUse, drawn: bool }
+@derive(Eq)
 pub struct ArtFrame {
     branches: Vec<Branch> = []
     width: f64, height: f64, span: Span, ground: ArtInk
     instances: Vec<ArtInstance> = [], anchors: Vec<ExposedPoint> = [], marks: Vec<ArtMark> = []
 }
-// One evaluated statement belongs to one selection and model. The
-// input value is already in the statement. Keep the full source because
-// an unrelated formula can change only the last pose of a search.
-priv struct ClassOrigin {
-    source: str, table_name: str, initial: str, pick: RowPick, driver: Fact, temporary: bool
-    statement: Classification
-}
 pub struct Composition {
-    priv origin: Option<ClassOrigin> = .None
+    priv rows: RowOrigin = RowOrigin {}
+    priv directed: Option<DirectedPrint> = .None
+    // The same setting can give different terms after a formula changes.
+    priv applied: Option<Sample> = .None
+    priv statement: Option<Classification> = .None
     decisions: Vec<Decision> = []
     sample: Option<Sample> = .None
     table: Table = Table {}, pick: RowPick = RowPick {}, initial: str = ""
@@ -64,8 +74,18 @@ pub struct Composition {
 }
 
 pub fn Composition.ok(c: Composition) -> bool { c.errors.len() == 0 && c.frames.len() > 0 }
-pub fn Composition.caption(c: Composition) -> str {
-    let text = ""
-    for word in c.words { text.push(word.text) }
-    text
+pub fn Composition.caption(c: Composition) -> str { words_text(c.words) }
+
+priv fn same_inputs(c: Composition) -> bool {
+    if c.directed is .Some(_) { return same_directions(c) }
+    same_reading(c) && !has_directions(c.frames)
+}
+
+priv fn same_reading(c: Composition) -> bool {
+    same_rows(c.rows, c.table, c.pick, c.initial, c.words) && c.applied == c.sample
+}
+
+/// Verify the source, table, selection, caption, evaluated sample and directed print.
+pub fn Composition.matches_source(c: Composition, source: str) -> bool {
+    c.ok() && c.rows.source == source && same_inputs(c)
 }

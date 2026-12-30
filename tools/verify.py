@@ -46,13 +46,13 @@ BROWSER_CHECKS = {"check_print_browser": "glide", "check_rows_browser": "glide",
 GROUPS = {
     "native": {"test_verify": (), "test_record": (), "test_consumer": (),
                "test_board_headers": (), "test": ()},
-    "author": {"smoke": CLI, "check_agent": CLI, "check_svg": CLI, "check_single_frame": CLI,
+    "author": {"smoke": CLI, "check_agent": CLI, "check_discovery": CLI, "check_svg": CLI, "check_single_frame": CLI,
                "check_cli_parity": CLI, "check_view": VIEW, "check_board_svg": ("boardsvg",)},
     "observations": {"check_rows": CLI, "check_rows_svg": CLI, "check_rows_view": BOTH,
                      "check_choices": CLI, "check_choices_view": BOTH, "check_rulers": CLI},
-    "print": {"check_composition": CLI, "check_reuse": CLI,
+    "print": {"check_composition": CLI, "check_paint_scope": CLI, "check_reuse": CLI,
               "check_lessons": CLI, "check_art_svg": CLI,
-              "check_print_view": BOTH, "check_label_edges": BOTH, "check_frame_edges": BOTH,
+              "check_print_view": BOTH, "check_arrows": BOTH, "check_label_edges": BOTH, "check_frame_edges": BOTH,
               "check_weave": CLI, "check_weave_view": VIEW,
               "check_order": ("order-proof",), "check_atlas": ("glideatlas", "glide")},
     "models": {"check_sampling": CLI, "check_mechanism": CLI, "check_sampling_view": BOTH,
@@ -81,9 +81,18 @@ def native_count(report):
 
 
 EXACT_REPORTS = {
+    "check_discovery": "PASS  200 calls, three readers, literal and observed comparisons, repair and missing evidence.",
     "check_cli_parity": "PASS  Three CLI exports matched and the changed lock was rejected.",
     "check_single_frame": "PASS  84 candidate calls for frame identity, fitting, readings and refusals.",
     "check_rulers": "PASS  Journey scales, keyed readings, paint origins, contrast and print legends.",
+    "check_paint_scope": "PASS  105 calls, 32 outlines, 60 strokes, 50 with a local paint and 16 SVGs.",
+    "check_print_view": "PASS  28 print and inspection calls, 4 stale wheels detected, "
+                        "4 arrow budget probes at 256 and 257 strokes.",
+    "check_arrows": "PASS  129 calls, 27 SVG/PNG pairs, 2 frame SVGs, 3 reversals, 10 paired refusals. "
+                    "Rejected 12 SVG changes, 4 stale heads, 6 leftover wings and 8 covered wings. "
+                    "One link 46 bytes vs three lines 171 bytes. Fixed wings missed by 24 units.",
+    "check_print_browser": "PASS  16 print layouts, 358 text boxes, 4 paint renders, "
+                           "12 cover images and 2 hollow covers rejected. 2 arrow renders and 6 obscured strokes rejected.",
     "check_atlas": "PASS  Five atlas edits, both themes, source traces and wrong answers.",
     "check_accounts": "PASS  340 commands, two accounts, 184 altered prints and the borrowed sky.",
     "check_question_view": "PASS  59 commands, startup previews, printed scale, missing and incomplete questions.",

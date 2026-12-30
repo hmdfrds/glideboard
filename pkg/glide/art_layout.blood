@@ -17,6 +17,9 @@ pub struct ArtTile {
     /// Inner width before the gaps, and how many slots share it.
     strip_width: u64 = 0, columns: u64 = 1
     colours: Vec<u32> = [], labels: Vec<ArtLabel> = []
+    /// Arrows form a contiguous layer immediately before the labels.
+    /// Its size identifies every arrow slot without copying the marks.
+    priv arrows: u64 = 0
 }
 pub struct ArtLayout { frames: Vec<ArtTile> = [], height: u64 = 0 }
 
@@ -39,8 +42,8 @@ priv fn slot_width(width: u64, columns: u64) -> f64 {
     (width + ART_GAP).to_f64() / columns.to_f64() - ART_GAP.to_f64()
 }
 
-/// A decimal frame uses the same rational scale for both dimensions
-/// and every label. A host may also supply off-grid, unlabelled artwork.
+/// A decimal frame uses the same rational scale for both dimensions,
+/// labels and arrows. Ordinary shapes can also use off-grid frame sizes.
 @derive(Copy)
 priv struct PrintRatio { w: u64, h: u64, numerator: u64, denominator: u64 }
 priv struct PrintSize { width: f64, height: f64, factor: f64, exact: Option<PrintRatio> = .None }
@@ -48,8 +51,7 @@ priv struct PrintSize { width: f64, height: f64, factor: f64, exact: Option<Prin
 /// Never round a detached value to an authored dimension.
 priv fn print_ticks(x: f64) -> Option<u64> {
     if !drawing_size(x) { return .None }
-    let ticks = std.f64.round(x * ONE.to_f64()).to_i64()
-    if local_units(ticks) != x { return .None }
+    let ticks = art_ticks(x) ?? return .None
     .Some(ticks.to_u64())
 }
 
@@ -120,20 +122,20 @@ priv fn label_overlap(a: ArtBox, b: ArtBox) -> bool {
 /// A caption cannot float across two backgrounds. Paint a solid panel
 /// behind each label, and refuse it if the panel would hide another label.
 priv fn place_label(f: ArtFrame, tile: ArtTile, plan: PrintSize, index: u64, ink: u32, prior: u64) -> Option<ArtLabel> {
-    let .Label { text, at, offset, size } = f.marks[index].shape else { return .None }
+    let .Label { words, at, offset, size } = f.marks[index].shape else { return .None }
     if !drawing_position(at) || !drawing_position(offset) || !label_contrast(ink, tile.ground) { return .None }
     let scale = label_projection(plan, size) ?? return .None
     let point = art_baseline(at, offset, f.width, f.height) ?? return .None
-    let advance = label_advance(text) ?? return .None
+    let advance = label_advance(words_text(words)) ?? return .None
     let p = Position { x: point.x * tile.factor, y: point.y * tile.factor }
     let box = label_backing(scale, at, offset, p, advance, tile.bounds) ?? return .None
     for i in 0..prior { if label_overlap(box, tile.labels[i].bounds) { return .None } }
     .Some(ArtLabel { index, bounds: box, baseline: p, size: scale.pixels })
 }
 
-/// Recreate the whole label suffix in order so a forged earlier backing
-/// cannot hide an overlap. A fixed colour must still be the declared RGB.
-pub fn art_labels_match(f: ArtFrame, tile: ArtTile) -> bool {
+/// Recreate the label suffix before testing arrow clearance. A detached
+/// tile cannot shrink or move a backing to disguise an overlap.
+pub fn art_overlays_match(f: ArtFrame, tile: ArtTile) -> bool {
     let n = f.marks.len()
     let plan = print_size(f, tile.strip_width, tile.columns) ?? return false
     if tile.factor != plan.factor || tile.bounds.width != plan.width || tile.bounds.height != plan.height ||
@@ -154,7 +156,7 @@ pub fn art_labels_match(f: ArtFrame, tile: ArtTile) -> bool {
            label.baseline.x != expected.baseline.x || label.baseline.y != expected.baseline.y ||
            a.left != b.left || a.top != b.top || a.width != b.width || a.height != b.height { return false }
     }
-    true
+    overlays_fit(f, tile, plan)
 }
 
 priv fn drawable_mark(shape: Artwork) -> bool {
@@ -163,6 +165,7 @@ priv fn drawable_mark(shape: Artwork) -> bool {
         .Quad { a, control, b, width } =>
             drawing_position(a) && drawing_position(control) && drawing_position(b) && drawing_size(width)
         .Line { a, b, width } => drawing_position(a) && drawing_position(b) && drawing_size(width)
+        .Arrow { .. } => true // Checked together with the other arrows and all backings.
         .Label { .. } => false
     }
 }
@@ -182,12 +185,14 @@ priv fn art_tile(c: Composition, f: ArtFrame, dark: bool, bounds: ArtBox, plan: 
         if !art_path(m.path) || paths.contains(m.path) { return .Limit }
         paths.push(m.path.clone())
         let ink = paint_value(c, m.ink, dark) ?? return .Limit
+        if m.shape is .Arrow { .. } { tile.arrows += 1 }
         if m.shape is .Label { .. } {
             let .Some(label) = place_label(f, tile, plan, i, ink, tile.labels.len()) else { return .BadLabel(i) }
             tile.labels.push(label)
         } else if tile.labels.len() != 0 || !drawable_mark(m.shape) { return .Limit }
         tile.colours.push(ink)
     }
+    if !overlays_fit(f, tile, plan) { return .Limit }
     .Ready(tile)
 }
 
@@ -225,11 +230,18 @@ priv fn print_source(c: Composition) -> bool {
         names.push(swatch.name.clone())
     }
     let balance = MAX_ITEMS
+    let arrows = 0u64
     for f in c.frames {
         if f.marks.len() > balance { return false }
         balance -= f.marks.len()
+        for mark in f.marks {
+            if mark.shape is .Arrow { .. } {
+                arrows += 1
+                if arrows > MAX_ART_ARROWS { return false }
+            }
+        }
     }
-    true
+    same_directions(c)
 }
 
 pub fn art_layout(c: Composition, dark: bool, width: u64) -> Option<ArtLayout> {

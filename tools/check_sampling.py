@@ -295,6 +295,27 @@ def verify(cli, folder):
     assert kite.count(b"yard 38 46") == 1
     run(kite.replace(b"yard 38 46", b"yard 47 46"), "check", error="reversed_interval")
 
+    # One input moves the water, its label and the reading. The typed count stays.
+    rain = source("rain")
+    for value, y in ((4, 72), (7, 42)):
+        pick = ("--sample", "depth", str(value))
+        picture = run(rain, "inspect", *pick)
+        marks = {m["path"]: m for m in picture["frames"][0]["marks"]}
+        assert marks["water"]["a"]["y"] == marks["water"]["b"]["y"] == y
+        assert picture["caption"] == f"The gauge holds {value} cm of rain."
+        assert marks["marks"]["text"] == "4 marks" and "words" not in marks["marks"]
+        assert marks["rain"]["text"] == f"Rain {value} cm"
+        text, use = marks["rain"]["words"]
+        assert text["text"] == "Rain " and "term" not in text and use["term"]["name"] == "depth"
+        assert rain[use["span"]["start"]:use["span"]["end"]] == b"{depth}"
+        # One mark on its own has the same words. The water names its teal in another place.
+        focus = run(rain, "inspect", *pick, "--at", "1", "rain")
+        assert [m["words"] for m in focus["frames"][0]["marks"]] == [marks["rain"]["words"]]
+        site, = focus["paint_scope"]["sites"]
+        assert site["spelling"] == "teal" and site["readers"] == [{"frame": 1, "path": "rain"}]
+        page_text = run(rain, "render", *pick, "--width", "448")
+        assert f">Rain {value} cm</text>".encode() in page_text and b">4 marks</text>" in page_text
+
     crank = source("crank")
     summary = run(crank, "check")
     assert summary["sample"]["current"] == 90 and "terms" not in summary["sample"]

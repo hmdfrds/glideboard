@@ -68,13 +68,17 @@ Run the examples from the checkout root. `--list` and `--coverage` never invoke 
 | Group | What a failure can affect |
 |---|---|
 | `native` | Verifier and record tests, saved fixtures for the consumer and board headers, and native Blood tests |
-| `author` | Agent and human commands, discovery, SVG, [single drawings](single-frame.md), [CLI comparisons](#compare-the-linux-and-windows-cli), viewer, [board SVG](board-svg.md#check-it) |
+| `author` | Agent and human commands, [reader discovery](discovery.md), SVG, [single drawings](single-frame.md), [CLI comparisons](#compare-the-linux-and-windows-cli), viewer, [board SVG](board-svg.md#check-it) |
 | `observations` | Typed tables, selected cells, missing data, choices and [ruler and paint comparisons](rulers.md#repeat-the-study) |
-| `print` | Composition, [frame and label boundaries](label-edges.md), [four computing diagrams and their program output](design/lesson-drawings.md), [five drawing edits](atlas.md#repeat-the-comparison), repeated artwork, fixed paint and drawing order |
+| `print` | Composition, [shared paint](paint-scope.md), [frame and label boundaries](label-edges.md), [four computing diagrams and their program output](design/lesson-drawings.md), [five drawing edits](atlas.md#repeat-the-comparison), repeated artwork, fixed paint and drawing order |
 | `models` | Sampling, moving parts, [nearest settings](compare-settings.md), [temporary previews](preview-question.md), conditions, [two accounts](accounts.md) and [the indigo seam](indigo.md) |
 | `store` | Glide 1 private sessions, conflicts and recovery |
 
 Each run checks the Blood version, fetches locked dependencies, type-checks the workspace and builds only the programs it needs. Groups in one run share temporary binaries. Use `--offline` if all locked dependencies are cached. Include `print` to use `--browser-shell PATH` for [composition prints](inspect-composition.md#recheck-text-in-a-browser), [observation outlines](read-observations.md) and [board pictures](board-svg.md#check-it). With this option the print record requires all three browser checks.
+
+For [shared paint](../tools/check_paint_scope.py), expect 105 calls including 16 SVG exports. Check that a second identical `rose` argument reaches only the halo and eye. The [print browser](../tools/check_print_browser.py) measures 358 text boxes across 16 layouts. Four additional renders produce 12 images with the cover solid, removed or hollow. Both hollow covers must fail the solid-cover check.
+
+For [illustrated links](illustrated-links.md), [check arrows](../tools/check_arrows.py) expects 129 commands including 27 SVG and PNG pairs. Check two frame exports, three reversed connections, ten refusal pairs, 12 changed SVGs, four stale heads, six leftover wings and eight covered wings. The browser also checks a horizontal arrow in both themes and rejects six obscured strokes. The [native print check](../tools/check_print_view.py) keeps 28 calls and four stale wheels, then uses four calls to compare SVG and native output at 256 and 257 native strokes.
 
 ## Check that the verifier notices a wrong answer
 

@@ -25,6 +25,7 @@ priv fn command(verb: str, format: str) -> Option<Verb> {
             _ => .None
         }
     }
+    if format != GLIDE_FORMAT { return .None }
     match verb {
         "check" => .Some(Verb { args: ["FILE"], flags: ["--text"] })
         "inspect" => .Some(Verb { args: ["FILE"], flags: ["--scene", "--preview", "--text"] })
@@ -93,13 +94,50 @@ priv fn describe_flag(mut w: std.json.Writer, verb: str, flag: str, format: str)
             w.field_str("stderr", "text")
         }
         "--source" => w.field_str("stdout", "source")
-        "--scene" => w.field_str("default", "base")
+        "--scene" => {
+            w.field_str("default", "base")
+            if verb == "set" {
+                w.field_str("bindings_from", "/bindings")
+                w.field_str("owner_from_binding", "owner")
+            } else { w.field_str("names_from", "/scenes") }
+        }
+        "--preview" => {
+            string_list(mut w, "requires_inspect", ["/bindings"])
+            w.field_str("bindings_from", "/bindings")
+            w.field_str("name_field", "name")
+            w.field_str("eligible_field", "previewable")
+            w.field_str("grid_field", "grid")
+            w.field_str("result", "Temporary value on the binding's grid in the selected scene.")
+        }
+        "--expect" => {
+            w.field_str("bindings_from", "/bindings")
+            w.field_str("old_from_binding", "original")
+            w.field_str("owner_from_binding", "owner")
+            w.field_str("scope", "read_by")
+            w.field_bool("revision_check", false)
+            w.field_str("result", "Checks the original number. Review owner and read_by even on a no-op. If changed is false, skip the write. Apply a change only against the same complete source and revision in one atomic operation.")
+        }
+        "--pick" => {
+            string_list(mut w, "requires_inspect", ["/pick/name", "/table/rows"])
+            w.field_str("pick_from", "/pick/name")
+            w.field_str("rows_from", "/table/rows")
+            w.field_str("selected_from", "/pick/key")
+            w.field_str("initial_from", "/pick/initial")
+            w.field_str("key_field", "key")
+        }
         "--sample" => {
+            string_list(mut w, "requires_inspect", ["/sample/name", "/sample/input"])
+            w.field_str("name_from", "/sample/name")
+            w.field_str("value_from", "/sample/input")
+            string_list(mut w, "grid_from", ["/sample/low", "/sample/high", "/sample/step"])
             w.field_str("default", "declared input")
             w.field_str("value", "a decimal on the inclusive grid, in the declared unit")
-            w.field_str("result", "one temporary pose. Add --compare to test the complete grid.")
+            w.field_str("result", "One temporary pose. Only a drawing with a classification supports --compare.")
         }
         "--compare" => {
+            string_list(mut w, "requires_inspect", ["/classification/name"])
+            string_list(mut w, "requires_values", ["/classification/low/value", "/classification/high/value"])
+            w.field_str("name_from", "/classification/name")
             let goals: Vec<str> = []
             for goal in comparison_goals() { goals.push(glide.goal_name(goal)) }
             string_list(mut w, "goals", goals)
@@ -109,11 +147,26 @@ priv fn describe_flag(mut w: std.json.Writer, verb: str, flag: str, format: str)
             w.field_str("result", "All nearest settings in ascending order and every checked setting. A missing endpoint returns missing_evidence for every goal, including none. An inspection with --at still checks the full grid.")
         }
         "--at" => {
+            string_list(mut w, "requires_inspect", ["/frames"])
+            w.field_str("frames_from", "/frames")
+            w.field_str("frame_field", "number")
+            string_list(mut w, "path_collections", ["instances", "anchors", "marks", "branches"])
+            w.field_str("path_field", "path")
             w.field_u64("first_frame", 1)
             w.field_u64("last_frame", glide.MAX_ART_FRAMES)
             w.field_u64("first_index", 0)
             w.field_str("example", "flower.leaf[1].tip")
             w.field_str("result", "one occurrence with its ancestors and the original frame totals")
+            w.key("paint_scope")
+            w.begin_object()
+            w.field_str("from", "/paint_scope")
+            w.field_str("collection", "marks")
+            w.field_str("token", "/ink/span")
+            w.field_str("origin", "/ink/origin")
+            w.field_str("scope", PAINT_SCOPE)
+            w.field_str("example", "flower.leaf[1].outerLeft")
+            w.field_str("result", "Only for a focused mark. Resolve from on the focused JSON, token and origin on the full mark. Each site gives roles, spelling, span and readers in frame and paint order, including this mark. Check other selections separately.")
+            w.end_object()
         }
         "--frame" => {
             let frames = if format == GLIDE_FORMAT { "/panels" } else { "/frames" }
@@ -164,6 +217,12 @@ priv fn commands(mut w: std.json.Writer, format: str) {
 }
 
 priv fn catalog(mut w: std.json.Writer) {
+    // The root and both read-only readers retain their own command sets.
+    // Pointers keep the existing positions and field names available to callers.
+    string_list(mut w, "reader_pointers", ["", "/rows", "/trial"])
+    w.field_str("routing", "Use plain check on the original bytes. Require success and a unique schema match at a reader pointer. Use inspect JSON on the same bytes before choosing flags. The human reading can contain author text that resembles a result.")
+    w.field_str("pointers", "Resolve reader_pointers on this catalog. The empty pointer means the root. Resolve requires_inspect on a full inspection. All listed fields must exist. For a comparison, check requires_values on the selected inspection. Both endpoints must be present and non-null. Zero is present.")
+    w.field_str("header", "Use a supported format on the first physical line after an optional UTF-8 byte order mark. A failure can precede reader selection.")
     commands(mut w, GLIDE_FORMAT)
     w.key("rows")
     w.begin_object()
@@ -185,6 +244,10 @@ priv fn catalog(mut w: std.json.Writer) {
     w.field_bool("writes_files", false)
     w.field_bool("read_only", true)
     string_list(mut w, "drive_units", ["", "m", "cm", "min", "deg"])
+    string_list(mut w, "declaration_order", ["rows", "pick", "drive", "let", "classify", "test", "swatch", "part", "frame", "say", "say if"])
+    string_list(mut w, "required_declarations", ["frame", "say"])
+    w.field_str("declarations", "A table needs a pick. A drive can have calculations and one optional classification. Give at least one frame, then one reading followed by any conditional readings.")
+    w.field_str("source_example", "glide trial 1\ndrive angle = 0 deg in 0..90 deg step 45 deg\nlet x = 60 + 30 * sin(angle)\nswatch lake = rgb(20,95,140)\nframe 160 100 fill paper {\n  spot = circle (x,50) radius 12 fill lake\n}\nsay \"Angle {angle}.\"\n")
     w.field_u64("max_samples", glide.MAX_SAMPLES)
     w.field_u64("max_calculations", glide.MAX_CALCS)
     w.field_u64("max_expression_depth", glide.MAX_EXPRESSION_DEPTH)
@@ -200,9 +263,23 @@ priv fn catalog(mut w: std.json.Writer) {
     w.field_u64("max_expanded_items", glide.MAX_ITEMS)
     w.field_u64("max_source_items", glide.MAX_ITEMS)
     w.field_u64("max_label_bytes", glide.MAX_CELL_TEXT)
+    w.field_str("label_example", "rain = text \"Rain {depth}\" at (160,63) size 18 fill teal")
+    w.field_str("label", "A label reads values in braces like the reading does, and a doubled brace is one brace. Text from a cell is never read again. A mark that reads a value has words[], each with its span. A value also has a term or cell. Use a calculation to show a number without its unit.")
     w.field_u64("min_display_label_px", glide.MIN_LABEL_SIZE)
     w.field_u64("max_display_label_px", glide.MAX_LABEL_SIZE)
     w.field_f64("min_label_contrast", glide.MIN_LABEL_CONTRAST)
+    w.key("arrow")
+    w.begin_object()
+    w.field_str("example", "feed = warp.end -> loom.top stroke ink width 3")
+    w.field_str("source_example", "glide trial 1\npart peg() {\n dot = circle (0,0) radius 5 fill teal\n anchor end = (10,0)\n anchor top = (-10,0)\n}\nframe 180 72 fill paper {\n warp = peg() at (24,36)\n loom = peg() at (156,36)\n feed = warp.end -> loom.top stroke ink width 3\n}\nsay \"Follow the thread.\"\n")
+    w.field_str("placement", "In a frame after the artwork and before labels. Name two points exposed by earlier single, unconditional calls.")
+    w.field_str("direction", "For kind arrow, links[0] starts at a and links[1] receives the head at b. Each link has its own path and span. arrow_span covers ->. The wings join left and right to b.")
+    w.field_str("reading", "A word for each arrow follows the shared reading in frame order. Its span covers the arrow statement.")
+    w.field_u64("max_per_drawing", glide.MAX_ART_ARROWS)
+    w.field_u64("min_length_in_widths", 6)
+    w.field_f64("min_stroke", glide.MIN_ARROW_STROKE)
+    w.field_f64("min_contrast", glide.MIN_LABEL_CONTRAST)
+    w.end_object()
     w.field_str("occurrence", "a frame number and an exact path from this inspection")
     w.field_str("dependencies", "follow uses for direct count cells, parent for ancestors and links for named anchor references")
     w.field_str("table", "Optional. See rows for types and limits including max_cell_text_bytes. Use ? after a type for a gap. Use oneof with two to eight distinct quoted alternatives. Match the exact spelling and case. A choice needs a non-whitespace character.")
@@ -214,14 +291,16 @@ priv fn catalog(mut w: std.json.Writer) {
     w.field_u64("max_comparison_rows", glide.MAX_COMPARE_ROWS)
     w.field_u64("max_comparison_bytes", glide.MAX_COMPARE_BYTES)
     w.field_str("comparison_limits", "Count every grid setting. Multiply that count by the source bytes and separately by the number of table rows, counting at least one row.")
-    w.field_str("classification", "One inclusive interval against a drive in matching units. Read low, high, operator, input and result. Possible results are all, some, none and missing.")
+    w.field_str("classification", "One inclusive interval against a drive in matching units. Repeat the drive's unit on each literal endpoint. Omit it for a unitless drive. Read low, high, operator, input and result. Possible results are all, some, none and missing.")
     w.field_str("comparison", "Read the starting result separately from the goal. Fields current, nearest[] and rows[].value use exact decimal strings. A complete empty nearest list has null distance. No settings are applied.")
     w.field_u64("max_tests", glide.MAX_TESTS)
     w.field_u64("max_comparisons_per_test", glide.MAX_CLAUSES)
     w.field_str("test", "Compare exact literals, keyed cells, picked cells and the drive. Join with and. Missing evidence takes precedence over no.")
     w.field_str("decisions", "Read yes, no or missing. Follow decision.name on words and frame branches to comparisons. A missing decision has no chosen span.")
     w.field_str("branches", "One frame call per position. Branches with drawn false are deliberate omissions or missing inputs. Focus the path to see why.")
-    w.field_str("colour", "opaque sRGB #RRGGBB or a named host role")
+    w.field_str("swatch_source", "swatch lake = rgb(20,95,140)")
+    w.field_str("colour", "Inspection returns opaque sRGB #RRGGBB for a swatch. Use its name or a host role in the source.")
+    string_list(mut w, "paint_roles", ["paper", "ink", "teal", "moss", "gold", "coral"])
     w.field_str("turn", "degrees clockwise in a frame with positive y downward")
     commands(mut w, TRIAL_SCHEMA)
     w.end_object()

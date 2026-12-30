@@ -128,5 +128,5 @@ test "a detached size, scale, backing or ink cannot bypass native preflight" {
     bad.labels[1].index = 4
     assert !print_room(repeated, bad)
     bad.labels[0].bounds.left += 100.0
-    assert !glide.art_labels_match(repeated, bad)
+    assert !glide.art_overlays_match(repeated, bad)
 }

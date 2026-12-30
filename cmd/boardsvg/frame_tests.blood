@@ -38,6 +38,13 @@ test "every box of a scene has its place, also a table with its second outline" 
     }
 }
 
+test "a space at the end of a column's name or value is exported as it is" {
+    let s = first("t: Stock { shape: sql_table; \"x \": 1; y: \"red \" }")
+    let .Some(f) = still(s, false) else { assert false; return }
+    let .Some(areas) = areas_of(s, f) else { assert false; return }
+    assert checked_words(s, f, areas) is .Some(_)
+}
+
 test "a box, a second outline or a text that is missing or left over is noticed" {
     let s = first(MIXED)
     let .Some(f) = still(s, false) else { assert false; return }

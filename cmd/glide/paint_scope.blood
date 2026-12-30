@@ -1,0 +1,156 @@
+/// One selected drawing, in frame and paint order. A use is a mark, even
+/// when a later shape covers it. Neither spelling nor RGB identifies a site.
+namespace glidecli
+
+priv const PAINT_SCOPE: str = "all_frames_current_pick_and_sample"
+priv struct PaintUse { frame: u64, path: str, ink: glide.ArtInk }
+priv struct PaintSite { span: glide.Span, readers: Vec<u64> }
+@derive(Eq)
+priv struct PaintBinding {
+    path: str, parent: str, call: glide.Span
+    name: str, parameter: glide.Span, argument: glide.Span, origin: glide.Span
+    paint: str, rgb: Option<u32>
+}
+priv struct PaintTrace {
+    frame: u64 = 0, path: str = ""
+    marks: Vec<PaintUse> = [], bindings: Vec<PaintBinding> = []
+}
+
+/// The focused result includes these calls. Two identical argument words
+/// must still refer to their own positions, even through a second call.
+priv fn paint_bindings(f: glide.ArtFrame, path: str) -> Option<Vec<PaintBinding>> {
+    let bindings: Vec<PaintBinding> = []
+    let depth = 0u64
+    for item in f.instances {
+        if !path.starts_with(item.path.concat(".")) { continue }
+        if depth == glide.MAX_ART_DEPTH || item.arguments.len() > glide.MAX_PARAMS { return .None }
+        depth += 1
+        for a in item.arguments {
+            if a.value is .Paint(ink) {
+                if a.cell is .Some(_) || a.argument != ink.span || a.origin != ink.origin { return .None }
+                bindings.push(PaintBinding {
+                    path: item.path.clone(), parent: item.parent.clone(), call: item.call,
+                    name: a.name.clone(), parameter: a.parameter, argument: a.argument, origin: a.origin,
+                    paint: ink.name.clone(), rgb: ink.rgb
+                })
+            }
+        }
+    }
+    .Some(bindings)
+}
+
+/// Keep the ordered mark addresses and the focused paint arguments. The reader
+/// already resolved forwarding and checked every row. Do not run it again.
+priv fn paint_trace(c: glide.Composition, frame: u64, path: str) -> PaintTrace {
+    if frame == 0 || frame > c.frames.len() ||
+       c.frames[frame - 1].marks.find_index(|m| m.path == path) is .None { return PaintTrace {} }
+    let bindings = paint_bindings(c.frames[frame - 1], path) ?? return PaintTrace {}
+    let trace = PaintTrace { frame, path: path.clone(), bindings }
+    for i in 0..c.frames.len() {
+        for m in c.frames[i].marks {
+            if trace.marks.len() == glide.MAX_ITEMS { return PaintTrace {} }
+            trace.marks.push(PaintUse { frame: i + 1, path: m.path.clone(), ink: m.ink.clone() })
+        }
+    }
+    trace
+}
+
+/// Check the omitted neighbours too. An otherwise valid focused mark can
+/// have a different reader list if a sibling was removed or moved.
+priv fn paint_sites(source: str, c: glide.Composition, frame: u64, path: str,
+                    trace: PaintTrace) -> Option<Vec<PaintSite>> {
+    let sites: Vec<PaintSite> = []
+    if frame > c.frames.len() || (frame == 0) != (path == "") || trace.marks.len() > glide.MAX_ITEMS { return .None }
+    if trace.marks.len() == 0 {
+        if trace.frame != 0 || trace.path != "" || trace.bindings.len() > 0 { return .None }
+        if frame > 0 && (!has_occurrence(c, frame, path) ||
+                         c.frames[frame - 1].marks.find_index(|m| m.path == path) is .Some(_)) { return .None }
+        return .Some(sites)
+    }
+    if frame == 0 || frame != trace.frame || path != trace.path { return .None }
+    let bindings = paint_bindings(c.frames[frame - 1], path) ?? return .None
+    if trace.bindings != bindings { return .None }
+    let uses = trace.marks
+    let at = uses.find_index(|u| u.frame == frame && u.path == path) ?? return .None
+    let ink = uses[at].ink
+    if !trace_name(source, ink.origin, ink.name) || !trace_span(source, ink.span) ||
+       !glide.valid_name(source[ink.span.start..ink.span.end]) { return .None }
+    let written: Vec<u64> = []
+    let supplied: Vec<u64> = []
+    let n = 0u64
+    for i in 0..c.frames.len() {
+        for m in c.frames[i].marks {
+            if n >= uses.len() { return .None }
+            let u = uses[n]
+            if u.frame != i + 1 || u.path != m.path || u.ink.span != m.ink.span ||
+               u.ink.origin != m.ink.origin || u.ink.name != m.ink.name || u.ink.rgb != m.ink.rgb { return .None }
+            if u.ink.span == ink.span { written.push(n) }
+            if ink.span != ink.origin && u.ink.origin == ink.origin { supplied.push(n) }
+            n += 1
+        }
+    }
+    if n != uses.len() { return .None }
+    sites.push(PaintSite { span: ink.span, readers: written })
+    if ink.span != ink.origin { sites.push(PaintSite { span: ink.origin, readers: supplied }) }
+    .Some(sites)
+}
+
+priv fn write_paint_scope(mut w: std.json.Writer, source: str, frame: u64, path: str,
+                          sites: Vec<PaintSite>, uses: Vec<PaintUse>) {
+    w.key("paint_scope")
+    w.begin_object()
+    w.field_str("scope", PAINT_SCOPE)
+    w.field_u64("frame", frame)
+    w.field_str("path", path)
+    w.key("sites")
+    w.begin_array()
+    for i in 0..sites.len() {
+        let s = sites[i]
+        w.begin_object()
+        if sites.len() == 1 { string_list(mut w, "roles", ["token", "origin"]) }
+        else if i == 0 { string_list(mut w, "roles", ["token"]) }
+        else { string_list(mut w, "roles", ["origin"]) }
+        w.field_str("spelling", source[s.span.start..s.span.end])
+        write_span(mut w, s.span)
+        w.key("readers")
+        w.begin_array()
+        for n in s.readers {
+            w.begin_object()
+            w.field_u64("frame", uses[n].frame)
+            w.field_str("path", uses[n].path)
+            w.end_object()
+        }
+        w.end_array()
+        w.end_object()
+    }
+    w.end_array()
+    w.end_object()
+}
+
+priv fn paint_reading(source: str, sites: Vec<PaintSite>, uses: Vec<PaintUse>) -> str {
+    let out = "  Paint in this selection, including this mark\n"
+    for i in 0..sites.len() {
+        let s = sites[i]
+        let role = if sites.len() == 1 { "Direct" } else if i == 0 { "Written" } else { "Supplied" }
+        let word = source[s.span.start..s.span.end]
+        let total = s.readers.len()
+        let noun = if total == 1 { "mark" } else { "marks" }
+        out.push("    $role $word · line ${s.span.line}, byte ${s.span.column} · $total $noun")
+        let first = 0u64
+        while first < total {
+            let frame = uses[s.readers[first]].frame
+            let end = first + 1
+            while end < total && uses[s.readers[end]].frame == frame { end += 1 }
+            if first == 0 && end == total {
+                out.push(" in frame $frame")
+            } else {
+                out.push(if first == 0 { " (" } else { ", " })
+                out.push("${end - first} in frame $frame")
+                if end == total { out.push(")") }
+            }
+            first = end
+        }
+        out.push("\n")
+    }
+    out
+}

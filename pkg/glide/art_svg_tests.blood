@@ -86,7 +86,7 @@ test "a modified composition cannot smuggle SVG attributes or disagree with a sw
     changed.frames[0].ground.name = "missing"
     assert art_svg(changed, false, 960) is .None
     changed = c.clone()
-    changed.frames[0].marks[1].shape = Artwork.Label { text: "x\nx", size: 20.0,
+    changed.frames[0].marks[1].shape = Artwork.Label { words: [Words { text: "x\nx", span: Span {} }], size: 20.0,
         at: Position { x: 120.0, y: 64.0 }, offset: Position { x: 0.0, y: 0.0 } }
     assert art_svg(changed, false, 960) is .None
     changed = c.clone()

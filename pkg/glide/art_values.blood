@@ -127,18 +127,22 @@ priv fn call_arguments(spec: ArtSpec, scope: ArtScope, target: u64, call: ArtCal
 priv fn measure_ratio(spec: ArtSpec, scope: ArtScope, expression: ArtRatio, binder: str, step: u64,
                       mut uses: Vec<CellRef>, mut errors: Vec<Diagnostic>, degrees: bool = false) -> Option<f64> {
     if expression.parameter is .Some(r) { return sample_value(spec, r, degrees, mut errors) }
-    let value = local_units(expression.value)
+    // Form the complete fraction before rounding. For example 0.3/3 must
+    // land on the same exposed point as 0.1 at a closed frame boundary.
+    // The numerator is at most LIMIT * (MAX_REPEAT - 1) in magnitude.
+    let numerator = expression.value
+    let denominator = ONE
     if expression.index != "" {
         if expression.index != binder {
             report(mut errors, expression.span, "repeat_index", "Multiply only by this call's repeat index.")
             return .None
         }
-        value *= step.to_f64()
+        numerator *= step.to_i64()
     }
     if expression.divisor is .Some(arg) {
         let count = art_count(spec, scope, arg, mut errors) ?? return .None
         add_art_use(mut uses, count.cell)
-        value /= count.value.to_f64()
+        denominator *= count.value.to_i64()
     }
-    .Some(value)
+    .Some(ratio(numerator, denominator))
 }

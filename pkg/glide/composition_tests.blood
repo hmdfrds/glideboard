@@ -125,8 +125,8 @@ test "an anchor crossing two transformed scopes is mapped once and label offsets
     art_matrix_expect(a, 43.0, 52.0)
     art_matrix_expect(b, 48.0, 49.0)
     assert width == 2.0
-    let .Label { text, at, offset, size } = frame.marks[1].shape else { assert false; return }
-    assert text == "Tea" && size == 15.0
+    let .Label { words, at, offset, size } = frame.marks[1].shape else { assert false; return }
+    assert words_text(words) == "Tea" && size == 15.0
     art_matrix_expect(at, 43.0, 52.0)
     art_matrix_expect(offset, 4.0, 5.0)
     refuse_composition(s.replace("child.tip", "child.hidden"), "unknown_anchor")

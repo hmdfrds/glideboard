@@ -8,13 +8,20 @@ priv fn art_id(frame: u64, index: u64, path: str) -> str {
     "id=\"mark-$frame-$index\" data-path=\"$path\""
 }
 
-priv fn svg_stroke(mut page: SvgPage, shape: Artwork, ink: str, id: str) -> bool {
+priv fn svg_stroke(mut page: SvgPage, shape: Artwork, ink: str, paper: str, id: str) -> bool {
     match shape {
         .Disc { centre, radius } => {
             page.body.push("<circle $id cx=\"${draw_number(centre.x)}\" cy=\"${draw_number(centre.y)}\" r=\"${draw_number(radius)}\" fill=\"$ink\"/>\n")
         }
         .Line { a, b, width } => {
             page.body.push("<path $id d=\"M${art_xy(a)} L${art_xy(b)}\" stroke=\"$ink\" stroke-width=\"${draw_number(width)}\"/>\n")
+        }
+        .Arrow { a, b, left, right, width, .. } => {
+            let tip = art_xy(b)
+            let path = "M${art_xy(a)} L$tip M${art_xy(left)} L$tip M${art_xy(right)} L$tip"
+            page.body.push("<g $id stroke-linecap=\"round\">\n")
+            page.body.push("<path d=\"$path\" stroke=\"$paper\" stroke-width=\"${draw_number(3.0 * width)}\"/>\n")
+            page.body.push("<path d=\"$path\" stroke=\"$ink\" stroke-width=\"${draw_number(width)}\"/>\n</g>\n")
         }
         .Quad { a, control, b, width } => {
             page.body.push("<path $id d=\"M${art_xy(a)} Q${art_xy(control)} ${art_xy(b)}\" stroke=\"$ink\" stroke-width=\"${draw_number(width)}\"/>\n")
@@ -38,18 +45,18 @@ priv fn svg_print(mut page: SvgPage, f: ArtFrame, tile: ArtTile, frame: u64, ins
     for i in 0..(f.marks.len() - tile.labels.len()) {
         let mark = f.marks[i]
         let id = art_id(frame, i, mark.path)
-        if !svg_stroke(mut page, mark.shape, rgb_hex(tile.colours[i]), id) { return false }
+        if !svg_stroke(mut page, mark.shape, rgb_hex(tile.colours[i]), paper, id) { return false }
     }
     page.body.push("</g>\n")
     for label in tile.labels {
         let i = label.index
         let m = f.marks[i]
-        let .Label { text, .. } = m.shape else { return false }
+        let .Label { words, .. } = m.shape else { return false }
         let id = art_id(frame, i, m.path)
         let ink = rgb_hex(tile.colours[i])
         let b = label.bounds
         let p = label.baseline
-        let value = escape_xml(text)
+        let value = escape_xml(words_text(words))
         page.description.push("$value. ")
         page.body.push("<rect x=\"${draw_number(b.left)}\" y=\"${draw_number(b.top)}\" width=\"${draw_number(b.width)}\" height=\"${draw_number(b.height)}\" fill=\"$paper\"/>\n")
         page.body.push("<text $id x=\"${draw_number(p.x)}\" y=\"${draw_number(p.y)}\" font-size=\"${draw_number(label.size)}\" text-anchor=\"middle\" xml:space=\"preserve\" fill=\"$ink\">$value</text>\n")
@@ -90,16 +97,6 @@ priv fn svg_swatches(mut page: SvgPage, swatches: Vec<Swatch>, ink: str) -> bool
     page.inner = full
     page.y = bottom
     true
-}
-
-/// The page and a single frame describe the same words within one limit.
-priv fn print_caption(c: Composition) -> Option<str> {
-    let words = ""
-    for part in c.words {
-        if part.text.len > MAX_READING - words.len { return .None }
-        words.push(part.text)
-    }
-    .Some(words)
 }
 
 pub fn art_svg(c: Composition, dark: bool, width: u64) -> Option<str> {
