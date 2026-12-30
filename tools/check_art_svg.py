@@ -22,6 +22,19 @@ PALETTE = {
 }
 
 
+def text_advance(c):
+    """Hundredths of an em per character for the ASCII examples and middle dot."""
+    if c in " ·.,ilrtf=":
+        return {" ": 38, "·": 55, "=": 90}.get(c, 42 if c in ".,il" else 55)
+    if not c.isascii():
+        return 125
+    if c.isdigit():
+        return 68
+    if c.isalpha() and c not in "mwMW":
+        return 72 if c.islower() else 88
+    return 115
+
+
 def colour(data, theme):
     return data["hex"] if "hex" in data else PALETTE[theme][data["name"]]
 

@@ -28,7 +28,7 @@ A label reads values by the same rules as the reading at the end of the file.
 
 - `{depth}` is the input or a calculation of the [model](models.md). `{view.depth}` is a cell of the [picked row](observations.md). `{{` and `}}` are braces.
 - The number format, the units and the words “not recorded” are those of the reading. A missing cell never shows as zero.
-- To show an input without its unit, write a calculation such as `let high = finish / 1 m` and use `{high}`. A cell always has the unit of its column.
+- To show an input without its unit, write a calculation such as `let high = finish / 1 m` and use `{high}`. A cell takes the unit of its column. For a required measurement in metres, `let number = view.high / 1 m` lets you display just the number with `{number}`. [See a ruler that follows the measurement.](measured.md)
 - The count or the index of a part is not a value here.
 - A value is filled in once. If a cell holds the text `{depth}`, the label shows {depth}, also when an input has that name.
 

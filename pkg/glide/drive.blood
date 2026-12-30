@@ -11,10 +11,14 @@ pub const MAX_SAMPLES: u64 = 512
 /// Following its name to the declaration gives the next source dependency.
 @derive(Eq)
 pub struct SampleRef { name: str, span: Span }
+/// Each use retains its own spelling, including spaces around the dot.
+/// The cell points to the exact value in the selected record.
+@derive(Eq)
+pub struct SampleCell { span: Span, cell: CellRef }
 @derive(Eq)
 pub struct SampleTerm {
     name: str, span: Span, statement: Span, value: f64, unit: str
-    uses: Vec<SampleRef> = []
+    uses: Vec<SampleRef> = [], cells: Vec<SampleCell> = []
 }
 @derive(Eq)
 pub struct Sample {
@@ -94,14 +98,31 @@ priv fn drive_header(tokens: Vec<Token>, request: Option<Setting>, mut errors: V
 /// Only the requested pose is evaluated. A failed square root at a
 /// different sample cannot invalidate this one or imply it was checked.
 priv fn read_drive(lines: Vec<SourceLine>, mut row: u64, mut left: u64, request: Option<Setting>,
-                   mut errors: Vec<Diagnostic>) -> Option<Sample> {
+                   mut spec: ArtSpec, mut errors: Vec<Diagnostic>) -> Option<Sample> {
     if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
     let s = drive_header(lines[row].tokens, request, mut errors) ?? return .None
     row += 1
     while next_data(lines, mut row) && lines[row].tokens[0].text == "let" {
-        if !charge(mut left, 1, lines[row].span, mut errors) ||
-           !evaluate_formula(lines[row].tokens, mut s, mut errors) { return .None }
+        if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
+        let numbers = evaluate_formula(lines[row].tokens, mut s, mut errors, spec, 0) ?? return .None
+        if spec.table.rows.len() > 1 { spec.literals.push(numbers) }
         row += 1
+    }
+    .Some(s)
+}
+
+/// Row zero was evaluated while reading the declarations. For each
+/// additional row start with only the same exact driver. The scanner
+/// retains blank lines and comments, so each one-based statement line
+/// identifies the original tokens without copying or rescanning them.
+priv fn sample_for_row(lines: Vec<SourceLine>, spec: ArtSpec, row: u64,
+                       mut errors: Vec<Diagnostic>) -> Option<Sample> {
+    let prior = spec.sample ?? return .None
+    let s = Sample { driver: prior.driver.clone(), current: prior.current, temporary: prior.temporary,
+        steps: prior.steps, terms: [prior.terms[0].clone()] }
+    for i in 1..prior.terms.len() {
+        let line = prior.terms[i].statement.line - 1
+        if evaluate_formula(lines[line].tokens, mut s, mut errors, spec, row) is .None { return .None }
     }
     .Some(s)
 }
@@ -119,7 +140,7 @@ pub fn sample_reading(s: Sample) -> Option<str> {
        s.terms.len() == 0 || s.terms.len() > MAX_CALCS + 1 || s.work > MAX_OPERATIONS { return .None }
     let first = s.terms[0]
     if first.name != d.name || first.span != d.span || first.value != local_units(s.current) ||
-       first.unit != unit || first.uses.len() != 0 { return .None }
+       first.unit != unit || first.uses.len() != 0 || first.cells.len() != 0 { return .None }
     let suffix = if unit == "" { "" } else { " $unit" }
     let index = ((s.current - grid.domain.low) / grid.step.value).to_u64() + 1
     .Some("Model · ${d.name} = ${number_text(s.current)}$suffix · $index of ${s.steps}")

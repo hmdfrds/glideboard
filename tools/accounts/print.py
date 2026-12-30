@@ -6,7 +6,7 @@ import json
 import re
 from xml.etree import ElementTree as ET
 
-from check_art_svg import NS, PALETTE, coords, near, page
+from check_art_svg import NS, PALETTE, coords, near, page, text_advance
 from check_questions import reject
 from check_rows_svg import transform
 
@@ -14,19 +14,6 @@ from check_rows_svg import transform
 SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 LINE = {"x", "y", "font-size", "font-weight", "fill", SPACE}
 GLASS, BRASS, IVORY, MIDNIGHT = "#071326", "#FFB94A", "#FFF2CD", "#161F40"
-
-
-def _advance(c):
-    """Hundredths of an em for the characters in these two examples."""
-    if c in " ·.,ilrtf=":
-        return {" ": 38, "·": 55, "=": 90}.get(c, 42 if c in ".,il" else 55)
-    if not c.isascii():
-        return 125
-    if c.isdigit():
-        return 68
-    if c.isalpha() and c not in "mwMW":
-        return 72 if c.islower() else 88
-    return 115
 
 
 def _reading(root, lines, report, theme, fields, labels):
@@ -63,7 +50,7 @@ def _reading(root, lines, report, theme, fields, labels):
     assert actual == parts, "visible account"
     available = (int(root.get("width")) - 48) * 100
     for line in lines:
-        assert int(line.get("font-size")) * sum(map(_advance, line.text)) <= available, "clipped words"
+        assert int(line.get("font-size")) * sum(map(text_advance, line.text)) <= available, "clipped words"
     return y + 14
 
 

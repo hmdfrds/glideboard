@@ -79,12 +79,25 @@ priv fn whole_line(line: u64) -> Stretch { Stretch { line, from: 0, to: std.u64.
 /// What the lines inside of a `{` belong to.
 enum Within { Root, Node(u64), Edge(u64), Style, Scenes, Skip }
 
+/// A `null` inside a card may be a setting or a column instead of a removal.
+@derive(Eq)
+priv enum Removal { Other, Missing, Outside, Removed }
+
 /// What a change of the text has to know beside the board, and no caller of the package. `hands`: the number of each statement that gives a card a
 /// place (#88). `marked`: the ids of the cards whose own name stands between quotation marks somewhere. `Node.id` leaves out marks that this reader
 /// does not need, but D2 may need them (#146). `labels`: the number of each statement that gives a card its words as `label`, and the id of that card. Only there a block can be words,
 /// and only `take` knows it. `cards`: the number of each statement that names a card or gives it words and does nothing else, as `b`, `b: Bud` and `b.label: Bud`. `doubt`: the lines
-/// that are reported because nobody can tell where their words end (#163).
-priv struct Notes { hands: Vec<u64> = [], marked: Vec<str> = [], labels: Vec<(u64, str)> = [], cards: Vec<u64> = [], doubt: Vec<u64> = [] }
+/// that are reported because nobody can tell where their words end (#163). `removals`: what each potential card removal inside a box did, in reading order.
+/// `targets`: where the cards it found were first named. Tidy can keep these names, even for cards that have since gone (#213).
+priv struct Notes {
+    hands: Vec<u64> = []
+    marked: Vec<str> = []
+    labels: Vec<(u64, str)> = []
+    cards: Vec<u64> = []
+    doubt: Vec<u64> = []
+    removals: Vec<Removal> = []
+    targets: Vec<u64> = []
+}
 
 pub fn read(text: str) -> Board {
     read_inside(without_byte_order_mark(text))
@@ -154,7 +167,7 @@ priv fn scenes_of(mut all: Vec<Part>, bad: Vec<Told>, out: Vec<u64>, mut notes: 
             // d2compiler/nested_board_names_test.go). Scenes there would leave the number of the open card behind and could stop the program (#147).
             _ => if here is .Root && (p.head == "scenarios" || p.head == "steps") {
                 if deep == 0 { Within.Scenes } else { if p.opens { told.push(Told { at: p.stretch(), why: "a scene cannot hold \"${p.head}\"" }) }; Within.Skip }
-            } else if p.head == "style" { Within.Style } else { scenes[now].take(here, p, mut told, mut notes) }
+            } else if p.head == "style" { Within.Style } else { scenes[now].take(here, p, stack, mut told, mut notes) }
         }
         if here is .Root && p.head == "title" && deep == 0 { title = p.value.clone() }
         if p.opens { stack.push(next) }
@@ -259,7 +272,10 @@ priv fn no_setting(key: str, p: Part, mut bad: Vec<Told>) -> bool {
     true
 }
 
-priv fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<Told>, mut notes: Notes) -> Within {
+priv fn Scene.take(mut s: Scene, here: Within, p: Part, stack: Vec<Within>, mut bad: Vec<Told>, mut notes: Notes) -> Within {
+    // A place can disappear before a removal. A count of reports can even stay the same when two removals on one line exchange roles.
+    let grouped = here is .Node(_) && !p.quoted && p.value == "null"
+    if grouped { notes.removals.push(.Other) }
     // The names are cut once here and handed on. Each function that cut them again took a part of the time of every line (#186).
     let own = names(p.head)
     let head = std.text.join(own, ".")
@@ -298,12 +314,22 @@ priv fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<Told>, mut 
     let sets = setting_at(own)
     // `null` takes a box away, with everything in it: so a scene can say that something is gone. Behind a setting it takes nothing away.
     if p.value == "null" && !p.quoted {
-        if sets is .None { if s.find_path(here, own) is .Some(ix) { s.drop(ix) } }
+        if sets is .None {
+            let found = s.find_path(here, own)
+            let removal = if found is .Some(ix) {
+                if grouped { notes.targets.push(s.nodes[ix].line) }
+                if s.in_open_boxes(ix, stack) { s.drop(ix); Removal.Removed } else {
+                    bad.push(Told { at: p.stretch(), why: "this card lies outside an open box and was not removed" })
+                    Removal.Outside
+                }
+            } else { Removal.Missing }
+            if grouped { notes.removals[notes.removals.len() - 1] = removal }
+        }
         return .Skip
     }
     if sets is .Some(at) {
         let ix = s.need(here, [own[k].clone() for k in 0..at], p.line, mut notes)
-        return s.take(.Node(ix), Part { head: std.text.join([own[k].clone() for k in at..own.len()], "."), ..p.clone() }, mut bad, mut notes)
+        return s.take(.Node(ix), Part { head: std.text.join([own[k].clone() for k in at..own.len()], "."), ..p.clone() }, stack, mut bad, mut notes)
     }
     let ix = s.need(here, own, p.line, mut notes)
     if p.tongue != "" {
@@ -526,6 +552,23 @@ priv fn Scene.need(mut s: Scene, here: Within, own: Vec<str>, line: u64, mut not
         up = .Some(there ?? s.nodes.len() - 1)
     }
     up ?? 0
+}
+
+/// Two paths can give the same id when a name holds a quotation mark (#213). Walk the parents once, from inside out.
+/// A dotted path can skip levels. Every open box must occur in order, so it stands before the whole subtree that goes
+/// and keeps its index after drop. A scene starts at its own root.
+priv fn Scene.in_open_boxes(s: Scene, ix: u64, stack: Vec<Within>) -> bool {
+    let at = ix
+    let depth = stack.len()
+    while depth > 0 {
+        depth -= 1
+        if stack[depth] is .Root { break }
+        if stack[depth] is .Node(group) {
+            if !inside(s, at, group) { return false }
+            at = group
+        }
+    }
+    true
 }
 
 fn Scene.drop(mut s: Scene, ix: u64) {

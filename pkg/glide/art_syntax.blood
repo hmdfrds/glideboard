@@ -53,6 +53,8 @@ priv struct ArtPage { width: i64, height: i64, ground: Token, span: Span, body: 
 @derive(Eq)
 pub struct Swatch { name: str, rgb: u32, span: Span, value: Span }
 priv struct ArtSpec {
+    // One list of exact numeric literals for each let, in evaluation order.
+    literals: Vec<Vec<i64>> = []
     range_rule: Option<RangeRule> = .None
     rules: Vec<Rule> = [], sentences: Vec<Sentence> = []
     sample: Option<Sample> = .None
