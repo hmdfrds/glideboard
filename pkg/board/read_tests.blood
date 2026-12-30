@@ -256,7 +256,7 @@ test "names in quotation marks are names of any signs, and marks that nothing ne
         // Every id is its own spelling, so what an edit writes is read as the same card.
         for n in b.scenes[0].nodes { std.test.assert_eq_str(text, path(n.id), n.id) }
     }
-    for (text, why) in [("\"\": x", "a name is missing before \":\" or beside a \".\""), ("\"\".b: x", "a name is missing before \":\" or beside a \".\""), (".b: x", "a name is missing before \":\" or beside a \".\""), ("a.\"\": x", "a name is missing before \":\" or beside a \".\""), ("a..left: 5", "a name is missing before \":\" or beside a \".\""), ("a -> b.", "an arrow needs a name on both sides"), ("a -> \"\"", "an arrow needs a name on both sides"), ("Seeds etc. -- pot: needs", "an arrow needs a name on both sides"), ("a -- .b", "an arrow needs a name on both sides")] {
+    for (text, why) in [("\"\": x", "a name is missing before \":\" or beside a \".\""), ("\"\".b: x", "a name is missing before \":\" or beside a \".\""), (".b: x", "a name is missing before \":\" or beside a \".\""), ("a.\"\": x", "a name is missing before \":\" or beside a \".\""), ("a..left: 5", "a name is missing before \":\" or beside a \".\""), ("a -> b.", "an arrow needs a name on both sides"), ("style.a ->", "an arrow needs a name on both sides"), ("style.a -> b.", "an arrow needs a name on both sides"), ("style.a -- .b", "an arrow needs a name on both sides"), ("a -> \"\"", "an arrow needs a name on both sides"), ("Seeds etc. -- pot: needs", "an arrow needs a name on both sides"), ("a -- .b", "an arrow needs a name on both sides")] {
         let b = read(text)
         assert b.bad.len() == 1 && !b.scenes[0].nodes.any(|n| gap_in(names(n.id)))
         std.test.assert_eq_str(text, b.bad[0].why, why)
@@ -760,6 +760,7 @@ test "an arrow counts before a style, wherever its path has that word, and a sty
         ("style . a -> b", "\"style\"=style / \"style\".a=a / b=b / \"style\".a>b="), ("style.a <- b", "\"style\"=style / \"style\".a=a / b=b / b>\"style\".a="), ("style.a -- b", "\"style\"=style / \"style\".a=a / b=b / \"style\".a>b="),
         // The same card as between quotation marks, and `null` takes the arrow away again.
         ("\"style\".a -> b\nstyle.a -> b: again", "\"style\"=style / \"style\".a=a / b=b / \"style\".a>b= / \"style\".a>b=again"), ("style.a -> b\nstyle.a -> b: null", "\"style\"=style / \"style\".a=a / b=b"),
+        ("\"style\".a -> b: needs\nstyle.a -> b: null", "\"style\"=style / \"style\".a=a / b=b"), ("style.\"x\" -> b", "\"style\"=style / \"style\".x=x / b=b / \"style\".x>b="), ("style.a <-> b", "\"style\"=style / \"style\".a=a / b=b / \"style\".a>b="),
         // Settings in the brackets of an arrow, and nothing else there. `a--b` is one name, and `->` in a value is no arrow.
         ("a -> b: { style.stroke: red; style.c -> d }", "a=a / b=b / a>b="), ("a: { style.a--b: x }", "a=a"), ("a: { style.fill: x -> y }", "a=a")
     ] {
