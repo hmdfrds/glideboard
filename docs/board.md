@@ -308,6 +308,12 @@ A comparison compares what a card shows. A new place, colour, link or sign is no
 | A picture | The name. When it is the same, the file, as long as the new card is a picture |
 | Other cards in it | Its name, and each of those cards. Its own columns, lines or words are not seen, so they are not compared |
 
+| Before [#90](https://github.com/hmdfrds/glideboard/issues/90) | Now |
+|---|---|
+| ![The same comparison without the old columns and the old note.](design/pictures/compare-content-before.png) | ![Harvest is a note with two red columns below its words. Seed store keeps its red column. In Zones one field went and one came. Plan is a table with the red words of its old note below.](design/pictures/compare-content.png) |
+
+*A fictional garden plan beside its older text. Harvest was a table and is a note, Seed store was a table, Plan was a note. In Zones the word `east` moved from the name of a field to its value.*
+
 - **Another kind of content.** When a table becomes a note, all columns went and all words came. What went stands in a strip at the bottom of the same card, with `−` and in red. The same holds for lines of code and for the words of a note. An old name stands before the new one, or above the new lines or words. When a note says just the name of the other card, the same words are seen, so they are no difference.
 - **Spaces at an end.** The name or value of a column that came or went stands between quotation marks when it begins or ends with a space, or begins with a quotation mark of its own.
 - **Long fields.** A long old field makes the card wide, as a long column does in any table. When the whole board has to fit a narrow window, its letters can become too small to be drawn. The red band stays. Open the board and zoom in to read the field.
