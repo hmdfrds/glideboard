@@ -15,8 +15,11 @@ priv fn permitted_record(r: Request) -> bool {
     if r.verb == "replace" {
         return r.revision < LIMIT && r.source.len > 0 && r.source.len <= SOURCE_BYTES
     }
-    r.source == "" && (r.verb == "pause" || r.verb == "resume" || r.verb == "fence" ||
-        (r.verb == "undo" && r.revision > 1 && r.revision < LIMIT))
+    if r.source != "" { return false }
+    // Revision one is active and has no saved set to undo.
+    if r.verb == "resume" { return r.revision > 1 }
+    if r.verb == "undo" { return r.revision > 1 && r.revision < LIMIT }
+    r.verb == "pause" || r.verb == "fence"
 }
 
 priv struct History {

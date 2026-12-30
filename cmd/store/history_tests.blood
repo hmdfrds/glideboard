@@ -167,6 +167,9 @@ test "multiple values keep their own owners and every byte outside the changed n
 
 test "a receipt for the last control must agree with the editing permission" {
     let s = State { document: CHANGE_DOC, revision: LIMIT + 1, source: "glide 1\nx=1" }
+    assert recorded(std.json.encode(example_entry("pause", 1, "first")), s, "first") is .Some(_)
+    assert recorded(std.json.encode(example_entry("resume", 1, "first")), s, "first") is .None
+    assert recorded(std.json.encode(example_entry("resume", 2, "next")), s, "next") is .Some(_)
     let pause = example_entry("pause", LIMIT, "stop")
     let resume = example_entry("resume", LIMIT, "go")
     let fence = example_entry("fence", LIMIT, "keep")
@@ -199,6 +202,15 @@ test "source cannot change after the last possible replacement or set" {
     assert recorded(std.json.encode(set), s, "rise") is .None
     s.source = "glide 1\nx=1\nx=1"
     assert recorded(std.json.encode(set), s, "rise") is .None
+
+    let short = numeric(LIMIT - 1, "last", 2000, 1000)
+    let wide = numeric(LIMIT - 1, "last", 22000, 1000)
+    let prefix = "glide 1\nx=1\n#"
+    s.source = prefix.concat(" ".repeat(SOURCE_BYTES - prefix.len - 1))
+    assert recorded(std.json.encode(wide), s, "last") is .Some(_)
+    s.source.push(" ")
+    assert recorded(std.json.encode(short), s, "last") is .Some(_)
+    assert recorded(std.json.encode(wide), s, "last") is .None
 }
 
 test "even an immediately undone set must have fit at its own revision" {

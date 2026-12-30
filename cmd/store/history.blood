@@ -90,20 +90,25 @@ priv fn matches_changes(source: str, replaced: bool, mut changes: Vec<ValueTrail
     rebuilt == s.source
 }
 
-/// A later undo or a shorter number can hide an oversized intermediate
-/// drawing. Start at the last import, then count each change.
-/// When the initial spelling is gone, the shortest spelling gives a lower
-/// bound until that number is first overwritten.
-priv fn sizes_fit(book: History, mut changes: Vec<ValueTrail>, s: State) -> bool {
+/// Count back from the final literals to the earlier spellings. When
+/// the original spelling is unknown, even the shortest one must fit.
+priv fn starting_size(changes: Vec<ValueTrail>, s: State) -> Option<u64> {
     let size = s.source.len
     for trail in changes {
         if trail.written {
             let final = session_text(trail.last)
-            if size < final.len { return false }
+            if size < final.len { return .None }
             size = size - final.len + trail.width
         }
     }
-    if size > SOURCE_BYTES { return false }
+    if size > SOURCE_BYTES { return .None }
+    .Some(size)
+}
+
+/// A later undo or a shorter number can hide an oversized intermediate
+/// drawing. Start at the last import, then count each change.
+priv fn sizes_fit(book: History, mut changes: Vec<ValueTrail>, s: State) -> bool {
+    let size = starting_size(changes, s) ?? return false
     for i in (book.replacement + 1)..s.revision {
         let r = book.ordered[i]
         if r.verb != "set" { continue }

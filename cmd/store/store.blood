@@ -40,7 +40,8 @@ priv fn recorded(text: str, current: State, op: str) -> Option<Request> {
         if r.verb == "set" {
             let changes: Vec<ValueTrail> = []
             if !add_change(mut changes, r, false, false) ||
-                !matches_changes(current.source, false, mut changes, current) { return .None }
+                !matches_changes(current.source, false, mut changes, current) ||
+                starting_size(changes, current) is .None { return .None }
         }
     }
     .Some(r)
