@@ -218,7 +218,7 @@ test "all that a card shows now stands above the strip" {
 
 test "a person has round ends only without a strip, which they would cut" {
     let person = "a: Bed { shape: person }"
-    for (old, round) in [(person, true), (BED_TABLE, false)] {
+    for (old, round) in [(person.clone(), true), (BED_TABLE, false)] {
         let d = beside(old, person, 1.0)
         let card = card_of(d)
         assert d.scene.slab.v.decl.paints.any(|p| p.mark.border_w > 0.0 && p.mark.at.h == card.h && p.mark.radius == (if round { card.h / 2.0 } else { 8.0 }))
