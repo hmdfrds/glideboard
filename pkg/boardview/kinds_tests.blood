@@ -1,0 +1,280 @@
+/// A card beside an older text in which it was of another kind. What it showed then stands in a strip at its bottom (#90).
+namespace boardview
+
+/// Where the letters of a painted text lie. Its rectangle can be wider than they are.
+priv struct Letters { text: str, x: f32, right: f32, y: f32, high: f32, red: bool, green: bool }
+
+priv fn letters(mut d: Trial) -> Vec<Letters> {
+    let t = d.s.held.style.ink
+    let all: Vec<Letters> = []
+    for i in 0..d.scene.slab.v.decl.paint_texts.len() {
+        let r = d.scene.slab.v.decl.paint_texts[i]
+        let text = header_text(d, i)
+        let w = d.scene.slab.v.measure_text(text, ui.Font.sized(r.size_pt, r.face))
+        // As `text_align_code` of Blood: 1 is the middle, 2 the right side.
+        let x = if r.align == 1 { r.x + (r.w - w) / 2.0 } else if r.align == 2 { r.x + r.w - w } else { r.x }
+        let color = ui.Color.srgb(r.rgb[0], r.rgb[1], r.rgb[2], 1.0)
+        all.push(Letters { text, x, right: x + w, y: r.y, high: r.size_pt, red: color == ui.Color.from_rgb(t.red, 1.0), green: color == ui.Color.from_rgb(t.green, 1.0) })
+    }
+    all
+}
+
+/// The only card: of all marks with a border the largest.
+priv fn card_of(d: Trial) -> ui.Rect {
+    let best = ui.Rect.new(0.0, 0.0, 0.0, 0.0)
+    for p in d.scene.slab.v.decl.paints { if p.mark.border_w > 0.0 && p.mark.at.w * p.mark.at.h > best.w * best.h { best = p.mark.at } }
+    best
+}
+
+priv fn beside(old: str, new: str, zoom: f32) -> Trial {
+    let s = State.both(old, new)
+    s.fit = false
+    s.cam = Cam { x: 40.0, y: 40.0, zoom }
+    trial(Room { s: move s })
+}
+
+/// All letters lie in the card, and no two of them on each other.
+priv fn check_card(mut d: Trial, why: str) needs { std.test.Asserts } {
+    let card = card_of(d)
+    let all = letters(mut d)
+    if all.len() == 0 { std.test.assert_eq_str(why, "no words", "words") }
+    for k in 0..all.len() {
+        let a = all[k]
+        let inside = a.x >= card.x && a.right <= card.x + card.w + 0.5 && a.y >= card.y && a.y + a.high <= card.y + card.h
+        std.test.assert_eq_str("${why}: ${a.text}", if inside { "inside" } else { "outside" }, "inside")
+        for b in all[k + 1..all.len()] {
+            let apart = a.right <= b.x + 0.5 || b.right <= a.x + 0.5 || a.y + a.high <= b.y || b.y + b.high <= a.y
+            std.test.assert_eq_str("${why}: ${a.text} and ${b.text}", if apart { "apart" } else { "on each other" }, "apart")
+        }
+    }
+}
+
+priv const BED: str = "a: Bed"
+priv const BED_TABLE: str = "a: Bed { shape: sql_table; beans: 3; a rather long name of a field: and its long value }"
+priv const BED_CODE: str = "a: |js\n  dig(bed);\n  water(bed, 3);\n|"
+priv const BED_NOTE: str = "a: |md\n  Dig the bed over before the first warm week, then rake it and let it rest until the soil is dry enough to sow.\n|"
+
+/// What one reads on such a card alone: its name, "" where none is drawn, and what stands under it.
+priv fn reads(text: str) -> (str, Vec<str>) {
+    if text == BED_TABLE { return ("Bed", ["beans 3", "a rather long name of a field and its long value"]) }
+    if text == BED_CODE { return ("", ["dig(bed);", "water(bed, 3);"]) }
+    if text == BED_NOTE { return ("", ["Dig the bed over before the first warm week, then rake it and let it rest until the soil is dry enough to sow."]) }
+    ("Bed", [])
+}
+
+/// All words with this sign, from above to below, when `text` stands beside `other`: a name only where the other one shows none, and everything under it.
+priv fn with_sign(sign: str, text: str, other: str) -> str {
+    let (name, under) = reads(text)
+    let all: Vec<str> = []
+    if name != "" && reads(other).0 == "" { all.push("${sign} ${name}") }
+    for u in under { all.push("${sign} ${u}") }
+    std.text.join(all, " ")
+}
+
+test "what a card showed as another kind stays in it, below what it shows now" {
+    for old in [BED, BED_TABLE, BED_CODE, BED_NOTE] {
+        for new in [BED, BED_TABLE, BED_CODE, BED_NOTE, "a: Bed { shape: person }", "a: Bed { shape: cylinder; icon: star }"] {
+            for zoom in [1.0f32, 0.75] {
+                let d = beside(old, new, zoom)
+                check_card(mut d, "${old} to ${new}")
+                if old == new { continue }
+                let all = letters(mut d)
+                std.test.assert_eq_str("${old} to ${new}, gone", std.text.join([w.text.clone() for w in all if w.red], " "), with_sign("−", old, new))
+                std.test.assert_eq_str("${old} to ${new}, new", std.text.join([w.text.clone() for w in all if w.green], " "), with_sign("+", new, old))
+                if old == BED { continue }
+                let gone = [w.clone() for w in all if w.red]
+                // The strip is the last thing in the card, so all that is gone except a name lies below all that came.
+                let lowest = 0.0f32
+                for w in all { if w.green { lowest = std.num.max(lowest, w.y) } }
+                assert gone[gone.len() - 1].y > lowest
+            }
+        }
+    }
+}
+
+test "both fields of a column are there, and between them a gap" {
+    for (old, new) in [(BED_TABLE, BED_NOTE), (BED_TABLE, BED), (BED, BED_TABLE), ("a: Bed { shape: sql_table; zone east: red }", "a: Bed { shape: sql_table; zone: east red }")] {
+        let d = beside(old, new, 1.0)
+        let all = letters(mut d)
+        let pairs = 0u64
+        for a in all { for b in all {
+            if a.y != b.y || a.x >= b.x || !(a.red && b.red || a.green && b.green) { continue }
+            assert b.x - a.right >= 23.5
+            pairs += 1
+        } }
+        assert pairs == 2
+    }
+}
+
+test "a space at the end of a name or a value is seen" {
+    let d = beside("a: Bed { shape: sql_table; x: 1 }", "a: Bed { shape: sql_table; \"x \": 1 }", 1.0)
+    let all = [w.text.clone() for w in letters(mut d)]
+    assert all.contains("− x") && all.contains("+ \"x \"")
+    let value = beside("a: Bed { shape: sql_table; x: red }", "a: Bed { shape: sql_table; x: \"red \" }", 1.0)
+    let words = [w.text.clone() for w in letters(mut value)]
+    assert words.contains("red") && words.contains("\"red \"")
+    // A pasted no-break space looks the same as none.
+    let pasted = beside("a: Bed { shape: sql_table; x: red }", "a: Bed { shape: sql_table; x: \"red\u{a0}\" }", 1.0)
+    let seen = letters(mut pasted)
+    assert seen.any(|w| w.red && w.text == "red") && seen.any(|w| w.green && w.text == "\"red\u{a0}\"")
+    let before = beside("a: Bed { shape: sql_table; x: red }", "a: Bed { shape: sql_table; x: \" red\" }", 1.0)
+    assert letters(mut before).any(|w| w.green && w.text == "\" red\"")
+    // The second value has the marks as its own words.
+    let marks = beside("a: Bed { shape: sql_table; x: \"red \" }", "a: Bed { shape: sql_table; x: \"\"red \"\" }", 1.0)
+    let both = letters(mut marks)
+    assert both.any(|w| w.red && w.text == "\"red \"") && both.any(|w| w.green && w.text == "\"\"red \"\"")
+}
+
+/// Every painted text with its height in the window. Not from the side: the values stand at the right side, which glides.
+priv fn heights(mut d: Trial) -> Vec<str> { ["${w.text} ${w.y}" for w in letters(mut d)] }
+
+test "what a card shows keeps its place while the card glides to a new size" {
+    for shape in ["text", "person", "cylinder"] {
+        // In the first scene a table became something else. In the second it is that in both texts, so there is no strip.
+        let table = "a: Bed { shape: sql_table; beans: 3; rice: 4; peas: 5 }"
+        let late = "scenarios: {\n  late: Late {\n    a.shape: ${shape}\n  }\n}"
+        for calm in [false, true] {
+            let d = beside("${table}\n${late}", "${table}\na.shape: ${shape}\n${late}", 1.0)
+            d.scene.prefer(if calm { ui.MotionPref.Reduced } else { ui.MotionPref.Full })
+            d.send(.Scene(1))
+            d.wait(1500)
+            d.wait(30)
+            assert d.s.s.scene == 1 && !letters(mut d).any(|w| w.red)
+            ui.dispatch(mut d.scene, mut d.s, .Scene(0))
+            d.show()
+            let first = heights(mut d)
+            d.wait(1)
+            let start = card_of(d).h
+            d.wait(100)
+            let half = heights(mut d)
+            d.wait(1500)
+            d.wait(30)
+            let end = heights(mut d)
+            check_card(mut d, "table to ${shape}, at rest")
+            // The name, and three columns with a name and a value each.
+            assert end.len() == 7 && first == end && half == end
+            // The card itself glides, or not at all with less movement.
+            assert (start == card_of(d).h) == calm
+        }
+    }
+}
+
+test "a board without an older text, and one with the same, have no strip" {
+    for text in [BED, BED_TABLE, BED_CODE, BED_NOTE] {
+        let one = beside(text, text, 1.0)
+        let s = State.of(text)
+        s.fit = false
+        s.cam = Cam { x: 40.0, y: 40.0, zoom: 1.0 }
+        let alone = trial(Room { s: move s })
+        let (a, b) = (card_of(one), card_of(alone))
+        assert a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h && !letters(mut one).any(|w| w.red || w.green)
+    }
+}
+
+test "a picture and a board in a card end above the strip, in both themes" {
+    for style in [DARK.style(), LIGHT.style()] {
+        for (new, part) in [("a: Bed { shape: image; icon: bed.png }", "cards"), ("a: Bed { link: in.board }", "inner")] {
+            let held = Held { style }
+            held.photos.insert("bed.png", Photo { image: ui.ImageId { raw: 1 }, w: 220.0, h: 110.0 })
+            held.boards.insert("in.board", State.of("x: Inside"))
+            let s = State.both(BED_TABLE, new)
+            s.fit = false
+            s.cam = Cam { x: 40.0, y: 40.0, zoom: 1.0 }
+            let d = trial(Room { s: move s, held })
+            let gone = [w.clone() for w in letters(mut d) if w.red]
+            // Two columns, each with its name and what stood behind it.
+            assert gone.len() == 4
+            let (first, last) = (gone[0].y, gone[0].y + gone[0].high)
+            for w in gone { first = std.num.min(first, w.y); last = std.num.max(last, w.y + w.high) }
+            let card = card_of(d)
+            // `set_at` makes a box from the corner of the board to the end of what is in it.
+            let child = d.at(board_id().child("ground").child(part).child("at").index(0))
+            assert child.h > card.y + 60.0 && child.h <= first && last <= card.y + card.h
+            // The strip is wider than the picture, and must not stretch it. One point on each side is the border.
+            if part == "cards" {
+                let picture = d.at(board_id().child("ground").child(part).child("at").index(0).child("c"))
+                assert card.w > 300.0 && (picture.w - 218.0).abs() < 0.01 && (picture.h - 108.0).abs() < 0.01
+            }
+        }
+    }
+}
+
+test "all that a card shows now stands above the strip" {
+    for new in ["a: Bed { shape: image; icon: bed.png }", "a: Bed { shape: cylinder; icon: star }", "a: Bed { shape: person }"] {
+        let d = beside(BED_TABLE, new, 1.0)
+        check_card(mut d, new)
+        let all = letters(mut d)
+        assert all.any(|w| w.red) && all.any(|w| !w.red)
+        let strip = card_of(d).y + card_of(d).h
+        for w in all { if w.red { strip = std.num.min(strip, w.y) } }
+        for w in all { assert w.red || w.y + w.high <= strip }
+        // `set_at` makes a box from the corner of the board to the end of the icon.
+        if new.contains("star") {
+            let end = d.at(board_id().child("ground").child("cards").child("at").index(0)).h
+            assert end > card_of(d).y && end <= strip
+        }
+    }
+}
+
+test "a person has round ends only without a strip, which they would cut" {
+    let person = "a: Bed { shape: person }"
+    for (old, round) in [(person.clone(), true), (BED_TABLE, false)] {
+        let d = beside(old, person, 1.0)
+        let card = card_of(d)
+        assert d.scene.slab.v.decl.paints.any(|p| p.mark.border_w > 0.0 && p.mark.at.h == card.h && p.mark.radius == (if round { card.h / 2.0 } else { 8.0 }))
+    }
+}
+
+test "every row of the strip has its band" {
+    for old in [BED_TABLE, BED_CODE, BED_NOTE] {
+        let d = beside(old, BED, 1.0)
+        let t = d.s.held.style.ink
+        let band = ui.Color.from_rgb(mix(t.page, t.red, 0.16), 1.0)
+        let gone = [w.clone() for w in letters(mut d) if w.red]
+        assert gone.len() > 0
+        for w in gone {
+            assert d.scene.slab.v.decl.paints.any(|p| p.mark.fill == band && p.mark.at.x <= w.x && w.right <= p.mark.at.x + p.mark.at.w && p.mark.at.y <= w.y && w.y + w.high <= p.mark.at.y + p.mark.at.h)
+        }
+    }
+}
+
+test "without a strip a picture fills its card, also one with others in it" {
+    for text in ["p: Pic { shape: image; icon: bed.png; width: 300 }", "p: Pic { shape: image; icon: bed.png; direction: right; c: One; d: Two; c -> d }"] {
+        let held = Held { style: DARK.style() }
+        held.photos.insert("bed.png", Photo { image: ui.ImageId { raw: 1 }, w: 220.0, h: 110.0 })
+        let s = State.of(text)
+        s.fit = false
+        s.cam = Cam { x: 40.0, y: 40.0, zoom: 1.0 }
+        let d = trial(Room { s: move s, held })
+        let picture = d.at(board_id().child("ground").child("cards").child("at").index(0).child("c"))
+        // The second is a group, wider than the 220 of a picture alone. One point on each side is the border.
+        assert picture.w > 280.0 && (picture.w - card_of(d).w + 2.0).abs() < 0.01
+    }
+}
+
+test "in a view 320 wide the strip is whole" {
+    for new in [BED, BED_NOTE, BED_CODE] {
+        for live in [false, true] {
+            let d = trial(Room { s: State.both(BED_TABLE, new), live, w: 320.0, h: 480.0 })
+            check_card(mut d, "${new} at 320")
+            let all = letters(mut d)
+            for name in ["− beans", "− a rather long name of a field"] { assert all.any(|w| w.red && w.text == name) }
+        }
+    }
+}
+
+test "a field that is too long for the window keeps its band, and is read at full size" {
+    let long = ""
+    for _ in 0..240u64 { long.push("m") }
+    let old = "a: Bed { shape: sql_table; beans: $long }"
+    // The whole board fits the window, as a long column of a table without a comparison does. Letters under three points are not drawn.
+    let far = trial(Room { s: State.both(old, BED_NOTE), w: 320.0, h: 480.0 })
+    assert !letters(mut far).any(|w| w.text == long)
+    let t = far.s.held.style.ink
+    let band = ui.Color.from_rgb(mix(t.page, t.red, 0.16), 1.0)
+    let card = card_of(far)
+    assert far.scene.slab.v.decl.paints.any(|p| p.mark.fill == band && p.mark.at.y > card.y && p.mark.at.y + p.mark.at.h <= card.y + card.h + 0.5)
+    let near = beside(old, BED_NOTE, 1.0)
+    check_card(mut near, "long")
+    assert letters(mut near).any(|w| w.red && w.text == long)
+}

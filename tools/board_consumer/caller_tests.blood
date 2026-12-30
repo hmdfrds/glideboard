@@ -1,6 +1,6 @@
 namespace boardproof
 
-test "the external caller changes a colour and a scene through the view package" {
+test "the external caller changes a colour and a scene, and compares two texts" {
     let s = boardview.State.of(SAMPLE)
     assert s.board.bad.len() == 0 && s.board.scenes.len() == 2
     assert s.light("seed")
@@ -17,4 +17,14 @@ test "the external caller changes a colour and a scene through the view package"
     assert s.on(.Cancel) is .None
     assert boardview.DARK.style().ink != boardview.LIGHT.style().ink
     assert boardview.code_words("hello", boardview.LIGHT.style().ink).len() > 0
+    // A comparison shows the column that went. It is only read: a view of the same text alone takes the same colour on the same box.
+    let now = "harvest { shape: text; style.fill: green }"
+    let compared = boardview.State.both("harvest { shape: sql_table; beans: 3 }", now)
+    assert compared.board.scenes[0].nodes[0].before == board.Body.Columns([("beans", "3")])
+    assert !boardview.State.both("harvest { style.fill: green }", now).board.marked()
+    assert compared.light("harvest") && compared.on(.Paint { color: "pink" }) is .None
+    assert compared.text == now && compared.board.marked()
+    let alone = boardview.State.of(now)
+    assert alone.light("harvest") && alone.on(.Paint { color: "pink" }) is .Some(.Write(_))
+    assert alone.board.scenes[0].nodes[0].color == "pink"
 }

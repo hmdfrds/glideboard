@@ -2,12 +2,18 @@
 /// difference", on the branch `records`). It is laid out as one, so what is gone keeps a place of its own, and boardview draws the signs.
 ///
 /// A box is the same one as long as its name in the text is the same, an arrow as long as it joins the same two boxes in the same way. What they say
-/// is compared: the words, the lines of code, the columns, the file of a picture. Where a box stands, its colour, its sign, its shape and what it
-/// leads to are no difference. Red and green mean only gone and new here, so no box and no arrow keeps a colour of its own. Tests: compare_tests.blood.
+/// is compared: the words, the lines of code, the columns, the file of a picture. When a table becomes a note, all of the old goes and all of the
+/// new comes, as git shows a file that became a link. What a box does not show is not compared: a box with others in it shows only its name (#90).
+/// The file of a picture is compared when the new box is one, so a picture that went has no sign yet. Where a box stands, its colour, its sign, its shape and what it
+/// leads to are no difference. Red and green mean only gone and new here, so no box and no arrow keeps a colour of its own. Tests: compare_tests.blood and content_tests.blood.
 namespace board
 
 @derive(Copy, Eq)
 pub enum Mark { Same, Gone, New }
+
+/// What a box shows under its name. The columns of a table by their name and what stands behind it.
+@derive(Eq)
+pub enum Body { Nothing, Columns(Vec<(str, str)>), Lines(Vec<str>), Words(str) }
 
 priv const GONE: str = "red"
 priv const NEW: str = "green"
@@ -17,7 +23,7 @@ pub fn differs(old: str, new: str) -> bool { old != new && both(read(old), read(
 
 pub fn Board.marked(b: Board) -> bool { b.scenes.any(|s| s.marked()) }
 pub fn Scene.marked(s: Scene) -> bool { s.mark != Mark.Same || s.nodes.any(|n| n.marked()) || s.edges.any(|e| e.mark != Mark.Same || e.was is .Some(_)) }
-pub fn Node.marked(n: Node) -> bool { n.mark != Mark.Same || n.was is .Some(_) || n.rows.any(|r| r.1 != Mark.Same) || n.column_marks.any(|m| m != Mark.Same) }
+pub fn Node.marked(n: Node) -> bool { n.mark != Mark.Same || n.was is .Some(_) || n.before != Body.Nothing || n.rows.any(|r| r.1 != Mark.Same) || n.column_marks.any(|m| m != Mark.Same) }
 
 pub fn both(old: Board, new: Board) -> Board {
     let b = Board { bad: new.bad.clone() }
@@ -42,8 +48,9 @@ priv fn still(s: Scene) -> Scene { Scene { nodes: [Node { color: "", ..n.clone()
 
 priv fn joined(old: Scene, new: Scene) -> Scene {
     let s = still(new)
+    let (held, holds) = (holding(old), holding(new))
     for ix in 0..s.nodes.len() {
-        match old.nodes.find_index(|o| o.id == s.nodes[ix].id) { .Some(o) => s.nodes[ix].beside(old.nodes[o]), .None => { s.nodes[ix].mark = .New; s.nodes[ix].color = NEW.clone() } }
+        match old.nodes.find_index(|o| o.id == s.nodes[ix].id) { .Some(o) => s.nodes[ix].beside(old.nodes[o], held[o], holds[ix]), .None => { s.nodes[ix].mark = .New; s.nodes[ix].color = NEW.clone() } }
     }
     // A box stands in the list before what lies in it, in the old text too.
     let place: Vec<u64> = []
@@ -71,23 +78,76 @@ priv fn joined(old: Scene, new: Scene) -> Scene {
     s
 }
 
-/// Puts beside what this box says what it said before.
-priv fn Node.beside(mut n: Node, old: Node) {
-    if n.shape is .Note {
-        let (a, b) = (note(old), note(n))
-        if a != b { n.rows = [(a, .Gone), (b, .New)] }
+/// Which boxes have others in them. The view draws only the name of such a box, whatever its shape is.
+priv fn holding(s: Scene) -> Vec<bool> {
+    let all = [false for _n in s.nodes]
+    for n in s.nodes { if n.up is .Some(up) { all[up] = true } }
+    all
+}
+
+/// Puts beside what this box says what it said before. `held` and `holds`: whether it had others in it before, and has now.
+priv fn Node.beside(mut n: Node, old: Node, held: bool, holds: bool) {
+    // What went keeps its place, so the picture draws a box with a title when there were others in it at any time.
+    let boxed = held || holds
+    if n.shape is .Note && !boxed {
+        // A note has its words where others have a name.
+        let was_note = old.shape is .Note
+        let (a, b) = (if was_note { note(old) } else { name(old, false) }, note(n))
+        if a != b { n.rows = [r.clone() for r in [(a, Mark.Gone), (b, Mark.New)] if r.0 != ""] }
+        if !was_note { n.before = body(old, false) }
         return
     }
-    if n.label != old.label { n.was = .Some(old.label.clone()) }
+    // Code has no place for a name.
+    let nameless = n.shape is .Code && !boxed
+    // The words of the note stand here as the name now: a reader sees the same words, so they neither went nor came. The other way is done above.
+    let kept = old.shape is .Note && !held && !nameless && note(old) == n.label
+    let (gone, past) = if kept { (n.label.clone(), Body.Nothing) } else { (name(old, held), body(old, held)) }
+    if nameless {} else if n.label != gone { n.was = .Some(gone.clone()) }
     else if n.shape is .Image && n.icon != old.icon { n.was = .Some(name_of(old.icon)); n.label = name_of(n.icon) }
-    if n.lines != old.lines { n.rows = [(if m == Mark.Gone { old.lines[at].clone() } else { n.lines[at].clone() }, m) for (at, m) in rows(old.lines, n.lines)] }
-    let (a, b) = (["${c.0} ${c.1}" for c in old.columns], ["${c.0} ${c.1}" for c in n.columns])
-    if a != b {
-        let all = rows(a, b)
-        n.columns = [if m == Mark.Gone { old.columns[at].clone() } else { n.columns[at].clone() } for (at, m) in all]
-        n.column_marks = [r.1 for r in all]
+    match (move past, body(n, holds)) {
+        (.Lines(a), .Lines(b)) => if a != b { n.rows = [(if m == Mark.Gone { a[at].clone() } else { b[at].clone() }, m) for (at, m) in rows(a, b)] }
+        (.Columns(a), .Columns(b)) => if a != b {
+            let all = rows([field(c.0, c.1) for c in a], [field(c.0, c.1) for c in b])
+            n.columns = [if m == Mark.Gone { old.columns[at].clone() } else { n.columns[at].clone() } for (at, m) in all]
+            n.column_marks = [r.1 for r in all]
+        }
+        (a, b) => {
+            n.before = a.clone()
+            match b {
+                .Lines(all) => n.rows = [(l.clone(), Mark.New) for l in all]
+                .Columns(all) => n.column_marks = [Mark.New for _c in all]
+                // Only in a box that had others in it, any other note is done above. The view does not draw it yet (#176).
+                .Words(text) => n.rows = [(text.clone(), Mark.New)]
+                .Nothing => {}
+            }
+        }
+    }
+    // One that went stands over the lines.
+    if nameless && gone != "" {
+        let all: Vec<(str, Mark)> = [(gone, Mark.Gone)]
+        for r in n.rows { all.push(r.clone()) }
+        n.rows = all
     }
 }
+
+/// The name that is seen. Code has none, and a note shows its lines instead, unless there are others in it.
+priv fn name(n: Node, holds: bool) -> str { if holds { n.label.clone() } else if n.shape is .Code || n.shape is .Note && n.lines.len() > 0 { "" } else { n.label.clone() } }
+
+/// Only what is seen: a table without columns shows nothing under its name, and one that was given another shape hides its columns.
+/// A note that has only a name says that name, so it is compared as a name. Blank lines alone say nothing.
+priv fn body(n: Node, holds: bool) -> Body {
+    if holds { return .Nothing }
+    match n.shape {
+        .Table => if n.columns.len() > 0 { return .Columns([(c.0.clone(), c.1.clone()) for c in n.columns]) }
+        .Code => if n.lines.any(|l| l.trim() != "") { return .Lines(n.lines.clone()) }
+        .Note => if n.lines.len() > 0 && note(n) != "" { return .Words(note(n)) }
+        _ => {}
+    }
+    .Nothing
+}
+
+/// A column as one line for `rows`. How long its name is stands in front, or `zone east: red` would be the same as `zone: east red`.
+priv fn field(name: str, says: str) -> str { "${name.len}:${name}${says}" }
 
 /// What a note says, on however many lines it is written.
 pub fn note(n: Node) -> str { if n.lines.len() > 0 { std.text.join(n.lines, " ").trim().clone() } else { n.label.clone() } }

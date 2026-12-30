@@ -1,0 +1,47 @@
+/// What a card shows is compared field by field, also when it becomes another kind of card (#90). Only public names are used, so the same file
+/// also runs on the code before #90: there the tests named `content:` fail and those named `content control:` pass.
+namespace board
+
+priv const HARVEST_TABLE: str = "harvest { shape: sql_table; beans: 3 }"
+priv const HARVEST_NOTE: str = "harvest { shape: text }"
+priv const BED_PICTURE: str = "bed { shape: image; icon: pictures/bed.png }"
+
+/// The old and the new text differ for a person, in both directions.
+priv fn content_change_seen(a: str, b: str) { assert differs(a, b) && differs(b, a) }
+/// Neither direction has anything new to see.
+priv fn quiet(a: str, b: str) { assert !differs(a, b) && !differs(b, a) }
+
+test "content: a table that becomes a note loses its column, and the way back brings it" { content_change_seen(HARVEST_TABLE, HARVEST_NOTE) }
+test "content: a table hidden by a later shape loses its column" {
+    content_change_seen("harvest { shape: sql_table; beans: 3 }", "harvest { shape: sql_table; beans: 3 }\nharvest.shape: text")
+}
+test "content: the name and the value of a column are two fields" {
+    content_change_seen("plan { shape: sql_table; zone east: red }", "plan { shape: sql_table; zone: east red }")
+}
+test "content: a table that loses its columns in one scene only" {
+    let base = "harvest { shape: sql_table; beans: 3 }\nscenarios: { late: Late { } }"
+    content_change_seen(base, base.replace("Late { }", "Late { harvest.shape: text }"))
+}
+
+test "content control: a plain card that becomes a picture" { assert differs("bed", BED_PICTURE) }
+test "content control: two pictures" { content_change_seen(BED_PICTURE, BED_PICTURE.replace("bed.png", "pot.png")) }
+test "content control: a note on other lines is the same note" {
+    quiet("n: |md\n  one\n  two\n|", "n: |md\n  one two\n|")
+}
+test "content control: a card that only moved" {
+    for card in [HARVEST_TABLE, HARVEST_NOTE, BED_PICTURE, "bed"] {
+        let name = if card.starts_with("harvest") { "harvest" } else { "bed" }
+        quiet(card, "$card\n$name.left: 50\n$name.top: 9")
+    }
+}
+test "content control: the same table, an empty table and a shape without content" {
+    quiet(HARVEST_TABLE, "harvest { shape: sql_table\n beans: 3 }")
+    quiet("harvest { shape: sql_table }", "harvest { shape: text }")
+    quiet("harvest", "harvest { shape: cylinder }")
+}
+test "content control: repeated columns and another order" {
+    let two = "plan { shape: sql_table; bed: 1; bed: 1 }"
+    quiet(two, two.clone())
+    content_change_seen(two, "plan { shape: sql_table; bed: 1 }")
+    content_change_seen("plan { shape: sql_table; a: 1; b: 2 }", "plan { shape: sql_table; b: 2; a: 1 }")
+}
