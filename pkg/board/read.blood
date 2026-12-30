@@ -337,13 +337,14 @@ priv fn Scene.take(mut s: Scene, here: Within, p: Part, stack: Vec<Within>, mut 
     // The names are cut once here and handed on. Each function that cut them again took a part of the time of every line (#186).
     let own = names(p.head)
     let head = std.text.join(own, ".")
+    // Asked before `style.`, so that `style.a -> b` is an arrow like `b -> style.a` and no setting that nobody sees (#173). In the brackets of an arrow only
+    // settings can stand. The head as it is written, for ` -- ` needs its spaces also beside a dot. Test: "an arrow counts before a style …".
+    if !(here is .Edge(_)) && arrow_in(p.head) { return s.arrow(here, p, mut bad, mut notes) }
     if head.starts_with("style.") { s.style(here, head[6..head.len], p, mut bad); return .Skip }
     if here is .Edge(ix) {
         if !no_setting(head, p, mut bad) && head == "label" { s.edges[ix].label = p.value.clone() }
         return .Skip
     }
-    // As it is written, for ` -- ` needs its spaces also beside a dot.
-    if arrow_in(p.head) { return s.arrow(here, p, mut bad, mut notes) }
     if here is .Node(ix) {
         match head {
             "shape" => {

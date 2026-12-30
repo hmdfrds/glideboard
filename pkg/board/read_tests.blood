@@ -751,3 +751,29 @@ test "scene words begin scenes in any case, and every other use outside of cards
         }
     }
 }
+
+test "an arrow counts before a style, wherever its path has that word, and a style stays a setting" {
+    for (text, says) in [
+        // At the top, in a card, in a chain and in a scene, with each kind of arrow and with white space at the dot.
+        ("b: Bed\nstyle.a -> b: needs", "b=Bed / \"style\"=style / \"style\".a=a / \"style\".a>b=needs"), ("b: Bed\nb -> style.a: needs", "b=Bed / \"style\"=style / \"style\".a=a / b>\"style\".a=needs"),
+        ("a: { style.x -> y: on }", "a=a / a.\"style\"=style / a.\"style\".x=x / a.y=y / a.\"style\".x>a.y=on"), ("style.a -> b -> c", "\"style\"=style / \"style\".a=a / b=b / c=c / \"style\".a>b= / b>c="),
+        ("style . a -> b", "\"style\"=style / \"style\".a=a / b=b / \"style\".a>b="), ("style.a <- b", "\"style\"=style / \"style\".a=a / b=b / b>\"style\".a="), ("style.a -- b", "\"style\"=style / \"style\".a=a / b=b / \"style\".a>b="),
+        // The same card as between quotation marks, and `null` takes the arrow away again.
+        ("\"style\".a -> b\nstyle.a -> b: again", "\"style\"=style / \"style\".a=a / b=b / \"style\".a>b= / \"style\".a>b=again"), ("style.a -> b\nstyle.a -> b: null", "\"style\"=style / \"style\".a=a / b=b"),
+        // Settings in the brackets of an arrow, and nothing else there. `a--b` is one name, and `->` in a value is no arrow.
+        ("a -> b: { style.stroke: red; style.c -> d }", "a=a / b=b / a>b="), ("a: { style.a--b: x }", "a=a"), ("a: { style.fill: x -> y }", "a=a")
+    ] {
+        let b = read(text)
+        assert b.bad.len() == 0
+        std.test.assert_eq_str(text, listed(b.scenes[0]), says)
+    }
+    let late = read("a\nscenarios: { late: { style.b -> a: x } }")
+    std.test.assert_eq_str("scene", listed(late.scenes[1]), "a=a / \"style\"=style / \"style\".b=b / \"style\".b>a=x")
+    // The colours of a card and of an arrow, also when the brackets belong to an arrow that begins like this.
+    let b = read("a: { style.fill: red }\nstyle.x -> a: { style.stroke: blue; style.animated: true }")
+    assert b.scenes[0].nodes[0].color == "red" && b.scenes[0].edges.len() == 1 && b.scenes[0].edges[0].color == "blue" && b.scenes[0].edges[0].flows
+    // The card is placed by its id, and the arrow stays.
+    let one = edited("style.a -> b", [.Set { scene: "", id: "\"style\".a", key: "left", value: "7" }])
+    std.test.assert_eq_str("edit", one, "style.a -> b\n\"style\".a.left: 7")
+    assert read(one).scenes[0].edges.len() == 1 && read(one).scenes[0].nodes[1].left == .Some(7.0)
+}
