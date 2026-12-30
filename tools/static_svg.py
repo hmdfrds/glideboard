@@ -14,9 +14,9 @@ ATTRS = {
     NS + "desc": {"id"},
     NS + "defs": set(),
     NS + "clipPath": {"id"},
-    NS + "g": {"id", "data-path", "transform", "clip-path", "stroke-linecap", "fill", "aria-hidden",
+    NS + "g": {"id", "role", "aria-label", "data-path", "data-from", "data-to", "transform", "clip-path", "stroke-linecap", "fill", "aria-hidden",
                "pointer-events", "font-family", "font-size", "text-anchor"},
-    NS + "text": {"id", "data-path", "x", "y", "font-size", "font-weight", "text-anchor", "fill", SPACE},
+    NS + "text": {"id", "aria-hidden", "data-path", "x", "y", "font-size", "font-weight", "text-anchor", "fill", SPACE},
     NS + "rect": {"id", "x", "y", "width", "height", "rx", "fill", "stroke", "stroke-width", "stroke-opacity"},
     NS + "circle": {"id", "data-path", "cx", "cy", "r", "fill", "stroke", "stroke-width"},
     NS + "line": {"id", "x1", "x2", "y1", "y2", "stroke", "stroke-width"},
@@ -27,8 +27,12 @@ NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
 VALUES = {
     "id": r"[A-Za-z][A-Za-z0-9_-]*",
     "data-path": r"[A-Za-z][A-Za-z0-9_.\[\]]*",
+    # The ends of a link in a graph that is drawn as lists. Its words for a screen reader are any text.
+    "data-from": r"[A-Za-z][A-Za-z0-9_.]*",
+    "data-to": r"[A-Za-z][A-Za-z0-9_.]*",
+    "aria-label": r"[^\x00-\x1f]+",
     "viewBox": rf"0 0 {NUMBER} {NUMBER}",
-    "role": "img",
+    "role": "img|graphics-document document|list|listitem",
     "aria-labelledby": "title",
     "aria-describedby": "desc",
     "aria-hidden": "true",
@@ -86,6 +90,38 @@ def _clips(parent):
             assert len(cues) <= 1
 
 
+def _spoken(root):
+    """What a screen reader finds. A list holds items and the lines between them. An item has no name, for nobody hears it (W3C, ARIA Authoring Practices, names by role).
+    It holds images with a name, then at most one list. Nothing else has a role or a name, and the rows of an image are hidden, for its name says
+    them. A group without a role holds none either, so no list stands in a part that is hidden. A page with a list is a document: an image would
+    hide all of it."""
+    holds = {"page": {None, "list"}, "plain": {None}, "list": {None, "listitem"}, "listitem": {None, "img", "list"}, "img": {None}}
+    lists = 0
+
+    def walk(node, role):
+        nonlocal lists
+        inner = [child.get("role") for child in node]
+        assert set(inner) <= holds[role], (role, inner)
+        if role == "list":
+            lists += 1
+            assert "listitem" in inner, "empty list"
+            assert all(kind or child.tag == NS + "path" for child, kind in zip(node, inner)), "more than items and lines between them"
+        if role == "listitem":
+            known = [kind for kind in inner if kind]
+            images = ["img"] * known.count("img")
+            assert images and known in (images, [*images, "list"]), inner
+        for child, kind in zip(node, inner):
+            assert ("aria-label" in child.attrib) == (kind in ("list", "img")), child.attrib
+            assert kind is None or "aria-hidden" not in child.attrib, "hidden list"
+            if role in ("listitem", "img"):
+                assert child.tag != NS + "text" or child.get("aria-hidden") == "true", "heard twice"
+                assert kind or child.tag != NS + "g", "a group without a role"
+            walk(child, kind or "plain")
+
+    walk(root, "page")
+    assert (lists > 0) == (root.get("role") == "graphics-document document")
+
+
 def static_svg(data: bytes) -> ET.Element:
     if not __debug__:
         raise RuntimeError("SVG checks require assertions enabled.")
@@ -99,6 +135,7 @@ def static_svg(data: bytes) -> ET.Element:
     # ElementTree drops declarations of unused namespaces. Only the one of SVG may occur.
     assert [name for _, name in ET.iterparse(io.BytesIO(data), events=("start-ns",))] == [("", NS[1:-1])]
     assert root.tag == NS + "svg" and root.attrib.keys() == ATTRS[root.tag]
+    assert root.get("role") in ("img", "graphics-document document")
     for name in ("title", "desc"):
         parts = root.findall(NS + name)
         assert len(parts) == 1 and parts[0].get("id") == name and (parts[0].text or "").strip(), name
@@ -115,6 +152,7 @@ def static_svg(data: bytes) -> ET.Element:
             assert key not in ids, key
             ids.add(key)
         _clips(node)
+    _spoken(root)
     return root
 
 
@@ -133,6 +171,15 @@ def check_mutations(data: bytes) -> None:
     def insert(fragment):
         return data.replace(b"</svg>", fragment + b"</svg>", 1)
 
+    item = b'<g role="list" aria-label="Things"><g role="listitem"><g role="img" aria-label="A"/>%s</g></g>'
+    # A right list belongs on a page with lists only.
+    if b' role="list" ' in data:
+        static_svg(insert(item % b""))
+        static_svg(insert(item % (item % b"")))
+        reject(data.replace(b"graphics-document document", b"img", 1), "an image with lists")
+    else:
+        reject(insert(item % b""), "a list in an image")
+        reject(data.replace(b' role="img"', b' role="graphics-document document"', 1), "a document without lists")
     text = b"https://example.invalid/ink.svg#red url(#clip-7)"
     good = insert(b'<text x="1" y="2">' + text + b' &lt;script&gt;</text>')
     assert static_svg(good)[-1].text == text.decode() + " <script>"
@@ -148,6 +195,22 @@ def check_mutations(data: bytes) -> None:
         b'<g xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#title"/>',
         b'<g xmlns:unused="https://example.invalid/"/>',
         b'<g style="fill: red"/>',
+        b'<g role="img" aria-label="Another page"/>',
+        b'<g role="list"/>',
+        b'<g aria-label="Nobody hears this"/>',
+        b'<g role="list" aria-label="Nothing"/>',
+        b'<g role="list" aria-label="Without items"><path d="M1 2h3"/></g>',
+        b'<g role="list" aria-label="An image is no item"><g role="listitem"><g role="img" aria-label="A"/></g><g role="img" aria-label="B"/></g>',
+        b'<g role="list" aria-label="Words beside the items"><g role="listitem"><g role="img" aria-label="A"/></g><text x="1" y="2">B</text></g>',
+        b'<g role="list" aria-label="A name on an item"><g role="listitem" aria-label="A"><g role="img" aria-label="A"/></g></g>',
+        b'<g role="list" aria-label="An item without words"><g role="listitem"><rect x="1" y="2" width="1" height="1"/></g></g>',
+        b'<g role="list" aria-label="No name"><g role="listitem"><g role="img"/></g></g>',
+        b'<g role="list" aria-label="Heard twice"><g role="listitem"><g role="img" aria-label="A"><text x="1" y="2">A</text></g></g></g>',
+        b'<g role="list" aria-label="Hidden"><g role="listitem" aria-hidden="true"><g role="img" aria-label="A"/></g></g>',
+        b'<g aria-hidden="true">' + item % b"" + b"</g>",
+        item % b'<g><text x="1" y="2">A</text></g>',
+        item % (item % b"" * 2),
+        (item % b"").replace(b'<g role="img" aria-label="A"/>', item % b"" + b'<g role="img" aria-label="A"/>'),
         b'<g filter="url(https://example.invalid/ink.svg#red)"/>',
         b'<g fill=" u&#x52;l( https://example.invalid/ink.svg#red )"/>',
         b'<g clip-path="url(#clip-999999)"/>',

@@ -1,4 +1,4 @@
-/// cmd/glide: inspect carries each thing as a list of names. render refuses.
+/// cmd/glide: inspect carries each thing as a list of names. What render draws is checked by tools/check_svg.py.
 namespace glidecli
 
 priv const PORT: str = "glide 1\nrate = 2\ndock = \"dock.a\" {\n a = \"a -> b\"\n one = a -> park.a \"{rate} -> b\"\n}\npark = \"Park\" {\n a = \"A\"\n}\nsay \"dock.a -> park.a\""

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="517" viewBox="0 0 720 517" role="graphics-document document" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">Scene base · Source · Light</title>
+<desc id="desc">Scene base Graph · panel 1 4 things 1 link base.rate = 2 </desc>
+<rect width="720" height="517" fill="#FAF9F4"/>
+<path d="M24 26h24" stroke="#006967" stroke-width="4"/>
+<text x="58" y="31" font-size="14" font-weight="600" fill="#006967">Source · Light</text>
+<text x="24" y="67" font-size="25" font-weight="600" fill="#152F38" xml:space="preserve">Scene base</text>
+<text x="24" y="97" font-size="16" font-weight="600" fill="#006967" xml:space="preserve">Graph · panel 1</text>
+<text x="24" y="119" font-size="14" font-weight="600" fill="#006967" xml:space="preserve">4 things</text>
+<g role="list" aria-label="Things">
+<g role="listitem" data-path="dock">
+<g role="img" aria-label="Dock, dock, a group">
+<text x="32" y="150" font-size="15" font-weight="600" fill="#152F38" xml:space="preserve" aria-hidden="true">Dock</text>
+<text x="32" y="167" font-size="12" fill="#006967" xml:space="preserve" aria-hidden="true">dock</text>
+</g>
+<g role="list" aria-label="In Dock, dock">
+<g role="listitem" data-path="dock.a">
+<g role="img" aria-label="Red boat, dock.a">
+<text x="46" y="202" font-size="15" font-weight="400" fill="#152F38" xml:space="preserve" aria-hidden="true">Red boat</text>
+<text x="46" y="219" font-size="12" fill="#006967" xml:space="preserve" aria-hidden="true">dock.a</text>
+</g>
+<rect x="38" y="179" width="644" height="52" rx="9" fill="none" stroke="#006967" stroke-width="1.5"/>
+</g>
+</g>
+<rect x="24" y="127" width="672" height="112" rx="12" stroke-opacity="0.6" fill="none" stroke="#006967" stroke-width="1.5"/>
+</g>
+<g role="listitem" data-path="park">
+<g role="img" aria-label="Park, park, a group">
+<text x="32" y="274" font-size="15" font-weight="600" fill="#152F38" xml:space="preserve" aria-hidden="true">Park</text>
+<text x="32" y="291" font-size="12" fill="#006967" xml:space="preserve" aria-hidden="true">park</text>
+</g>
+<g role="list" aria-label="In Park, park">
+<g role="listitem" data-path="park.a">
+<g role="img" aria-label="Blue boat, park.a">
+<text x="46" y="326" font-size="15" font-weight="400" fill="#152F38" xml:space="preserve" aria-hidden="true">Blue boat</text>
+<text x="46" y="343" font-size="12" fill="#006967" xml:space="preserve" aria-hidden="true">park.a</text>
+</g>
+<rect x="38" y="303" width="644" height="52" rx="9" fill="none" stroke="#006967" stroke-width="1.5"/>
+</g>
+</g>
+<rect x="24" y="251" width="672" height="112" rx="12" stroke-opacity="0.6" fill="none" stroke="#006967" stroke-width="1.5"/>
+</g>
+</g>
+<text x="24" y="393" font-size="14" font-weight="600" fill="#006967" xml:space="preserve">1 link</text>
+<g role="list" aria-label="Links">
+<g role="listitem" data-from="dock.a" data-to="park.a" data-path="dock.one">
+<rect x="24" y="401" width="224" height="52" rx="9" fill="none" stroke="#006967" stroke-width="1.5"/>
+<g role="img" aria-label="from Red boat, dock.a">
+<text x="136" y="424" font-size="15" font-weight="400" fill="#152F38" text-anchor="middle" xml:space="preserve" aria-hidden="true">Red boat</text>
+<text x="136" y="441" font-size="12" fill="#006967" text-anchor="middle" xml:space="preserve" aria-hidden="true">dock.a</text>
+</g>
+<path d="M253 429H460" fill="none" stroke="#006967" stroke-width="2"/><path d="M467 429l-9 -5v10Z" fill="#006967"/>
+<g role="img" aria-label="named dock.one, words 2 an hour">
+<text x="360" y="416" font-size="15" font-weight="400" fill="#152F38" text-anchor="middle" xml:space="preserve" aria-hidden="true">2 an hour</text>
+<text x="360" y="449" font-size="12" fill="#006967" text-anchor="middle" xml:space="preserve" aria-hidden="true">dock.one</text>
+</g>
+<rect x="472" y="401" width="224" height="52" rx="9" fill="none" stroke="#006967" stroke-width="1.5"/>
+<g role="img" aria-label="to Blue boat, park.a">
+<text x="584" y="424" font-size="15" font-weight="400" fill="#152F38" text-anchor="middle" xml:space="preserve" aria-hidden="true">Blue boat</text>
+<text x="584" y="441" font-size="12" fill="#006967" text-anchor="middle" xml:space="preserve" aria-hidden="true">park.a</text>
+</g>
+</g>
+</g>
+<path d="M24 465h672" stroke="#152F38" stroke-opacity="0.3"/>
+<text x="24" y="493" font-size="16" font-weight="400" fill="#152F38" xml:space="preserve">base.rate = 2</text>
+</svg>

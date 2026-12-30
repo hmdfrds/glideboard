@@ -147,7 +147,7 @@ glide render examples/harbour.glide --scene flood --theme dark --width 960 > flo
 
 Use this in a shell with byte-preserving redirection and choose a new destination. On Windows, `cmd.exe` preserves the output bytes of a native program. The caption reads “The tide at Gull Point is 4.5 m.” The surface begins at y = 88 in the frame. A `--preview tide 2` on the same scene labels the still as a trial and shows 2 m.
 
-An export uses one scene. A full page places captions below or above a frame in source order and lists values and their owners. Each graph has a numbered heading. If the layered layout would hide links, the page lists one row per directed link. Artwork is clipped to its frame, with the grip on top. Text stays selectable. The SVG contains no remote images, executable script or animation.
+An export uses one scene. A full page places captions below or above a frame in source order and lists values and their owners. Each graph has a numbered heading. If the layered layout would hide links, the page lists one row per directed link. A graph with groups, words or named links is drawn as [two lists](graph-groups.md#the-picture). Artwork is clipped to its frame, with the grip on top. Text stays selectable. The SVG contains no remote images, executable script or animation.
 
 The page can be at most 16,384 units tall and 4 MiB. A frame must fit at least one unit on both axes. Text wraps at spaces or grapheme boundaries. Widths are conservative estimates and depend on the fonts installed in the reader. A cluster too wide to fit or a page over budget yields `render_limit` with no partial SVG. Use `inspect --text` to read the content.
 

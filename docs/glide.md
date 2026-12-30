@@ -45,7 +45,7 @@ In [the loom](../examples/loom.glide), `warp -> loom -> cloth` uses the same wor
 
 A file has one graph. Blank lines, comments, values and scenes between its links do not divide it. A frame or a caption ends it. A name in the graph cannot also be a value or a declared scene. The implicit scene allows a node called `base`.
 
-Give a thing words with `dock = "Dock"`, open a group with `{` after them and reach into it with `dock.a`. [Name the things in a graph](graph-groups.md) has the rules. `glide inspect` reads these forms. The viewer and `glide render` refuse them for now.
+Give a thing words with `dock = "Dock"`, open a group with `{` after them and reach into it with `dock.a`. [Name the things in a graph](graph-groups.md) has the rules. `glide inspect` reads these forms and `glide render` draws them as [two lists](graph-groups.md#the-picture). The viewer refuses them for now.
 
 `glide set` proposes numeric changes only. Replacing the middle word in a chain changes both links. To redirect just the first arrow while keeping `loom -> cloth`, you may need to split the chain into two lines. See the [graph design decision](graph-mentions.md).
 

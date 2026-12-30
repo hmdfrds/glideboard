@@ -1,0 +1,245 @@
+/// A graph whose things have words or groups, or whose links have a name or words, as two lists: every thing within its groups, then one row
+/// for each link (#182). Nothing is placed in two dimensions, so no graph is too tangled for it. A plain graph keeps the picture of graph.blood.
+/// What a thing or a link is called comes from one place, `outline_texts`, for the eye and for a screen reader.
+/// A screen reader does not say the name of a list item (W3C, ARIA Authoring Practices, "Accessible Name Guidance by Role": "listitem: Do Not
+/// Name"). So each item is without one, and its parts are images with a name: a thing, or the start, the label and the end of a link.
+/// Tests: graph_outline_tests.blood.
+namespace glide
+
+/// Room between a box and its text, on every side.
+priv const OUTLINE_PAD: u64 = 8
+/// From this inner width the three columns of a link row are 224 wide each. The widest usual sign, a family of four with four tones of skin
+/// (11 code points, 206 pixels by `cluster_width`), then fits beside the padding. On a narrower page the ends of a link stand below each other.
+priv const OUTLINE_BESIDE: u64 = 672
+
+/// `words` is empty for a thing or a link without words. `path` is empty for a link without a name outside of every group.
+priv struct OutlineText { words: str, path: str }
+priv struct OutlineCell { words: Vec<str>, path: Vec<str>, height: u64 }
+
+/// A thing. Its path comes last and has no space, so words with a comma cannot pass for one.
+priv fn OutlineText.spoken(t: OutlineText) -> str {
+    if t.words == "" { t.path.clone() } else { "${t.words}, ${t.path}" }
+}
+
+/// The label of a link, empty without one. The name or the place comes first, for words can be anything.
+priv fn OutlineText.label(t: OutlineText, named: bool) -> str {
+    let place = if named { "named ${t.path}" } else { t.path.clone() }
+    if t.words == "" { place } else if place == "" { "words ${t.words}" } else { "$place, words ${t.words}" }
+}
+
+/// All things, then all links. No answer for a graph with a missing thing, group or value, a bad name, too many groups in each other or one
+/// path for two things. Paths join valid names, which hold no dots, so each path belongs to one place.
+priv fn outline_texts(pic: Picture, graph: Graph) -> Option<Vec<OutlineText>> {
+    let out: Vec<OutlineText> = []
+    let seen: Map<str, bool> = Map.new()
+    for i in 0..graph.nodes.len() {
+        if !valid_name(graph.nodes[i].name) { return .None }
+        let names = graph.path(i) ?? return .None
+        if names.len() > MAX_DEPTH + 1 { return .None }
+        let path = std.text.join(names, ".")
+        if seen.get_cloned(path) is .Some(_) { return .None }
+        seen.insert(path.clone(), true)
+        let told = pic.words(graph.nodes[i].words) ?? return .None
+        out.push(OutlineText { words: told.0, path })
+    }
+    for i in 0..graph.edges.len() {
+        let edge = graph.edges[i]
+        if edge.from.node >= graph.nodes.len() || edge.to.node >= graph.nodes.len() { return .None }
+        let around = graph.group_path(edge.group) ?? return .None
+        let path = ""
+        if edge.name != "" {
+            if !valid_name(edge.name) { return .None }
+            around.push(edge.name.clone())
+            path = std.text.join(around, ".")
+            if seen.get_cloned(path) is .Some(_) { return .None }
+            seen.insert(path.clone(), true)
+        } else if around.len() > 0 {
+            // The place of a link without a name. No path has a space, so this is never taken for one.
+            path = "in ${std.text.join(around, ".")}"
+        }
+        let told = pic.words(edge.words) ?? return .None
+        out.push(OutlineText { words: told.0, path })
+    }
+    if out.any(|t| !valid_reading_line(t.words)) { return .None }
+    .Some(out)
+}
+
+priv fn outline_cell(text: OutlineText, width: u64) -> Option<OutlineCell> {
+    let words = svg_split(text.words, width, 15) ?? return .None
+    let path = svg_split(text.path, width, 12, true) ?? return .None
+    let height = 20 * words.len() + 16 * path.len()
+    .Some(OutlineCell { words, path, height })
+}
+
+/// What a screen reader says for the rows up to the next `</g>`.
+priv fn outline_said(mut page: SvgPage, spoken: str) { page.body.push("<g role=\"img\" aria-label=\"${escape_xml(spoken)}\">\n") }
+
+/// The rows from `top` down. `middle` puts the middle of each row at `x`, otherwise it begins there.
+priv fn outline_rows(mut page: SvgPage, cell: OutlineCell, x: u64, top: u64, weight: u64, middle: bool) {
+    let anchor = if middle { " text-anchor=\"middle\"" } else { "" }
+    let ink = ink_hex(page.dark, "ink")
+    let tint = ink_hex(page.dark, "teal")
+    let y = top
+    for row in cell.words {
+        page.body.push("<text x=\"$x\" y=\"${y + 15}\" font-size=\"15\" font-weight=\"$weight\" fill=\"$ink\"$anchor xml:space=\"preserve\" aria-hidden=\"true\">${escape_xml(row)}</text>\n")
+        y += 20
+    }
+    for row in cell.path {
+        page.body.push("<text x=\"$x\" y=\"${y + 12}\" font-size=\"12\" fill=\"$tint\"$anchor xml:space=\"preserve\" aria-hidden=\"true\">${escape_xml(row)}</text>\n")
+        y += 16
+    }
+}
+
+/// The start or the end of a link, its rows around the middle `x`.
+priv fn outline_end(mut page: SvgPage, spoken: str, cell: OutlineCell, x: u64, top: u64) {
+    outline_said(mut page, spoken)
+    outline_rows(mut page, cell, x, top, 400, true)
+    page.body.push("</g>\n")
+}
+
+priv fn outline_box(mut page: SvgPage, x: u64, top: u64, width: u64, height: u64, group: bool) {
+    let tint = ink_hex(page.dark, "teal")
+    let look = if group { "rx=\"12\" stroke-opacity=\"0.6\"" } else { "rx=\"9\"" }
+    page.body.push("<rect x=\"$x\" y=\"$top\" width=\"$width\" height=\"$height\" $look fill=\"none\" stroke=\"$tint\" stroke-width=\"1.5\"/>\n")
+}
+
+/// What stays the same in every box of the list. `inside` holds the direct things of each thing, in the order of the file.
+priv struct Outline { texts: Vec<OutlineText>, inside: Vec<Vec<u64>>, inset: u64 }
+
+/// One thing and all in it. The depth is at most MAX_DEPTH, `outline_texts` has refused any other.
+priv fn outline_thing(mut page: SvgPage, graph: Graph, all: Outline, node: u64, x: u64, width: u64) -> bool {
+    let text = all.texts[node]
+    let group = graph.nodes[node].brace is .Some(_)
+    let within = all.inside[node].len()
+    // A group without things looks like a thing, so it says what it is. It can still hold links between things outside of it.
+    let kind = if !group { "" } else if within > 0 || graph.edges.any(|e| e.group == .Some(node)) { "group" } else { "empty group" }
+    page.body.push("<g role=\"listitem\" data-path=\"${text.path}\">\n")
+    // "a group" has a space and so is no path. Without it a thing called `group` could sound like this.
+    let more = if kind == "" { "" } else if kind == "group" { ", a group" } else { ", an empty group" }
+    outline_said(mut page, "${text.spoken()}$more")
+    let top = page.y
+    page.y += OUTLINE_PAD
+    let shown = if group && within == 0 { OutlineText { words: text.words.clone(), path: "${text.path} · $kind" } } else { text.clone() }
+    let .Some(cell) = outline_cell(shown, width - 2 * OUTLINE_PAD) else { return false }
+    outline_rows(mut page, cell, x + OUTLINE_PAD, page.y, if group { 600 } else { 400 }, false)
+    page.body.push("</g>\n")
+    page.y += cell.height
+    if within > 0 {
+        page.body.push("<g role=\"list\" aria-label=\"In ${escape_xml(text.spoken())}\">\n")
+        for inner in all.inside[node] {
+            page.y += OUTLINE_PAD
+            if !outline_thing(mut page, graph, all, inner, x + all.inset, width - 2 * all.inset) { return false }
+        }
+        page.body.push("</g>\n")
+    }
+    page.y += OUTLINE_PAD
+    outline_box(mut page, x, top, width, page.y - top, group)
+    page.body.push("</g>\n")
+    svg_fits(page)
+}
+
+/// Start, label and end, in this order for the eye and for a screen reader, with the arrow between the ends. The words stand on the arrow and the
+/// name below it, or both beside an arrow that goes down.
+/// All three share the height of the tallest one, so a long label cannot reach the row above and the arrow always meets both boxes.
+priv fn outline_link(mut page: SvgPage, graph: Graph, all: Outline, link: u64) -> bool {
+    let edge = graph.edges[link]
+    let from = all.texts[edge.from.node]
+    let to = all.texts[edge.to.node]
+    let text = all.texts[graph.nodes.len() + link]
+    let said = text.label(edge.name != "")
+    let own = if edge.name == "" { "" } else { " data-path=\"${text.path}\"" }
+    page.body.push("<g role=\"listitem\" data-from=\"${from.path}\" data-to=\"${to.path}\"$own>\n")
+    let tint = ink_hex(page.dark, "teal")
+    let beside = page.inner >= OUTLINE_BESIDE
+    let width = if beside { page.inner / 3 } else { page.inner }
+    let room = width - 2 * OUTLINE_PAD
+    let .Some(a) = outline_cell(from, room) else { return false }
+    let .Some(b) = outline_cell(to, room) else { return false }
+    let top = page.y
+    if beside {
+        let .Some(label) = outline_cell(text, room) else { return false }
+        let height = std.num.max(std.num.max(a.height, b.height), label.height) + 2 * OUTLINE_PAD
+        let right = 24 + 2 * width
+        outline_box(mut page, 24, top, width, height, false)
+        outline_end(mut page, "from ${from.spoken()}", a, 24 + width / 2, top + (height - a.height) / 2)
+        // The label and the arrow are one block of its height and 16 more.
+        let first = top + (height - label.height - 2 * OUTLINE_PAD) / 2
+        let y = first + 20 * label.words.len() + OUTLINE_PAD
+        graph_arrow(mut page.body, tint, false, 24 + width + 5, y, right - 5, y)
+        page.body.push("\n")
+        if said != "" {
+            outline_said(mut page, said)
+            outline_rows(mut page, OutlineCell { words: label.words.clone(), path: [], height: 0 }, 24 + width + width / 2, first, 400, true)
+            outline_rows(mut page, OutlineCell { words: [], path: label.path.clone(), height: 0 }, 24 + width + width / 2, y + OUTLINE_PAD, 400, true)
+            page.body.push("</g>\n")
+        }
+        outline_box(mut page, right, top, width, height, false)
+        outline_end(mut page, "to ${to.spoken()}", b, right + width / 2, top + (height - b.height) / 2)
+        page.y += height
+    } else {
+        // 40 for the arrow at the left.
+        let .Some(label) = outline_cell(text, room - 40) else { return false }
+        let gap = std.num.max(34u64, label.height + 2 * OUTLINE_PAD)
+        outline_box(mut page, 24, top, width, a.height + 2 * OUTLINE_PAD, false)
+        outline_end(mut page, "from ${from.spoken()}", a, 24 + width / 2, top + OUTLINE_PAD)
+        page.y += a.height + 2 * OUTLINE_PAD
+        graph_arrow(mut page.body, tint, true, 48, page.y + 5, 48, page.y + gap - 4)
+        page.body.push("\n")
+        if said != "" {
+            outline_said(mut page, said)
+            outline_rows(mut page, label, 64, page.y + (gap - label.height) / 2, 400, false)
+            page.body.push("</g>\n")
+        }
+        page.y += gap
+        outline_box(mut page, 24, page.y, width, b.height + 2 * OUTLINE_PAD, false)
+        outline_end(mut page, "to ${to.spoken()}", b, 24 + width / 2, page.y + OUTLINE_PAD)
+        page.y += b.height + 2 * OUTLINE_PAD
+    }
+    page.body.push("</g>\n")
+    svg_fits(page)
+}
+
+priv fn outline_count(count: u64, one: str) -> str { if count == 1 { "1 $one" } else { "$count ${one}s" } }
+
+/// Nothing on the page if any part cannot be shown.
+priv fn svg_outline(mut page: SvgPage, pic: Picture, graph: Graph) -> bool {
+    let n = graph.nodes.len()
+    if n == 0 { return false }
+    let texts = outline_texts(pic, graph) ?? return false
+    let inside: Vec<Vec<u64>> = [[] for _n in graph.nodes]
+    let top: Vec<u64> = []
+    let depth = 0u64
+    for i in 0..n {
+        if graph.nodes[i].group is .Some(g) { inside[g].push(i) } else { top.push(i) }
+        depth = std.num.max(depth, std.text.count(texts[i].path, "."))
+    }
+    // One step for the whole page. The innermost box keeps 223: the widest usual sign (OUTLINE_BESIDE) and its padding. Twelve groups in each other on
+    // a page of 320 then step by 2. With 14 nothing would be left.
+    let inset = if depth == 0 { 0u64 } else { std.num.min(14u64, (page.inner - 223) / (2 * depth)) }
+    let all = Outline { texts, inside, inset }
+    let (ink, accent) = (ink_hex(page.dark, "ink"), ink_hex(page.dark, "teal"))
+    if !svg_words(mut page, outline_count(n, "thing"), 14, 600, accent) { return false }
+    page.body.push("<g role=\"list\" aria-label=\"Things\">\n")
+    for i in 0..top.len() {
+        if i > 0 { page.y += 12 }
+        if !outline_thing(mut page, graph, all, top[i], 24, page.inner) { return false }
+    }
+    page.body.push("</g>\n")
+    if graph.edges.len() == 0 { return svg_fits(page) }
+    page.y += 16
+    if !svg_words(mut page, outline_count(graph.edges.len(), "link"), 14, 600, accent) { return false }
+    page.body.push("<g role=\"list\" aria-label=\"Links\">\n")
+    for i in 0..graph.edges.len() {
+        if i > 0 {
+            page.y += 12
+            // Below each other "a to b" and "b to c" would read as one chain of four.
+            if page.inner < OUTLINE_BESIDE {
+                page.body.push("<path d=\"M24 ${page.y}h${page.inner}\" stroke=\"$ink\" stroke-opacity=\"0.3\"/>\n")
+                page.y += 12
+            }
+        }
+        if !outline_link(mut page, graph, all, i) { return false }
+    }
+    page.body.push("</g>\n")
+    svg_fits(page)
+}

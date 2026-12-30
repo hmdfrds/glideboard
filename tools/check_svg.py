@@ -7,7 +7,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-from static_svg import NS, static_svg
+from graph_lists import graph_lists
+from static_svg import NS, check_mutations, static_svg
 
 ROLES = {
     "light": ("#FAF9F4", "#152F38", "#006967", "#436A33", "#8C590A", "#A13F31"),
@@ -132,10 +133,35 @@ def verify(program, examples):
     graph = invoke(joined)
     assert page(graph, 960, "light").findtext(NS + "desc").count("Graph · panel ") == 1
     assert invoke(joined.replace(b"\nb", b"\n\nb")) == graph, "a blank line changed the picture"
-    # A picture may not leave out a group, words or the name of a link without a word (#182).
-    for source, line in ((b"a = \"A\"", 2), (b"a -> b\nx = a -> b", 3), (b"a -> b \"open\"", 2)):
-        refusal = invoke(b"glide 1\n" + source, status=1)
-        assert refusal["code"] == "graph_not_drawn" and refusal["span"]["line"] == line
+    # Groups, words and names of links are drawn as two lists (#182).
+    long = b"Temperature sensor of the second cooling loop " * 6
+    port = (
+        b'glide 1\nrate = 2\ndock = "Dock" {\n a = "Red boat"\n b = "' + long + b'"\n one = a -> park.a "{rate} an hour"\n b -> a "' + long
+        + b'"\n}\npark = "Park" {\n a = "Blue boat"\n}\nempty = "Shed" {\n}\npark.a -> park.a'
+    )
+    deep = b"glide 1\n" + b'g = "Group" {\n' * 12 + b'a = "A"\n' + b"}\n" * 12
+    nest = [("g" + ".g" * 11 + ".a", "A", [])]
+    for count in range(12, 0, -1):
+        nest = [("g" + ".g" * (count - 1), "Group", nest)]
+    red, sensor, blue = ("Red boat", "dock.a"), (long.decode(), "dock.b"), ("Blue boat", "park.a")
+    things = [
+        ("dock", "Dock", [("dock.a", "Red boat", []), ("dock.b", long.decode(), [])]),
+        ("park", "Park", [("park.a", "Blue boat", [])]),
+        ("empty", "Shed", []),
+    ]
+    links = [(red, ("2 an hour", "dock.one"), blue), (sensor, (long.decode(), "in dock"), red), (blue, ("", ""), blue)]
+    for width in (320, 719, 720, 1600):
+        for theme in ("light", "dark"):
+            size = ("--width", str(width), "--theme", theme)
+            graph_lists(page(invoke(port, *size), width, theme), things, links)
+            graph_lists(page(invoke(deep, *size), width, theme), nest, [])
+    check_mutations(invoke(port))
+    # The guide shows its own example.
+    docs = examples.parent / "docs"
+    shown = (docs / "graph-groups.md").read_text("utf-8").split("```text\n")[1].split("```")[0].encode()
+    assert invoke(shown, "--width", "720") == (docs / "design/pictures/graph-lists.svg").read_bytes(), "the picture of the guide"
+    many = b'glide 1\na = "A"\n' + b"a -> a\n" * 600
+    assert invoke(many, status=1)["code"] == "render_limit"
     # One drawing by its number leaves out captions and graphs, whatever they say.
     drawing = b"glide 1\nframe 100 100 {\na = circle (50,50) radius 20 fill coral\n}\n"
     alone = invoke(drawing, "--frame", "1", "100", "100")

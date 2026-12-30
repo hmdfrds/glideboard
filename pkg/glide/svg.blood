@@ -91,18 +91,33 @@ priv fn svg_note(mut page: SvgPage, text: str) -> bool {
     svg_fits(page)
 }
 
-priv fn svg_words(mut page: SvgPage, text: str, size: u64, weight: u64, paint: str, x: u64 = 24) -> bool {
-    if !svg_note(mut page, text) { return false }
+/// The rows of a text at this width. A path breaks behind a dot first, and inside of a name only when the name alone is too long.
+/// No answer if one sign is wider than the row.
+priv fn svg_split(text: str, width: u64, size: u64, path: bool = false) -> Option<Vec<str>> {
+    let rows: Vec<str> = []
     let at = 0u64
     while at < text.len {
-        let end = svg_break(text, at, page.inner, size)
-        if end <= at || end > text.len { return false }
-        let row = escape_xml(text[at..end])
+        let end = svg_break(text, at, width, size)
+        if end <= at || end > text.len { return .None }
+        if path && end < text.len {
+            let dot = end
+            while dot > at && text.byte(dot - 1) != '.' { dot -= 1 }
+            if dot > at { end = dot }
+        }
+        rows.push(text[at..end].clone())
+        at = end
+    }
+    .Some(rows)
+}
+
+priv fn svg_words(mut page: SvgPage, text: str, size: u64, weight: u64, paint: str, x: u64 = 24) -> bool {
+    if !svg_note(mut page, text) { return false }
+    let rows = svg_split(text, page.inner, size) ?? return false
+    for row in rows {
         page.y += size
-        page.body.push("<text x=\"$x\" y=\"${page.y}\" font-size=\"$size\" font-weight=\"$weight\" fill=\"$paint\" xml:space=\"preserve\">$row</text>\n")
+        page.body.push("<text x=\"$x\" y=\"${page.y}\" font-size=\"$size\" font-weight=\"$weight\" fill=\"$paint\" xml:space=\"preserve\">${escape_xml(row)}</text>\n")
         page.y += 8
         if !svg_fits(page) { return false }
-        at = end
     }
     true
 }
@@ -285,6 +300,7 @@ pub fn svg(pic: Picture, dark: bool, width: u64) -> Option<str> {
     page.body.push("<path d=\"M24 26h24\" stroke=\"$accent\" stroke-width=\"4\"/>\n")
     page.body.push("<text x=\"58\" y=\"31\" font-size=\"14\" font-weight=\"600\" fill=\"$accent\">$state · $scheme</text>\n")
     page.y = 42
+    let outline = false
     if !svg_words(mut page, "Scene ${pic.scene}", 25, 600, ink) { return .None }
     page.y += 6
     for i in 0..pic.panels.len() {
@@ -304,7 +320,10 @@ pub fn svg(pic: Picture, dark: bool, width: u64) -> Option<str> {
                 if graph.nodes.len() > room || graph.edges.len() > room - graph.nodes.len() { return .None }
                 room -= graph.nodes.len() + graph.edges.len()
                 if !svg_words(mut page, "Graph · panel ${i + 1}", 16, 600, accent) { return .None }
-                if !svg_chain(mut page, graph) { return .None }
+                if beyond_drawing(graph) is .Some(_) {
+                    if !svg_outline(mut page, pic, graph) { return .None }
+                    outline = true
+                } else if !svg_chain(mut page, graph) { return .None }
             }
         }
         page.y += 12
@@ -321,12 +340,15 @@ pub fn svg(pic: Picture, dark: bool, width: u64) -> Option<str> {
     }
     page.y += 16
     if !svg_fits(page) { return .None }
-    svg_document(page, width, title)
+    svg_document(page, width, title, outline)
 }
 
-priv fn svg_document(page: SvgPage, width: u64, title: str) -> Option<str> {
+/// An image has no parts for a screen reader. A page with `lists` in it says that it is a document, so that things and links can be walked
+/// through one by one. `document` is for software without the newer role (W3C, Graphics-ARIA 1.0, graphics-document). Every other page keeps its bytes.
+priv fn svg_document(page: SvgPage, width: u64, title: str, lists: bool = false) -> Option<str> {
+    let role = if lists { "graphics-document document" } else { "img" }
     let paper = ink_hex(page.dark, "paper")
-    let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"$width\" height=\"${page.y}\" viewBox=\"0 0 $width ${page.y}\" role=\"img\" aria-labelledby=\"title\" aria-describedby=\"desc\" font-family=\"Segoe UI, Arial, sans-serif\">\n"
+    let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"$width\" height=\"${page.y}\" viewBox=\"0 0 $width ${page.y}\" role=\"$role\" aria-labelledby=\"title\" aria-describedby=\"desc\" font-family=\"Segoe UI, Arial, sans-serif\">\n"
     out.push("<title id=\"title\">${escape_xml(title)}</title>\n<desc id=\"desc\">")
     let ground = "</desc>\n<rect width=\"$width\" height=\"${page.y}\" fill=\"$paper\"/>\n"
     let end = "</svg>\n"

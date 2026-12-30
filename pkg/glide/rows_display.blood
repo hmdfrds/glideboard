@@ -77,15 +77,7 @@ pub fn row_split(o: Observations, width: u64, gap: u64, ceiling: u64 = ART_HEIGH
 /// each intermediate prefix through the window's finite font cache.
 pub fn reading_lines(text: str, width: u64, size: u64) -> Option<Vec<str>> {
     if text.len > MAX_READING || width == 0 || width > 1600 || size == 0 || size > 64 { return .None }
-    let rows: Vec<str> = []
-    let at = 0u64
-    while at < text.len {
-        let end = svg_break(text, at, width, size)
-        if end <= at || end > text.len { return .None }
-        rows.push(text[at..end].clone())
-        at = end
-    }
-    .Some(rows)
+    svg_split(text, width, size)
 }
 
 /// Direction is measured from the low value to the high value. Drawing y

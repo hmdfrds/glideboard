@@ -171,7 +171,7 @@ priv fn expand_words(runs: Vec<Run>, image: Picture, mut remaining: u64, mut err
     .Some((text, uses))
 }
 
-/// The words of a thing or a link of this picture, and which values they read.
+/// The words of a thing, a link or a caption in this picture, and which values they read.
 pub fn Picture.words(image: Picture, runs: Vec<Run>) -> Option<(str, Vec<str>)> {
     let remaining = MAX_READING
     let errors: Vec<Diagnostic> = []
