@@ -22,7 +22,7 @@ sequenceDiagram
  S-->>H: Saved at revision 3
 ```
 
-A busy store can also return `unavailable`. An old revision never gains authority when the source changes back to the same bytes.
+The store returns `unavailable` while another program has it open. Try again after that program has finished. The same answer without another program at work means that this build cannot read the files. Another build wrote them, they are damaged, or access to the folder is missing. Trying again will not help. See [sessions of an older build](#when-an-older-build-wrote-the-session). An old revision never gains authority when the source changes back to the same bytes.
 
 ## Try the example
 
@@ -77,6 +77,18 @@ with tempfile.TemporaryDirectory() as folder:
 ```
 
 This example stops on failure. For a long-lived, operator-approved session, keep the directory and use the recovery steps below before any retry. Give a process arguments as an array. Never run text from the drawing as a command.
+
+## When an older build wrote the session
+
+A build with Blood 0.0.28 opens a session from a build with 0.0.25 as long as its changes fit in the log. Once about 16 MiB have been saved, Blood also writes tables, and 0.0.28 cannot read those of 0.0.25. Every change stores the whole text at least once, so a long drawing gets there sooner. A folder `glide.session/records` with an `sst-` file has tables.
+
+For such a session the new build answers `status`, `source` and every change with `unavailable` and exit 3. It changes no file, and the older build can still read everything. There is no converter. To carry the text across:
+
+1. Build `glidestore` at the revision that wrote the session, for example at the tag `v0.1.3`. Ask it for `status` and then for `source DOC REV`. A paused session needs a `resume` by its owner first.
+2. Start a new session with those bytes in another folder, using `init` of the new build.
+3. Keep the old folder until the new session has been checked.
+
+Only the text comes across. The new session has its own document ID and begins at revision 1. Undo, comparisons and the receipts of earlier operations stay behind, so settle open requests in the old session first.
 
 ## The command contract
 

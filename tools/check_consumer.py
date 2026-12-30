@@ -18,10 +18,10 @@ REPO = "https://github.com/hmdfrds/glideboard.git"
 VERSION = "0.1.3"
 CONSUMER_TESTS = 92
 PACKAGES = ("board", "boardview")
-# Full PNGs from the two tagged callers on Server 2022. See docs/verification.md.
+# Full PNGs of Blood 0.0.28 on Server 2022, drawn beside those of 0.0.25 in one run. See docs/verification.md.
 WINDOWS_2022 = {
-    "light": "f6f1a8b947ba8acdcdcf8fb020efa6a25065845f164e6ff5d96ca1f934c25034",
-    "dark": "41ad3b61a4b09f7a1e37ea2201743a4c074a6108ccf3e89eb748d4a270ddd355",
+    "light": "ef17f3e4871e1f1496a9c660a47868b14760b82870ac00d9ad1bc5d13c8697b8",
+    "dark": "6cebed52409015378420fe3b8cc163d7917d00431b13ebae34d4b0d956d748a4",
 }
 
 
