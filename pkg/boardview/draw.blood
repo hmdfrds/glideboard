@@ -35,6 +35,9 @@ priv fn State.bad_high(s: State, most: u64) -> f32 {
     if many == 0 { 0.0 } else { std.num.min(many, most + 1).to_f32() * BAD + 8.0 }
 }
 
+/// The room for the line about a refused change, reserved as that of the lines above it.
+priv fn State.refused_high(s: State) -> f32 { if s.refused is .Some(_) { BAD + 8.0 } else { 0.0 } }
+
 /// On a page, as large as `State.high` says. A click opens it large.
 pub fn small(mut v: ui.View<Msg>, s: State, wide: f32, high: f32, held: Held) {
     let style = held.style
@@ -67,11 +70,8 @@ pub fn large(mut v: ui.View<Msg>, s: State, w: f32, h: f32, held: Held) {
                     .Some(owner) => "name/${owner.len}:${owner}${s.at}"
                     .None => "name/blocked/${s.scene}:${s.at}"
                 }
-                // The field sends each letter. On the way to `6" Pot` stands `6" `, which the notation cannot say, and a refused letter would vanish
-                // from the field. So a typed `"` becomes `'` here, where it is seen at once, until #163. A name that holds a `"` already, from the file or
-                // a host, must keep it: its words go on as they are, and a step that cannot be written with it is refused.
-                let marked = now.nodes[ix].label.contains("\"")
-                v.field(key, "Name", now.nodes[ix].label, ui.FieldSpec { w: .Fixed(200.0), h: .Fixed(30.0), style: field }, |move next| .Name { words: if marked { move next } else { next.replace("\"", "'") } })
+                // The field sends each letter, and each goes on as it was typed: since #163 the words of a card can hold every sign.
+                v.field(key, "Name", now.nodes[ix].label, ui.FieldSpec { w: .Fixed(200.0), h: .Fixed(30.0), style: field }, |move next| .Name { words: move next })
                 for n in NAMES {
                     let on = now.nodes[ix].color == n.0
                     v.rect(n.0, ui.Box { w: .Fixed(20.0), h: .Fixed(20.0), style: v.style(ui.Style { corners: .Circle, bg: .Some(ui.Color.from_rgb(n.1, 1.0)), border_w: 2.0, border: .Some(ui.Color.from_rgb(if on { style.ink.ink } else { style.ink.page }, 1.0)), hover_border: .Some(ui.Color.from_rgb(style.ink.soft, 1.0)) }) })
@@ -85,13 +85,31 @@ pub fn large(mut v: ui.View<Msg>, s: State, w: f32, h: f32, held: Held) {
             if !s.fit { button(mut v, "fit", "Show all", false, .Fit, style) }
         }
         wrong(mut v, s, MORE, 16.0, style)
-        ground(mut v, s, w, h - BAR - s.bad_high(MORE), true, held)
+        refusal(mut v, s, w, style)
+        ground(mut v, s, w, h - BAR - s.bad_high(MORE) - s.refused_high(), true, held)
     }
 }
 
 priv fn scenes(mut v: ui.View<Msg>, s: State, style: Style) {
     if s.board.scenes.len() < 2 { return }
     for ix in 0..s.board.scenes.len() { button(mut v, "scene ${ix}", s.board.scenes[ix].label, ix == s.scene, .Scene(ix), style) }
+}
+
+/// After a change that has no way into the text. What can be done stands first and whole. The name of the card gets the room that is left, and is cut or
+/// left out when that is too little. Without this the row would make its longest text narrower, and that is the advice: it would break into two lines
+/// (Blood 0.0.25, pkg/ui/slab/layout.blood, text_wraps). Test: "the advice about a refused change stays whole …".
+priv fn refusal(mut v: ui.View<Msg>, s: State, w: f32, style: Style) {
+    let .Some(of) = s.refused else { return }
+    let (what, way, side, gap) = ("Not changed.", "Edit the text of the board.", 16.0f32, 10.0f32)
+    let font = ui.Font.sized(style.small, ui.FACE_REGULAR)
+    let room = w - side * 2.0 - gap * 2.0 - v.measure_text(what, ui.Font.sized(style.small, ui.FACE_SEMIBOLD)) - v.measure_text(way, font)
+    let name = cut_short(mut v, of, room, font)
+    v.row("refused", ui.Box { h: .Fixed(s.refused_high()), align: .Center, gap, pad: ui.Insets.xy(side, 0.0), style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        say(mut v, "what", what, style.small, ui.FACE_SEMIBOLD, ui.Color.from_rgb(style.ink.yellow, 1.0))
+        say(mut v, "way", way, style.small, ui.FACE_REGULAR, ui.Color.from_rgb(style.ink.ink, 1.0))
+        // `cut_short` cuts by the share of the bytes. When narrow letters or letters of many bytes stand last, the rest can still be too wide.
+        if name != "" && v.measure_text(name, font) <= room { say(mut v, "of", name, style.small, ui.FACE_REGULAR, ui.Color.from_rgb(style.ink.soft, 1.0)) }
+    }
 }
 
 /// The lines that cannot be read: which one, what stands there, and why. The rest is drawn below.
@@ -128,13 +146,15 @@ priv fn size_of<M>(mut v: ui.View<M>, n: board.Node, holds: bool, held: Held) ->
 
 /// For a box with others in it: what its name needs.
 priv fn now_size<M>(mut v: ui.View<M>, n: board.Node, holds: bool, held: Held) -> (f32, f32) {
-    let name = wide_of(mut v, said(n.label, n.was), ui.Font.sized(held.style.code, ui.FACE_SEMIBOLD)) + (if sign(n.icon) != "" { 26.0 } else { 0.0 })
+    let name = wide_of(mut v, if holds { titled(n) } else { said(n.label, n.was) }, ui.Font.sized(held.style.code, ui.FACE_SEMIBOLD)) + (if sign(n.icon) != "" { 26.0 } else { 0.0 })
     if holds { return (name + board.PAD * 2.0, 0.0) }
     match n.shape {
         .Image => {
             let w = picture_wide(n)
             let high = if held.photos.lookup(n.icon) is .Some(p) { w * p.h / p.w } else { w * 0.6 }
-            (w, high + (if n.label != "" { 32.0 } else { 0.0 }))
+            // Without a comparison a long name does not make a picture wider. Two names, or a new file, have to be read whole.
+            let wide = if !changed(n) { w } else { std.num.max(w, std.num.max(name, file_wide(mut v, n, .New, held)) + 32.0) }
+            (wide, high + caption(n))
         }
         .Table => {
             let w = name + 40.0
@@ -170,6 +190,9 @@ priv fn column_wide<M>(mut v: ui.View<M>, name: str, says: str, m: board.Mark) -
 /// All others stay as they are: the SVG export looks for exactly the words of the board.
 priv fn spaced(words: str, m: board.Mark) -> str { if m == board.Mark.Same || !spaced_end(words) && !words.starts_with("\"") { words.clone() } else { "\"${words}\"" } }
 
+/// Nothing but white space, or nothing at all.
+priv fn blank(words: str) -> bool { [c for c in words.chars() if !std.text.is_whitespace(c)].len() == 0 }
+
 /// White space at one of the two ends, as Unicode counts it: `trim` knows only that of ASCII, and a pasted no-break space looks the same.
 priv fn spaced_end(words: str) -> bool {
     let begun = false
@@ -197,15 +220,46 @@ priv fn past_size<M>(mut v: ui.View<M>, n: board.Node, held: Held) -> (f32, f32)
             (w + 28.0, all.len().to_f32() * ROW + 10.0)
         }
         .Words(text) => (NOTE, note_lines(mut v, text, .Gone, held.style.code).len().to_f32() * 21.0 + 8.0)
+        .Picture(_) => (file_wide(mut v, n, .Gone, held) + 32.0, 21.0 + 8.0)
     }
 }
 
 priv fn picture_wide(n: board.Node) -> f32 { if n.wide > 0.0 { n.wide } else { 220.0 } }
 
-/// The part of a card for what it says now. With a strip it is as high as that needs, and not what is left of `a`: while a card glides from a scene
-/// without the strip, `a` is still lower than the strip itself. So all in the card stands at its place from the first picture on, as the columns of a table do.
+/// Whether this card itself has a sign, so that its size can come from what it says and not from its picture.
+priv fn changed(n: board.Node) -> bool { n.was is .Some(_) || n.rows.len() > 0 || n.before != board.Body.Nothing }
+
+/// Below a picture: its name, and under that its file when it is a new one.
+priv fn caption(n: board.Node) -> f32 { (if said(n.label, n.was).len() > 0 { 32.0 } else { 0.0 }) + (if file_words(n, .New) != "" { FILE } else { 0.0 }) }
+
+priv const FILE: f32 = 25.0      // the line of a new file, with 4 free below it
+
+/// The file of a picture that came or went with its sign, "" for none. Its last word is enough, unless both files have the same one in two folders or
+/// there is none, as behind the `/` at the end of a web address.
+priv fn file_words(n: board.Node, m: board.Mark) -> str {
+    let gone = match n.before { .Picture(file) => file.clone(), _ => "" }
+    let came = if n.shape is .Image && n.rows.len() > 0 { n.rows[0].0.clone() } else { "" }
+    let file = if m == board.Mark.Gone { gone.clone() } else { came.clone() }
+    if file == "" { return "" }
+    let short = last_word(file)
+    signed(spaced(if last_word(gone) == last_word(came) || blank(short) { file } else { short }, m), m)
+}
+
+priv fn last_word(path: str) -> str { let parts = [w.clone() for w in path.split("/")]; parts[parts.len() - 1].clone() }
+
+priv fn file_wide<M>(mut v: ui.View<M>, n: board.Node, m: board.Mark, held: Held) -> f32 { v.measure_text(file_words(n, m), ui.Font.sized(held.style.code, ui.FACE_REGULAR)) }
+
+/// The title of an open box with others in it. It shows no picture, so the files of one stand beside its name.
+priv fn titled(n: board.Node) -> Vec<(str, board.Mark)> {
+    let all = said(n.label, n.was)
+    for m in [board.Mark.Gone, board.Mark.New] { let words = file_words(n, m); if words != "" { all.push((words, m)) } }
+    all
+}
+
+/// The part of a card for what it says now. With a strip or the line of a new file it is as high as that needs, and not what is left of `a`: while a card
+/// glides from a scene without them, `a` is still lower. So all in the card stands at its place from the first picture on, as the columns of a table do.
 priv fn above<M>(mut v: ui.View<M>, n: board.Node, a: board.Area, z: f32, held: Held) -> board.Area {
-    if n.before is .Nothing { return a }
+    if n.before is .Nothing && file_words(n, .New) == "" { return a }
     board.Area { h: now_size(mut v, n, false, held).1 * z, ..a }
 }
 
@@ -425,7 +479,9 @@ priv fn signs(mut v: ui.View<Msg>, scene: board.Scene, shot: Shot, t: Tones) {
         let n = scene.nodes[ix]
         // What lies in a new box is new.
         if n.up is .Some(up) && n.mark != board.Mark.Same && scene.nodes[up].mark == n.mark { continue }
-        let hidden = [k for k in 0..scene.nodes.len() if shot.stands[k] == ix && k != ix && scene.nodes[k].marked()].len() > 0
+        // In a closed box one sees neither what lies in it nor the files of its picture.
+        let filed = file_words(n, .Gone) != "" || file_words(n, .New) != ""
+        let hidden = filed && shot.holds[ix] && closed_box(scene, shot, ix) || [k for k in 0..scene.nodes.len() if shot.stands[k] == ix && k != ix && scene.nodes[k].marked()].len() > 0
         if n.mark == board.Mark.Same && !hidden { continue }
         let a = shot.now.areas[ix]
         let at = board.Area { x: a.right() - size * 0.6, y: a.y - size * 0.4, w: size, h: size }
@@ -450,7 +506,7 @@ priv fn boxes(mut v: ui.View<Msg>, at: str, scene: board.Scene, shot: Shot, styl
             let name = said(n.label, n.was)
             let size = closed_size(mut v, name, a.w - NEAR * 2.0, a.h)
             pieces(mut v, name, a.x + NEAR, a.y + a.h / 2.0 - size * 0.75, a.w - NEAR * 2.0, ui.Font { align: .Center, ..ui.Font.sized(size, ui.FACE_SEMIBOLD) }, ink, t)
-        } else { pieces(mut v, said(n.label, n.was), a.x + (board.PAD + (if sign(n.icon) != "" { 26.0 } else { 0.0 })) * z, a.y + 10.0 * z, a.w, ui.Font.sized(style.code * z, ui.FACE_SEMIBOLD), ink, t) }
+        } else { pieces(mut v, titled(n), a.x + (board.PAD + (if sign(n.icon) != "" { 26.0 } else { 0.0 })) * z, a.y + 10.0 * z, a.w, ui.Font.sized(style.code * z, ui.FACE_SEMIBOLD), ink, t) }
     }
 }
 
@@ -522,7 +578,9 @@ priv fn cards(mut v: ui.View<Msg>, at: str, scene: board.Scene, shot: Shot, held
             }
             .Image => {
                 paint(mut v, a, washed(t.raised, n.color, 0.16, t.raised, on), border, round, wide)
-                pieces(mut v, said(n.label, n.was), a.x, top.bottom() - 27.0 * z, a.w, ui.Font { align: .Center, ..bold }, ink, t)
+                pieces(mut v, said(n.label, n.was), a.x, top.bottom() - (caption(n) - 5.0) * z, a.w, ui.Font { align: .Center, ..bold }, ink, t)
+                let file = file_words(n, .New)
+                if file != "" { word_line(mut v, file, .New, a, top.bottom() - FILE * z, z, t, on, held.style.code) }
             }
             _ => {
                 paint(mut v, a, washed(t.raised, tone(scene, ix), if n.color == "" { 0.10 } else { 0.24 }, t.side, on), border, if n.shape is .Person && n.before is .Nothing { a.h / 2.0 } else { round }, wide)
@@ -539,10 +597,13 @@ priv fn cards(mut v: ui.View<Msg>, at: str, scene: board.Scene, shot: Shot, held
         let a = if shot.holds[ix] { shot.now.areas[ix] } else { above(mut v, n, shot.now.areas[ix], z, held) }
         let drawn = sign(n.icon)
         if drawn == "" {
-            let high = a.h - (if n.label != "" { 32.0 * z } else { 0.0 })
-            // A strip can make the card wider than its picture, which then stays as it is, in the middle. Without one the picture fills the card,
-            // also while the card glides to another width. A box with others in it has no strip.
-            let wide = if shot.holds[ix] || n.before is .Nothing { a.w } else { std.num.min(picture_wide(n) * z, a.w) }
+            // A photo would lie over the cards in a box and over its title with the signs. D2 refuses cards in a picture (d2compiler/compile.go:2247 of
+            // 0.12.0), but beside an older text a picture can hold those that are gone.
+            if shot.holds[ix] { continue }
+            let high = a.h - caption(n) * z
+            // What came or went can make the card wider than its picture, which then stays as it is, in the middle. Else the picture fills the card,
+            // also while the card glides to another width.
+            let wide = if !changed(n) { a.w } else { std.num.min(picture_wide(n) * z, a.w) }
             if n.shape is .Image && held.photos.lookup(n.icon) is .Some(p) { set_at(mut v, ix, a.x + (a.w - wide) / 2.0 + 1.0, a.y + 1.0, wide - 2.0, high - 2.0) { mut v => rounded(mut v, p.image, wide - 2.0, high - 2.0, 7.0 * std.num.min(z, 1.0), shot.strong[ix]) } }
         } else {
             let size = 16.0 * z
@@ -562,12 +623,15 @@ priv fn past(mut v: ui.View<Msg>, n: board.Node, a: board.Area, from: f32, z: f3
         .Nothing => {}
         .Columns(all) => for c in all { column_line(mut v, c.0, c.1, .Gone, a, y, z, t, on); y += COLUMN * z }
         .Lines(all) => for l in all { code_line(mut v, signed(l, .Gone), .Gone, a, y, z, t, on); y += ROW * z }
-        .Words(text) => for l in note_lines(mut v, text, .Gone, held.style.code) {
-            behind(mut v, .Gone, board.Area { x: a.x + 1.0, y, w: a.w - 2.0, h: 21.0 * z }, t, on)
-            line(mut v, l, a.x + 16.0 * z, y, a.w, ui.Font.sized(held.style.code * z, ui.FACE_REGULAR), ui.Color.from_rgb(t.red, on))
-            y += 21.0 * z
-        }
+        .Words(text) => for l in note_lines(mut v, text, .Gone, held.style.code) { word_line(mut v, l, .Gone, a, y, z, t, on, held.style.code); y += 21.0 * z }
+        .Picture(_) => word_line(mut v, file_words(n, .Gone), .Gone, a, y, z, t, on, held.style.code)
     }
+}
+
+/// A line of the words of a note, or the file of a picture, that came or went.
+priv fn word_line(mut v: ui.View<Msg>, text: str, m: board.Mark, a: board.Area, y: f32, z: f32, t: Tones, on: f32, code: f32) {
+    behind(mut v, m, board.Area { x: a.x + 1.0, y, w: a.w - 2.0, h: 21.0 * z }, t, on)
+    line(mut v, text, a.x + 16.0 * z, y, a.w, ui.Font.sized(code * z, ui.FACE_REGULAR), ui.Color.from_rgb(ink_of(m, t.ink, t), on))
 }
 
 priv fn column_line(mut v: ui.View<Msg>, name: str, says: str, m: board.Mark, a: board.Area, y: f32, z: f32, t: Tones, on: f32) {

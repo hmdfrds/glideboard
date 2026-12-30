@@ -102,19 +102,17 @@ test "a change that cannot be said is not handed out, and nothing is seen of it"
     assert s.on(.Name { words: "Pine" }) is .None && s.text == text
 }
 
-test "a name that comes as a whole is taken as it is, or refused and nothing is seen of it" {
+test "a name that comes as a whole is taken as it is, and one with a line break is refused and nothing is seen of it" {
     let text = "a: Oak\nscenarios: { late: { c } }"
-    for words in ["6\" Pot", "Tom's", "6\"", "East \"B\" side"] {
+    for words in ["6\" Pot", "Tom's", "6\"", "East \"B\" side", "\"East\"", "6\"; c", "6\" "] {
         let s = late_of(text)
         assert s.on(.Name { words: words.clone() }) is .Some(.Write(edits)) && board.applied(text, edits) == .Some(s.text.clone())
         std.test.assert_eq_str(words, each(s, "label"), "${words} | ${words}")
     }
-    // These cannot be said until #163.
-    for words in ["\"East\"", "6\"; c", "6\" "] {
-        let s = late_of(text)
-        assert s.on(.Name { words: words.clone() }) is .None && s.text == text && s.at == "a"
-        std.test.assert_eq_str(words, each(s, "label"), "Oak | Oak")
-    }
+    // Words with a line break have no way into one line.
+    let s = late_of(text)
+    assert s.on(.Name { words: "a\nb" }) is .None && s.text == text && s.at == "a"
+    std.test.assert_eq_str("break", each(s, "label"), "Oak | Oak")
 }
 
 /// Chooses card a and puts the caret behind its name.
@@ -129,12 +127,12 @@ priv fn Trial.into_name(mut d: Trial) {
 /// One letter, as a window hands it on: the space is a key of its own.
 priv fn Trial.types(mut d: Trial, letter: str) { if letter == " " { d.key(.Space) } else { d.give(.Commit { text: letter.clone() }) } }
 
-test "each letter that is typed into the name field stays there, and a quotation mark is seen as an apostrophe" {
+test "each letter that is typed into the name field stays there, also a quotation mark" {
     let text = "a: 6\nscenarios: { late: { c } }"
     let d = room(text)
     d.send(.Scene(1))
     d.into_name()
-    for (typed, seen) in [("\"", "6'"), (" ", "6' "), ("P", "6' P"), ("\"", "6' P'"), (";", "6' P';"), (" ", "6' P'; "), ("c", "6' P'; c")] {
+    for (typed, seen) in [("\"", "6\""), (" ", "6\" "), ("P", "6\" P"), ("\"", "6\" P\""), (";", "6\" P\";"), (" ", "6\" P\"; "), ("c", "6\" P\"; c")] {
         d.types(typed)
         // What is handed out makes the same text as the one that is seen.
         assert kept(d, text) == d.s.s.text && d.s.s.at == "a"
@@ -156,18 +154,18 @@ priv fn typed_behind(name: str, steps: Vec<(str, str)>) needs { std.test.Asserts
     assert d.s.outs.len() == 3
 }
 
-test "a quotation mark that a name holds already stays while somebody types, and a step that cannot stand with it is refused" {
-    // A space at the end cannot be written until #163. The next letter comes behind what the field shows then.
-    typed_behind("6\" Pot", [("s", "6\" Pots"), (" ", "6\" Pots"), ("x", "6\" Potsx"), ("\"", "6\" Potsx\"")])
-    typed_behind("Tom's", [(" ", "Tom's "), ("\"", "Tom's '"), ("s", "Tom's 's")])
-    // Deleting stops for the same reason where a space would stand at the end.
+test "each step stays while somebody types behind a quotation mark, deletes it and takes that back" {
+    typed_behind("6\" Pot", [("s", "6\" Pots"), (" ", "6\" Pots "), ("\"", "6\" Pots \"")])
+    typed_behind("Tom's", [(" ", "Tom's "), ("\"", "Tom's \""), ("s", "Tom's \"s")])
+    // Words that begin with a mark, from the first letter on.
+    typed_behind("\"\"", [("\"", "\""), ("B", "\"B"), ("\"", "\"B\"")])
     let d = room("a: 6\" Pot")
     d.into_name()
-    for seen in ["6\" Po", "6\" P", "6\" P"] {
+    for seen in ["6\" Po", "6\" P", "6\" ", "6\"", "6"] {
         d.key(.Backspace)
         std.test.assert_eq_str(seen, each(d.s.s, "label"), seen)
     }
-    assert d.s.outs.len() == 2
+    assert d.s.outs.len() == 5
 }
 
 test "a card lies in another one by its place in the board, not by the text of its name" {
@@ -225,4 +223,22 @@ test "another package finds the same card among ids that no reader writes" {
     for name in ["style", "\"style\""] { std.test.assert_eq_str(name, if s.find(.Root, name) is .Some(ix) { s.nodes[ix].label.clone() } else { "none" }, "Two") }
     s.nodes.truncate(1)
     assert s.find(.Root, "style") is .None
+}
+
+test "undo and redo bring a quotation mark back as it was typed" {
+    let d = room("a: 6\" Pot\nb: Bud")
+    d.into_name()
+    // The field takes changes that come within 750 ms for one step of its history (Blood 0.0.25, pkg/ui/field/field.blood:70). So each one waits longer.
+    let less = ["6\" Po", "6\" P", "6\" ", "6\"", "6"]
+    for seen in less { d.key(.Backspace); std.test.assert_eq_str("less", each(d.s.s, "label"), seen); d.wait(800) }
+    for seen in ["6\"", "6\" ", "6\" P", "6\" Po", "6\" Pot"] { d.history(false); std.test.assert_eq_str("undo", each(d.s.s, "label"), seen) }
+    for seen in less { d.history(true); std.test.assert_eq_str("redo", each(d.s.s, "label"), seen) }
+    // A mark that was typed goes and comes back as well.
+    d.wait(800)
+    d.types("\"")
+    std.test.assert_eq_str("typed", each(d.s.s, "label"), "6\"")
+    d.history(false)
+    std.test.assert_eq_str("typed, undo", each(d.s.s, "label"), "6")
+    d.history(true)
+    std.test.assert_eq_str("typed, redo", each(d.s.s, "label"), "6\"")
 }
