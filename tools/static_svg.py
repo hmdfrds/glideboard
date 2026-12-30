@@ -14,9 +14,9 @@ ATTRS = {
     NS + "desc": {"id"},
     NS + "defs": set(),
     NS + "clipPath": {"id"},
-    NS + "g": {"id", "data-path", "transform", "clip-path", "stroke-linecap", "fill", "aria-hidden",
+    NS + "g": {"id", "role", "aria-label", "data-path", "data-from", "data-to", "transform", "clip-path", "stroke-linecap", "fill", "aria-hidden",
                "pointer-events", "font-family", "font-size", "text-anchor"},
-    NS + "text": {"id", "data-path", "x", "y", "font-size", "font-weight", "text-anchor", "fill", SPACE},
+    NS + "text": {"id", "aria-hidden", "data-path", "x", "y", "font-size", "font-weight", "text-anchor", "fill", SPACE},
     NS + "rect": {"id", "x", "y", "width", "height", "rx", "fill", "stroke", "stroke-width", "stroke-opacity"},
     NS + "circle": {"id", "data-path", "cx", "cy", "r", "fill", "stroke", "stroke-width"},
     NS + "line": {"id", "x1", "x2", "y1", "y2", "stroke", "stroke-width"},
@@ -27,8 +27,12 @@ NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
 VALUES = {
     "id": r"[A-Za-z][A-Za-z0-9_-]*",
     "data-path": r"[A-Za-z][A-Za-z0-9_.\[\]]*",
+    # The ends of a link in a graph that is drawn as lists. Its words for a screen reader are any text.
+    "data-from": r"[A-Za-z][A-Za-z0-9_.]*",
+    "data-to": r"[A-Za-z][A-Za-z0-9_.]*",
+    "aria-label": r"[^\x00-\x1f]+",
     "viewBox": rf"0 0 {NUMBER} {NUMBER}",
-    "role": "img",
+    "role": "img|graphics-document|list|listitem",
     "aria-labelledby": "title",
     "aria-describedby": "desc",
     "aria-hidden": "true",
@@ -99,11 +103,15 @@ def static_svg(data: bytes) -> ET.Element:
     # ElementTree drops declarations of unused namespaces. Only the one of SVG may occur.
     assert [name for _, name in ET.iterparse(io.BytesIO(data), events=("start-ns",))] == [("", NS[1:-1])]
     assert root.tag == NS + "svg" and root.attrib.keys() == ATTRS[root.tag]
+    assert root.get("role") in ("img", "graphics-document")
     for name in ("title", "desc"):
         parts = root.findall(NS + name)
         assert len(parts) == 1 and parts[0].get("id") == name and (parts[0].text or "").strip(), name
     ids = set()
     for node in root.iter():
+        # An image shows nothing of its parts to a screen reader, so lists need a page that is a document.
+        if "role" in node.attrib and node is not root:
+            assert root.get("role") == "graphics-document" and node.get("role") in ("list", "listitem") and node.get("aria-label")
         assert node.tag in ATTRS and (node is root or node.tag != root.tag), node.tag
         assert node.attrib.keys() <= ATTRS[node.tag], (node.tag, node.attrib.keys() - ATTRS[node.tag])
         for name, value in node.items():
@@ -148,6 +156,9 @@ def check_mutations(data: bytes) -> None:
         b'<g xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#title"/>',
         b'<g xmlns:unused="https://example.invalid/"/>',
         b'<g style="fill: red"/>',
+        b'<g role="img" aria-label="Another page"/>',
+        b'<g role="list"/>',
+        b'<g aria-label=""/>',
         b'<g filter="url(https://example.invalid/ink.svg#red)"/>',
         b'<g fill=" u&#x52;l( https://example.invalid/ink.svg#red )"/>',
         b'<g clip-path="url(#clip-999999)"/>',

@@ -50,6 +50,51 @@ def centred(svg, width, source):
         assert math.isclose(left + float(group[1].get("width")) / 2, width / 2, rel_tol=1e-12)
 
 
+def outline(svg, things, links):
+    """The lists of a graph with groups, words or names: who is in whom, and that no text or box leaves its own row."""
+    assert svg.get("role") == "graphics-document"
+    lists = [g for g in svg.findall(NS + "g") if g.get("role") == "list"]
+    assert [g.get("aria-label") for g in lists] == ["Things", "Links"][: 1 + bool(links)]
+
+    def rows(item):
+        """Top and bottom of its own box or boxes, and every text in it."""
+        boxes = [(float(r.get("x")), float(r.get("y")), float(r.get("width")), float(r.get("height"))) for r in item.findall(NS + "rect")]
+        assert boxes
+        left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
+        right, bottom = max(b[0] + b[2] for b in boxes), max(b[1] + b[3] for b in boxes)
+        for text in item.iter(NS + "text"):
+            size, y = float(text.get("font-size")), float(text.get("y"))
+            assert top <= y - size and y + size / 4 <= bottom, (text.text, y, top, bottom)
+            assert left < float(text.get("x")) < right
+        return left, top, right, bottom
+
+    def apart(items):
+        spots = [rows(i) for i in items]
+        for above, below in zip(spots, spots[1:]):
+            assert above[3] < below[1]
+        return spots
+
+    def nested(holder):
+        items = holder.findall(NS + "g")
+        found = {}
+        for item, spot in zip(items, apart(items)):
+            assert item.get("role") == "listitem"
+            inner = item.findall(NS + "g")
+            assert len(inner) <= 1
+            found[item.get("data-path")] = nested(inner[0]) if inner else {}
+            for child in inner[0].findall(NS + "g") if inner else []:
+                left, top, right, bottom = rows(child)
+                assert spot[0] < left and spot[1] < top and right < spot[2] and bottom < spot[3]
+        assert len(found) == len(items)
+        return found
+
+    assert nested(lists[0]) == things
+    if links:
+        items = lists[1].findall(NS + "g")
+        apart(items)
+        assert [(i.get("data-from"), i.get("data-to"), i.get("data-path")) for i in items] == links
+
+
 def verify(program, examples):
     calls = 0
 
@@ -132,10 +177,27 @@ def verify(program, examples):
     graph = invoke(joined)
     assert page(graph, 960, "light").findtext(NS + "desc").count("Graph · panel ") == 1
     assert invoke(joined.replace(b"\nb", b"\n\nb")) == graph, "a blank line changed the picture"
-    # A picture may not leave out a group, words or the name of a link without a word (#182).
-    for source, line in ((b"a = \"A\"", 2), (b"a -> b\nx = a -> b", 3), (b"a -> b \"open\"", 2)):
-        refusal = invoke(b"glide 1\n" + source, status=1)
-        assert refusal["code"] == "graph_not_drawn" and refusal["span"]["line"] == line
+    # Groups, words and names of links are drawn as two lists (#182).
+    long = b"Temperature sensor of the second cooling loop " * 6
+    port = (
+        b'glide 1\nrate = 2\ndock = "Dock" {\n a = "Red boat"\n b = "' + long + b'"\n one = a -> park.a "{rate} an hour"\n b -> a "' + long
+        + b'"\n}\npark = "Park" {\n a = "Blue boat"\n}\nempty = "Shed" {\n}\npark.a -> park.a'
+    )
+    deep = b"glide 1\n" + b'g = "Group" {\n' * 12 + b'a = "A"\n' + b"}\n" * 12
+    inside = {"g" + ".g" * 11 + ".a": {}}
+    for count in range(12, 0, -1):
+        inside = {"g" + ".g" * (count - 1): inside}
+    for width in (320, 719, 720, 1600):
+        for theme in ("light", "dark"):
+            size = ("--width", str(width), "--theme", theme)
+            outline(
+                page(invoke(port, *size), width, theme),
+                {"dock": {"dock.a": {}, "dock.b": {}}, "park": {"park.a": {}}, "empty": {}},
+                [("dock.a", "park.a", "dock.one"), ("dock.b", "dock.a", None), ("park.a", "park.a", None)],
+            )
+            outline(page(invoke(deep, *size), width, theme), inside, [])
+    many = b'glide 1\na = "A"\n' + b"a -> a\n" * 600
+    assert invoke(many, status=1)["code"] == "render_limit"
     # One drawing by its number leaves out captions and graphs, whatever they say.
     drawing = b"glide 1\nframe 100 100 {\na = circle (50,50) radius 20 fill coral\n}\n"
     alone = invoke(drawing, "--frame", "1", "100", "100")

@@ -118,3 +118,22 @@ test "a fence can spend the final replacement slot without repairing a drawing" 
     recoverable(stop)
     change_denied(stop, change_request(stop, "resume"), "limit")
 }
+
+/// A saved drawing keeps its text when a newer reader joins its links into one graph.
+/// Version 0.1.3 read links on both sides of a caption as two graphs.
+test "links on both sides of a caption keep their bytes until a correction joins them" {
+    let s = change_start()
+    s.revision = 2
+    s.source = "glide 1\nx = 3\na -> b\nsay \"Water {x}.\"\nb -> c\n"
+    s.undo = Inverse { owner: "base", name: "x", before: "2", after: "3", start: 12 }
+    let old = glide.read(s.source)
+    assert old.errors.len() == 1 && old.errors[0].code == "graph_order"
+    recoverable(s)
+    for verb in ["set", "undo"] { change_denied(s, change_request(s, verb), "correction") }
+    let .Some(fenced) = apply_checked(s, change_request(s, "fence")).next else { assert false; return }
+    assert fenced.source == s.source
+    recoverable(fenced)
+    let r = change_request(s, "replace")
+    r.source = "glide 1\nx = 3\na -> b\nb -> c\nsay \"Water {x}.\"\n"
+    assert change_ok(s, r).source == r.source
+}

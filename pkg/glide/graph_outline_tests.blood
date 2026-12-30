@@ -1,0 +1,130 @@
+/// The picture of a graph with groups, words and named links (#182).
+namespace glide
+
+priv const OUTLINE_PORT: str = "glide 1\nrate = input 2 in 0..5 step 1\ndock = \"Dock\" {\n a = \"Red boat\"\n one = a -> park.a \"{rate} an hour\"\n park.a -> a\n}\npark = \"Park\" {\n a = \"Blue boat\"\n}"
+
+priv fn outlined(source: str, width: u64) -> str { svg(evaluate(read(source), Selection {}), false, width) ?? "" }
+
+test "groups, words and link names are drawn as a list of things and a list of links" {
+    for width in [320u64, 719, 720, 1600] {
+        let page = outlined(OUTLINE_PORT, width)
+        assert page.contains("role=\"graphics-document\"") && !page.contains("role=\"img\"")
+        assert std.text.count(page, "role=\"listitem\"") == 6 && std.text.count(page, "role=\"list\"") == 4
+        for part in ["data-path=\"dock\" aria-label=\"Dock, dock, a group\"", "aria-label=\"In Dock, dock\"", "data-path=\"dock.a\" aria-label=\"Red boat, dock.a\"",
+            "data-from=\"dock.a\" data-to=\"park.a\" data-path=\"dock.one\" aria-label=\"Red boat, dock.a, to Blue boat, park.a. 2 an hour, dock.one\"",
+            // A link without a name says where it was written, for that is a part of the picture that `inspect` tells too.
+            "data-from=\"park.a\" data-to=\"dock.a\" aria-label=\"Blue boat, park.a, to Red boat, dock.a. in dock\"",
+            ">Red boat</text>", ">dock.a</text>", ">2 an hour</text>", ">dock.one</text>", ">in dock</text>", ">4 things</text>", ">2 links</text>"] {
+            if !page.contains(part) { std.test.assert_eq_str("$width", "missing", part) }
+        }
+        // From 720 on the ends stand beside each other. Below that one stands above the other, and a line divides the two links.
+        let beside = width >= 720
+        assert std.text.count(page, "l-9 -5v10Z") == if beside { 2 } else { 0 }
+        assert std.text.count(page, "l-5 -9h10Z") == if beside { 0 } else { 2 }
+        assert std.text.count(page, "stroke-opacity=\"0.3\"") == if beside { 1 } else { 2 }
+    }
+    let trial = evaluate(read(OUTLINE_PORT), Selection { preview: .Some(Setting { name: "rate", value: 3000 }) })
+    assert svg(trial, true, 720) is .Some(page) && page.contains(">3 an hour</text>") && !page.contains("2 an hour")
+}
+
+test "twelve groups in each other keep room for words on the narrowest page" {
+    let source = "glide 1\n"
+    for _ in 0..MAX_DEPTH { source.push("g = \"Group\" {\n") }
+    source.push("a = \"Innermost\"\n")
+    for _ in 0..MAX_DEPTH { source.push("}\n") }
+    let narrow = outlined(source, 320)
+    // 272 less 4 on both sides of each group.
+    assert narrow.contains("<rect x=\"72\"") && narrow.contains("width=\"176\"") && narrow.contains(">Innermost</text>")
+    assert std.text.count(narrow, "role=\"listitem\"") == 13
+    assert outlined(source, 1600).contains("<rect x=\"192\"")
+}
+
+test "each part of a graph that changes alone gives another picture" {
+    let all = [
+        "a = \"A\"\nb = \"B\"\na -> b", "a = \"A\"\nb = \"B\"\nb -> a", "a = \"A\"\nb = \"B\"\na -> b\na -> b", "a = \"A\"\nb = \"C\"\na -> b",
+        "a = \"A\"\nc = \"B\"\na -> c", "a = \"A\"\nb = \"B\"\nx = a -> b", "a = \"A\"\nb = \"B\"\na -> b \"x\"", "a = \"A\" {\n}\nb = \"B\"\na -> b",
+        "a = \"A\" {\nb = \"B\"\n}\na -> a.b", "a = \"A\" {\nb = \"B\"\na -> b\n}", "a = \"A\"\nb = \"B\"", "b = \"B\"\na = \"A\"\na -> b"]
+    let pages = [outlined("glide 1\n$s", 720) for s in all]
+    for i in 0..pages.len() {
+        assert pages[i] != ""
+        for j in 0..i { if pages[i] == pages[j] { std.test.assert_eq_str("same picture", all[i], all[j]) } }
+    }
+}
+
+test "words that look like a list, a path or markup add nothing to the lists" {
+    let tag = "<g id='x'>"
+    for words in ["a -> b", "in dock", tag.clone()] {
+        let page = outlined("glide 1\na = \"$words\"\nb = \"Links\"\na -> b \"$words\"", 720)
+        assert std.text.count(page, "role=\"list\"") == 2 && std.text.count(page, "role=\"listitem\"") == 3
+        assert std.text.count(page, "data-from=") == 1 && !page.contains(tag)
+    }
+    // The name of a group stands in a third place, the list of what is in it.
+    let group = outlined("glide 1\nc = \"$tag\" {\na = \"A\"\n}", 720)
+    assert group.contains("aria-label=\"In &lt;g id=&apos;x&apos;&gt;, c\"") && !group.contains(tag)
+}
+
+test "an empty group says so to the eye and to a screen reader" {
+    let page = outlined("glide 1\na = \"A\" {\n}\nb = \"B\"", 720)
+    assert page.contains("aria-label=\"A, a, an empty group\"") && page.contains(">a · empty group</text>")
+    assert page.contains("aria-label=\"B, b\"") && std.text.count(page, "empty group") == 2
+}
+
+test "a plain graph stays an image without a list" {
+    let page = outlined("glide 1\nseed -> tree", 720)
+    assert page.contains("role=\"img\"") && !page.contains("role=\"list")
+}
+
+test "a graph that no reader gives is refused as a whole" {
+    let pic = evaluate(read(OUTLINE_PORT), Selection {})
+    if !pic.ok() || pic.panels.len() != 1 { assert false; return }
+    let .Chain(whole) = pic.panels[0].output.clone() else { assert false; return }
+    assert svg(pic, false, 720) is .Some(_)
+    for fault in 0..11u64 {
+        let g = whole.clone()
+        if fault == 0 { g.nodes[1].group = .Some(9) }
+        if fault == 1 { g.nodes[0].group = .Some(2) }
+        if fault == 2 { g.edges[0].to.node = 9 }
+        if fault == 3 { g.nodes[1].name = "" }
+        if fault == 4 { g.nodes[2].name = "dock" }
+        if fault == 5 { g.edges[0].name = "a" }
+        if fault == 6 { g.edges[0].group = .Some(9) }
+        if fault == 7 { g.nodes[1].words = [Run { span: Span {}, fact: "gone" }] }
+        if fault == 8 { g.nodes[1].words = [Run { span: Span {}, text: "a\nb" }] }
+        if fault == 9 { g.nodes[1].name = "a b" }
+        if fault == 10 { g.edges[0].name = "a b" }
+        pic.panels[0].output = .Chain(g)
+        if svg(pic, false, 720) is .Some(_) { std.test.assert_eq_str("fault $fault", "drawn", "refused") }
+    }
+}
+
+test "a thirteenth group in the others is refused before it is drawn" {
+    let pic = evaluate(read(OUTLINE_PORT), Selection {})
+    if !pic.ok() || pic.panels.len() != 1 { assert false; return }
+    let .Chain(whole) = pic.panels[0].output.clone() else { assert false; return }
+    // Twelve groups and one thing in them. The reader refuses more, so only a caller can bring them.
+    for (count, fits) in [(13u64, true), (14, false)] {
+        let g = whole.clone()
+        g.nodes = []
+        g.edges = []
+        for i in 0..count {
+            let n = whole.nodes[0].clone()
+            if i > 0 { n.group = .Some(i - 1) }
+            g.nodes.push(n)
+        }
+        pic.panels[0].output = .Chain(g)
+        assert (svg(pic, false, 720) is .Some(_)) == fits
+    }
+}
+
+test "a path breaks behind a dot first and inside of a name only when it has to" {
+    assert svg_split("plant.hall.loop2.sensor", 80, 12, true) == .Some(["plant.hall.", "loop2.", "sensor"])
+    assert svg_split("abcdefghij", 30, 12, true) == .Some(["abc", "def", "ghi", "j"])
+    // The list uses it at every place of a path: a thing, an end of a link and the name of a link.
+    let name = "abcdefghijklmnopqrst"
+    let page = outlined("glide 1\n$name = \"G\" {\nv$name = \"A\"\nu$name = v$name -> v$name\n}", 320)
+    assert std.text.count(page, ">${name}.</text>") == 4 && std.text.count(page, ">$name</text>") == 1
+    assert std.text.count(page, ">v$name</text>") == 3 && std.text.count(page, ">u$name</text>") == 1
+    // Without the rule for paths a dot is a letter like any other.
+    assert svg_split("a.bcdefgh", 30, 12) == .Some(["a.b", "cde", "fgh"]) && svg_split("a.bcdefgh", 30, 12, true) == .Some(["a.", "bcd", "efg", "h"])
+    assert svg_split("a", 1, 12) is .None && svg_split("", 80, 12) == .Some([])
+}

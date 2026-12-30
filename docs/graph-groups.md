@@ -27,7 +27,20 @@ flowchart LR
 
 Inside `dock`, `a` is the red boat. From there `park.a` is the blue one. The words of the arrow read `rate`. The arrow is `dock.one`, because it was written in `dock`. `park` can have an arrow `one` as well, even between the same two boats.
 
-**`glide check` and `glide inspect` read these forms. `glide render` and the viewer refuse them with `graph_not_drawn` and the first place that they cannot draw.** Links without names, words and groups are still drawn. `render --frame` draws one frame by its number and skips captions and graphs, so it works beside them. `glide set` refuses a file where words in the graph read a value, because it cannot check their length in every scene yet.
+**The viewer does not show these forms yet.** It refuses them with `graph_not_drawn` and the first place that it cannot show. `glide check`, `inspect`, `set` and `render` work with them. `render --frame` draws one frame by its number and skips captions and graphs.
+
+## The picture
+
+`glide render` draws such a graph as two lists: every thing within its groups, then one row for each link. A plain chain keeps its picture.
+
+- Each box has the words and, below them in small letters, the path. So two boats called `a` stay apart, and words such as `dock.a` cannot pass for a path.
+- From a page width of 720 the ends of a link stand beside each other, with the words above the arrow and its name below. On a narrower page they stand one above the other.
+- A link without a name that was written in a group says so, as in `in dock`. An empty group says `empty group`.
+- A page is at most 16,384 units tall. A graph with some hundred links is taller and gives `render_limit`. Read it with `glide inspect`.
+
+Opened by itself, the page is a document with lists for a screen reader. Shown through an `<img>`, it needs a text of its own there, as every picture does.
+
+**Decision ([#182](https://github.com/hmdfrds/glideboard/issues/182)).** A list leaves nothing out, whatever the graph looks like. Placing the boxes in two dimensions comes as a step of its own. The placement of today drew 16 of 100 random graphs with 24 boxes without a fault to the right and none downwards. The list stays for graphs that such a placement cannot show.
 
 ## The rules
 
@@ -49,12 +62,14 @@ Inside `dock`, `a` is the red boat. From there `park.a` is the blue one. The wor
 | In the file | v0.1.3 | Now |
 | --- | --- | --- |
 | Links on both sides of a blank line, a value or a scene | Two graphs. `b` in both was two things | **One graph, without a message.** `b` is one thing |
-| `a -> b`, a blank line and `b -> a` | Two pictures of boxes and arrows | One graph with a circle, drawn as a list |
+| `a -> b`, a blank line and `b -> a`, or `a -> b` once more | Two pictures of boxes and arrows | One graph, drawn as a list |
 | Several hundred links, a few in each graph | Many small pictures | One long list. `glide render` refuses it when it passes the size of a page. The viewer shows at most 32 links in all, as before |
 | Links below a frame or a caption, when links stand above it too | Another graph | Refused (`graph_order`) |
 | `from`, `to` and the names of the nodes in the JSON of `glide inspect` | A name | A list of names in `from`, `to` and `path`. `made_by` and `group` are new |
 | A graph in `glide inspect --text` | One line for each link | One more line for each thing |
 | A link to the name of a value or a scene | Refused (`node_collision`) | Refused (`expected_thing`) |
+| A dot where none belongs, as in `x = .5` | Refused (`character`) | Refused with the code of that place, here `syntax_number` |
+| An error in the JSON of any command | `code`, `message` and `span` | Also `related`, when the message speaks of other places |
 
 The first row needs a look by a person. `a -> b`, a blank line and `b -> c` drew two pictures with two arrows. Now it is the chain from `a` to `c`. Give the second `b` another name if it is another thing. A second picture needs a file of its own for now. The program cannot tell which of the two was meant, so it changes no file.
 
