@@ -180,7 +180,7 @@ def check_ruler(data, marks, calls, anchors, river):
         line = statement(data, f"  label{n}")
         assert label["statement"] == line
         assert label["links"] == [dict(path=path, span=span(data, path, line["start"]))]
-        assert label["kind"] == "text" and label["text"] == str(n) and label["size"] == (16 if river else 22), "wrong tick number"
+        assert label["kind"] == "text" and label["text"] == str(n) and label["size"] == (18 if river else 22), "wrong tick number"
         assert point(label, "at") == centre and point(label, "offset") == offset, "wrong tick label position"
 
 

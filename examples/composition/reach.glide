@@ -128,16 +128,16 @@ frame 352 328 fill canvas {
 
   lowLabel = text "Low" at lower.label size 17 fill pine
   highLabel = text "High" at guide.label size 17 fill pine
-  label38 = text "38" at tick38.centre offset (0,30) size 16 fill pine
-  label39 = text "39" at tick39.centre offset (0,30) size 16 fill pine
-  label40 = text "40" at tick40.centre offset (0,30) size 16 fill pine
-  label41 = text "41" at tick41.centre offset (0,30) size 16 fill pine
-  label42 = text "42" at tick42.centre offset (0,30) size 16 fill pine
-  label43 = text "43" at tick43.centre offset (0,30) size 16 fill pine
-  label44 = text "44" at tick44.centre offset (0,30) size 16 fill pine
-  label45 = text "45" at tick45.centre offset (0,30) size 16 fill pine
-  label46 = text "46" at tick46.centre offset (0,30) size 16 fill pine
-  label47 = text "47" at tick47.centre offset (0,30) size 16 fill pine
+  label38 = text "38" at tick38.centre offset (0,30) size 18 fill pine
+  label39 = text "39" at tick39.centre offset (0,30) size 18 fill pine
+  label40 = text "40" at tick40.centre offset (0,30) size 18 fill pine
+  label41 = text "41" at tick41.centre offset (0,30) size 18 fill pine
+  label42 = text "42" at tick42.centre offset (0,30) size 18 fill pine
+  label43 = text "43" at tick43.centre offset (0,30) size 18 fill pine
+  label44 = text "44" at tick44.centre offset (0,30) size 18 fill pine
+  label45 = text "45" at tick45.centre offset (0,30) size 18 fill pine
+  label46 = text "46" at tick46.centre offset (0,30) size 18 fill pine
+  label47 = text "47" at tick47.centre offset (0,30) size 18 fill pine
   unit = text "m" at (333,251) size 20 fill pine
   spanLabel = text "Span" at marker.label size 17 fill poppy
 }
