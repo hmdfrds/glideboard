@@ -24,6 +24,7 @@ priv fn reads_measurement(terms: Vec<SampleTerm>, links: Vec<SampleRef>) -> bool
 }
 
 priv struct FormulaCursor {
+    numbers: Vec<i64> = [], next: u64 = 0
     at: u64, work: u64, uses: Vec<SampleRef> = [], cells: Vec<SampleCell> = []
 }
 
@@ -90,7 +91,20 @@ priv fn formula_atom(tokens: Vec<Token>, terms: Vec<SampleTerm>, spec: ArtSpec, 
     }
     if !group && !formula_charge(mut cursor, t.span, mut errors) { return .None }
     if t.kind == .Number {
-        let n = take_number(tokens, mut cursor.at, mut errors) ?? return .None
+        // Numeric operands have the same spelling on every row. Even a
+        // single valid number can fill nearly the whole input with zeros.
+        // Keep charging the node and checking the unit at every use.
+        let n = 0i64
+        if row == 0 {
+            n = take_number(tokens, mut cursor.at, mut errors) ?? return .None
+            if spec.table.rows.len() > 1 { cursor.numbers.push(n) }
+        } else {
+            // Only the driver precedes the first formula. Later records
+            // follow exactly the same tokens and visit every operand.
+            n = spec.literals[terms.len() - 1][cursor.next]
+            cursor.next += 1
+            cursor.at += 1
+        }
         if cursor.at < tokens.len() && tokens[cursor.at].kind == .Name {
             let unit = tokens[cursor.at]
             cursor.at += 1
@@ -165,27 +179,27 @@ priv fn formula_expression(tokens: Vec<Token>, terms: Vec<SampleTerm>, spec: Art
 }
 
 priv fn evaluate_formula(tokens: Vec<Token>, mut s: Sample, mut errors: Vec<Diagnostic>,
-                         spec: ArtSpec = ArtSpec {}, row: u64 = 0) -> bool {
+                         spec: ArtSpec = ArtSpec {}, row: u64 = 0) -> Option<Vec<i64>> {
     let at = 0u64
-    if !expect_token(tokens, mut at, "let", mut errors) { return false }
-    let name = take_name(tokens, mut at, mut errors) ?? return false
-    if !expect_token(tokens, mut at, "=", mut errors) { return false }
+    if !expect_token(tokens, mut at, "let", mut errors) { return .None }
+    let name = take_name(tokens, mut at, mut errors) ?? return .None
+    if !expect_token(tokens, mut at, "=", mut errors) { return .None }
     // The driver occupies the first slot without spending a calculation.
     if s.terms.len() > MAX_CALCS {
         report(mut errors, name.span, "limit_calcs", "Declare at most $MAX_CALCS calculations after the driver.")
-        return false
+        return .None
     }
     if s.terms.find_index(|t| t.name == name.text) is .Some(_) {
         report(mut errors, name.span, "duplicate_name", "Give each driver and calculation a distinct name.")
-        return false
+        return .None
     }
     let cursor = FormulaCursor { at, work: s.work }
-    let result = formula_expression(tokens, s.terms, spec, row, mut cursor, 1, 0, mut errors) ?? return false
-    if !finished(tokens, cursor.at, mut errors) { return false }
+    let result = formula_expression(tokens, s.terms, spec, row, mut cursor, 1, 0, mut errors) ?? return .None
+    if !finished(tokens, cursor.at, mut errors) { return .None }
     let statement = tokens[0].span
     statement.end = tokens[cursor.at - 1].span.end
     s.terms.push(SampleTerm { name: name.text, span: name.span, statement,
         value: result.value, unit: result.unit, uses: cursor.uses, cells: cursor.cells })
     s.work = cursor.work
-    true
+    .Some(cursor.numbers)
 }

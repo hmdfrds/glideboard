@@ -98,13 +98,14 @@ priv fn drive_header(tokens: Vec<Token>, request: Option<Setting>, mut errors: V
 /// Only the requested pose is evaluated. A failed square root at a
 /// different sample cannot invalidate this one or imply it was checked.
 priv fn read_drive(lines: Vec<SourceLine>, mut row: u64, mut left: u64, request: Option<Setting>,
-                   spec: ArtSpec, mut errors: Vec<Diagnostic>) -> Option<Sample> {
+                   mut spec: ArtSpec, mut errors: Vec<Diagnostic>) -> Option<Sample> {
     if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
     let s = drive_header(lines[row].tokens, request, mut errors) ?? return .None
     row += 1
     while next_data(lines, mut row) && lines[row].tokens[0].text == "let" {
-        if !charge(mut left, 1, lines[row].span, mut errors) ||
-           !evaluate_formula(lines[row].tokens, mut s, mut errors, spec, 0) { return .None }
+        if !charge(mut left, 1, lines[row].span, mut errors) { return .None }
+        let numbers = evaluate_formula(lines[row].tokens, mut s, mut errors, spec, 0) ?? return .None
+        if spec.table.rows.len() > 1 { spec.literals.push(numbers) }
         row += 1
     }
     .Some(s)
@@ -121,7 +122,7 @@ priv fn sample_for_row(lines: Vec<SourceLine>, spec: ArtSpec, row: u64,
         steps: prior.steps, terms: [prior.terms[0].clone()] }
     for i in 1..prior.terms.len() {
         let line = prior.terms[i].statement.line - 1
-        if !evaluate_formula(lines[line].tokens, mut s, mut errors, spec, row) { return .None }
+        if evaluate_formula(lines[line].tokens, mut s, mut errors, spec, row) is .None { return .None }
     }
     .Some(s)
 }

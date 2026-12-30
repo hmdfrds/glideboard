@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="906" viewBox="0 0 960 906" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Segoe UI, Arial, sans-serif">
+<title id="title">trip · view = bank · Model · span = 42 m · 5 of 10</title>
+<desc id="desc">Illustration · Light trip · view = bank low = 38 m  ·  high = 46 m Model · span = 42 m · 5 of 10 Cedar Bend. The rope could reach from 38 m to 46 m. The square marks the upper bound. River span 42 m. pointer from guide.start to upper.tip. coverage · 38 m to 46 m · &gt;= 42 m. Some values qualify. Frame 1. Low. High. 38. 39. 40. 41. 42. 43. 44. 45. 46. 47. m. Span. Fixed inks canvas #FFF8E2 pine #0C3637 spruce #156658 river #197E93 mist #B8E5D9 ridgeBlue #6CB3AC sun #FFB540 poppy #B43720 </desc>
+<rect width="960" height="906" fill="#FAF9F4"/>
+<text x="24" y="30" font-size="14" font-weight="600" fill="#006967" xml:space="preserve">Illustration · Light</text>
+<text x="24" y="58" font-size="20" font-weight="600" fill="#152F38" xml:space="preserve">trip · view = bank</text>
+<text x="24" y="81" font-size="15" font-weight="400" fill="#152F38" xml:space="preserve">low = 38 m  ·  high = 46 m</text>
+<text x="24" y="104" font-size="15" font-weight="600" fill="#152F38" xml:space="preserve">Model · span = 42 m · 5 of 10</text>
+<text x="24" y="130" font-size="18" font-weight="400" fill="#152F38" xml:space="preserve">Cedar Bend. The rope could reach from 38 m to 46 m. The square marks the </text>
+<text x="24" y="156" font-size="18" font-weight="400" fill="#152F38" xml:space="preserve">upper bound. River span 42 m. pointer from guide.start to upper.tip.</text>
+<text x="24" y="180" font-size="16" font-weight="600" fill="#152F38" xml:space="preserve">coverage · 38 m to 46 m · &gt;= 42 m. Some values qualify.</text>
+<g id="frame-1" transform="translate(190.2439024390244 202)">
+<defs><clipPath id="clip-1"><rect width="579.5121951219512" height="540"/></clipPath></defs>
+<rect width="579.5121951219512" height="540" fill="#FFF8E2"/>
+<g clip-path="url(#clip-1)">
+<g transform="scale(1.646341463414634)" stroke-linecap="butt" fill="none">
+<path id="mark-1-0" data-path="sky" d="M16 61 L336 61" stroke="#B8E5D9" stroke-width="94"/>
+<circle id="mark-1-1" data-path="light" cx="188" cy="54" r="30" fill="#FFB540"/>
+<path id="mark-1-2" data-path="cloud" d="M105 33 L157 33" stroke="#FFF8E2" stroke-width="3"/>
+<path id="mark-1-3" data-path="wisp" d="M92 41 L125 41" stroke="#FFF8E2" stroke-width="2"/>
+<path id="mark-1-4" data-path="foothills" d="M33 70 L169 70" stroke="#6CB3AC" stroke-width="20"/>
+<path id="mark-1-5" data-path="far" d="M111 97 Q213 29 328 84" stroke="#6CB3AC" stroke-width="24"/>
+<path id="mark-1-6" data-path="hill" d="M30 91 Q84 -2 170 97" stroke="#6CB3AC" stroke-width="22"/>
+<path id="mark-1-7" data-path="bluff" d="M26 96 Q73 37 157 95" stroke="#156658" stroke-width="25"/>
+<path id="mark-1-8" data-path="cliff" d="M235 94 Q277 44 328 76" stroke="#156658" stroke-width="20"/>
+<path id="mark-1-9" data-path="pool" d="M16 103 L336 103" stroke="#197E93" stroke-width="52"/>
+<path id="mark-1-10" data-path="gleam" d="M165 84 L210 84" stroke="#FFB540" stroke-width="3"/>
+<path id="mark-1-11" data-path="sparkle" d="M176 92 L201 92" stroke="#FFB540" stroke-width="2"/>
+<path id="mark-1-12" data-path="glint" d="M183 101 L194 101" stroke="#FFB540" stroke-width="2"/>
+<path id="mark-1-13" data-path="westerly" d="M118 89 L147 89" stroke="#B8E5D9" stroke-width="2"/>
+<path id="mark-1-14" data-path="wake" d="M210 114 L252 114" stroke="#B8E5D9" stroke-width="2"/>
+<path id="mark-1-15" data-path="ripple" d="M221 121 L235 121" stroke="#B8E5D9" stroke-width="2"/>
+<path id="mark-1-16" data-path="near" d="M18 99 Q78 96 149 122" stroke="#0C3637" stroke-width="19"/>
+<path id="mark-1-17" data-path="shore" d="M16 118 L142 118" stroke="#0C3637" stroke-width="22"/>
+<path id="mark-1-18" data-path="ledge" d="M268 122 Q298 100 332 100" stroke="#0C3637" stroke-width="17"/>
+<path id="mark-1-19" data-path="eastBank" d="M272 124 L336 124" stroke="#0C3637" stroke-width="10"/>
+<path id="mark-1-20" data-path="eastRock" d="M299 114 L336 114" stroke="#0C3637" stroke-width="16"/>
+<path id="mark-1-21" data-path="young.trunk" d="M79 100 L79 67.5" stroke="#156658" stroke-width="6"/>
+<path id="mark-1-22" data-path="young.crest" d="M79 61 L79 81.15" stroke="#156658" stroke-width="8"/>
+<path id="mark-1-23" data-path="young.left" d="M79 61.65 L71.2 77.25" stroke="#156658" stroke-width="6"/>
+<path id="mark-1-24" data-path="young.right" d="M79 61.65 L86.8 77.25" stroke="#156658" stroke-width="6"/>
+<path id="mark-1-25" data-path="young.west" d="M79 71.4 L67.95 87" stroke="#156658" stroke-width="8"/>
+<path id="mark-1-26" data-path="young.east" d="M79 71.4 L90.05 87" stroke="#156658" stroke-width="8"/>
+<path id="mark-1-27" data-path="young.crown" d="M79 72.7 L79 90.9" stroke="#156658" stroke-width="16"/>
+<path id="mark-1-28" data-path="young.lowL" d="M79 78.55 L66 92.85" stroke="#156658" stroke-width="9"/>
+<path id="mark-1-29" data-path="young.lowR" d="M79 78.55 L92 92.85" stroke="#156658" stroke-width="9"/>
+<path id="mark-1-30" data-path="elder.trunk" d="M45 96 L45 46" stroke="#0C3637" stroke-width="6"/>
+<path id="mark-1-31" data-path="elder.crest" d="M45 36 L45 67" stroke="#0C3637" stroke-width="8"/>
+<path id="mark-1-32" data-path="elder.left" d="M45 37 L33 61" stroke="#0C3637" stroke-width="6"/>
+<path id="mark-1-33" data-path="elder.right" d="M45 37 L57 61" stroke="#0C3637" stroke-width="6"/>
+<path id="mark-1-34" data-path="elder.west" d="M45 52 L28 76" stroke="#0C3637" stroke-width="8"/>
+<path id="mark-1-35" data-path="elder.east" d="M45 52 L62 76" stroke="#0C3637" stroke-width="8"/>
+<path id="mark-1-36" data-path="elder.crown" d="M45 54 L45 82" stroke="#0C3637" stroke-width="16"/>
+<path id="mark-1-37" data-path="elder.lowL" d="M45 63 L25 85" stroke="#0C3637" stroke-width="9"/>
+<path id="mark-1-38" data-path="elder.lowR" d="M45 63 L65 85" stroke="#0C3637" stroke-width="9"/>
+<path id="mark-1-39" data-path="east.trunk" d="M308 109 L308 66.5" stroke="#0C3637" stroke-width="6"/>
+<path id="mark-1-40" data-path="east.crest" d="M308 58 L308 84.35" stroke="#0C3637" stroke-width="8"/>
+<path id="mark-1-41" data-path="east.left" d="M308 58.85 L297.8 79.25" stroke="#0C3637" stroke-width="6"/>
+<path id="mark-1-42" data-path="east.right" d="M308 58.85 L318.2 79.25" stroke="#0C3637" stroke-width="6"/>
+<path id="mark-1-43" data-path="east.west" d="M308 71.6 L293.55 92" stroke="#0C3637" stroke-width="8"/>
+<path id="mark-1-44" data-path="east.east" d="M308 71.6 L322.45 92" stroke="#0C3637" stroke-width="8"/>
+<path id="mark-1-45" data-path="east.crown" d="M308 73.3 L308 97.1" stroke="#0C3637" stroke-width="16"/>
+<path id="mark-1-46" data-path="east.lowL" d="M308 80.95 L291 99.65" stroke="#0C3637" stroke-width="9"/>
+<path id="mark-1-47" data-path="east.lowR" d="M308 80.95 L325 99.65" stroke="#0C3637" stroke-width="9"/>
+<path id="mark-1-48" data-path="bird.left" d="M240 31 Q248 30 251 36" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-49" data-path="bird.right" d="M251 36 Q254 30 262 31" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-50" data-path="chick.left" d="M262.3 42.2 Q267.9 41.5 270 45.7" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-51" data-path="chick.right" d="M270 45.7 Q272.1 41.5 277.7 42.2" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-52" data-path="rope.tail" d="M87 123 Q108 131 122 117" stroke="#FFB540" stroke-width="4"/>
+<path id="mark-1-53" data-path="rope.curl" d="M122 117 Q130 110 138 119" stroke="#FFB540" stroke-width="4"/>
+<circle id="mark-1-54" data-path="rope.rim" cx="79" cy="110" r="20" fill="#0C3637"/>
+<circle id="mark-1-55" data-path="rope.outside" cx="79" cy="110" r="18" fill="#FFB540"/>
+<circle id="mark-1-56" data-path="rope.cut" cx="79" cy="110" r="14" fill="#0C3637"/>
+<circle id="mark-1-57" data-path="rope.inside" cx="79" cy="110" r="12" fill="#FFB540"/>
+<circle id="mark-1-58" data-path="rope.centre" cx="79" cy="110" r="8" fill="#0C3637"/>
+<path id="mark-1-59" data-path="rope.tie" d="M79 91 L79 103" stroke="#B43720" stroke-width="7"/>
+<path id="mark-1-60" data-path="interval" d="M32 200 L272 200" stroke="#156658" stroke-width="6"/>
+<path id="mark-1-61" data-path="lower.stem" d="M32 178 L32 187" stroke="#0C3637" stroke-width="2"/>
+<circle id="mark-1-62" data-path="lower.edge" cx="32" cy="200" r="9" fill="#0C3637"/>
+<circle id="mark-1-63" data-path="lower.hole" cx="32" cy="200" r="5" fill="#FFF8E2"/>
+<path id="mark-1-64" data-path="upper.block" d="M264 200 L280 200" stroke="#0C3637" stroke-width="16"/>
+<circle id="mark-1-65" data-path="guide.dot" cx="179" cy="161" r="3" fill="#0C3637"/>
+<path id="mark-1-66" data-path="rail" d="M32 221 L302 221" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-67" data-path="tick38.notch" d="M32 215 L32 227" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-68" data-path="tick39.notch" d="M62 215 L62 227" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-69" data-path="tick40.notch" d="M92 215 L92 227" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-70" data-path="tick41.notch" d="M122 215 L122 227" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-71" data-path="tick42.notch" d="M152 215 L152 227" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-72" data-path="tick43.notch" d="M182 215 L182 227" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-73" data-path="tick44.notch" d="M212 215 L212 227" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-74" data-path="tick45.notch" d="M242 215 L242 227" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-75" data-path="tick46.notch" d="M272 215 L272 227" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-76" data-path="tick47.notch" d="M302 215 L302 227" stroke="#0C3637" stroke-width="2"/>
+<path id="mark-1-77" data-path="marker.stone" d="M146 268 L158 280" stroke="#B43720" stroke-width="16.971"/>
+<circle id="mark-1-78" data-path="marker.eye" cx="152" cy="274" r="3" fill="#FFF8E2"/>
+<g id="mark-1-79" data-path="pointer" stroke-linecap="round">
+<path d="M188 161 L272 182 M261.813503748474 173.268717498692 L272 182 M258.903076248038 184.91042750043601 L272 182" stroke="#FFF8E2" stroke-width="9"/>
+<path d="M188 161 L272 182 M261.813503748474 173.268717498692 L272 182 M258.903076248038 184.91042750043601 L272 182" stroke="#0C3637" stroke-width="3"/>
+</g>
+</g>
+<rect x="12.199695121951219" y="242.59268292682927" width="80.96646341463415" height="42.02256097560976" fill="#FFF8E2"/>
+<text id="mark-1-80" data-path="lowLabel" x="52.68292682926829" y="274.9390243902439" font-size="27.987804878048777" text-anchor="middle" xml:space="preserve" fill="#0C3637">Low</text>
+<rect x="191.79085365853658" y="242.59268292682927" width="80.68658536585366" height="42.02256097560976" fill="#FFF8E2"/>
+<text id="mark-1-81" data-path="highLabel" x="232.1341463414634" y="274.9390243902439" font-size="27.987804878048777" text-anchor="middle" xml:space="preserve" fill="#0C3637">High</text>
+<rect x="30.53170731707317" y="379.04146341463417" width="44.30243902439024" height="44.37682926829268" fill="#FFF8E2"/>
+<text id="mark-1-82" data-path="label38" x="52.68292682926829" y="413.23170731707313" font-size="29.634146341463413" text-anchor="middle" xml:space="preserve" fill="#0C3637">38</text>
+<rect x="79.9219512195122" y="379.04146341463417" width="44.302439024390246" height="44.37682926829268" fill="#FFF8E2"/>
+<text id="mark-1-83" data-path="label39" x="102.07317073170731" y="413.23170731707313" font-size="29.634146341463413" text-anchor="middle" xml:space="preserve" fill="#0C3637">39</text>
+<rect x="129.31219512195122" y="379.04146341463417" width="44.302439024390246" height="44.37682926829268" fill="#FFF8E2"/>
+<text id="mark-1-84" data-path="label40" x="151.46341463414635" y="413.23170731707313" font-size="29.634146341463413" text-anchor="middle" xml:space="preserve" fill="#0C3637">40</text>
+<rect x="178.70243902439023" y="379.04146341463417" width="44.302439024390246" height="44.37682926829268" fill="#FFF8E2"/>
+<text id="mark-1-85" data-path="label41" x="200.85365853658536" y="413.23170731707313" font-size="29.634146341463413" text-anchor="middle" xml:space="preserve" fill="#0C3637">41</text>
+<rect x="228.09268292682927" y="379.04146341463417" width="44.302439024390246" height="44.37682926829268" fill="#FFF8E2"/>
+<text id="mark-1-86" data-path="label42" x="250.24390243902437" y="413.23170731707313" font-size="29.634146341463413" text-anchor="middle" xml:space="preserve" fill="#0C3637">42</text>
+<rect x="277.4829268292683" y="379.04146341463417" width="44.302439024390246" height="44.37682926829268" fill="#FFF8E2"/>
+<text id="mark-1-87" data-path="label43" x="299.6341463414634" y="413.23170731707313" font-size="29.634146341463413" text-anchor="middle" xml:space="preserve" fill="#0C3637">43</text>
+<rect x="326.8731707317073" y="379.04146341463417" width="44.302439024390246" height="44.37682926829268" fill="#FFF8E2"/>
+<text id="mark-1-88" data-path="label44" x="349.0243902439024" y="413.23170731707313" font-size="29.634146341463413" text-anchor="middle" xml:space="preserve" fill="#0C3637">44</text>
+<rect x="376.26341463414633" y="379.04146341463417" width="44.302439024390246" height="44.37682926829268" fill="#FFF8E2"/>
+<text id="mark-1-89" data-path="label45" x="398.4146341463414" y="413.23170731707313" font-size="29.634146341463413" text-anchor="middle" xml:space="preserve" fill="#0C3637">45</text>
+<rect x="425.65365853658534" y="379.04146341463417" width="44.302439024390246" height="44.37682926829268" fill="#FFF8E2"/>
+<text id="mark-1-90" data-path="label46" x="447.80487804878044" y="413.23170731707313" font-size="29.634146341463413" text-anchor="middle" xml:space="preserve" fill="#0C3637">46</text>
+<rect x="475.0439024390244" y="379.04146341463417" width="44.302439024390246" height="44.37682926829268" fill="#FFF8E2"/>
+<text id="mark-1-91" data-path="label47" x="497.1951219512195" y="413.23170731707313" font-size="29.634146341463413" text-anchor="middle" xml:space="preserve" fill="#0C3637">47</text>
+<rect x="527.2987804878048" y="375.3536585365854" width="41.86585365853659" height="49.08536585365854" fill="#FFF8E2"/>
+<text id="mark-1-92" data-path="unit" x="548.2317073170732" y="413.23170731707313" font-size="32.92682926829268" text-anchor="middle" xml:space="preserve" fill="#0C3637">m</text>
+<rect x="205.70243902439023" y="478.01951219512193" width="89.08292682926833" height="42.02256097560976" fill="#FFF8E2"/>
+<text id="mark-1-93" data-path="spanLabel" x="250.24390243902437" y="510.36585365853654" font-size="27.987804878048777" text-anchor="middle" xml:space="preserve" fill="#B43720">Span</text>
+</g></g>
+<text x="24" y="772" font-size="16" font-weight="600" fill="#006967" xml:space="preserve">Fixed inks</text>
+<rect x="24" y="790" width="27" height="34" fill="#FFF8E2" stroke="#152F38" stroke-opacity="0.25"/>
+<text x="60" y="802" font-size="14" font-weight="600" fill="#152F38" xml:space="preserve">canvas</text>
+<text x="60" y="823" font-size="13" font-weight="400" fill="#152F38" xml:space="preserve">#FFF8E2</text>
+<rect x="252" y="790" width="27" height="34" fill="#0C3637" stroke="#152F38" stroke-opacity="0.25"/>
+<text x="288" y="802" font-size="14" font-weight="600" fill="#152F38" xml:space="preserve">pine</text>
+<text x="288" y="823" font-size="13" font-weight="400" fill="#152F38" xml:space="preserve">#0C3637</text>
+<rect x="480" y="790" width="27" height="34" fill="#156658" stroke="#152F38" stroke-opacity="0.25"/>
+<text x="516" y="802" font-size="14" font-weight="600" fill="#152F38" xml:space="preserve">spruce</text>
+<text x="516" y="823" font-size="13" font-weight="400" fill="#152F38" xml:space="preserve">#156658</text>
+<rect x="708" y="790" width="27" height="34" fill="#197E93" stroke="#152F38" stroke-opacity="0.25"/>
+<text x="744" y="802" font-size="14" font-weight="600" fill="#152F38" xml:space="preserve">river</text>
+<text x="744" y="823" font-size="13" font-weight="400" fill="#152F38" xml:space="preserve">#197E93</text>
+<rect x="24" y="841" width="27" height="34" fill="#B8E5D9" stroke="#152F38" stroke-opacity="0.25"/>
+<text x="60" y="853" font-size="14" font-weight="600" fill="#152F38" xml:space="preserve">mist</text>
+<text x="60" y="874" font-size="13" font-weight="400" fill="#152F38" xml:space="preserve">#B8E5D9</text>
+<rect x="252" y="841" width="27" height="34" fill="#6CB3AC" stroke="#152F38" stroke-opacity="0.25"/>
+<text x="288" y="853" font-size="14" font-weight="600" fill="#152F38" xml:space="preserve">ridgeBlue</text>
+<text x="288" y="874" font-size="13" font-weight="400" fill="#152F38" xml:space="preserve">#6CB3AC</text>
+<rect x="480" y="841" width="27" height="34" fill="#FFB540" stroke="#152F38" stroke-opacity="0.25"/>
+<text x="516" y="853" font-size="14" font-weight="600" fill="#152F38" xml:space="preserve">sun</text>
+<text x="516" y="874" font-size="13" font-weight="400" fill="#152F38" xml:space="preserve">#FFB540</text>
+<rect x="708" y="841" width="27" height="34" fill="#B43720" stroke="#152F38" stroke-opacity="0.25"/>
+<text x="744" y="853" font-size="14" font-weight="600" fill="#152F38" xml:space="preserve">poppy</text>
+<text x="744" y="874" font-size="13" font-weight="400" fill="#152F38" xml:space="preserve">#B43720</text>
+</svg>

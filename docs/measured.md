@@ -20,7 +20,13 @@ Open the exact fit directly with this command.
 glideview examples/composition/reach.glide --pick view ridge --sample span 46
 ```
 
-To try a change of measurement, edit only `bank 38 45` to `bank 38 46` in a copy and reopen it at 42 m. Choosing `ridge` in the original gives the same geometry. The two readings come from different cells.
+Return to **42 m** for the pictures. Both use `bank`. Only one digit in the recorded length changes.
+
+| Upper bound 45 m | Upper bound 46 m |
+|---|---|
+| ![The square and arrow mark 45 m. The circle stays at 38 m and the diamond at 42 m.](design/pictures/reach-before.svg) | ![The square and arrow move to 46 m. The circle stays at 38 m and the diamond at 42 m.](design/pictures/reach-after.svg) |
+
+To reproduce the pictures, render [the original file](../examples/composition/reach.glide) and a copy with `bank 38 45` changed to `bank 38 46`. Both use the Light theme at width 960. Choosing `ridge` in the original gives the same geometry. Its reading points to a different cell.
 
 ## Which change is closest?
 
@@ -76,6 +82,29 @@ For a model or a drawing with arrows, the reader keeps one copy of the selected 
 
 Use the composition returned by the reader as a whole. Call `matches_source` with the bytes you plan to inspect. Treat `ok` as a check for a drawing and a clean report only. A drawing without a model or arrows has no saved copy of its geometry. Read the source again if you have changed fields in memory.
 
+### Reading a literal on many records
+
+For a table with more than one row, parse each numeric literal on the first row and keep the results in evaluation order. A literal’s exact value is independent of the record. Each formula can have its own list. There are at most 64 lists and 256 expression nodes in all. Every record still supplies its own measured values and pays for each use.
+
+Compare the two ways to evaluate `let x = p.level + 1.125`. In two steps the formula instead adds `base`, defined by `let base = 1.125`. The long input inserts 250,000 zeros before the 1. Both spellings must return the same result. Within each input the two implementations must agree byte for byte on the entire report, including the source spans, work and coordinates.
+
+The two cost columns show the median over five Windows `inspect` processes in CPU cycles, including startup. Both implementations ran on the same core. Each went first in 20 of the 40 pairs for cell inputs. On each long input the version that kept literals went first three times out of five. On short inputs the other version went first three times. Ratio divides the kept median by the reread median. Disjoint means their observed ranges did not overlap.
+
+| Input | Rows | Literal | Reread | Kept | Ratio | Disjoint | Rule |
+|---|---:|---|---:|---:|---:|---|---|
+| Cell in one step | 1 | Short | 21,207,752 | 21,245,478 | 1.002 | No | Pass |
+| Cell in one step | 1 | Long | 30,425,535 | 29,178,415 | 0.959 | No | Control |
+| Cell in two steps | 1 | Short | 21,191,400 | 20,583,559 | 0.971 | No | Pass |
+| Cell in two steps | 1 | Long | 30,901,747 | 29,123,502 | 0.942 | No | Control |
+| Cell in one step | 64 | Short | 22,321,981 | 20,159,748 | 0.903 | No | Pass |
+| Cell in one step | 64 | Long | 103,525,632 | 35,643,738 | 0.344 | Yes | Pass |
+| Cell in two steps | 64 | Short | 21,216,546 | 20,922,273 | 0.986 | No | Pass |
+| Cell in two steps | 64 | Long | 111,832,914 | 47,699,512 | 0.427 | Yes | Pass |
+| Drive in one step | 64 | Short | 21,992,068 | 22,742,021 | 1.034 | No | Extra |
+| Drive in two steps | 64 | Short | 21,224,936 | 20,234,367 | 0.953 | No | Extra |
+
+The [rule set before the test](https://github.com/hmdfrds/glideboard/issues/68#issuecomment-8191439101) requires both long 64-row medians to fall by at least half. Reject a rise above ten percent on a short cell case when the ranges are disjoint. Use the exact counts for both tests. The long single row controls for parsing without repetition. The extra cases replace `p.level` with a drive input `d` to test formulas that use no cell. These figures apply to this trial on one host.
+
 ### What if a measurement is missing?
 
 Use a required numeric column in a [calculation](models.md) after a drive. Match the units. Changing `high m` to `high m?` makes `view.high` invalid in the formula even when the selected row has a number. Expect `formula_field` and no drawing. Text and closed choices cannot supply a coordinate either.
@@ -117,7 +146,9 @@ The [Vega formula transform](https://vega.github.io/vega/docs/transforms/formula
 
 ## Turn the ruler upright
 
-The [seedling](../examples/composition/sprout.glide) is a fixed sketch. On this ruler a taller measurement moves **up**, so y decreases. From `basil`, choose `thyme` to raise the upper square from 14 cm to 15 cm (y = 128 to 92). Choose `sage` from `basil` to raise only the lower circle from 9 cm to 10 cm. The diamond stays at 12 cm until you change the goal. At a 10 cm goal every possible `sage` height qualifies, including the lower endpoint.
+![The upper square marks 14 cm. The lower circle marks 9 cm and the goal diamond marks 12 cm.](design/pictures/sprout-before.svg)
+
+The [seedling](../examples/composition/sprout.glide) is a fixed sketch. Each centimetre moves a mark **up** by 36 drawing units. The top tick at 16 cm is at y = 56. From `basil`, choose `thyme` to raise the upper square from 14 cm to 15 cm (y = 128 to 92). Choose `sage` from `basil` to raise only the lower circle from 9 cm to 10 cm. The diamond stays at 12 cm until you change the goal. At a 10 cm goal every possible `sage` height qualifies, including the lower endpoint.
 
 ```sh
 glideview examples/composition/sprout.glide --pick plant thyme --theme dark

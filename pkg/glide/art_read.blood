@@ -54,7 +54,7 @@ priv fn read_art_spec(lines: Vec<SourceLine>, request: Option<Setting>, mut erro
         spec.pick = pick
     }
     if next_data(lines, mut row) && lines[row].tokens[0].text == "drive" {
-        let s = read_drive(lines, mut row, mut left, request, spec, mut errors) ?? return .None
+        let s = read_drive(lines, mut row, mut left, request, mut spec, mut errors) ?? return .None
         for term in s.terms {
             if art_global(spec, term.name) {
                 report(mut errors, term.span, "duplicate_name", "Keep calculations distinct from the table, pick and paint roles.")

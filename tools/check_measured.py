@@ -1,6 +1,7 @@
 """Check measured cells, comparisons, printed SVG geometry and selected native pixels."""
 from copy import copy, deepcopy
 import json
+import re
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -908,6 +909,48 @@ def catalog(cli, count):
         return client.calls
 
 
+def guide_pages(guide, saved, expected):
+    names = ("reach-before.svg", "reach-after.svg", "sprout-before.svg")
+    links = [f"](design/pictures/{name})" for name in names]
+    assert all(guide.count(link) == 1 for link in links), "missing ruler"
+    positions = [guide.index(link) for link in links]
+    assert positions == sorted(positions), "ruler order"
+    assert all(saved[name] == expected[name] for name in names), "stale ruler"
+
+    # A fresh export can still have the other record's caption.
+    assert "| Upper bound 45 m | Upper bound 46 m |" in guide, "ruler headings"
+    records = (RIVER[0], RIVER[1], GARDEN[0])
+    for link, record, fixed, unit in zip(links, records, (42, 42, 12), ("m", "m", "cm")):
+        text = guide.split(link, 1)[0].rsplit("\n", 1)[-1]
+        alt = re.search(r"!\[([^\[\]]+)$", text)
+        assert alt, "missing ruler description"
+        values = re.findall(r"\b[0-9]+ (?:cm|m)\b", alt.group(1))
+        assert values == [f"{n} {unit}" for n in (record[2], record[1], fixed)], "wrong ruler description"
+
+
+def compare_guide(captures):
+    docs = Path(__file__).resolve().parents[1] / "docs"
+    guide = (docs / "measured.md").read_text(encoding="utf-8")
+    saved = {name: (docs / "design/pictures" / name).read_bytes()
+             for name in captures if name.endswith(".svg")}
+    assert len(saved) == len(set(saved.values())) == 3
+    guide_pages(guide, saved, captures)
+    old, new = "reach-before.svg", "reach-after.svg"
+    reject("stale ruler", guide_pages, guide, {**saved, new: saved[old]}, captures)
+    reversed_links = guide.replace(old, "exchange.svg").replace(new, old).replace("exchange.svg", new)
+    reject("ruler order", guide_pages, reversed_links, saved, captures)
+    reject("missing ruler", guide_pages, guide.replace("sprout-before.svg", new), saved, captures)
+    wrong = guide.replace("Upper bound 45 m", "Upper bound 46 m")
+    reject("ruler headings", guide_pages, wrong, saved, captures)
+    for name, number in ((old, "45 m"), (new, "46 m"), ("sprout-before.svg", "12 cm")):
+        link = f"](design/pictures/{name})"
+        left, right = guide.split(link, 1)
+        prefix, alt = left.rsplit("![", 1)
+        wrong = prefix + "![" + alt.replace(number, "0 m") + link + right
+        reject("wrong ruler description", guide_pages, wrong, saved, captures)
+        reject("missing ruler description", guide_pages, prefix + alt + link + right, saved, captures)
+
+
 def verify(run):
     captures = {}
     count = Refusals()
@@ -971,10 +1014,11 @@ def verify(run):
             change_one(run, data, captures)
         assert data == path.read_bytes()
     assert len(captures) == 5
+    compare_guide(captures)
     assert (stdin_calls, run.calls, focused_arrows) == (22, 100, 6), (stdin_calls, run.calls, focused_arrows)
     assert (count.cells, count.pixels) == (4, 80), (count.cells, count.pixels)
     print(f"PASS  {stdin_calls + run.calls} calls, {focused_arrows} focused arrows, 29 SVG/PNG pairs, 14 comparisons, 6 refusals on a hidden "
-          f"record, 4 frame exports, {count.cells} false cell addresses and {count.pixels} pixel substitutions rejected.")
+          f"record, 4 frame exports, 3 guide figures, {count.cells} false cell addresses and {count.pixels} pixel substitutions rejected.")
     return captures
 
 
