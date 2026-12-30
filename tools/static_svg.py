@@ -32,7 +32,7 @@ VALUES = {
     "data-to": r"[A-Za-z][A-Za-z0-9_.]*",
     "aria-label": r"[^\x00-\x1f]+",
     "viewBox": rf"0 0 {NUMBER} {NUMBER}",
-    "role": "img|graphics-document|list|listitem",
+    "role": "img|graphics-document document|list|listitem",
     "aria-labelledby": "title",
     "aria-describedby": "desc",
     "aria-hidden": "true",
@@ -90,6 +90,33 @@ def _clips(parent):
             assert len(cues) <= 1
 
 
+def _spoken(root):
+    """What a screen reader finds. A list holds items only. An item has no name, for nobody hears it (W3C, ARIA Authoring Practices, names by role).
+    It holds images with a name, then at most one list. Nothing else has a role or a name, and the rows of an image are hidden, for its name says
+    them. A page with a list is a document: an image would hide all of it."""
+    holds = {None: {None, "list"}, "list": {"listitem"}, "listitem": {None, "img", "list"}, "img": {None}}
+    lists = 0
+
+    def walk(node, role):
+        nonlocal lists
+        inner = [child.get("role") for child in node]
+        assert set(inner) <= holds[role], (role, inner)
+        if role == "list":
+            lists += 1
+            assert inner, "empty list"
+        if role == "listitem":
+            assert "img" in inner and inner.count("list") <= 1, inner
+        for child, kind in zip(node, inner):
+            assert ("aria-label" in child.attrib) == (kind in ("list", "img")), child.attrib
+            assert kind is None or "aria-hidden" not in child.attrib, "hidden list"
+            if role in ("listitem", "img"):
+                assert child.tag != NS + "text" or child.get("aria-hidden") == "true", "heard twice"
+            walk(child, kind)
+
+    walk(root, None)
+    assert (lists > 0) == (root.get("role") == "graphics-document document")
+
+
 def static_svg(data: bytes) -> ET.Element:
     if not __debug__:
         raise RuntimeError("SVG checks require assertions enabled.")
@@ -103,15 +130,12 @@ def static_svg(data: bytes) -> ET.Element:
     # ElementTree drops declarations of unused namespaces. Only the one of SVG may occur.
     assert [name for _, name in ET.iterparse(io.BytesIO(data), events=("start-ns",))] == [("", NS[1:-1])]
     assert root.tag == NS + "svg" and root.attrib.keys() == ATTRS[root.tag]
-    assert root.get("role") in ("img", "graphics-document")
+    assert root.get("role") in ("img", "graphics-document document")
     for name in ("title", "desc"):
         parts = root.findall(NS + name)
         assert len(parts) == 1 and parts[0].get("id") == name and (parts[0].text or "").strip(), name
     ids = set()
     for node in root.iter():
-        # An image shows nothing of its parts to a screen reader, so lists need a page that is a document.
-        if "role" in node.attrib and node is not root:
-            assert root.get("role") == "graphics-document" and node.get("role") in ("list", "listitem") and node.get("aria-label")
         assert node.tag in ATTRS and (node is root or node.tag != root.tag), node.tag
         assert node.attrib.keys() <= ATTRS[node.tag], (node.tag, node.attrib.keys() - ATTRS[node.tag])
         for name, value in node.items():
@@ -123,6 +147,7 @@ def static_svg(data: bytes) -> ET.Element:
             assert key not in ids, key
             ids.add(key)
         _clips(node)
+    _spoken(root)
     return root
 
 
@@ -158,7 +183,14 @@ def check_mutations(data: bytes) -> None:
         b'<g style="fill: red"/>',
         b'<g role="img" aria-label="Another page"/>',
         b'<g role="list"/>',
-        b'<g aria-label=""/>',
+        b'<g aria-label="Nobody hears this"/>',
+        b'<g role="list" aria-label="Nothing"/>',
+        b'<g role="list" aria-label="Without items"><g role="img" aria-label="A"/></g>',
+        b'<g role="list" aria-label="A name on an item"><g role="listitem" aria-label="A"><g role="img" aria-label="A"/></g></g>',
+        b'<g role="list" aria-label="An item without words"><g role="listitem"><rect x="1" y="2" width="1" height="1"/></g></g>',
+        b'<g role="list" aria-label="No name"><g role="listitem"><g role="img"/></g></g>',
+        b'<g role="list" aria-label="Heard twice"><g role="listitem"><g role="img" aria-label="A"><text x="1" y="2">A</text></g></g></g>',
+        b'<g role="list" aria-label="Hidden"><g role="listitem" aria-hidden="true"><g role="img" aria-label="A"/></g></g>',
         b'<g filter="url(https://example.invalid/ink.svg#red)"/>',
         b'<g fill=" u&#x52;l( https://example.invalid/ink.svg#red )"/>',
         b'<g clip-path="url(#clip-999999)"/>',

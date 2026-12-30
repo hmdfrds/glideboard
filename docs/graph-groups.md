@@ -35,12 +35,12 @@ Inside `dock`, `a` is the red boat. From there `park.a` is the blue one. The wor
 
 - Each box has the words and, below them in small letters, the path. So two boats called `a` stay apart, and words such as `dock.a` cannot pass for a path.
 - From a page width of 720 the ends of a link stand beside each other, with the words above the arrow and its name below. On a narrower page they stand one above the other.
-- A link without a name that was written in a group says so, as in `in dock`. An empty group says `empty group`.
-- A page is at most 16,384 units tall. A graph with some hundred links is taller and gives `render_limit`. Read it with `glide inspect`.
+- A link without a name that was written in a group says so, as in `in dock`. A group with nothing in it says `empty group`.
+- A page is at most 16,384 units tall. That holds about 250 links with short words, and about 100 on a page narrower than 720. A longer graph gives `render_limit`. Read it with `glide inspect`.
 
-Opened by itself, the page is a document with lists for a screen reader. Shown through an `<img>`, it needs a text of its own there, as every picture does.
+Opened by itself, the page is a document with two lists for a screen reader. Each item has its parts as images with a name: a thing, or the start, the label and the end of a link, such as “from Red boat, dock.a”, “named dock.one, words 2 an hour” and “to Blue boat, park.a”. The structure follows the [W3C guidance on names](https://www.w3.org/WAI/ARIA/apg/practices/names-and-descriptions/) and was not tried with a screen reader yet. Shown through an `<img>`, the page needs a text of its own there, as every picture does.
 
-**Decision ([#182](https://github.com/hmdfrds/glideboard/issues/182)).** A list leaves nothing out, whatever the graph looks like. Placing the boxes in two dimensions comes as a step of its own. The placement of today drew 16 of 100 random graphs with 24 boxes without a fault to the right and none downwards. The list stays for graphs that such a placement cannot show.
+**Decision ([#182](https://github.com/hmdfrds/glideboard/issues/182)).** A list leaves nothing out, whatever the graph looks like. Placing the boxes in two dimensions comes as a step of its own, with a new layout. A copy of the placement that the old boards use drew 16 of 100 random graphs with 24 boxes without a fault to the right, and none downwards ([measurement and its limits](https://github.com/hmdfrds/glideboard/issues/182#issuecomment-8231632328)). The list stays for graphs that a placement cannot show.
 
 ## The rules
 

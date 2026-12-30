@@ -344,9 +344,9 @@ pub fn svg(pic: Picture, dark: bool, width: u64) -> Option<str> {
 }
 
 /// An image has no parts for a screen reader. A page with `lists` in it says that it is a document, so that things and links can be walked
-/// through one by one. Every other page keeps its bytes.
+/// through one by one. `document` is for software without the newer role (W3C, Graphics-ARIA 1.0, graphics-document). Every other page keeps its bytes.
 priv fn svg_document(page: SvgPage, width: u64, title: str, lists: bool = false) -> Option<str> {
-    let role = if lists { "graphics-document" } else { "img" }
+    let role = if lists { "graphics-document document" } else { "img" }
     let paper = ink_hex(page.dark, "paper")
     let out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"$width\" height=\"${page.y}\" viewBox=\"0 0 $width ${page.y}\" role=\"$role\" aria-labelledby=\"title\" aria-describedby=\"desc\" font-family=\"Segoe UI, Arial, sans-serif\">\n"
     out.push("<title id=\"title\">${escape_xml(title)}</title>\n<desc id=\"desc\">")
