@@ -38,7 +38,9 @@ test "lines of code, columns, notes and pictures" {
     assert std.text.join(["${sign(s.nodes[1].column_marks[k])}${s.nodes[1].columns[k].0} ${s.nodes[1].columns[k].1}" for k in 0..s.nodes[1].columns.len()], ", ") == "-number int, +number long, lost date"
     // The same words on other lines are the same note.
     assert !s.nodes[2].marked() && s.nodes[2].rows.len() == 0
-    assert s.nodes[3].was == .Some("a.png") && s.nodes[3].label == "b.png"
+    // A picture keeps its name. Its two files are beside it.
+    assert s.nodes[3].was is .None && s.nodes[3].label == "Shot" && s.nodes[3].before == Body.Picture("x/a.png")
+    assert s.nodes[3].rows.len() == 1 && s.nodes[3].rows[0].0 == "x/b.png" && s.nodes[3].rows[0].1 == Mark.New
     let n = union("n: |md\n  one\n|", "n: |md\n  two\n|").nodes[0]
     assert n.rows.len() == 2 && n.rows[0].0 == "one" && n.rows[0].1 == Mark.Gone && n.rows[1].1 == Mark.New
 }
@@ -65,6 +67,7 @@ priv fn change(old: str, new: str) -> str {
         .Columns(all) => std.text.join(["${c.0}=${c.1}" for c in all], ",")
         .Lines(all) => std.text.join(all, ",")
         .Words(text) => text.clone()
+        .Picture(file) => file.clone()
     }
     let columns = std.text.join(["${sign(if k < n.column_marks.len() { n.column_marks[k] } else { .Same })}${n.columns[k].0}=${n.columns[k].1}" for k in 0..n.columns.len()], ",")
     "${said(n.mark, n.was, n.label)}|${std.text.join(["${sign(r.1)}${r.0}" for r in n.rows], ",")}|$columns|$before"
@@ -101,6 +104,10 @@ test "only what is seen is compared: another shape alone is no difference, hidde
     assert !differs(hidden, "t { shape: sql_table; x: 2 }\nt.shape: text")
     // Code shows no name, so a new one is not seen.
     assert !differs(CODE, "${CODE}\na.label: Dig")
+    // But the card is found by that name, so a host must not skip its search or its fields here. A box shows its name.
+    let elm = "a: Elm { shape: code }"
+    assert !differs("a: Oak { shape: code }", elm) && differs("a: Oak", "a: Elm")
+    assert read(elm).find("Elm") is .Some(_) && read(elm).find("Oak") is .None && read(elm).scenes[0].nodes[0].words() == "Elm"
     std.test.assert_eq_str("code with a name", change("${CODE}\na.label: Dig", BOX), "()Bed|||dig()")
     std.test.assert_eq_str("note with a name", change("${NOTE}\na.label: Dig", BOX), "()Bed|||dig it")
     // A note that says the very name of the other card: the same words are seen, so only the column is a difference.
@@ -148,11 +155,35 @@ test "a box with others in it shows only its name, whatever its shape is" {
     std.test.assert_eq_str("table", change("harvest { shape: sql_table; beans: 3 }", "harvest { seed: Seed }"), "harvest|||beans=3")
 }
 
-test "a picture that came shows its file as new, above what the card said before" {
-    let picture = "a: Bed { shape: image; icon: x/bed.png }"
-    std.test.assert_eq_str("card", change(BOX, picture), "()bed.png|||")
-    std.test.assert_eq_str("table", change(TABLE, picture), "()bed.png|||beans=3")
-    std.test.assert_eq_str("other file", change("a: Bed { shape: image; icon: x/old.png }", picture), "(old.png)bed.png|||")
+priv const PICTURE: str = "a: Bed { shape: image; icon: x/bed.png }"
+priv const OTHER: str = "a: Bed { shape: image; icon: x/old.png }"
+
+test "the file of a picture is content: it came, it went, or another one took its place" {
+    for (old, new, says) in [
+        (PICTURE, BOX, "Bed|||x/bed.png"), (BOX, PICTURE, "Bed|+x/bed.png||"), (OTHER, PICTURE, "Bed|+x/bed.png||x/old.png"),
+        // A new name and another file are two changes.
+        (OTHER, "a: Cot { shape: image; icon: x/bed.png }", "(Bed)Cot|+x/bed.png||x/old.png"),
+        (PICTURE, "a: Cot", "(Bed)Cot|||x/bed.png"), (BOX, "a: Cot { shape: image; icon: x/bed.png }", "(Bed)Cot|+x/bed.png||"),
+        // Beside every other kind.
+        (TABLE, PICTURE, "Bed|+x/bed.png||beans=3"), (PICTURE, TABLE, "Bed||+beans=3|x/bed.png"),
+        (NOTE, PICTURE, "()Bed|+x/bed.png||dig it"), (PICTURE, NOTE, "|-Bed,+dig it||x/bed.png"),
+        (CODE, PICTURE, "()Bed|+x/bed.png||dig()"), (PICTURE, CODE, "|-Bed,+dig()||x/bed.png"),
+        // On a card that is no picture neither a file nor a sign is compared.
+        ("a: Bed { icon: x/bed.png }", PICTURE, "Bed|+x/bed.png||"), (PICTURE, "a: Bed { icon: x/bed.png }", "Bed|||x/bed.png"),
+        ("${PICTURE}\na.shape: rectangle", PICTURE, "Bed|+x/bed.png||"), (PICTURE, "${PICTURE}\na.shape: rectangle", "Bed|||x/bed.png"),
+        ("a: Bed { icon: x/old.png }", PICTURE, "Bed|+x/bed.png||"), ("a: Bed { icon: star }", PICTURE, "Bed|+x/bed.png||"),
+        // A picture can be a sign too.
+        ("a: Bed { shape: image; icon: star }", "a: Bed { shape: image; icon: gear }", "Bed|+gear||star"),
+        // The file of a picture is compared also in a box with others in it.
+        ("a: Bed { shape: image; icon: x/old.png; c: One }", "a: Bed { shape: image; icon: x/bed.png; c: One }", "Bed|+x/bed.png||x/old.png"),
+        ("a: Bed { shape: image; icon: x/old.png; c: One }", "a: Bed { c: One }", "Bed|||x/old.png")
+    ] {
+        std.test.assert_eq_str("${old} to ${new}", change(old, new), says)
+        assert differs(old, new)
+    }
+    for same in [PICTURE, "${PICTURE}\na.left: 5", "a: Bed { shape: image; icon: x/bed.png; style.fill: red }"] { assert !differs(PICTURE, same) && !differs(same, PICTURE) }
+    assert !differs("a: Bed { icon: star }", "a: Bed { icon: moon }") && !differs("a: Bed { icon: x/old.png }", "a: Bed { icon: x/bed.png }")
+    assert !differs(BOX, "a: Bed { shape: image }")
 }
 
 test "a column is its name and what stands behind it, each on its own" {
