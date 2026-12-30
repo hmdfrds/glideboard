@@ -345,8 +345,8 @@ test "a change leaves a line alone that the reader passes over or reads as an ar
 
 test "Tidy leaves a card alone whose name only looks like a place" {
     assert edited("a: One\na . left: 5", [.Tidy]) == "a: One"
-    // An arrow to a card with such a name stays.
-    for arrow in ["a -> b.left: 5\nc", "a -> b . top: 5\nc"] { assert edited(arrow, [.Tidy]) == arrow && !placed(arrow) }
+    // What D2 has as an arrow, a pattern or an escape stays, and so do a `#` in a name and an arrow to a card with such a name.
+    for arrow in ["a < b.left: 5\nc", "a--b.left: 5\nc", "'C#'.left: 5\nc", "a*.left: 5\nc", "a\\.left: 5\nc", "a -> b.left: 5\nc", "a -> b . top: 5\nc"] { assert edited(arrow, [.Tidy]) == arrow && !placed(arrow) }
     let text = "\"v1.left\": 5\na.\"top\": 6"
     assert edited(text, [.Tidy]) == text && !placed(text) && edited("${text}\n\"v1.left\".left: 7", [.Tidy]) == text
     // For D2 the name ends before the `#`, and the rest is a remark.
@@ -434,6 +434,18 @@ test "a line with something behind a remark stays as it is, and the next change 
         // D2 cuts these in another way: one name between apostrophes, and all the rest is a remark, also where this reader sees a string or a block.
         ("'p; '#'; b.left: 5; c: 6\" x; y", "", "b", "left", "7", "9", "'p; '#'; b.left: 5; c: 6\" x; y\nb.left: ", ""), ("'p; '#'; b.left: 5", "", "b", "left", "7", "9", "'p; '#'; b.left: 5\nb.left: ", ""), ("'p; b.label: \"x' # y", "", "b", "label", "Leaf", "Pear", "'p; b.label: \"x' # y\nb.label: ", ""),
         ("'p: |md' # x |; b.left: 5; c: 6\" x; y", "", "b", "left", "7", "9", "'p: |md' # x |; b.left: 5; c: 6\" x; y\nb.left: ", ""),
+        ("x.'p; '#'; b.left: 5", "", "b", "left", "7", "9", "x.'p; '#'; b.left: 5\nb.left: ", ""), ("x.'C#'; b.left: 5", "", "b", "left", "7", "9", "x.'C#'; b.left: ", ""),
+        // Here D2 has one name before its remark, and the change is still written into it (#180).
+        ("'p; b.left: 5; q': Oak # n", "", "b", "left", "7", "9", "'p; b.left: ", "; q': Oak # n"),
+        // Words between bars before a remark change in their place.
+        ("a.label: |glideboard 5\"; 6\" |; b: Oak # note", "", "a", "label", "Leaf", "Pear", "a.label: ", "; b: Oak # note"),
+        // A closed block, a plain array and an arrow stand before the remark.
+        ("a: |md x |; x.'p; '#'; b.left: 5", "", "b", "left", "7", "9", "a: |md x |; x.'p; '#'; b.left: 5\nb.left: ", ""), ("a: [1; 2]; x.'p; '#'; b.left: 5", "", "b", "left", "7", "9", "a: [1; 2]; x.'p; '#'; b.left: 5\nb.left: ", ""),
+        ("a: |md\n  N\n|; x.'p; '#'; b.left: 5", "", "b", "left", "7", "9", "a: |md\n  N\n|; x.'p; '#'; b.left: 5\nb.left: ", ""),
+        ("x -> 'p; '#'; b.label: |glideboard Bud |", "", "b", "label", "Leaf", "Pear", "x -> 'p; '#'; b.label: |glideboard Bud |\nb.label: ", ""),
+        // Words between bars go only where D2 begins their statement too.
+        ("x.'p; '#'; b.label: |glideboard Bud |", "", "b", "label", "Leaf", "Pear", "x.'p; '#'; b.label: |glideboard Bud |\nb.label: ", ""), ("x.'p; '#'; b.label:|glideboard Bud |", "", "b", "label", "Leaf", "Pear", "x.'p; '#'; b.label:|glideboard Bud |\nb.label: ", ""),
+        ("'p; b.label: |glideboard Bud |; q': Oak", "", "b", "label", "Leaf", "Pear", "'p; b.label: |glideboard Bud |; q': Oak\nb.label: ", ""), ("Tom's: Cat; b.label: |glideboard Bud |", "", "b", "label", "Leaf", "Pear", "Tom's: Cat; b.label: ", ""),
         // The `#` of a web address counts too, for D2 has a remark there below `vars`, and which box is open for D2 can hang on every line above: here the first `}` is in a remark.
         ("${web}#z; b.label: Bud", "", "b", "label", "Leaf", "Pear", "${web}#z; b.label: Bud\nb.label: ", ""), ("a: { link: https://x.example/y#z }; b.label: Bud", "", "b", "label", "Leaf", "Pear", "a: { link: https://x.example/y#z }; b.label: Bud\nb.label: ", ""),
         ("vars: { t: 1 # }\n${web}#z; b.label: Bud\nc: test # {\n}", "", "b", "label", "Leaf", "Pear", "vars: { t: 1 # }\n${web}#z; b.label: Bud\nc: test # {\n}\nb.label: ", ""),
@@ -462,6 +474,13 @@ test "a line with something behind a remark stays as it is, and the next change 
         std.test.assert_eq_str(text, put(first, id, key, two, scene), "${before}${two}${behind}")
         assert read(text).bad.len() == 0
     }
+    // Where nobody knows how D2 goes on, words between bars do not count, the line is reported, and it stays whole all the same.
+    for start in ["x < 'p; '#'; ", "a: [@x; 2]; ", "a: @x; ", "a: \\; ", "a: \"$${x}\"; ", "a: \"x\" y; "] {
+        let text = "${start}b.label: |glideboard Bud |"
+        let b = read(text)
+        assert b.scenes[0].nodes.any(|n| n.id == "b" && n.label == "") && b.bad.any(|x| x.0 == 0 && x.1 == "words between bars count in a line of their own that nothing above goes on in, as in: |glideboard Seed bed |")
+        std.test.assert_eq_str(text, put(put(text, "b", "label", "Leaf"), "b", "label", "Pear"), "${text}\nb.label: Pear")
+    }
     // A name with a `#` and a mark has no form that D2 reads as this card. So the board is not changed, instead of getting a line that is a remark.
     for key in ["label", "left"] { assert applied("6\" C#: Pot\nb", [.Set { scene: "", id: "6\" C#", key: key.clone(), value: "7" }]) is .None }
     // The scene ends behind the remark, so a new line would have to cut it. Then nothing is written.
@@ -483,13 +502,63 @@ test "no word elsewhere in a text changes what stands behind a web address in it
     }
 }
 
+test "words that D2 has in something from above stay as they are, and an edit goes below" {
+    // A comment, an array and a block with other bars. This reader does not know them, so it reads the line between them (#180). Before #163 no edit touched it.
+    let line = "b.label: |glideboard Bud |"
+    for end in ["\n", "\r\n"] {
+        for (above, below) in [("\"\"\"", "\"\"\""), ("a: [", "]"), ("a: [\"x\";", "\"]\"]"), ("a: |`md${end}|", "`|"), ("a: [1;${end}  [x|y];", "  2${end}]")] {
+            let text = std.text.join([above.clone(), line.clone(), below.clone(), "c: Bud"], end)
+            assert read(text).bad.len() == 0
+            std.test.assert_eq_str(text, found(read(text), "Bud"), "0 c")
+            // Two edits and one new line, also for words that need bars, and Tidy takes a place away again.
+            for (one, two) in [("Leaf", "Pear"), ("6\"; x", "Pear"), ("Leaf", "6\"; x")] {
+                let first = put(text, "b", "label", one)
+                assert first.starts_with("${text}${end}b.label: ") && found(read(first), one) == "0 b"
+                let second = put(first, "b", "label", two)
+                assert second.starts_with("${text}${end}b.label: ") && found(read(second), two) == "0 b" && second.split("\n").len() == first.split("\n").len()
+            }
+            std.test.assert_eq_str(text, edited(put(text, "b", "left", "7"), [.Tidy]), text)
+            // A later line says other words: only that one changes.
+            std.test.assert_eq_str(text, put("${text}${end}b.label: Late", "b", "label", "Leaf"), "${text}${end}b.label: Leaf")
+            // Nor is there an offer in it.
+            assert escaped_label(text.replace(line, "b: \"6\\\" x; y\""), above.split("\n").len()) is .None
+            // Behind the real end the same line counts, and changes where it stands.
+            let text = std.text.join([above.clone(), below.clone(), line.clone(), "c: Bud"], end)
+            assert read(text).bad.len() == 0
+            std.test.assert_eq_str(text, found(read(text), "Bud"), "0 b")
+            std.test.assert_eq_str(text, put(put(text, "b", "label", "Leaf"), "b", "label", "Pear"), text.replace(line, "b.label: Pear"))
+        }
+        // Here nobody knows. The line is reported, and it stays all the same.
+        for above in ["a: [@x", "a: [draft", "\"\"\"", "a: Shelf\\", "a: @x; b: [", "x.|p; y", "a: \\\"\"\""] {
+            let text = "${above}${end}${line}"
+            let b = read(text)
+            assert b.bad.any(|x| x.0 == 1 && x.1.starts_with("words between bars count")) && b.scenes[0].nodes.any(|n| n.id == "b" && n.label == "")
+            std.test.assert_eq_str(text, put(put(text, "b", "label", "Leaf"), "b", "label", "Pear"), "${text}${end}b.label: Pear")
+        }
+        // Words that only bars can hold need a place below that is known. An array of strings leaves it known, and an import in it does not.
+        std.test.assert_eq_str("known", put("a: [\"x\"; \"y\"]${end}b", "b", "label", "6\"; x"), "a: [\"x\"; \"y\"]${end}b${end}b.label: |glideboard 6\"; x |")
+        std.test.assert_eq_str("behind a remark", put("a.link: \"https://x.example/y\" #[note]${end}b", "b", "label", "6\"; x"), "a.link: \"https://x.example/y\" #[note]${end}b${end}b.label: |glideboard 6\"; x |")
+        assert applied("a: [@x]${end}b", [.Set { scene: "", id: "b", key: "label", value: "6\"; x" }]) is .None
+        // None of these goes on in the next line.
+        for above in ["a: C:\\pots [old]", "a: $${x}", "a: \"x\" y", "a: @x", "x < 'p; q'", "a.link: https://x.example/y#z", "a.link: \"https://x.example/y\" #[note]", "a.link: https://x.example/y #[note]", "a.link: https://x.example/y#part #[note]", "# [ \"\"\" |", "a: Oak # [ \\", "a: 'x", "a: Shelf\\${end}k"] {
+            let text = "${above}${end}${line}"
+            std.test.assert_eq_str(text, found(read(text), "Bud"), "0 b")
+            std.test.assert_eq_str(text, put(text, "b", "label", "Leaf"), "${above}${end}b.label: Leaf")
+        }
+    }
+}
+
 test "words find the shortest form that their place allows" {
     for (text, words, want) in [
         // Between marks when plain words would pair with a mark behind them, and not when they hold one themselves.
         ("a.label: Oak; b: x'", "'y", "a.label: \"'y\"; b: x'"), ("a.label: Oak; b: x'", "'6\" 7\" y", "a.label: Oak; b: x'\na.label: '6\" 7\" y"),
+        // A `\` at the end of a line joins the next one, so words between bars there would count no more.
+        ("a.label: Old\nb.label: |glideboard K |", "Shelf\\", "a.label: |glideboard Shelf\\ |\nb.label: |glideboard K |"),
         // Between bars at the end of a line, and back to plain words also where something follows.
         ("a.label: Oak", "6\"; b", "a.label: |glideboard 6\"; b |"), ("a.label: |glideboard 5\"; |; b: Bud", "New", "a.label: New; b: Bud"), ("a.label: |glideboard 5\"; |; b: Bud", "6\";", "a.label: |glideboard 5\"; |; b: Bud\na.label: |glideboard 6\"; |")
     ] { std.test.assert_eq_str(text, put(text, "a", "label", words), want) }
+    // A `$` in a name is a letter.
+    std.test.assert_eq_str("a name", put("a$ b.label: Price", "a$ b", "label", "5\"; 6\""), "a$ b.label: |glideboard 5\"; 6\" |")
 }
 
 test "a block is never written over, also one that was only begun" {

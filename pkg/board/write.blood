@@ -44,12 +44,13 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str>
 }
 
 /// How a value can be written, the plainest first, and whether that is a block: as it is, between quotation marks, and for the words of a card between
-/// bars. Marks also around words that need none, for behind some names only those read back. Empty: there is no way to write it.
+/// bars. Marks also around words that need none, for behind some names only those read back. But not behind a `\` at their end: `"Shelf\"` is a string without
+/// an end for D2 (v0.12.0, d2parser/parse.go:1641-1666). Empty: there is no way to write it.
 priv fn spellings(key: str, value: str) -> Vec<(str, bool)> {
     let all: Vec<(str, bool)> = []
     if quoted(value) is .Some(words) {
         all.push((words.clone(), false))
-        if words == value && !value.contains("\"") { all.push(("\"${value}\"", false)) }
+        if words == value && !value.contains("\"") && !value.ends_with("\\") { all.push(("\"${value}\"", false)) }
     }
     if key == "label" {
         // One bar more than stand side by side in the words, so that none of them ends the block.
@@ -306,8 +307,8 @@ priv fn only_named(line: str, p: Part) -> str {
 }
 
 /// Whether a sign in this name is no letter for D2 when it stands outside of quotation marks (v0.12.0, d2parser/parse.go): there a remark (1394-1398),
-/// an arrow (1427-1434), a pattern (1439-1451) or an escape (1482-1513) begins. Here all four are letters, so only here the line is a place.
-priv fn other_in_d2(name: str) -> bool { outside(name, ["#", "--", "*", "\\"]) is .Some(_) }
+/// an arrow (1427-1434, 1549-1594), a pattern (1439-1451) or an escape (1482-1513) begins. Here all five are letters, so only here the line is a place.
+priv fn other_in_d2(name: str) -> bool { outside(name, ["#", "--", "<", "*", "\\"]) is .Some(_) }
 
 /// Whether only `;` and white stand in this line from here on.
 priv fn ends_after(line: str, from: u64) -> bool {

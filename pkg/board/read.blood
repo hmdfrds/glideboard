@@ -54,8 +54,8 @@ pub struct Board { scenes: Vec<Scene> = [], bad: Vec<(u64, str)> = [] }
 /// words, also when they are none or `null`, as in D2 (v0.12.0, d2parser/parse.go, parseValue).
 /// `nth`: its number in the text. `bare`: it is read as if it only named its card (`read_without`).
 /// `words`: what a block says when it is written as `label_words` wants it, and `to`: where such a block in one line ends (#163). `doubt`: see `in_doubt`.
-/// `hidden`: for D2 it is a remark or a part of one, see `hide`. `barred`: a `|` begins its value, also when no language, line or end follows it.
-struct Part { head: str, value: str, opens: bool, closes: bool, line: u64, last: u64, from: u64, at: u64, block: Vec<str>, tongue: str, quoted: bool = false, nth: u64 = 0, bare: bool = false, words: Option<str> = .None, to: u64 = 0, doubt: bool = false, hidden: bool = false, barred: bool = false }
+/// `hidden`: for D2 it is a remark or a part of one, see `hide`. `barred`: a `|` begins its value, also when no language, line or end follows it. `pipe`: where that one stands.
+struct Part { head: str, value: str, opens: bool, closes: bool, line: u64, last: u64, from: u64, at: u64, block: Vec<str>, tongue: str, quoted: bool = false, nth: u64 = 0, bare: bool = false, words: Option<str> = .None, to: u64 = 0, doubt: bool = false, hidden: bool = false, barred: bool = false, pipe: u64 = 0 }
 
 /// What the lines inside of a `{` belong to.
 enum Within { Root, Node(u64), Edge(u64), Style, Scenes, Skip }
@@ -63,7 +63,8 @@ enum Within { Root, Node(u64), Edge(u64), Style, Scenes, Skip }
 /// What a change of the text has to know beside the board, and no caller of the package. `hands`: the number of each statement that gives a card a
 /// place (#88). `marked`: the ids of the cards whose own name stands between quotation marks somewhere. `Node.id` leaves out marks that this reader
 /// does not need, but D2 may need them (#146). `labels`: the number of each statement that gives a card its words as `label`, and the id of that card. Only there a block can be words,
-/// and only `take` knows it. `doubt`: the lines that are reported because nobody can tell where their words end (#163).
+/// and only `take` knows it. `doubt`: the lines
+/// that are reported because nobody can tell where their words end (#163).
 priv struct Notes { hands: Vec<u64> = [], marked: Vec<str> = [], labels: Vec<(u64, str)> = [], doubt: Vec<u64> = [] }
 
 pub fn read(text: str) -> Board {
@@ -117,7 +118,7 @@ priv fn read_parts(mut all: Vec<Part>, bad: Vec<(u64, str)>, out: Vec<u64>, mut 
     }
     if title != "" { b.scenes[0].label = title }
     for p in all {
-        let why = if p.doubt { "a quotation mark leaves open where these words end" } else if p.words is .None && !p.hidden && named_as_ours(p.tongue) && notes.labels.any(|x| x.0 == p.nth) { "words stand in one line, as in: |glideboard Seed bed |" } else { continue }
+        let why = if p.doubt { "a quotation mark leaves open where these words end" } else if p.words is .None && !p.hidden && named_as_ours(p.tongue) && notes.labels.any(|x| x.0 == p.nth) { "words between bars count in a line of their own that nothing above goes on in, as in: |glideboard Seed bed |" } else { continue }
         // The line where a block ends can hold more statements, so it is protected too.
         // The statements come in the order of their lines, so only the last one noted can be the same.
         for row in [p.line, p.last] { if notes.doubt.len() == 0 || notes.doubt[notes.doubt.len() - 1] != row { notes.doubt.push(row); b.bad.push((row, why.clone())) } }
@@ -537,7 +538,7 @@ fn parts(text: str, mut bad: Vec<(u64, str)>) -> Vec<Part> {
             if row < lines.len() { from = filled(lines[row], 0) + fence.len } else { bad.push((line, "the block has no \"${fence}\" at its end")) }
         }
         let last = std.num.min(row, lines.len() - 1)
-        all.push(Part { head: trimmed(words[0..words.len - 1].clone()), value: "", opens: false, closes: false, line, last, from: begin, at: lines[line].len, block: unindented(block), tongue, words: words_of, to, barred: true })
+        all.push(Part { head: trimmed(words[0..words.len - 1].clone()), value: "", opens: false, closes: false, line, last, from: begin, at: lines[line].len, block: unindented(block), tongue, words: words_of, to, barred: true, pipe })
         if row < lines.len() { from = behind(lines[row], row, from, mut all, mut bad) }
     }
     hide(mut all, lines)
@@ -547,26 +548,38 @@ fn parts(text: str, mut bad: Vec<(u64, str)>) -> Vec<Part> {
 /// Marks each statement and bracket that stands behind a remark of D2 in its line, as `b.label: Bud` in `a: Oak # keep; b.label: Bud`, and each one whose
 /// own name begins a remark, as `C#.label: Bud`. This reader goes on there, as before, and for D2 it is all remark. So an edit there would write over a part of the remark, and words there cannot choose our language
 /// (#163, #180). Nothing is reported: the board reads as it always did. Tests: "a line with something behind a remark …".
-/// The statements are those of this reader, and D2 can cut the line in another way: `'p; '#'; b.left: 5` is one name and a remark. So `sure_remark` is asked
-/// too, and a line in which this reader has a statement that reaches behind that remark is protected. One that ends before it is not, also where D2 has it
-/// inside of a name, as in `'p; b.label: x; q': Oak # 6" y`: that name is cut here with and without a remark (#180).
+/// The statements are those of this reader, and D2 can cut the line in another way: `'p; '#'; b.left: 5` is one name and a remark. So `d2_line` is asked too: a
+/// line with a statement that reaches behind that remark and shows none itself stays whole. A statement that shows it is not written over either (`remarked`).
+/// One that ends before it can be changed in its place, also where D2 has it inside of a name, as in `'p; b.left: 5; q': Oak`: it was so before (#180).
+/// Words between bars are new, so nothing may read them where D2 has something else (#163). They count only where D2 surely has the same block as the value of the
+/// same statement (`d2_lines`). Where it surely has not, as in `'p; b.label: |glideboard x |; q': Oak` or in a comment that began above, they are protected like a
+/// remark. And where nobody knows, the line is reported, and that protects it too. Test: "words that D2 has in something from above stay …".
 priv fn hide(mut all: Vec<Part>, lines: Vec<str>) {
     let row: Option<u64> = .None
-    // The line that was looked at last, and where its sure remark begins.
+    // The line that was looked at last, and where D2 surely begins its remark in it.
     let last: Option<u64> = .None
-    let sure: Option<u64> = .None
+    let remark: Option<u64> = .None
+    // Read only for a text with our language, for it looks at every line.
+    let d2: Vec<D2Line> = if all.any(|p| named_as_ours(p.tongue)) { d2_lines(lines) } else { [] }
     for k in 0..all.len() {
-        if last != .Some(all[k].line) { last = .Some(all[k].line); sure = sure_remark(lines[all[k].line]) }
+        let (line, from, pipe) = (all[k].line, all[k].from, all[k].pipe)
+        if last != .Some(line) {
+            last = .Some(line)
+            remark = sure_remark(lines[line], from)
+        }
         let begins = all[k].begins_remark()
-        // D2 has a remark in this statement or before it, and the statement itself shows none.
-        let other = if sure is .Some(at) { all[k].at > at && !begins } else { false }
-        if row == .Some(all[k].line) || other || remark_in(all[k].head) is .Some(_) { all[k].hidden = true; all[k].words = .None }
-        if begins { row = .Some(all[k].line) }
+        // D2 has a remark in this statement or before it, and the statement itself shows none. One behind the bars of a block is no part of the block.
+        let end = if all[k].barred { pipe } else { all[k].at }
+        let other = if remark is .Some(at) { end > at && !begins } else { false }
+        let foreign = named_as_ours(all[k].tongue) && !d2[line].blocks.any(|x| x.0 == from && x.1 == pipe)
+        if row == .Some(line) || other || foreign && pipe < d2[line].reach || remark_in(all[k].head) is .Some(_) { all[k].hidden = true; all[k].words = .None }
+        if foreign { all[k].words = .None }
+        if begins { row = .Some(line) }
     }
 }
 
-/// Where D2 begins a remark in this name or path: at the first `#` outside of its strings (v0.12.0, d2parser/parse.go:1380-1385). A name between apostrophes
-/// is a string too (1259-1261), so `'C#'.left: 5` is no remark.
+/// Where D2 begins a remark in this name or path: at the first `#` outside of its strings (v0.12.0, d2parser/parse.go:1394-1398). A name between apostrophes
+/// is a string too (1258-1260), so `'C#'.left: 5` is no remark.
 priv fn remark_in(head: str) -> Option<u64> {
     // Asked for each statement, and most have none.
     if !head.contains("#") { return .None }
@@ -585,7 +598,7 @@ priv fn Part.begins_remark(p: Part) -> bool {
     remarked(if p.quoted { "x: \"${p.value}\"" } else { "x: ${p.value}" })
 }
 
-/// Whether white space stands at this place, whichever Unicode has, or nothing. Behind a `#` that makes it a remark (v0.12.0, d2parser/parse.go:1379-1401).
+/// Whether white space stands at this place, whichever Unicode has, or nothing. Behind a `#` that begins a value it makes that a remark (v0.12.0, d2parser/parse.go:1394-1404).
 priv fn white_at(text: str, at: u64) -> bool {
     for (_, c) in text[at..text.len].char_indices() { return std.text.is_whitespace(c) }
     true
@@ -680,7 +693,7 @@ fn cut(l: str, line: u64, begin: u64, mut all: Vec<Part>) -> Option<(u64, u64)> 
     let named = false
     let bare = true
     // Behind a sure remark nothing can be cut in two ways, for D2 reads no more of the line. Looked for in the whole line, for it can stand before a block.
-    let sure = sure_remark(l) ?? l.len
+    let sure = sure_remark(l, 0) ?? l.len
     for at in begin..l.len + 1 {
         let c: u8 = if at < l.len { b[at] } else { ';' }
         if c == '"' && at < l.len { quoted = !quoted; bare = false }
@@ -731,63 +744,262 @@ priv fn in_doubt(l: str, from: u64, value: str) -> bool {
     hides(rest)
 }
 
-/// Where D2 surely begins its remark in this line, as before `was` in `a: Oak # was "Elm; Ash"`. It reads the line from the left as D2 does and asks nothing
-/// of `cut`, which can see other statements: for D2 `'no. #1: x'` is one name (v0.12.0, d2parser/parse.go:1244-1271, 1376-1405, 1906-1926). None also when a
-/// remark is only likely: then the line is reported rather once too often. `remarked` asks the other way round, whether there may be one, for there the careful
-/// answer is yes. It knows only this line, not a string or an array that began above (#180). Test: "a line whose words may end somewhere else is reported …".
-priv fn sure_remark(l: str) -> Option<u64> {
-    // Asked for each line, and most have none.
-    if !l.contains("#") { return .None }
+/// What D2 surely reads in one line. `begins`: where its statements begin. `blocks`: where a statement begins that has a block as its value, and where that block
+/// begins. `open`: what ends the comment, block or array that goes on in the next line, and how many of them are open. `remark`: where its remark begins.
+/// `reach`: up to where all this is known.
+priv struct D2Line { begins: Vec<u64>, blocks: Vec<(u64, u64)> = [], open: Option<(str, u64)> = .None, remark: Option<u64> = .None, reach: u64 }
+
+/// Reads the line from `begin` on as D2 does and asks nothing of `cut`, which can see other statements: for D2 `'no. #1: x'` is one name, and so is
+/// `'p; b.label: x; q'` (v0.12.0, d2parser/parse.go:1244-1271, 1376-1435, 1906-1926). It stops where D2 can go on in more than one way. So the remark is only
+/// one that is sure, as before `was` in `a: Oak # was "Elm; Ash"`, and the careful answer to every question is "not known" (#163). It knows only this line:
+/// `d2_lines` says where D2 stands when it begins. Test: "what D2 surely reads in a line".
+priv fn d2_line(l: str, begin: u64) -> D2Line {
     let b: [u8] = l
-    // In the link of a card the first `#` of a web address is a letter, unless white space follows. Which box is open is not known here.
-    let web = l.contains("://")
     // Whether a name or a value begins here, and whether the `:` of this statement stands further left.
     let fresh = true
     let named = false
-    // Where the last string ends.
-    let past = 0u64
-    for (at, sign) in l.char_indices() {
+    // Where this statement and this value begin.
+    let start = begin
+    let value = begin
+    // Whether the last signs but white space may be an arrow: a `<` with or without a head behind it, or a `*` behind a group. A name can begin behind them.
+    let joins = false
+    // Where the last string, block or arrow ends.
+    let past = begin
+    let begins: Vec<u64> = [begin]
+    let blocks: Vec<(u64, u64)> = []
+    let open: Option<(str, u64)> = .None
+    let remark: Option<u64> = .None
+    let reach = l.len
+    for (n, sign) in l[begin..l.len].char_indices() {
+        let at = begin + n
         if at < past || std.text.is_whitespace(sign) { continue }
         let c = b[at]
-        // A block, an array and an import have rules of their own. And inside of a name a string can begin too, behind a dot or an arrow.
-        if fresh && (c == '|' || c == '[' || c == '@') || !fresh && !named && (c == '"' || c == '\'' || c == '|') { return .None }
-        // Where a value begins, a `#` with a letter behind it is a letter too, as in `#ff0000`.
-        if c == '#' && (white_at(l, at + 1) || !fresh && !web) {
-            // Behind a `\` or in a variable every sign so far can have been something else. D2 takes `$ {` for a variable too (2008-2016).
-            return if l[0..at].contains("\\") || l[0..at].contains("$") { .None } else { .Some(at) }
+        let joined = joins
+        joins = c == '<' || c == '*' || joined && (c == '-' || c == '>' || c == '(')
+        if c == '#' {
+            // In the link of a card the first `#` of a web address can be a letter. Which box is open is not known here.
+            let web = may_be_address(l, value, at)
+            // Where a value begins, a `#` with a letter behind it is a letter too, as in `#ff0000`.
+            let sure = if !named { true } else if web { web_ends(l, at) } else { !fresh || white_at(l, at + 1) || parts_here(b[at + 1]) }
+            if sure { remark = .Some(at); reach = std.num.min(reach, at); break }
+            // In a web address it can be both, so what follows is not known. A second one in this value is a remark in any case.
+            if !fresh { reach = std.num.min(reach, at) }
         }
+        if fresh && at < reach && opened(l, start, at, named) is .Some((from, close)) {
+            let .Some((end, deep)) = ended(l, from, close, 1) else { reach = at; break }
+            if c == '|' { blocks.push((start, at)) }
+            if deep > 0 { open = .Some((close, deep)); break }
+            past = end
+            // Behind a comment a statement begins.
+            fresh = c == '"'
+            if fresh { start = end; begins.push(end) }
+            continue
+        }
+        // Where a name begins, a `(` begins a group, and the statement can have a `&` or `!&` before its first name (769-790, 1204-1208). The name begins behind them.
+        if !named && (c == '(' || (c == '&' || l[at..l.len].starts_with("!&")) && trimmed(l[start..at]) == "") { past = if c == '!' { at + 2 } else { at + 1 }; continue }
+        // A `\` can make something else of every sign behind it, and so can a variable, which only a value has (1459, 1628). An import has rules of its own. A block
+        // can be a name too, and inside of a name a string can begin.
+        if c == '\\' || c == '$' && named && variable_in(l, at, at + 1) || fresh && (c == '|' || c == '[' && named || c == '@') || !fresh && !named && joined && (c == '"' || c == '\'' || c == '|') { reach = std.num.min(reach, at); break }
         if fresh && (c == '"' || c == '\'') {
-            past = closed(l, at) ?? return .None
-            // Behind a string D2 refuses other words, so nobody knows what the rest is. An arrow may stand there, and that line is only reported too often.
-            let next = filled(l, past)
-            if next < l.len && !parts_here(b[next]) && b[next] != ':' && b[next] != '.' { return .None }
+            // Without an end, or with a variable in it, nobody knows what the rest is.
+            let end = string_close(l, at) ?? l.len + 1
+            if end > l.len || c == '"' && named && variable_in(l, at, end) { reach = std.num.min(reach, at); break }
+            // Behind a string D2 refuses other words. Behind a name an arrow or the end of a group can stand.
+            let next = filled(l, end)
+            if next < l.len && !parts_here(b[next]) && b[next] != ':' && b[next] != '.' && (named || b[next] != '-' && b[next] != '<' && b[next] != ')') { reach = std.num.min(reach, at); break }
+            past = end
             fresh = false
             continue
         }
+        // Behind an arrow a name begins (1427-1434, parseEdge).
+        if !named && c == '-' && at + 1 < l.len && (b[at + 1] == '-' || b[at + 1] == '>' || b[at + 1] == '*') {
+            past = at + 1
+            while past < l.len && b[past] == '-' { past += 1 }
+            if past < l.len && (b[past] == '>' || b[past] == '*') { past += 1 }
+            fresh = true
+            continue
+        }
         let colon = c == ':' && !named
-        fresh = colon || c == ';' || c == '{' || c == '}'
-        if fresh { named = colon }
+        let ends = c == ';' || c == '{' || c == '}'
+        if colon || ends { named = colon; value = at + 1 }
+        if ends { start = at + 1 }
+        // Behind a dot the next name of a path begins, and it can be a string of its own.
+        fresh = colon || ends || c == '.' && !named
+        if ends && at < reach { begins.push(at + 1) }
     }
-    .None
+    D2Line { begins, blocks, open, remark, reach }
+}
+
+/// Whether D2 takes this text for a web address, whose first `#` is a letter when it is the link of a card: one address, without white space and without an earlier `#`
+/// (v0.12.0, `isHTTPLinkPrefix`, d2parser/parse.go:1271-1279). So it is none behind a string, a block or an array. D2 asks for a host too, and without that the answer
+/// is only more careful. `from`: behind the `:`. `at`: where the `#` stands. Test: "what D2 surely reads in a line".
+priv fn may_be_address(l: str, from: u64, at: u64) -> bool {
+    let own = trimmed(l[from..at])
+    let lower = std.text.lower(own)
+    if !lower.starts_with("http://") && !lower.starts_with("https://") { return false }
+    // White space before the `#` is no part of an address either.
+    if own.contains("#") || !l[from..at].ends_with(own) { return false }
+    for (_, c) in own.char_indices() { if std.text.is_whitespace(c) { return false } }
+    true
+}
+
+/// Whether this `#` behind a web address is a remark in any case: white space and then another sign than a `#` follow it. Otherwise D2 keeps the first one as a letter in
+/// the link of a card, as the empty end of `https://x.example/#` (v0.12.0, d2parser/parse.go:1379-1398). Test: "what D2 surely reads in a line".
+priv fn web_ends(l: str, at: u64) -> bool {
+    if !white_at(l, at + 1) { return false }
+    let rest = trimmed(l[at + 1..l.len])
+    rest != "" && !rest.starts_with("#")
+}
+
+/// Whether a variable begins at one of these places: `$` and `{`, and nothing but white space between them (v0.12.0, d2parser/parse.go:2008-2016).
+priv fn variable_in(l: str, from: u64, to: u64) -> bool {
+    let b: [u8] = l
+    for at in from..to {
+        if b[at] != '$' { continue }
+        for (n, c) in l[at + 1..l.len].char_indices() {
+            if std.text.is_whitespace(c) { continue }
+            if b[at + 1 + n] == '{' { return true }
+            break
+        }
+    }
+    false
+}
+
+/// What begins at `at` and can go on in the next line: a comment where the statement begins, a block or an array where its value does. From where its text begins, and
+/// what ends it. A block ends at the signs between its first bar and the first letter behind it, and one bar more (v0.12.0, d2parser/parse.go:1730-1797).
+/// None also when that is not known: outside of ASCII this reader does not tell letters from signs. `begin`: where the statement begins.
+priv fn opened(l: str, begin: u64, at: u64, named: bool) -> Option<(u64, str)> {
+    let b: [u8] = l
+    if !named { return if l[at..l.len].starts_with("\"\"\"") && l[begin..at].trim() == "" { .Some((at + 3, "\"\"\"")) } else { .None } }
+    if b[at] == '[' { return .Some((at + 1, "]")) }
+    if b[at] != '|' { return .None }
+    let to = at + 1
+    while to < l.len && b[to] < 128 && b[to] != '_' && !std.text.is_ascii_alnum(b[to]) && !white_at(l, to) { to += 1 }
+    if to < l.len && b[to] >= 128 { return .None }
+    // The word that names the language can hold bars, and they end nothing.
+    let from = l.len
+    for (n, c) in l[to..l.len].char_indices() { if std.text.is_whitespace(c) { from = to + n; break } }
+    .Some((from, "${l[at + 1..to]}|"))
+}
+
+/// Looks from `from` on for the end of `deep` things that `close` ends. Behind which place the line goes on, and how many are open then: 0, or the line is over.
+/// None: nobody knows. An array is followed only through words, strings and arrays in it (v0.12.0, d2parser/parse.go:1800-1903): the end of one can stand in a
+/// comment, a remark, a block or a box too.
+priv fn ended(l: str, from: u64, close: str, deep: u64) -> Option<(u64, u64)> {
+    if close != "]" {
+        let n = l[from..l.len].find(close) ?? return .Some((l.len, deep))
+        return .Some((from + n + close.len, 0))
+    }
+    let b: [u8] = l
+    let left = deep
+    // Whether an element begins here. Inside of one a mark, a bar and a `[` are letters.
+    let fresh = true
+    // Where the last string ends.
+    let past = from
+    for (n, sign) in l[from..l.len].char_indices() {
+        let at = from + n
+        if at < past || std.text.is_whitespace(sign) { continue }
+        let c = b[at]
+        if c == '{' || c == '}' || c == '#' || c == '\\' || fresh && (c == '|' || c == '@' || l[at..l.len].starts_with("...")) { return .None }
+        if fresh && (c == '"' || c == '\'') {
+            past = string_close(l, at) ?? return .None
+            if l[at..l.len].starts_with("\"\"\"") || variable_in(l, at, past) { return .None }
+            // D2 refuses everything behind it but a `;`, a `]` and a remark, so `fresh` may stay.
+            continue
+        }
+        if fresh && c == '[' { left += 1; continue }
+        if c == ']' { left -= 1 }
+        if left == 0 { return .Some((at + 1, 0)) }
+        fresh = c == ';'
+    }
+    .Some((l.len, left))
+}
+
+/// What D2 surely reads in each line, from where the first statement begins in it. Only a comment, a block, an array and a `\` at the end of a line go on in the next
+/// one: a string without an end is an error, and D2 begins anew behind the line (v0.12.0, d2parser/parse.go:1129-1145, 1496-1505, 1621-1625, 1688-1692). When nobody knows
+/// whether one of them is open, nothing below is known. That is rare, and full reading over lines is a matter of #180. Test: "what D2 surely has in the lines of a text".
+priv fn d2_lines(lines: Vec<str>) -> Vec<D2Line> {
+    let all: Vec<D2Line> = []
+    for _ in 0..lines.len() { all.push(D2Line { begins: [], reach: 0 }) }
+    let row = 0u64
+    // Where D2 begins a statement in this line. None: it may still be in the one above.
+    let at: Option<u64> = .Some(0)
+    while row < lines.len() {
+        let l = lines[row].clone()
+        let d = if at is .Some(begin) { d2_line(l, begin) } else { D2Line { begins: [], reach: 0 } }
+        all[row] = d.clone()
+        row += 1
+        at = .Some(0)
+        if d.open is .Some((close, deep)) {
+            let left = deep
+            let first = row
+            while left > 0 && row < lines.len() {
+                let .Some((end, more)) = ended(lines[row], 0, close, left) else { break }
+                left = more
+                // A line inside of it has no statement at all, and that is known.
+                if left > 0 { all[row].reach = lines[row].len; row += 1 } else { at = .Some(end) }
+            }
+            // It has no end, or a line in it cannot be followed. D2 may refuse it, and somebody may be writing it just now. So nobody knows what the lines below
+            // its beginning are.
+            if left > 0 {
+                for k in first..row { all[k].reach = 0 }
+                return all
+            }
+            continue
+        }
+        // A remark ends with its line, whatever it holds.
+        if d.remark is .Some(_) { continue }
+        // An arrow goes on behind a `\` and any white space (1129-1145), so not `trim`.
+        let rest = trimmed(l[d.reach..l.len])
+        if may_open(rest) { return all }
+        if rest.ends_with("\\") { at = .None }
+    }
+    all
+}
+
+/// Whether a comment, a block or an array may begin in these signs, of which nobody knows what D2 has there. A block and an array begin only where a name, a value or an
+/// element does, and never behind a letter or a digit, as in `C:\pots [old]`.
+priv fn may_open(rest: str) -> bool {
+    if rest.contains("\"\"\"") { return true }
+    let b: [u8] = rest
+    let fresh = true
+    for at in 0..rest.len {
+        if std.text.is_ascii_space(b[at]) { continue }
+        if fresh && (b[at] == '|' || b[at] == '[') { return true }
+        fresh = !std.text.is_ascii_alnum(b[at])
+    }
+    false
+}
+
+/// Where D2 surely begins its remark in this line, read from `begin` on. None also when one is only likely: then the line is reported rather once too often. `remarked`
+/// asks the other way round, whether there may be one, for there the careful answer is yes. Test: "a line whose words may end somewhere else is reported …".
+priv fn sure_remark(l: str, begin: u64) -> Option<u64> {
+    // Asked for each line, and most have none.
+    if !l.contains("#") { return .None }
+    d2_line(l, begin).remark
 }
 
 priv fn hides(words: str) -> bool { words.contains(";") || words.contains("{") || words.contains("}") }
 
-/// Where the string of D2 ends that begins at `from` with a mark (v0.12.0, d2parser/parse.go:1596-1727). None: not in this line, or other words follow,
-/// which D2 refuses (553).
-priv fn string_end(l: str, from: u64) -> Option<u64> {
+/// Where the string of D2 ends that begins at `from` with a mark, or None: not in this line (v0.12.0, d2parser/parse.go:1596-1727).
+priv fn string_close(l: str, from: u64) -> Option<u64> {
     let b: [u8] = l
     let at = from + 1
     while at < l.len {
         if b[from] == '"' && b[at] == '\\' { at += 2; continue }
-        if b[at] == b[from] {
-            if b[from] == '\'' && at + 1 < l.len && b[at + 1] == '\'' { at += 2; continue }
-            let next = filled(l, at + 1)
-            return if next == l.len || parts_here(b[next]) { .Some(at + 1) } else { .None }
-        }
-        at += 1
+        if b[at] != b[from] { at += 1; continue }
+        if b[from] == '\'' && at + 1 < l.len && b[at + 1] == '\'' { at += 2; continue }
+        return .Some(at + 1)
     }
     .None
+}
+
+/// The same for a string that is a whole value. None also when other words follow, which D2 refuses (553).
+priv fn string_end(l: str, from: u64) -> Option<u64> {
+    let end = string_close(l, from) ?? return .None
+    let b: [u8] = l
+    let next = filled(l, end)
+    if next == l.len || parts_here(b[next]) { .Some(end) } else { .None }
 }
 
 /// A name without its quotation marks. It stands between marks only when the second one is its end: in `"Old" and "New"` they are letters of the name.
