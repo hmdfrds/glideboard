@@ -60,7 +60,8 @@ GROUPS = {
                "check_conditions": CLI, "check_branches_view": BOTH,
                "check_accounts": BOTH,
                "check_questions": CLI, "check_question_view": BOTH, "check_indigo": BOTH},
-    "store": {"check_store": ("glidestore",), "check_session": ("glidestore", "glide"),
+    "store": {"check_store": ("glidestore",), "check_openings": ("glidestore",),
+              "check_session": ("glidestore", "glide"),
               "check_recovery": ("glidestore",), "check_store_language": ("glidestore",)},
 }
 
@@ -82,6 +83,7 @@ def native_count(report):
 
 
 EXACT_REPORTS = {
+    "check_openings": "PASS  84 calls, two stores, four wrong-document refusals and one rewritten undo detected.",
     "check_store": "PASS  12 store verbs, 8 recovery rules, 11 altered reports, creation effect, undo rule, byte and revision limits, fence replay, competing creators and writers.",
     "check_recovery": "PASS  Real process interruption before and after writes, closed output, output exclusion, delayed writes with and without a fence, final pause. Missing history step refused. 254 real fences, last set and old receipts at revision 258.",
     "check_store_language": "PASS  204 store calls, 3 programs, exact source, receipts, correction and a refused prior.",

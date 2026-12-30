@@ -46,6 +46,7 @@ EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 # a viewer and a CLI or silently losing a check changes the observed sequence.
 CLI, VIEW = "glidecli.main", "glideview.main"
 STORE = "glidestore.main"
+OPENINGS = "PASS  84 calls, two stores, four wrong-document refusals and one rewritten undo detected.\n"
 REQUIRED = {
     "native": [("test_verify",), ("test_record",), ("test_consumer",), ("test_board_headers",), ("test",)],
     "author": [("smoke", CLI), ("check_agent", CLI), ("check_discovery", CLI), ("check_svg", CLI), ("check_single_frame", CLI),
@@ -63,7 +64,8 @@ REQUIRED = {
                ("check_conditions", CLI), ("check_branches_view", VIEW, CLI),
                ("check_accounts", VIEW, CLI),
                ("check_questions", CLI), ("check_question_view", VIEW, CLI), ("check_indigo", VIEW, CLI)],
-    "store": [("check_store", STORE), ("check_session", STORE, CLI), ("check_recovery", STORE),
+    "store": [("check_store", STORE), ("check_openings", STORE),
+              ("check_session", STORE, CLI), ("check_recovery", STORE),
               ("check_store_language", STORE)],
 }
 EXPECTED_PLAN = {name: ["check", *(step[0] for step in steps)] for name, steps in REQUIRED.items()}
@@ -116,7 +118,7 @@ class Verification(unittest.TestCase):
                      "check_questions": QUESTIONS, "check_question_view": PREVIEWS,
                      "check_indigo": INDIGO, "check_paint_scope": PAINT, "check_print_browser": LAYOUTS,
                      "check_print_view": PRINTS, "check_arrows": ARROWS,
-                     "check_measured": MEASURED,
+                     "check_measured": MEASURED, "check_openings": OPENINGS,
                      "check_discovery": DISCOVERY, "check_single_frame": FRAMES}
             text = self.reports.get(name, known.get(name, default))
         else:
@@ -207,6 +209,14 @@ class Verification(unittest.TestCase):
         self.start(patch.object(verify.records, "snapshot", return_value="a" * 40))
         write = self.start(patch.object(verify.records, "record"))
         for group, name, report in [
+            ("store", "check_openings", ""),
+            ("store", "check_openings", "PASS  fixture"),
+            ("store", "check_openings", OPENINGS.replace("84", "83")),
+            ("store", "check_openings", OPENINGS.replace("four wrong", "three wrong")),
+            ("store", "check_openings", OPENINGS.replace("one rewritten", "no rewritten")),
+            ("store", "check_openings", OPENINGS * 2),
+            ("store", "check_openings", OPENINGS + OPENINGS.replace("84", "83")),
+            ("store", "check_openings", OPENINGS.replace("84", "83") + OPENINGS),
             ("author", "check_cli_parity", ""),
             ("author", "check_cli_parity", "PASS  fixture"),
             ("author", "check_cli_parity", EXPORTS * 2),
@@ -330,6 +340,7 @@ class Verification(unittest.TestCase):
         verify.confirm_client("check_rulers", RULERS)
         verify.confirm_client("check_atlas", ATLAS)
         verify.confirm_client("check_accounts", ACCOUNTS)
+        verify.confirm_client("check_openings", OPENINGS)
         verify.confirm_client("check_questions", QUESTIONS)
         verify.confirm_client("check_question_view", PREVIEWS)
         verify.confirm_client("check_indigo", INDIGO)

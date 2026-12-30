@@ -1,0 +1,132 @@
+namespace glideview
+
+// A simulated host stamps work before queuing it. A raw event first seen
+// after a new press has no such history in the desktop viewer.
+@derive(Copy, Eq)
+priv struct DialOrigin { opening: u64, serial: u64 = 1, held: bool = false }
+
+priv enum DialDelivery { Raw(ui.Input), Typed(Msg) }
+
+priv struct QueuedDial {
+    origin: DialOrigin, s: State, scene: ui.Scene<Msg>, shell: ui.FakeShell = ui.FakeShell {}
+}
+
+priv fn queued_dial(opening: u64) -> Option<QueuedDial> {
+    let s = open_view(glide.read(DIAL), glide.Selection {}, "light", .None) ?? return .None
+    let d = QueuedDial { origin: DialOrigin { opening }, s, scene: ui.Scene.new_in<Msg>(opening, 320.0, 960.0) }
+    d.scene.prefer(.Instant)
+    show(d.s, mut d.scene, mut d.shell)
+    .Some(d)
+}
+
+priv fn QueuedDial.deliver(mut d: QueuedDial, sent: DialOrigin, event: DialDelivery) -> bool {
+    // Either route can consume capture before the next frame is drawn.
+    if sent != d.origin || sent.serial == std.u64.MAX { return false }
+    match event {
+        .Raw(input) => d.scene.input_serial(mut d.s, input, sent.serial)
+        .Typed(msg) => ui.dispatch(mut d.scene, mut d.s, msg)
+    }
+    Desktop.after_input(mut d.s, mut d.scene, .Ordinary)
+    d.origin.held = d.s.drag is .Some(_)
+    if sent.held && !d.origin.held { d.origin.serial += 1 }
+    show(d.s, mut d.scene, mut d.shell)
+    true
+}
+
+priv struct DialGrip { area: Fit, track: glide.Track, x: f32, y: f32 }
+
+priv fn queued_grip(d: QueuedDial) -> Option<DialGrip> {
+    let id = body_id(320.0).child("pages").child("live").child("panel").index(0).child("art")
+    let r = d.scene.rect_of(id) ?? return .None
+    let .Drawing(frame) = d.s.image.panels[0].output else { return .None }
+    let area = fit(frame, r.w, 540.0) ?? return .None
+    let x = r.x + area.x + 64.0 * area.zoom
+    let y = r.y + area.y + 72.0 * area.zoom + 4.0
+    let track = glide.Track { block: 0, mark: "pull", left: (r.x + area.x).to_f64()
+        top: (r.y + area.y).to_f64(), width: area.width.to_f64() }
+    .Some(DialGrip { area, track, x, y })
+}
+
+test "a queued press or reply cannot take a newer drag or one in another opening" {
+    let .Some(a) = queued_dial(7) else { assert false; return }
+    let .Some(b) = queued_dial(8) else { assert false; return }
+    let .Some(g) = queued_grip(a) else { assert false; return }
+    let .Some(other) = queued_grip(b) else { assert false; return }
+    assert g.track == other.track && g.x == other.x && g.y == other.y
+    let end = g.y - 40.0 * g.area.zoom
+    let down: DialDelivery = .Raw(.Down { x: g.x, y: g.y })
+    let press: DialDelivery = .Typed(.Press { track: g.track.clone(), y: g.y.to_f64(), area: g.area })
+    let lift: DialDelivery = .Typed(.Move { track: g.track.clone(), y: end.to_f64(), done: true })
+    let start = a.origin
+    let second = b.origin
+    assert a.deliver(start, down)
+    assert b.deliver(second, press)
+    let old = a.origin
+    let peer = b.origin
+    assert old.held && peer.held && old.serial == peer.serial
+    assert !b.deliver(old, lift) && !a.deliver(peer, .Raw(.Cancel))
+    assert a.s.drag is .Some(_) && b.s.drag is .Some(_)
+    assert a.deliver(old, .Raw(.Cancel))
+    assert_east(a.s, 2000, false)
+    let again = a.origin
+    assert again.serial != old.serial && a.deliver(again, down)
+    let live = a.origin
+    assert live.held && a.deliver(live, .Raw(.Move { x: g.x, y: g.y - 20.0 * g.area.zoom }))
+    assert_east(a.s, 3000, true)
+
+    assert !a.deliver(start, down) && !a.deliver(start, press)
+    assert !a.deliver(again, down)
+    let focus = a.scene.focused()
+    let notice = a.s.notice.clone()
+    let delayed: Vec<DialDelivery> = [
+        .Raw(.Move { x: g.x, y: end }), .Raw(.Up { x: g.x, y: end }), .Raw(.Cancel),
+        .Raw(.Key { key: .Escape }), .Raw(.Key { key: .PageDown }), .Raw(.Key { key: .Tab }),
+        .Typed(.Move { track: g.track.clone(), y: end.to_f64(), done: false }), lift.clone(),
+        .Typed(.Cancel), .Typed(.Page { down: true }), .Typed(.NextScene),
+        .Typed(.Step { name: "east", up: true })
+    ]
+    for event in delayed {
+        assert !a.deliver(old, event)
+        assert a.origin == live && a.s.drag is .Some(_) && a.s.selection.scene == "base"
+        assert a.s.selection.preview is .Some(setting) && setting.name == "east" && setting.value == 3000
+        assert a.s.next_scene == 0 && a.s.page_down is .None && a.scene.scroll_of(body_id(320.0)) == 0.0
+        assert a.scene.focused() == focus && a.s.notice == notice
+        assert_east(a.s, 3000, true)
+    }
+    assert a.deliver(live, .Raw(.Move { x: g.x, y: g.y - 30.0 * g.area.zoom }))
+    assert_east(a.s, 3500, true)
+    assert a.deliver(live, .Raw(.Up { x: g.x, y: end }))
+    assert a.s.drag is .None
+    assert !a.deliver(live, .Typed(.Cancel))
+    assert_east(a.s, 4000, true)
+    assert b.s.drag is .Some(_)
+    assert b.deliver(peer, lift)
+    assert b.s.drag is .None
+    assert_east(b.s, 4000, true)
+    let idle = a.origin
+    assert a.deliver(idle, .Raw(.Key { key: .Escape }))
+    assert_east(a.s, 2000, false)
+    assert_east(b.s, 4000, true)
+}
+
+test "a serial alone filters a delayed release but admits a delayed move" {
+    let .Some(d) = queued_dial(7) else { assert false; return }
+    let .Some(g) = queued_grip(d) else { assert false; return }
+    let end = g.y - 40.0 * g.area.zoom
+    let first = d.origin
+    assert d.deliver(first, .Raw(.Down { x: g.x, y: g.y }))
+    let old = d.origin
+    assert d.deliver(old, .Raw(.Cancel))
+    let next = d.origin
+    assert next.serial != old.serial && d.deliver(next, .Raw(.Down { x: g.x, y: g.y }))
+
+    // Bypass the simulated guard. Blood checks the press serial on Up.
+    d.scene.input_serial(mut d.s, .Up { x: g.x, y: end }, old.serial)
+    assert d.s.drag is .Some(_)
+    assert_east(d.s, 2000, false)
+    d.scene.input_serial(mut d.s, .Move { x: g.x, y: end }, old.serial)
+    assert_east(d.s, 4000, true)
+    Desktop.after_input(mut d.s, mut d.scene, .Resize)
+    assert d.s.drag is .None
+    assert_east(d.s, 2000, false)
+}

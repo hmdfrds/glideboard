@@ -1,0 +1,120 @@
+/// The former single-buffer API is a comparison fixture. Its caller already
+/// had to know which buffer it was addressing. Keep its original controls.
+namespace glide
+
+/// Synchronous, single-document trial. A revision belongs to one live buffer.
+/// Only this host publishes bytes. There is no pending work after apply returns.
+priv struct EditBuffer { priv source: str, priv revision: u64 = 1, priv writable: bool = true }
+priv struct EditReply { revision: u64, proposal: Proposal }
+
+fn EditBuffer.open(source: str) -> Option<EditBuffer> {
+    if source.len > MAX_BYTES { return .None }
+    .Some(EditBuffer { source: source.clone() })
+}
+
+fn EditBuffer.snapshot(b: EditBuffer) -> EditSnapshot {
+    EditSnapshot { revision: b.revision, doc: read(b.source) }
+}
+
+/// The host can publish a new read, including malformed work in progress.
+/// Replacement with identical bytes also breaks the old revision's identity.
+fn EditBuffer.replace(mut b: EditBuffer, revision: u64, source: str) -> bool {
+    if !b.writable || revision != b.revision || b.revision == std.u64.MAX || source.len > MAX_BYTES { return false }
+    b.source = source.clone()
+    b.revision += 1
+    true
+}
+
+/// Even a temporary loss of write access invalidates an old intent.
+fn EditBuffer.allow_edits(mut b: EditBuffer, allow: bool) {
+    if b.writable == allow { return }
+    b.writable = allow
+    if b.revision < std.u64.MAX { b.revision += 1 }
+}
+
+/// Strict revision guard. Retry requires another snapshot and an explicit
+/// request. A caller's preview bytes are never accepted as a patch.
+fn EditBuffer.apply(mut b: EditBuffer, revision: u64, edit: Edit) -> EditReply {
+    let p = if !b.writable {
+        reject_edit(Span {}, "edit_access", "Editing is disabled for this document.")
+    } else if revision != b.revision {
+        reject_edit(Span {}, "edit_revision", "The document changed. Read it again before retrying.")
+    } else {
+        propose_text(b.source, edit)
+    }
+    if p.changed {
+        if b.revision == std.u64.MAX {
+            p = reject_edit(Span {}, "edit_revision", "No further revisions are available.")
+        } else {
+            b.source = p.source.clone()
+            b.revision += 1
+        }
+    }
+    EditReply { revision: b.revision, proposal: p }
+}
+
+/// A delayed reply can describe an older revision, even after a byte-for-byte undo.
+fn EditBuffer.current(b: EditBuffer, reply: EditReply) -> bool {
+    reply.revision == b.revision && reply.proposal.ok() && reply.proposal.source == b.source
+}
+
+test "a single buffer checks its own scope even when another copy was reviewed" {
+    let first = "glide 1\nx=+1.000\ny=+1.000\nscene dawn { x=1 }\nscene dusk { y=1 }"
+    let other = "glide 1\nx=+1.000\ny=+1.000\nscene dawn { y=1 }\nscene dusk { x=1 }"
+    let change = Edit { name: "x", expected: 1000, value: 2500 }
+    let reviewed = propose_text(first, change)
+    assert reviewed.ok() && reviewed.read_by == ["base", "dusk"]
+    for destination in [first.clone(), other] {
+        let .Some(b) = EditBuffer.open(destination) else { assert false; return }
+        // Deliberate error. Deliver the first copy's confirmation to b.
+        let result = b.apply(1, change)
+        assert b.current(result) && result.revision == 2 && result.proposal.changed
+        assert result.proposal.span == reviewed.span && result.proposal.before == reviewed.before
+        assert result.proposal.after == reviewed.after && result.proposal.read_by.len() == 2
+        let reader = if destination == first { "dusk" } else { "dawn" }
+        assert result.proposal.read_by == ["base", reader]
+        assert b.snapshot().doc.source == destination.replace("+1.000\ny", "2.5\ny")
+    }
+}
+
+test "a revision alone cannot retire a reply at the last number" {
+    let old = EditBuffer { source: "glide 1\nx=+1.000", revision: std.u64.MAX }
+    let same = old.apply(std.u64.MAX, Edit { name: "x", expected: 1000, value: 1000 })
+    old.allow_edits(false)
+    old.allow_edits(true)
+    assert old.current(same)
+}
+
+// Reuse the opening numbers from the graph reader on the mutable path.
+// Stamp this edit at review, before it can reach another copy.
+priv fn apply_in_opening(mut target: GraphOpening, opening: u64, revision: u64, edit: Edit) -> Option<EditReply> {
+    if target.serial != opening { return .None }
+    .Some(target.buffer.apply(revision, edit))
+}
+
+test "a window and revision stop a misplaced write but cannot consume a no-op once" {
+    let serial = 0u64
+    let text = "glide 1\nx=+1.000"
+    for amount in [2500i64, 1000] {
+        let .Some(a) = open_graph(mut serial, text) else { assert false; return }
+        let .Some(b) = open_graph(mut serial, text) else { assert false; return }
+        let left = a.serial
+        let right = b.serial
+        let change = Edit { name: "x", expected: 1000, value: amount }
+        assert apply_in_opening(mut b, left, 1, change) is .None
+        assert b.buffer.snapshot().revision == 1 && b.buffer.snapshot().doc.source == text
+        let .Some(first) = apply_in_opening(mut a, left, 1, change) else { assert false; return }
+        let .Some(again) = apply_in_opening(mut a, left, 1, change) else { assert false; return }
+        let .Some(own) = apply_in_opening(mut b, right, 1, change) else { assert false; return }
+        assert a.buffer.current(first) && b.buffer.current(own)
+        if amount == 2500 {
+            assert first.proposal.changed && first.revision == 2 && first.proposal.source == "glide 1\nx=2.5"
+            denied_edit(again.proposal, "edit_revision")
+        } else {
+            assert !first.proposal.changed && first.revision == 1 && first.proposal.source == text
+            assert a.buffer.current(again) && !again.proposal.changed && again.revision == first.revision
+        }
+        let .Some(reopened) = open_graph(mut serial, text) else { assert false; return }
+        assert apply_in_opening(mut reopened, left, 1, change) is .None
+    }
+}
