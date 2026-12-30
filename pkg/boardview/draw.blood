@@ -126,11 +126,14 @@ priv fn wrong(mut v: ui.View<Msg>, s: State, most: u64, left: f32, style: Style)
     }
 }
 
-/// The last line of them. It says how many of those that have no room are of the older text, for no other line does.
-fn and_more(bad: Vec<board.Unread>, most: u64) -> str {
-    let many = bad.len() - most
-    let old = [true for k in most..bad.len() if bad[k].mark == board.Mark.Gone].len()
-    "and $many more${if old == 0 { "" } else if old == many { " of the older text" } else { ", $old of the older text" }}"
+/// The last line of them. It says how many of those that have no room are new or old, for no other line does.
+priv fn and_more(bad: Vec<board.Unread>, most: u64) -> str {
+    let line = "and ${bad.len() - most} more"
+    for (mark, name) in [(board.Mark.New, "new"), (board.Mark.Gone, "old")] {
+        let many = [true for k in most..bad.len() if bad[k].mark == mark].len()
+        if many > 0 { line.push(", $many $name") }
+    }
+    line
 }
 
 priv fn bad_line(mut v: ui.View<Msg>, line: str, words: str, why: str, style: Style) {

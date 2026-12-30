@@ -701,7 +701,7 @@ test "each thing that could not be read comes with its own words" {
         ("a -> b: { \"label\": Bud; label: x }", "\"label\": Bud"),
         ("a; note: |md\n Seeds", "note: |md"),
         ("note: |md\n Seeds\n| more; b", "more"),
-        ("note: |md\n Seeds\n| {", "| {"),
+        ("note: |md\n Seeds\n| {", "| {"), ("note: |md\n Seeds\n| { left: 5", "| {"), ("x: |md Seeds | {", "x: |md Seeds | {"),
         ("x: |md Seeds |; -> b", "-> b"),
         ("5\".\"p.b\"\n5\".\"p {\nlabel: X; b\": null\n}", "b\": null"),
         // Nobody can tell where these words end, so it is the whole line.
@@ -713,7 +713,7 @@ test "each thing that could not be read comes with its own words" {
 }
 
 test "a long line with many of them is not kept once for each" {
-    // The whole line for each one would be 40 MB here.
+    // The whole line for each one would be 4 MB and 12 MB here.
     for (part, words) in [("}", "}"), ("->;", "->")] {
         let line = ""
         for _ in 0..2000u64 { line.push(part) }

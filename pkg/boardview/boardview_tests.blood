@@ -283,8 +283,8 @@ test "a line of the older text that could not be read is shown with its words, o
 
 priv fn arrows_to(name: str, many: u64) -> str { std.text.join(["-> $name$k" for k in 0..many], "\n") }
 
-test "the last line over a comparison says how many of the others are of the older text" {
-    for (old, new, want) in [(12u64, 0u64, "and 4 more of the older text"), (2, 10, "and 4 more, 2 of the older text"), (0, 12, "and 4 more")] {
+test "the last line over a comparison says how many of the others are new and old" {
+    for (old, new, want) in [(12u64, 0u64, "and 4 more, 4 old"), (2, 10, "and 4 more, 2 new, 2 old"), (0, 12, "and 4 more, 4 new")] {
         let s = State.both("bud: Bud\n${arrows_to("was", old)}", "bud: Bud\n${arrows_to("now", new)}")
         assert s.board.bad.len() == old + new
         std.test.assert_eq_str("$old and $new", and_more(s.board.bad, 8), want)

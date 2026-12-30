@@ -44,8 +44,9 @@ pub fn both(old: Board, new: Board) -> Board {
     b
 }
 
-/// First those of the newer text, for they can still be corrected, then those that only the older one has. Two are the same line when the words and the
-/// reason are the same, wherever they stand, and as often as both texts have them. The reason alone is not enough: `-> pot` and `-> bud` have the same one.
+/// First those of the newer text, for they can still be corrected, then those that only the older one has. Two are the same when the
+/// words, the reason and the cards around them are the same, on whichever line, and as often as both texts have them. The reason alone is not enough: `-> pot`
+/// and `-> bud` have the same one. Nor are the words: `width: wide` in another card is another mistake.
 /// Tests: "a line that could not be read …" (#206).
 priv fn both_unread(old: Vec<Unread>, new: Vec<Unread>) -> Vec<Unread> {
     let all: Vec<Unread> = []
@@ -62,7 +63,7 @@ priv fn both_unread(old: Vec<Unread>, new: Vec<Unread>) -> Vec<Unread> {
         all.push(Unread { mark: if many > 0 { .Same } else { .New }, ..x.clone() })
         if many > 0 { left.insert(key, many - 1) }
     }
-    // From the end, so that of lines that are the same the last ones are too many.
+    // From the end, so that of those that are the same in one card the last ones are too many.
     let gone: Vec<Unread> = []
     for k in 0..old.len() {
         let x = old[old.len() - 1 - k].clone()
@@ -75,7 +76,7 @@ priv fn both_unread(old: Vec<Unread>, new: Vec<Unread>) -> Vec<Unread> {
     all
 }
 
-priv fn Unread.key(x: Unread) -> str { field(x.words, x.why) }
+priv fn Unread.key(x: Unread) -> str { "${x.within}:${field(x.words, x.why)}" }
 
 priv fn still(s: Scene) -> Scene { Scene { nodes: [Node { color: "", ..n.clone() } for n in s.nodes], edges: [Edge { flows: false, color: "", ..e.clone() } for e in s.edges], ..s.clone() } }
 

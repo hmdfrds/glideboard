@@ -227,6 +227,30 @@ test "a line that could not be read in both texts is told once, wherever it stan
     std.test.assert_eq_str("more", unreads("bud\n-> pot", "-> pot\n-> pot\nbud"), "1 -> pot: $SIDES; +2 -> pot: $SIDES")
 }
 
+test "the same words in another card or scene are another line that could not be read" {
+    let wide = "\"width\" needs a number"
+    for (what, old, new, says) in [
+        // One of two was repaired, or came. The sign stands on that one, on one line and on several.
+        ("repaired", "oak: Oak { width: wide }\nelm: Elm { width: wide }", "oak: Oak { width: 90 }\nelm: Elm { width: wide }", "2 width: wide: $wide; -1 width: wide: $wide"),
+        ("came", "oak: Oak\nelm: Elm { width: wide }", "oak: Oak { width: wide }\nelm: Elm { width: wide }", "+1 width: wide: $wide; 2 width: wide: $wide"),
+        ("lines", "oak: Oak {\nwidth: wide\n}\nelm: Elm {\nwidth: wide\n}", "oak: Oak {\n}\nelm: Elm {\nwidth: wide\n}", "4 width: wide: $wide; -2 width: wide: $wide"),
+        // One went and another came.
+        ("card", "oak: Oak { width: wide }\nelm: Elm", "oak: Oak\nelm: Elm { width: wide }", "+2 width: wide: $wide; -1 width: wide: $wide"),
+        ("scene", "bud\nsteps: { early: { -> pot }; late: { bud } }", "bud\nsteps: { early: { bud }; late: { -> pot } }", "+2 -> pot: $SIDES; -2 -> pot: $SIDES"),
+        ("out", "shed: { oak: { width: wide } }", "oak: { width: wide }", "+1 width: wide: $wide; -1 width: wide: $wide"),
+        // Behind a block, whose bracket stands in its last line.
+        ("block", "a: |md\n x\n| { width: wide }\nb: Bud", "a: |md\n x\n|\nb: Bud { width: wide }", "+4 width: wide: $wide; -3 width: wide: $wide"),
+        // The same card, on another line, with another place and in the other way to write its path.
+        ("same", "oak: Oak { width: wide }", "\n\"oak\": Oak { left: 5; width: wide }", "2 width: wide: $wide"),
+        ("path", "shed: { oak: { width: wide } }", "shed.oak: { width: wide }", "1 width: wide: $wide"),
+        // Behind the end of a card its name counts no more.
+        ("behind", "oak { b }; -> pot", "oak { b }\n-> pot", "2 -> pot: $SIDES")
+    ] {
+        std.test.assert_eq_str(what, unreads(old, new), says)
+        assert differs(old, new) == (says.starts_with("+") || says.contains("; -"))
+    }
+}
+
 test "what could not be read is compared and not the rest of its line" {
     // A new place in the same line is no difference, and an edit writes it there.
     let (was, now) = ("a: Oak { width: wide; left: 5 }", "a: Oak { width: wide; left: 6 }")
