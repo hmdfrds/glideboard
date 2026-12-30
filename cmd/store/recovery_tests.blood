@@ -1,0 +1,120 @@
+/// Keep the original physical line and change one detail of its inverse.
+namespace glidestore
+
+priv fn retired(prefix: str, tail: str = "", owner: str = "base", name: str = "x") -> State {
+    let text = "glide 1\r\n? retired\r\n"
+    text.push(prefix)
+    let offset = text.len
+    text.push("3")
+    text.push(tail)
+    State {
+        document: CHANGE_DOC, revision: 2, source: text
+        undo: Inverse { owner: owner.clone(), name: name.clone(), before: "+002.000", after: "3", start: offset }
+    }
+}
+
+priv fn recoverable(s: State) {
+    let .Some(view) = read_state(s) else { assert false; return }
+    assert view.needs_correction && view.prior is .None
+    assert !fresh_source(s, view)
+}
+
+test "a refused drawing admits controls and a correction but not a new set or an undo" {
+    let paused = change_start()
+    paused.editing = false
+    assert read_state(paused) is .None
+    let s = retired("x=")
+    recoverable(s)
+    for verb in ["set", "undo"] {
+        let r = change_request(s, verb)
+        change_denied(s, r, "correction")
+        r.revision -= 1
+        change_denied(s, r, "revision")
+        r.document = "11234567-89ab-4cde-8234-56789abcdef0"
+        change_denied(s, r, "document")
+    }
+    let replace = change_request(s, "replace")
+    replace.source = s.source.clone()
+    change_denied(s, replace, "input")
+    replace.source = change_start().source
+    let fixed = change_ok(s, replace)
+    assert fixed.revision == 3 && fixed.document == s.document
+    assert fixed.source == change_start().source && fixed.undo == Inverse {}
+    for verb in ["fence", "pause"] {
+        let .Some(next) = apply_checked(s, change_request(s, verb)).next else { assert false; return }
+        assert next.source == s.source && next.revision == 3 && next.document == s.document
+        assert next.undo == Inverse {} && next.editing == (verb == "fence")
+        recoverable(next)
+        if !next.editing {
+            for op in ["set", "replace", "undo"] { change_denied(next, change_request(next, op), "paused") }
+            let .Some(active) = apply_checked(next, change_request(next, "resume")).next else { assert false; return }
+            assert active.editing && active.revision == 4 && active.source == s.source
+            recoverable(active)
+        }
+    }
+}
+
+test "the exact number and its owner still have to fit when the rest does not read" {
+    for tail in ["", "# note", "\r\nx", "\n", " m", "\tm"] {
+        recoverable(retired(" \tx \t= ", tail))
+    }
+    recoverable(retired("scene=", "#three", "base", "scene"))
+    recoverable(retired("input=", "", "base", "input"))
+    recoverable(retired("x=input\t", " in 0..5 step 1"))
+    recoverable(retired("scene\tlater{input=", "}#x", "later", "input"))
+    recoverable(retired(" scene later { x =", "\tm }", "later"))
+    for prefix in ["# x=", "x=3 # x=", " x=+", "x=-", "x=3.", "x2=", "ax=", "y=", "x=input", "x=input 1 in 1.."] {
+        assert read_state(retired(prefix)) is .None
+    }
+    for tail in ["0", ".5", ".", "m", "_", "\r", "\rx", "}"] {
+        assert read_state(retired("x=", tail)) is .None
+    }
+    for prefix in ["scenelater{x=", "scene another {x=", "scene later{x2=", "scene later{x=input "] {
+        assert read_state(retired(prefix, "}", "later")) is .None
+    }
+    assert read_state(retired("scene later{x=", "#", "later")) is .None
+    assert read_state(retired("x=input ", "#")) is .None
+    assert read_state(retired("x=", "", "base", "bad-name")) is .None
+    let s = retired("x=", "\n# 水")
+    s.undo.start = s.source.len - 2
+    assert read_state(s) is .None
+    s.undo.start = std.u64.MAX
+    assert read_state(s) is .None
+    s.undo.start = 0
+    assert read_state(s) is .None
+}
+
+test "recovery checks the sizes of the current and earlier bytes apart from the encoded record" {
+    let s = retired("x=")
+    s.undo.before = "0".repeat(SOURCE_BYTES - s.source.len).concat("2")
+    recoverable(s)
+    s.undo.before.push("0")
+    assert read_state(s) is .None
+    s.undo = Inverse {}
+    let rest = SOURCE_BYTES - s.source.len
+    s.source.push(" ".repeat(rest))
+    assert std.json.encode(s).len > SOURCE_BYTES
+    recoverable(s)
+    s.source.push(" ")
+    assert read_state(s) is .None
+    s.source = ""
+    assert read_state(s) is .None
+}
+
+test "a fence can spend the final replacement slot without repairing a drawing" {
+    let s = retired("x=")
+    s.revision = LIMIT - 1
+    recoverable(s)
+    let r = change_request(s, "replace")
+    r.source = "glide 1\nx=3"
+    assert change_ok(s, r).revision == LIMIT
+    let .Some(last) = apply_checked(s, change_request(s, "fence")).next else { assert false; return }
+    assert last.revision == LIMIT && last.editing
+    recoverable(last)
+    for verb in ["set", "undo", "replace"] { change_denied(last, change_request(last, verb), "limit") }
+    last.revision = MAX_REVISION - 1
+    let .Some(stop) = apply_checked(last, change_request(last, "pause")).next else { assert false; return }
+    assert stop.revision == MAX_REVISION && !stop.editing
+    recoverable(stop)
+    change_denied(stop, change_request(stop, "resume"), "limit")
+}

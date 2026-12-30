@@ -53,12 +53,6 @@ def instrument(folder):
         part.write_bytes(wired.encode())
     path = code / "store.blood"
     contents = path.read_text(encoding="utf-8")
-    # In this disposable build only, seed one source near the ceiling without
-    # creating 254 throwaway transactions. Read and update it with the real host.
-    seed = "State { document: document.clone(), source: r.source.clone() }"
-    assert contents.count(seed) == 1
-    boundary = 'if r.source.contains("# highrev") { LIMIT - 1 } else { 1u64 }'
-    contents = contents.replace(seed, seed[:-2] + ", revision: " + boundary + " }")
     publish = "db.write_batch_with(batch, .Stable)?"
     assert contents.count(publish) == 1
     contents = contents.replace(publish, 'checkpoint("before")\n        ' + publish + '\n        checkpoint("after")')
@@ -208,11 +202,14 @@ def late_acceptance(folder, *, fence):
         snapshot(folder, doc, 2, new)
 
 
-def ceiling(binary, folder):
-    source = original(comment="# highrev\r\n")
-    reply = subprocess.run([binary, "init"], cwd=folder, input=source,
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15)
-    doc = check(reply, "created", revision=255)["document"]
+def ceiling(folder):
+    # Reach the final editable revision with real requests and real receipts.
+    # The names sort in the opposite order to their revisions.
+    doc = create(folder)
+    for revision in range(1, 255):
+        save(folder, "fence", doc, revision, f"keep{255 - revision:03d}")
+    receipt(folder, doc, 255, "keep254", 2)
+    receipt(folder, doc, 255, "keep001", 255)
     save(folder, "set", doc, 255, "last", "later", "east", 5, 4)
     expect(folder, "compared", "compare", doc, 256, can_write=False, can_undo=False, can_pause=True)
     expect(folder, "limit", "set", doc, 256, "extra", "later", "east", 4, 3)
@@ -222,14 +219,19 @@ def ceiling(binary, folder):
     expect(folder, "paused", "compare", doc, 257)
     save(folder, "resume", doc, 257, "back")
     expect(folder, "comparison", "compare", doc, 258)
-    snapshot(folder, doc, 258, original("4", comment="# highrev\r\n"))
+    snapshot(folder, doc, 258, original("4"))
+    receipt(folder, doc, 258, "last", 256)
+    expect(folder, "duplicate", "set", doc, 255, "last", "later", "east", 5, 4,
+           document=doc, applied=256, revision=258, can_write=False, can_compare=False)
+    receipt(folder, doc, 258, "keep254", 2)
+    expect(folder, "limit", "set", doc, 258, "extra", "later", "east", 4, 3)
 
 
 def run_all():
     with TemporaryDirectory(prefix="glide-interrupt-") as temp:
         binary = instrument(Path(temp))
         with TemporaryDirectory() as scratch:
-            ceiling(binary, Path(scratch))
+            ceiling(Path(scratch))
         with TemporaryDirectory() as scratch:
             closed_output(scratch)
         for fence in (False, True):
@@ -263,7 +265,7 @@ def run_all():
             save(folder, "pause", doc, 2, "stop")
             expect(folder, "revision", "compare", doc, 2)
             expect(folder, "paused", "compare", doc, 3)
-    print("PASS  Real process interruption before and after writes, closed output, output exclusion, delayed writes with and without a fence, final pause.")
+    print("PASS  Real process interruption before and after writes, closed output, output exclusion, delayed writes with and without a fence, final pause. 254 real fences, last set and old receipts at revision 258.")
 
 
 if __name__ == "__main__":

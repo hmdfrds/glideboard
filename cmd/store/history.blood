@@ -1,0 +1,98 @@
+/// Check the part of the history that still determines the document.
+/// A replacement supplies its exact bytes. The initial text has no receipt,
+/// so the initial spelling of the first overwritten number can be unknown.
+namespace glidestore
+
+priv struct ValueTrail {
+    owner: str, name: str, first: i64, last: i64
+    written: bool = false
+    found: bool = false
+    inverse: bool = false
+    earlier: bool = false
+}
+
+/// Apply the changes to one declaration in revision order. A set and its
+/// immediate undo leave the old spelling intact, including a leading plus.
+priv fn add_change(mut changes: Vec<ValueTrail>, r: Request, undone: bool, active: bool) -> bool {
+    let index = changes.len()
+    for i in 0..changes.len() {
+        if changes[i].owner == r.owner && changes[i].name == r.name { index = i; break }
+    }
+    if index == changes.len() {
+        changes.push(ValueTrail {
+            owner: r.owner.clone(), name: r.name.clone()
+            first: r.expected, last: r.expected
+        })
+    }
+    if changes[index].last != r.expected { return false }
+    if !undone {
+        let earlier = changes[index].written
+        changes[index].earlier = earlier
+        changes[index].inverse = active
+        changes[index].last = r.value
+        changes[index].written = true
+    }
+    true
+}
+
+/// Check a surviving value, and the previous spelling when it is known.
+/// For an initial source the caller supplies the final text as its witness.
+priv fn fits_literal(trail: ValueTrail, literal: str, replaced: bool, u: Inverse) -> bool {
+    if replaced || !trail.written {
+        if session_amount(literal) != .Some(trail.first) { return false }
+    } else if literal != session_text(trail.last) { return false }
+    if !trail.inverse { return true }
+    if trail.earlier {
+        let old = session_amount(u.before) ?? return false
+        return session_text(old) == u.before
+    }
+    !replaced || literal == u.before
+}
+
+/// Match the complete text in one walk. Each edited address has to occur
+/// exactly once. In a replacement copy every byte outside the numbers,
+/// including any BOM, line breaks, comments and final newline.
+priv fn matches_changes(source: str, replaced: bool, mut changes: Vec<ValueTrail>, s: State) -> bool {
+    if changes.len() == 0 { return source == s.source }
+    let bytes: [u8] = source
+    let rebuilt = ""
+    let start = 0u64
+    let line = line_end(bytes, 0) + 1
+    while line < bytes.len {
+        let end = line_end(bytes, line)
+        let stop = content_end(bytes, line, end)
+        for i in 0..changes.len() {
+            let .Some(loc) = literal_at(bytes, line, stop, changes[i].owner, changes[i].name) else { continue }
+            if changes[i].found { return false }
+            changes[i].found = true
+            if !fits_literal(changes[i], source[loc.start..loc.end], replaced, s.undo) { return false }
+            if replaced && changes[i].written {
+                rebuilt.push(source[start..loc.start])
+                if changes[i].inverse && rebuilt.len != s.undo.start { return false }
+                rebuilt.push(session_text(changes[i].last))
+                start = loc.end
+            }
+            break
+        }
+        line = end + 1
+    }
+    if changes.any(|item| !item.found) { return false }
+    if !replaced { return true }
+    rebuilt.push(source[start..source.len])
+    rebuilt == s.source
+}
+
+priv fn history_says(book: History, s: State) -> bool {
+    if book.ordered.len() != s.revision || s.revision == 0 ||
+        book.replacement >= s.revision || !follows_controls(book.ordered, s) { return false }
+    let changes: Vec<ValueTrail> = []
+    let first = book.replacement + 1
+    for i in first..s.revision {
+        if book.ordered[i].verb != "set" { continue }
+        let active = i + 1 == s.revision
+        let undone = !active && book.ordered[i + 1].verb == "undo"
+        if !add_change(mut changes, book.ordered[i], undone, active) { return false }
+    }
+    if book.replacement == 0 { return matches_changes(s.source, false, mut changes, s) }
+    matches_changes(book.ordered[book.replacement].source, true, mut changes, s)
+}

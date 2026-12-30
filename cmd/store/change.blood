@@ -1,44 +1,59 @@
 /// Pure transitions for a single validated store record.
 namespace glidestore
 
-/// Reconstruct the prior bytes and replay the set. Its exact owner, token
-/// and result must agree, even if the same digits occur in another place.
-priv fn restored_source(s: State) -> Option<str> {
+/// Only a complete replay gives a comparison or undo authority.
+/// This result is private to the current operation and is never persisted.
+priv struct Reading {
+    needs_correction: bool = false
+    prior: Option<str> = .None
+}
+
+priv fn read_state(s: State) -> Option<Reading> {
+    if s.format != FORMAT || s.revision == 0 || s.revision > MAX_REVISION ||
+        !valid_document_id(s.document) || s.source.len > SOURCE_BYTES ||
+        s.source.len == 0 || (!s.editing && s.revision == 1) ||
+        (s.editing && s.revision == MAX_REVISION) { return .None }
+    let view = Reading { needs_correction: !glide.read(s.source).ok() }
+    if (s.undo == Inverse {}) { return .Some(view) }
+    if s.revision > LIMIT { return .None }
     let u = s.undo
     if !s.editing || s.revision <= 1 || u.before == "" || u.after == "" ||
-        u.owner.len > glide.MAX_NAME || u.name.len > glide.MAX_NAME { return .None }
-    let old = glide.decimal(u.before) ?? return .None
-    let current = glide.decimal(u.after) ?? return .None
-    if old == current || u.after != glide.number_text(current) { return .None }
-    if s.source.len > glide.MAX_BYTES || u.start >= s.source.len ||
+        !session_name(u.owner) || !session_name(u.name) { return .None }
+    let old = session_amount(u.before) ?? return .None
+    let current = session_amount(u.after) ?? return .None
+    if old == current || u.after != session_text(current) { return .None }
+    if u.start >= s.source.len ||
         u.after.len > s.source.len - u.start ||
-        u.before.len > glide.MAX_BYTES - (s.source.len - u.after.len) { return .None }
+        u.before.len > SOURCE_BYTES - (s.source.len - u.after.len) { return .None }
     // Compare bytes before slicing. An offset from storage might land inside
     // a UTF-8 character. A matching nonempty ASCII number has safe ends.
     for i in 0..u.after.len {
         if s.source.byte(u.start + i) != u.after.byte(i) { return .None }
     }
+    if !saved_address(s.source, u) { return .None }
+    if view.needs_correction { return .Some(view) }
     let end = u.start + u.after.len
     let prior = s.source[0..u.start].concat(u.before).concat(s.source[end..s.source.len])
     let replay = glide.propose_text(prior, glide.Edit {
         scene: u.owner.clone(), name: u.name.clone(), expected: old, value: current
     })
-    if !replay.ok() || !replay.changed || replay.span.start != u.start ||
+    // Today's editor may refuse the old spelling or the edit itself.
+    if !replay.ok() { return .Some(view) }
+    if !replay.changed || replay.span.start != u.start ||
         replay.before != u.before || replay.after != u.after || replay.source != s.source { return .None }
-    .Some(prior)
+    view.prior = .Some(prior)
+    .Some(view)
 }
 
-priv fn valid_state(s: State) -> bool {
-    if s.format != FORMAT || s.revision == 0 || s.revision > MAX_REVISION ||
-        !valid_document_id(s.document) || !glide.read(s.source).ok() { return false }
-    if s.editing && s.revision == MAX_REVISION { return false }
-    if s.undo.before == "" { return s.undo == Inverse {} }
-    s.revision <= LIMIT && restored_source(s) is .Some(_)
+/// Require the full proof for a fresh source or inverse. Controls preserve
+/// the exact stored bytes and clear the inverse, even during recovery.
+priv fn fresh_source(s: State, view: Reading) -> bool {
+    !view.needs_correction && (s.undo == Inverse {} || view.prior is .Some(_))
 }
 
-/// The store checks valid_state before dispatch and publishes only a Some.
+/// The store verifies the record and any saved operation before dispatch.
 /// All successful verbs consume a revision. Only set creates a new inverse.
-priv fn decide(s: State, r: Request) -> Decision {
+priv fn decide(s: State, r: Request, view: Reading) -> Decision {
     if r.document != s.document { return Decision { code: "document" } }
     if r.revision != s.revision || s.revision == 0 { return Decision { code: "revision" } }
     let changes_source = r.verb == "set" || r.verb == "undo" || r.verb == "replace"
@@ -50,11 +65,13 @@ priv fn decide(s: State, r: Request) -> Decision {
     let undo = Inverse {}
     let source = match r.verb {
         "set" => {
+            if view.needs_correction { return Decision { code: "correction" } }
             let p = glide.propose_text(s.source, glide.Edit {
                 scene: r.owner.clone(), name: r.name.clone(), expected: r.expected, value: r.value
             })
             if p.errors.len() > 0 { return Decision { code: p.errors[0].code.clone() } }
             if !p.changed { return Decision { code: "unchanged" } }
+            if p.source.len > SOURCE_BYTES { return Decision { code: "limit_bytes" } }
             undo = Inverse {
                 owner: r.owner.clone(), name: r.name.clone(), start: p.span.start,
                 before: p.before, after: p.after
@@ -62,13 +79,14 @@ priv fn decide(s: State, r: Request) -> Decision {
             p.source
         }
         "replace" => {
-            if r.source == s.source { return Decision { code: "unchanged" } }
             if !glide.read(r.source).ok() { return Decision { code: "input" } }
+            if r.source == s.source { return Decision { code: "unchanged" } }
             r.source.clone()
         }
         "undo" => {
-            let .Some(prior) = restored_source(s) else { return Decision { code: "undo" } }
-            prior
+            if view.needs_correction { return Decision { code: "correction" } }
+            let .Some(prior) = view.prior else { return Decision { code: "undo" } }
+            prior.clone()
         }
         "pause" | "resume" | "fence" => {
             if r.verb != "fence" {
