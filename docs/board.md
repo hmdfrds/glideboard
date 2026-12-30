@@ -355,7 +355,7 @@ Compare the cards of both releases before the next edit or Tidy. The two reading
 
 ## Where scenes begin
 
-A scene is a changed copy of the board. `scenarios` and `steps` begin scenes only outside of every card. In a card they are names like any other.
+A scene is a changed copy of the board. `scenarios` and `steps`, in any case, begin scenes only outside of every card, and there they do nothing else. In a card they are names like any other.
 
 ```text
 pipeline: {
@@ -371,14 +371,40 @@ This board has one scene besides the first view. In it the card `pipeline.steps`
 | Place | Reading of `steps` |
 |---|---|
 | Outside of every card, with brackets | Each entry in the brackets is a scene |
-| Outside of every card, without brackets | Left out without a report |
+| Outside of every card in any other way: `steps.later: { … }`, `steps.left: 5`, `steps: Words`, `a -> steps` | Left out and reported |
+| Between quotation marks, as `"steps"` | A card |
 | In a card | A card, as `pipeline.steps` above |
 | In a table | A column |
 | In the brackets of an arrow | Left out, like other unknown words there |
-| At the start of a line directly in a scene | Left out. With brackets it is also reported |
-| At an end of an arrow, as in `a -> steps` | A card. D2 refuses this outside of every card |
+| Directly in a scene | Left out and reported |
 
-Write the brackets: `steps: { later: { … } }`. The dotted form `steps.later` makes cards here ([#155](https://github.com/hmdfrds/glideboard/issues/155)).
+Write the brackets: `steps: { later: { … } }`. For D2 0.12.0 `steps.later: { … }` is the same scene, and `Steps` the same word. v0.1.2 and v0.1.3 make cards of both, so a scene is lost there and nobody is told. Now `Steps: { … }` begins scenes, and the dotted form is reported with the form that works ([#155](https://github.com/hmdfrds/glideboard/issues/155)). An edit leaves a reported line as it is.
+
+**Before you take this release**, look at the boards that v0.1.2 or v0.1.3 has shown. There `steps.left: 5`, `a -> steps` and `Steps: Check` made a card outside of every card. That card is gone now, with its arrows and its place. Two steps find such boards:
+
+1. Read each board with the new release. `board.read(text).bad` names every line with such a use, but not the one with brackets.
+2. `Steps: { retry }` was the card `Steps` with `retry` in it, and is the scene `retry` now. That is not reported. This search in Bash names each line where one of the two words has brackets, in small letters too. Those with small letters only were scenes before:
+
+```sh
+git grep -InEi '(^|\\[nrt]|[^[:alnum:]_.])(steps|scenarios)[[:space:]]*(:[^{]*)?\{' -- ':/'
+```
+
+When the card was meant, put quotation marks around its name in every line outside of cards and in the scenes: `"Steps": { retry }`, `a -> "Steps"`, `"Steps".left: 5`. Its id is `Steps`, as before, so a program that has kept the id finds the card again. The search sees tracked files of this repository only, and no board that comes from elsewhere at run time.
+
+**What was compared** ([#155](https://github.com/hmdfrds/glideboard/issues/155)). The D2 column was drawn with the official D2 0.12.0, and the places in its source say why.
+
+| Written outside of every card | D2 | Here |
+|---|---|---|
+| `Steps: { later: { … } }` | The scene `later`. An unquoted word counts in any case (`d2ast/keywords.go:12-21`) | The same |
+| `steps.later: { … }` | The scene `later` (`d2ir/compile.go:1350-1362`) | Reported |
+| `steps.left: 5` | A scene with the name `left` and no card, which is not drawn (`d2compiler/compile.go:347`, `486-489`) | Reported |
+| `steps: Words` | Passed over (`d2compiler/compile.go:476-479`) | Reported, for v0.1.2 and v0.1.3 made a card of `Steps: Words` |
+| `a -> steps` | Error: an arrow with this word alone (`d2ir/compile_test.go:383-389`) | Reported |
+| `steps.a -> steps.b` | Error: an arrow between two scenes (`d2ir/compile_test.go:376-382`) | Reported |
+
+**Why the dotted form is not read.** `steps.later.a: One` and `steps.later.b: Two` name one scene twice, so scenes of one name would have to be joined. Here they are two scenes, and an edit in one of two is refused ([#211](https://github.com/hmdfrds/glideboard/issues/211)). That also holds for `steps: { late: … }` with `Steps: { late: … }` below it. Reading the form without that would show scenes that no edit can reach. Reconsider this when boards with the dotted form turn up.
+
+Not the same as in D2: the name of a scene can hold a dot here. `steps: { 1. Sow: { can } }` is the scene `1. Sow`, and in D2 the scene `1` with a card `Sow`. `"1. Sow"` is one scene in both. `layers` has no meaning here and makes a card.
 
 [D2 0.12.0](https://github.com/terrastruct/d2/blob/v0.12.0/d2compiler/nested_board_names_test.go) reads the words in a card the same way. It also has scenes in scenes, and there a step builds on the step before. Here every scene, also a step, starts from the text outside of the scenes. So a scene in a scene cannot be shown.
 

@@ -197,7 +197,7 @@ priv fn places(text: str, was: Vec<Part>, scene: str, id: str, key: str, notes: 
     let clean: Option<u64> = .None
     for k in 0..was.len() {
         let p = was[k].clone()
-        let home = if scene == "" { heads.len() == 0 } else { heads.len() == 2 && (heads[0] == "scenarios" || heads[0] == "steps") && called(heads[1]) == scene }
+        let home = if scene == "" { heads.len() == 0 } else { heads.len() == 2 && begins_scenes(heads[0]) && called(heads[1]) == scene }
         if p.closes {
             if home && scene != "" { close = .Some((p.line, p.at)) }
             if heads.len() > 0 { heads.truncate(heads.len() - 1) }
@@ -270,10 +270,11 @@ priv fn remarked(statement: str) -> bool {
     false
 }
 
-/// Whether this statement sets `key` of the card with this id, in whatever spelling its path has.
+/// Whether this statement sets `key` of the card with this id, in whatever spelling its path has. Asked only of statements outside of cards, and there
+/// `steps.left: 5` is no place of the card `"steps"` but a reported line, which stays as it is (#155).
 priv fn Part.sets(p: Part, id: str, key: str) -> bool {
     let (card, what) = setting(p.head) ?? return false
-    what == key && path(card) == id
+    what == key && path(card) == id && scene_word(card) is .None
 }
 
 /// The text without the places that a hand gave. A line goes when it is nothing but one place of a card, as the reader sees it; `left` in the

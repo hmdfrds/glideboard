@@ -238,7 +238,7 @@ test "names 146: control, names without these signs read, move and tidy as befor
     for (text, says) in [
         ("Seed bed: Beans\n\"Seed bed\": Peas", "Seed bed = Peas || "),
         ("v1.2: Two\nGröße.Süß-sauer: Obst", "v1 = v1 | v1.2 = Two | Größe = Größe | Größe.Süß-sauer = Obst || "),
-        ("steps.left: 5\nleft -> right: on", "steps = steps | left = left | right = right || left > right : on"),
+        ("left -> right: on", "left = left | right = right || left > right : on"),
         ("pot: { leftover: 4 }\npot.title: Big\npot.steps: Two", "pot = pot | pot.leftover = 4 | pot.title = Big | pot.steps = Two || "),
         // Neither of the two is white space at the end of a name: one stands inside, and U+200B is none in Unicode.
         ("Seed bed: One\nSeed\u{a0}bed: Two\npot: Pot\npot\u{200b}: Other", "Seed bed = One | Seed\u{a0}bed = Two | pot = Pot | pot\u{200b} = Other || ")
@@ -248,7 +248,6 @@ test "names 146: control, names without these signs read, move and tidy as befor
         assert b.bad.len() == 0 && b.scenes.len() == 1
         std.test.assert_eq_str(text, strays(text, 0), "")
     }
-    assert read("steps.left: 5").scenes[0].nodes[0].left == .Some(5.0)
     // The words of the scenes, the title and the settings keep their meaning without marks.
     let text = "title: Shed\npot: Pot { style.fill: red; left: 3 }\npot.top: 6\nscenarios: {\n  \"dry season\": {\n    pot: Dry\n  }\n  \"v1.2\": Second {\n    can\n  }\n}"
     let b = read(text)
