@@ -270,7 +270,7 @@ test "every line that cannot be read stands over the board, on a page three of t
 }
 
 test "a line of the older text that could not be read is shown with its words, on a page and large" {
-    for (was, now, line, other) in [("-> pot\nbud: Bud", "pot\nbud: Bud", "Old line 1", "Line 2"), ("pot\nbud: Bud", "\n-> pot\nbud: Bud", "Line 2", "Old line")] {
+    for (was, now, line, other) in [("-> pot\nbud: Bud", "pot\nbud: Bud", "Old line 1", "Line 2"), ("pot\nbud: Bud", "\n-> pot\nbud: Bud", "New line 2", "Old line"), ("-> pot\nbud: Bud", "-> pot\nbud: Bud", "Line 1", " line ")] {
         for live in [false, true] {
             let d = trial(Room { s: State.both(was, now), live, w: 700.0, h: 500.0 })
             d.wait(30)

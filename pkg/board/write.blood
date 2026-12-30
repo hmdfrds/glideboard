@@ -28,7 +28,7 @@ priv fn gains_mark(was: str, now: str) -> bool { now.starts_with(MARK) && !was.s
 /// The same value can be said in many ways, and a later line wins. So no rule here guesses which place counts: each one is tried, and the
 /// text is read again. The first after which the board is the wanted one, and nothing else is different, is taken.
 priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str> {
-    let bad: Vec<(u64, str)> = []
+    let bad: Vec<Told> = []
     let all = parts(text, mut bad)
     let notes = Notes {}
     let b = read_parts(text, mut all, bad, [], mut notes)
@@ -40,7 +40,7 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str>
         for (words, block) in ways {
             if block && !at.free { continue }
             let next = "${text[0..at.from]}${at.before}${own}.${key}: ${words}${at.behind}${text[at.to..text.len]}"
-            let told: Vec<(u64, str)> = []
+            let told: Vec<Told> = []
             let now = parts(next, mut told)
             let seen = Notes {}
             if !gains_mark(text, next) && only_one(all, now, at.nth, id, key) && same(read_parts(next, mut now, told, [], mut seen), want) { return .Some(next) }
@@ -264,7 +264,7 @@ priv fn Part.sets(p: Part, id: str, key: str) -> bool {
 priv fn tidy(text: str) -> Option<str> {
     // Most boards have no place at all, and this is asked for each new text.
     if !text.contains("left") && !text.contains("top") { return .Some(text.clone()) }
-    let bad: Vec<(u64, str)> = []
+    let bad: Vec<Told> = []
     let all = parts(text, mut bad)
     let lines = [l.clone() for l in text.split("\n")]
     let notes = Notes {}

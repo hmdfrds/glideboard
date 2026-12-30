@@ -622,3 +622,33 @@ test "a byte order mark before the text is no part of the first name" {
     assert b.scenes[0].label == "Shed" && b.bad.len() == 1 && b.bad[0].line == 1
     assert without_byte_order_mark("${mark}${mark}a") == "${mark}a" && without_byte_order_mark("a${mark}") == "a${mark}" && without_byte_order_mark("") == ""
 }
+
+test "each thing that could not be read comes with its own words" {
+    for (text, words) in [
+        ("a: Oak; -> b # keep", "-> b"),
+        ("a: { shape: blob; left: 5 }", "shape: blob"),
+        ("a { b: Bud } }; c", "}"),
+        ("a; tray: Tray {", "tray: Tray {"),
+        ("a; : Oak; b", ": Oak"),
+        ("a -> b: { \"label\": Bud; label: x }", "\"label\": Bud"),
+        ("a; note: |md\n Seeds", "note: |md"),
+        ("note: |md\n Seeds\n| more; b", "more"),
+        ("note: |md\n Seeds\n| {", "| {"),
+        ("x: |md Seeds |; -> b", "-> b"),
+        // Nobody can tell where these words end, so it is the whole line.
+        ("b; a.label: 6\" Pot; c: Bud", "b; a.label: 6\" Pot; c: Bud"),
+    ] {
+        std.test.assert_eq_str(text, std.text.join([x.words.clone() for x in read(text).bad], " / "), words)
+        std.test.assert_eq_str("mark and CRLF", std.text.join([x.words.clone() for x in read("\u{feff}${text.replace("\n", "\r\n")}\r\n").bad], " / "), words)
+    }
+}
+
+test "a long line with many of them is not kept once for each" {
+    // The whole line for each one would be 40 MB here.
+    for (part, words) in [("}", "}"), ("->;", "->")] {
+        let line = ""
+        for _ in 0..2000u64 { line.push(part) }
+        let bad = read(line).bad
+        assert bad.len() == 2000 && bad.all(|x| x.line == 0 && x.words == words)
+    }
+}

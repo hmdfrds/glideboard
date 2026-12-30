@@ -119,7 +119,7 @@ priv fn wrong(mut v: ui.View<Msg>, s: State, most: u64, left: f32, style: Style)
     v.col("bad", ui.Box { h: .Fixed(s.bad_high(most)), pad: ui.Insets { left, top: 6.0, right: left, bottom: 0.0 } }) { mut v =>
         for k in 0..std.num.min(many, most) {
             let x = s.board.bad[k].clone()
-            let of = if x.mark == board.Mark.Gone { "Old line" } else { "Line" }
+            let of = match x.mark { .Gone => "Old line", .New => "New line", .Same => "Line" }
             v.row_at("line", k, ui.Box { h: .Fixed(BAD), align: .Center, gap: 10.0 }) { mut v => bad_line(mut v, "$of ${x.line + 1}", x.words, x.why, style) }
         }
         if many > most { v.row("rest", ui.Box { h: .Fixed(BAD), align: .Center }) { mut v => say(mut v, "n", and_more(s.board.bad, most), style.small, ui.FACE_REGULAR, ui.Color.from_rgb(style.ink.quiet, 1.0)) } }
