@@ -92,7 +92,7 @@ priv fn only_labels(was: Board, notes: Notes, all: Vec<Part>, k: u64, end: u64, 
     let seen = Notes {}
     let b = read_parts(mut now, told, [], mut seen)
     // Below no bracket may come or go, so the scenes are the same. Asked all the same, for one that is missing would stop the program.
-    if b.scenes.len() != was.scenes.len() { return false }
+    if b.scenes.len() != was.scenes.len() || seen.removals != notes.removals { return false }
     // Each statement outside of the words stands at its place again and says the same, for the marks behind them can close in another order now and hide one, or
     // move a bracket. What is new may name a card or give it words, but not between bars nor in a remark of D2. All this is asked of the statements and not of what
     // the board shows, for a later line can hide it, as `b: null` hides a link. So no arrow, title, place, bracket or block comes or goes, and what stands in the
