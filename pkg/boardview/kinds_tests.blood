@@ -305,13 +305,15 @@ test "a closed box shows its name alone, and a round sign when its picture is an
 }
 
 test "the name of a new picture stands at its place while the card glides" {
-    // In the first scene the card has just its name in both texts.
+    // In the first scene the card has just its name in both texts. A comparison opens at the first scene with a difference, which is the second one.
     let base = "a: Bed\nscenarios: {\n  late: Late {\n"
     for calm in [false, true] {
         let d = pictured("${base}    a.link: one\n  }\n}", "${base}    a.shape: image\n    a.icon: x/new.png\n  }\n}", 1.0, DARK.style())
         d.scene.prefer(if calm { ui.MotionPref.Reduced } else { ui.MotionPref.Full })
+        d.send(.Scene(0))
         d.wait(1500)
         d.wait(30)
+        assert d.s.s.scene == 0 && letters(mut d).len() == 1
         ui.dispatch(mut d.scene, mut d.s, .Scene(1))
         d.show()
         let first = heights(mut d)
