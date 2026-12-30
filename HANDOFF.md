@@ -18,7 +18,7 @@ The [private dependency trial](https://github.com/hmdfrds/glideboard/issues/2) a
 
 The `0.1.1` patch for [#72](https://github.com/hmdfrds/glideboard/issues/72) adapts the [table heading fix](docs/table-headings.md) to `Held.style`. [Workspace #335](https://github.com/hmdfrds/workspace/issues/335) owns the original application migration.
 
-For Blood 0.0.25, use the [paired package guide](docs/board.md#use-the-released-packages). [#138](https://github.com/hmdfrds/glideboard/issues/138) tracks the v0.1.2 tag, full commit, package hashes and fresh installation. Check that record before adoption.
+For Blood 0.0.25, use the [paired package guide](docs/board.md#use-the-released-packages). [#138](https://github.com/hmdfrds/glideboard/issues/138) tracks the v0.1.2 tag, full commit, package hashes and fresh installation. For v0.1.3, check [#174](https://github.com/hmdfrds/glideboard/issues/174) for the verified commit, hashes, fresh installs and published tag before adopting it. Read the [caller changes](docs/board.md#upgrade-from-v012) first.
 
 ## Board transfer
 
@@ -30,7 +30,8 @@ flowchart LR
   F --> V["tag v0.1.0"]
   V --> P["#72 · 0.1.1 table headings"]
   P --> R["#138 · 0.1.2 on Blood 0.0.25"]
-  R --> W["#5 · Workspace takes the pair"]
+  R --> S174["#174 · 0.1.3 paired caller checks"]
+  S174 --> W["#5 · Host adoption"]
   V --> A["#6 own window, #7 large boards, #8 does an AI change it with one line"]
   I["#3: visual language, illustrated proposal and trials"]
 ```

@@ -104,7 +104,16 @@ jobs:
           }
           # Resolve both packages through the public upstream repository, even for forks.
           # Compare the fetched source against the checked-out PR merge before compiling.
-          Invoke-GlideClient 'Independent board consumer' tools/check_consumer.py $env:GITHUB_SHA --version 0.1.2 --match-checkout --windows-2022
+          Invoke-GlideClient 'Independent board consumer, 92 native tests, both captures and offline lock.' tools/check_consumer.py $env:GITHUB_SHA --version 0.1.3 --match-checkout --windows-2022 |
+            Tee-Object -Variable receipt
+          $native = @($receipt | Where-Object { $_ -clike 'ok listed=*' })
+          $pin = "Checked commit $env:GITHUB_SHA version 0.1.3 source_match True pinned_hashes False"
+          if ($native.Count -ne 1 -or
+              $native[0] -cne 'ok listed=0 picked=92 executed=92 passed=92 failed=0 skipped=0 refused=0' -or
+              @($receipt | Where-Object { $_ -cmatch '^Checked (commit|tag) ' }).Count -ne 1 -or
+              $receipt[-2] -cne $pin -or $receipt[-1] -cne 'PASS  Independent board consumer, 92 native tests, both captures and offline lock.') {
+            throw 'Missing external tests or mismatched fetched source for the PR merge.'
+          }
           blood pkg fetch
           git diff --exit-code HEAD -- package.lock
           Invoke-GlideClient 'Market table headings' tools/check_board_headers.py "$env:RUNNER_TEMP\headers"

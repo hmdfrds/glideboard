@@ -15,7 +15,8 @@ from verify import native_count
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tools" / "board_consumer"
 REPO = "https://github.com/hmdfrds/glideboard.git"
-VERSION = "0.1.2"
+VERSION = "0.1.3"
+CONSUMER_TESTS = 92
 PACKAGES = ("board", "boardview")
 # Full PNGs from the two tagged callers on Server 2022. See docs/verification.md.
 WINDOWS_2022 = {
@@ -55,16 +56,64 @@ def check_lock(lock, commit, version, tag, hashes):
     return seen
 
 
+def grants(lock):
+    """Pair each permission with the dependency that receives it."""
+    found = {}
+    for item in lock.decode("utf-8").split("LockedDep {")[1:]:
+        fields = re.findall(r'^\s*(\w+): "([^"\r\n]*)"', item, re.MULTILINE)
+        dep = dict(fields)
+        name = dep.get("name")
+        if not name or name in found or len(fields) != len(dep):
+            raise SystemExit("Missing or repeated dependency name or field.")
+        rows = [row.strip() for row in item.splitlines()
+                if row.lstrip().startswith(("allow_", "caps:", "grants:"))]
+        # check_lock handles the two Glideboard pins. Bind callback access to
+        # the exact installed Blood packages, including the two content hashes.
+        pin = ()
+        if name in ("ui", "diff"):
+            pin = tuple(dep.get(k) for k in ("url", "path", "version", "commit", "hash"))
+            if not all(pin):
+                raise SystemExit(f"Incomplete pin for {name}.")
+        found[name] = (pin, rows)
+    return {key: value for key, value in found.items() if value[1]}
+
+
+def check_permissions(lock):
+    # The viewer's other dependencies, such as kv with file access, have
+    # no permission in the caller. Only these three may receive grants.
+    workspace = grants((ROOT / "package.lock").read_bytes())
+    expected = {"boardview": ((), ["allow_ffi: true"])}
+    for name in ("ui", "diff"):
+        pin, rows = workspace.get(name, ((), []))
+        if len(rows) != 2 or rows[0] != "allow_ffi: true" or not rows[1].startswith("allow_callbacks: ["):
+            raise SystemExit(f"Review the {name} callbacks in the workspace lock.")
+        expected[name] = (pin, rows)
+    if grants(lock) != expected:
+        raise SystemExit("Caller pins or permissions differ from the reviewed diff, ui and boardview grants.")
+
+
+def check_caps(manifest):
+    """The caller and both board manifests each declare an empty capability list."""
+    if len(re.findall(rb"\bcaps\s*:", manifest)) != 1 or not re.search(rb"(?m)^[ \t]*caps: \[\][ \t]*\r?$", manifest):
+        raise SystemExit("Expected an explicit empty capability list.")
+
+
 def match_sources(checkout, cache, hashes):
     """Compare the published Blood sources, including manifests, with the tested tree."""
     def sources(folder):
-        return {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*.blood") if p.is_file()}
+        return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*.blood") if p.is_file()}
 
     for name in PACKAGES:
         wanted = sources(checkout / "pkg" / name)
-        actual = sources(cache / hashes[name].removeprefix("blake3:"))
-        if Path("package.blood") not in wanted or actual != wanted:
+        folder = cache / hashes[name].removeprefix("blake3:")
+        if folder.resolve().parent != cache.resolve():
+            raise SystemExit(f"Unexpected cache location for {name}.")
+        actual = sources(folder)
+        if "package.blood" not in wanted or actual != wanted:
             raise SystemExit(f"The fetched {name} sources differ from this checkout.")
+        check_caps(actual["package.blood"])
+        if any((folder / path).samefile(checkout / "pkg" / name / path) for path in actual):
+            raise SystemExit(f"The fetched {name} aliases a checkout file.")
         print(f"{name} matches {len(wanted)} checked-out source files.", flush=True)
 
 
@@ -73,8 +122,8 @@ def check_report(report):
         count = native_count(report)
     except ValueError as error:
         raise SystemExit(str(error)) from error
-    if count != 1:
-        raise SystemExit("Expected exactly one external consumer test.")
+    if count != CONSUMER_TESTS:
+        raise SystemExit(f"Expected {CONSUMER_TESTS} external board tests, saw {count}.")
 
 
 def check_capture(theme, png, windows_2022):
@@ -113,7 +162,9 @@ def exercise(folder, commit, version, tag, hashes, windows_2022, match_checkout)
         shutil.copyfile(FIXTURE / name, client / name)
     pin = f'tag: "v{version}"' if tag else f'rev: "{commit}"'
     manifest = (FIXTURE / "package.blood.in").read_text(encoding="utf-8")
-    (client / "package.blood").write_bytes(manifest.replace("PIN", pin).encode())
+    contents = manifest.replace("PIN", pin).encode()
+    check_caps(contents)
+    (client / "package.blood").write_bytes(contents)
 
     lock = client / "package.lock"
     initial = None
@@ -136,6 +187,7 @@ def exercise(folder, commit, version, tag, hashes, windows_2022, match_checkout)
     run("blood", "pkg", "lock")
     initial = lock.read_bytes()
     resolved = check_lock(initial, commit, version, tag, hashes)
+    check_permissions(initial)
     run("blood", "pkg", "fetch", "--frozen")
     if match_checkout:
         match_sources(ROOT, Path(env["BLOOD_PKG_CACHE"]), resolved)
@@ -152,7 +204,11 @@ def exercise(folder, commit, version, tag, hashes, windows_2022, match_checkout)
             show_star(path)
         check_capture(theme, path.read_bytes(), windows_2022)
     run("blood", "pkg", "lock", "--offline")
-    print("PASS  Independent board consumer, both captures and offline lock.")
+    if match_checkout:
+        match_sources(ROOT, Path(env["BLOOD_PKG_CACHE"]), resolved)
+    print("Checked", "tag" if tag else "commit", commit, "version", version,
+          "source_match", match_checkout, "pinned_hashes", bool(hashes), flush=True)
+    print(f"PASS  Independent board consumer, {CONSUMER_TESTS} native tests, both captures and offline lock.")
 
 
 def main():
