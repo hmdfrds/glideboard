@@ -756,7 +756,7 @@ test "the lookup keeps a spelling collision distinct from a removal of the child
     assert last == "${tidy}\n${id}.label: Elm" && s.text == last
     let reopened = boardview.State.of(last)
     let saved = reopened.board
-    assert saved.bad.len() == 1 && saved.bad[0].0 == 4
+    assert saved.bad.len() == 1 && saved.bad[0].line == 4
     let kept = saved.scenes[0].nodes
     assert kept.len() == 4 && kept[1].id == id && kept[1].up == .Some(0) && kept[1].label == "Elm"
     assert kept[2].label == "X" && kept[3].up == .Some(2) && kept[3].label == "Seed"
@@ -1852,6 +1852,13 @@ test "the host checks scene names and unread lines on each side of a comparison"
     }
     assert board.differs(two, one) && board.differs(one, two)
     assert !boardview.State.both(two, two).board.marked()
+    // The comparison names what could not be read in the older text too, with the line of that text (#206).
+    let broken = "pot\n-> pot"
+    assert board.differs(broken, "pot") && board.differs("pot", broken) && !board.differs(broken, broken)
+    let gone = boardview.State.both(broken, "pot").board
+    assert gone.bad.len() == 1 && gone.bad[0].line == 1 && gone.bad[0].mark == board.Mark.Gone
+    std.test.assert_eq_str("words", gone.bad[0].words, "-> pot")
+    std.test.assert_eq_str("why", gone.bad[0].why, "an arrow needs a name on both sides")
 }
 
 test "a whole scene carries the comparison mark for its cards and arrows" {
