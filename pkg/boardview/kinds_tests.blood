@@ -280,10 +280,11 @@ test "two files with the same last word are written in full, and an open box say
     assert title.any(|w| !w.red && w.text == "Bed") && title.any(|w| w.red && w.text == "− ${LONG_FILE}") && title.any(|w| w.green && w.text == "+ new.png")
 }
 
+priv const BED_PICTURE: str = "a: Bed { shape: image; icon: x/new.png }"
+
 test "no photo lies over the cards in a box or over its title" {
-    let picture = "a: Bed { shape: image; icon: x/new.png }"
     // The last pair is one that D2 takes on both sides: a box became a picture, and the card that was in it is still drawn as gone.
-    for (old, new, photos) in [(BED, picture, 1u64), (picture, "a: Bed { shape: image; icon: x/new.png; c: One }", 0), ("a: Bed { c: One }", picture, 0)] {
+    for (old, new, photos) in [(BED, BED_PICTURE, 1u64), (BED_PICTURE, "a: Bed { shape: image; icon: x/new.png; c: One }", 0), ("a: Bed { c: One }", BED_PICTURE, 0)] {
         let d = pictured(old, new, 1.0, DARK.style())
         assert d.scene.slab.v.decl.images.len() == photos
     }
