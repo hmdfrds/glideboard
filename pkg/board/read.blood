@@ -130,7 +130,7 @@ priv fn read_parts(mut all: Vec<Part>, bad: Vec<(u64, str)>, out: Vec<u64>, mut 
             // d2compiler/nested_board_names_test.go). Scenes there would leave the number of the open card behind and could stop the program (#147).
             _ => if here is .Root && (p.head == "scenarios" || p.head == "steps") {
                 if deep == 0 { Within.Scenes } else { if p.opens { b.bad.push((p.line, "a scene cannot hold \"${p.head}\"")) }; Within.Skip }
-            } else if p.head == "style" { Within.Style } else { b.scenes[now].take(here, p, mut b.bad, mut notes) }
+            } else if p.head == "style" { Within.Style } else { b.scenes[now].take(here, p, stack, mut b.bad, mut notes) }
         }
         if here is .Root && p.head == "title" && deep == 0 { title = p.value.clone() }
         if p.opens { stack.push(next) }
@@ -221,7 +221,7 @@ priv fn no_setting(key: str, p: Part, mut bad: Vec<(u64, str)>) -> bool {
     true
 }
 
-priv fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>, mut notes: Notes) -> Within {
+priv fn Scene.take(mut s: Scene, here: Within, p: Part, stack: Vec<Within>, mut bad: Vec<(u64, str)>, mut notes: Notes) -> Within {
     // The names are cut once here and handed on. Each function that cut them again took a part of the time of every line (#186).
     let own = names(p.head)
     let head = std.text.join(own, ".")
@@ -260,12 +260,14 @@ priv fn Scene.take(mut s: Scene, here: Within, p: Part, mut bad: Vec<(u64, str)>
     let sets = setting_at(own)
     // `null` takes a box away, with everything in it: so a scene can say that something is gone. Behind a setting it takes nothing away.
     if p.value == "null" && !p.quoted {
-        if sets is .None { if s.find_path(here, own) is .Some(ix) { s.drop(ix) } }
+        if sets is .None && s.find_path(here, own) is .Some(ix) {
+            if s.in_open_boxes(ix, stack) { s.drop(ix) } else { bad.push((p.line, "this card lies outside an open box and was not removed")) }
+        }
         return .Skip
     }
     if sets is .Some(at) {
         let ix = s.need(here, [own[k].clone() for k in 0..at], p.line, mut notes)
-        return s.take(.Node(ix), Part { head: std.text.join([own[k].clone() for k in at..own.len()], "."), ..p.clone() }, mut bad, mut notes)
+        return s.take(.Node(ix), Part { head: std.text.join([own[k].clone() for k in at..own.len()], "."), ..p.clone() }, stack, mut bad, mut notes)
     }
     let ix = s.need(here, own, p.line, mut notes)
     if p.tongue != "" {
@@ -488,6 +490,23 @@ priv fn Scene.need(mut s: Scene, here: Within, own: Vec<str>, line: u64, mut not
         up = .Some(there ?? s.nodes.len() - 1)
     }
     up ?? 0
+}
+
+/// Two paths can give the same id when a name holds a quotation mark (#213). Walk the parents once, from inside out.
+/// A dotted path can skip levels. Every open box must occur in order, so it stands before the whole subtree that goes
+/// and keeps its index after drop. A scene starts at its own root.
+priv fn Scene.in_open_boxes(s: Scene, ix: u64, stack: Vec<Within>) -> bool {
+    let at = ix
+    let depth = stack.len()
+    while depth > 0 {
+        depth -= 1
+        if stack[depth] is .Root { break }
+        if stack[depth] is .Node(group) {
+            if !inside(s, at, group) { return false }
+            at = group
+        }
+    }
+    true
 }
 
 fn Scene.drop(mut s: Scene, ix: u64) {

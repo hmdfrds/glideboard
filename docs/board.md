@@ -155,6 +155,26 @@ The next edit changes only the second line, and Tidy takes it away again. **Deci
 
 Seven combinations were compared by a rule that was written before the first number: the simplest one within 10 % of the fastest, and none that is slower than before on one of 18 boards. On the ten boards with places, the update of the view after a letter typed into a label takes 0.43 of the time before, without the drawing, as the median of the ratios, and 0.46 when the seven ran in the reverse order. On 201 placed cards the median was 8.7 ms before and 3.5 ms with the chosen one, and in the second run 8.2 ms and 3.6 ms, on one core of a PC with Windows x64. [The first run](https://github.com/hmdfrds/glideboard/issues/186#issuecomment-8174909694) and [the second one](https://github.com/hmdfrds/glideboard/issues/186#issuecomment-8174988780) show all seven. After the review the search for a sign was made shorter, and [a comparison of its own](https://github.com/hmdfrds/glideboard/issues/186#issuecomment-8175801008) confirmed that reader against the one before #186: 0.48 on the ten boards, 8.2 ms and 4.3 ms on 201 placed cards, and no board slower in this step. A table that keeps the spelling of each name for one reading was slower on a board of names with a single mark in both runs. [Only leaving the trial out](https://github.com/hmdfrds/glideboard/issues/186#issuecomment-8173732492) took 5.5 ms on the 201 cards, and 19 of the 95 tests of the reader failed. Each lookup still walks over the ids of all cards. An index of them ([#7](https://github.com/hmdfrds/glideboard/issues/7)) would change what a lookup costs, and then the ways have to be compared again.
 
+## Removing a card in a box
+
+Inside a box, `bud: null` removes `bud` and everything in it. The card must lie in every box open at that line. If the reader finds the same id outside one of them, it keeps the card and reports the line. A name it does not find still does nothing.
+
+A quotation mark within a name can make two paths give the same id. Here the `b"` in the box gives the id of the card on the first line, which lies outside it.
+
+```text
+5"."p.b"
+5"."p {
+label: Pine
+child: Seed
+b": null
+label: X
+}
+```
+
+The fifth line is reported. The card on the first line stays, the box says X and its child says Seed. Give the cards distinct names before editing. Recheck references, settings and scenes on a copy. The reader leaves the text as written. Other uses of these names can still refer to the same card ([#179](https://github.com/hmdfrds/glideboard/issues/179)).
+
+**Decision ([#213](https://github.com/hmdfrds/glideboard/issues/213)).** Removing that outside card could move the box to an earlier position and put X on its child. Updating the positions of the open boxes would put X in the right place but still lose the outside card. Checking only the innermost box would miss [a matching parent in a different outer box](https://github.com/hmdfrds/glideboard/issues/213#issuecomment-8214705472). Instead the reader follows the card’s parents once, looking for each open box from inside out. It can pass over a level named by a dotted path. A parent always comes before its children, so a removal that passes this check keeps every open box in place.
+
 ## Words between bars
 
 The words of a card can hold every sign when they stand between bars, with `glideboard` as the language:
