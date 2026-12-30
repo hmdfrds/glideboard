@@ -559,7 +559,7 @@ test "words that D2 has in something from above stay as they are, and an edit go
 test "words find the shortest form that their place allows" {
     for (text, words, want) in [
         // Between marks when plain words would pair with a mark behind them, and not when they hold one themselves.
-        ("a.label: Oak; b: x'", "'y", "a.label: \"'y\"; b: x'"), ("a.label: Oak; b: x'", "'6\" 7\" y", "a.label: Oak; b: x'\na.label: '6\" 7\" y"),
+        ("a.label: Oak; b: x'", "'y", "a.label: \"'y\"; b: x'"), ("a.label: Oak; b: x'", "'6\" 7\" y", "a.label: Oak; b: x'\na.label: |glideboard '6\" 7\" y |"),
         // A `\` at the end of a line joins the next one, so words between bars there would count no more.
         ("a.label: Old\nb.label: |glideboard K |", "Shelf\\", "a.label: |glideboard Shelf\\ |\nb.label: |glideboard K |"),
         // Between bars at the end of a line, and back to plain words also where something follows.
@@ -664,5 +664,58 @@ test "white space before a name stays, whichever Unicode has" {
     for white in [" ", "\t", "\u{a0}", "\u{2003} "] {
         std.test.assert_eq_str("edit", put("${white}a.left: 5\nb: Bud", "a", "left", "7"), "${white}a.left: 7\nb: Bud")
         std.test.assert_eq_str("Tidy", edited("${white}a.left: 5\nb: Bud", [.Tidy]), "${white}a\nb: Bud")
+    }
+}
+
+test "a label is written so that D2 reads the same words, in the plainest form that does it" {
+    for (words, form) in [
+        // As it is, or between quotation marks where this reader has needed them all along. These are written as before.
+        ("Oak", "Oak"), ("Tom's", "Tom's"), ("6\" Pot", "6\" Pot"), ("5 cm", "5 cm"), ("trueish", "trueish"), ("a [b] @c", "a [b] @c"), ("$5", "$5"), ("true", "true"), ("false", "false"), ("x -> y", "x -> y"), ("5 * 3", "5 * 3"), ("a & b", "a & b"), ("...", "..."), ("1/2", "1/2"), ("-- x", "-- x"), ("#1", "\"#1\""), ("null", "\"null\""), ("", "\"\""), (" Oak", "\" Oak\""), ("a: b", "\"a: b\""),
+        // Between quotation marks: a list, an import, a string, a word with a meaning, a truth value in other letters, white space that is not of ASCII.
+        ("[spare]", "\"[spare]\""), ("@shed", "\"@shed\""), ("...@shed", "\"...@shed\""), ("'til May", "\"'til May\""), ("'May'", "\"'May'\""), ("suspend", "\"suspend\""), ("Unsuspend", "\"Unsuspend\""), ("True", "\"True\""), ("FALSE", "\"FALSE\""), ("\u{a0}Oak", "\"\u{a0}Oak\""), ("Oak\u{3000}", "\"Oak\u{3000}\""),
+        // Between bars: a `\` and a variable, which count between quotation marks too.
+        ("Shelf\\", "|glideboard Shelf\\ |"), ("N:\\", "|glideboard N:\\ |"), ("N:\\pots", "|glideboard N:\\pots |"), ("a\\nb", "|glideboard a\\nb |"), ("$${size}", "|glideboard $${size} |"), ("$ {size}", "|glideboard $ {size} |"), ("a|b\\", "||glideboard a|b\\ ||")
+    ] {
+        // With the next card behind it, at the end of the text, and with Windows line ends.
+        for (text, wanted) in [("a.label: Tray\nb: Bud", "a.label: ${form}\nb: Bud"), ("b: Bud\na.label: Tray", "b: Bud\na.label: ${form}"), ("a.label: Tray\r\nb: Bud\r\n", "a.label: ${form}\r\nb: Bud\r\n")] {
+            let one = put(text, "a", "label", words)
+            std.test.assert_eq_str(words, one, wanted)
+            let b = read(one)
+            assert b.bad.len() == 0 && b.scenes[0].nodes.any(|n| n.id == "a" && n.label == words) && b.scenes[0].nodes.any(|n| n.id == "b" && n.label == "Bud")
+            std.test.assert_eq_str("again", put(one, "a", "label", "Leaf"), wanted.replace(form, "Leaf"))
+        }
+    }
+}
+
+test "a form that D2 reads in another way is taken only where no place has a better one" {
+    for (text, words, scene, want) in [
+        // No room for bars beside `b`, so the words go below. Quotation marks have room.
+        ("a.label: Oak; b: Bud", "Shelf\\", "", "a.label: Oak; b: Bud\na.label: |glideboard Shelf\\ |"), ("a.label: Oak; b: Bud", "[spare]", "", "a.label: \"[spare]\"; b: Bud"),
+        // A scene of one line, with a value of its own and without one.
+        ("a\nsteps: { late: { a.label: Oak } }\nb", "Shelf\\", "late", "a\nsteps: { late: { a.label: Oak\n  a.label: |glideboard Shelf\\ |\n} }\nb"), ("a\nsteps: { late: { a.label: Oak } }\nb", "[spare]", "late", "a\nsteps: { late: { a.label: \"[spare]\" } }\nb"),
+        ("a: Oak\nscenarios: { late: { b } }", "Shelf\\", "late", "a: Oak\nscenarios: { late: { b\n  a.label: |glideboard Shelf\\ |\n} }"), ("a: Oak\nscenarios: { late: { b } }", "'May'", "late", "a: Oak\nscenarios: { late: { b; a.label: \"'May'\" } }"),
+        // A new line gets the white space of the line with the closing bracket, also when it is not of ASCII (#164).
+        ("a\nsteps: {\n\u{3000}late: { b }\n}", "6\"; x", "late", "a\nsteps: {\n\u{3000}late: { b\n\u{3000}  a.label: |glideboard 6\"; x |\n\u{3000}}\n}")
+    ] {
+        std.test.assert_eq_str(text, put(text, "a", "label", words, scene), want)
+        std.test.assert_eq_str("words", read(want).scenes[if scene == "" { 0u64 } else { 1u64 }].nodes[0].label, words)
+    }
+    // A colour has no bars. What quotation marks can keep they keep, and a `\` stays as it was typed.
+    for (value, form) in [("red", "red"), ("#ff0000", "\"#ff0000\""), ("true", "true"), ("[x", "\"[x\""), ("x\\y", "x\\y")] {
+        let one = put("a: Oak\nb: Bud", "a", "style.fill", value)
+        std.test.assert_eq_str(value, one, "a: Oak\nb: Bud\na.style.fill: ${form}")
+        std.test.assert_eq_str("again", put(one, "a", "style.fill", "blue"), "a: Oak\nb: Bud\na.style.fill: blue")
+    }
+}
+
+test "a new label beside a card that goes in a group leaves it gone, in every form" {
+    for (words, form) in [("Leaf", "Leaf"), ("null", "\"null\""), ("[spare]", "\"[spare]\""), ("Shelf\\", "|glideboard Shelf\\ |"), ("$${size}", "|glideboard $${size} |")] {
+        for (text, want) in [("g: { a; b: Bud; b: null }\ng.a.label: Tray\nc", "g: { a; b: Bud; b: null }\ng.a.label: FORM\nc"), ("g: { a: Oak; b }\ng: { b: null }", "g: { a: Oak; b }\ng: { b: null }\ng.a.label: FORM")] {
+            let one = put(text, "g.a", "label", words)
+            std.test.assert_eq_str(words, one, want.replace("FORM", form))
+            let b = read(one)
+            assert b.bad.len() == 0 && b.scenes[0].nodes.any(|n| n.id == "g.a" && n.label == words) && !b.scenes[0].nodes.any(|n| n.id == "g.b")
+            std.test.assert_eq_str("again", put(one, "g.a", "label", "Elm"), want.replace("FORM", "Elm"))
+        }
     }
 }
