@@ -102,7 +102,7 @@ test "an earlier surviving set fixes the spelling through a pause and resume" {
     let pause = example_entry("pause", 2, "stop")
     let resume = example_entry("resume", 3, "start")
     let next = numeric(4, "higher", 2000, 3000)
-    let steps = [rise.clone(), pause.clone(), resume.clone(), next.clone()]
+    let steps: Vec<Request> = [rise.clone(), pause.clone(), resume.clone(), next.clone()]
     let s = State {
         document: CHANGE_DOC, source: "glide 1\nx=3", revision: 5,
         undo: Inverse { owner: "base", name: "x", start: 10, before: "2", after: "3" }
@@ -150,7 +150,7 @@ test "multiple values keep their own owners and every byte outside the changed n
     let scene = numeric(2, "scene", 2000, 3000)
     scene.owner = "s"
     let base = numeric(3, "base", 3000, 15000)
-    let steps = [scene, base, prior_text(1, "use", source)]
+    let steps: Vec<Request> = [scene, base, prior_text(1, "use", source)]
     let s = State {
         document: CHANGE_DOC, revision: 4
         source: "\u{feff}glide 1\r\n# 水3\r\nx=15\r\nscene\ts{x=3}#3"
