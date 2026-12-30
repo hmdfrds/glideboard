@@ -162,10 +162,38 @@ priv fn graph_list(graph: Graph, width: u64, tint: str, mut svg: str) -> Option<
     .Some(top - 8)
 }
 
+/// Until the pictures can show groups, words and the names of links, no whole page may leave them out without a word (#182). The first place, if any.
+/// `render --frame` asks for one drawing by its number and skips captions and graphs, as its help says.
+priv fn beyond_drawing(graph: Graph) -> Option<Span> {
+    // Each field counts by itself: a changed graph can keep words without `declared`.
+    let all: Vec<Span> = [n.span for n in graph.nodes if n.declared || n.group is .Some(_) || n.brace is .Some(_) || n.words.len() > 0]
+    for e in graph.edges {
+        if e.group is .Some(_) { all.push(e.arrow_span) }
+        if e.name != "" { all.push(e.name_span) }
+        if e.words.len() > 0 { all.push(e.words[0].span) }
+    }
+    if all.len() == 0 { return .None }
+    let first = 0u64
+    for i in 1..all.len() { if all[i].start < all[first].start { first = i } }
+    .Some(all[first])
+}
+
+/// Why this picture cannot be drawn yet. `glide render` and the viewer ask before they draw anything. They ask the picture and not the
+/// document, whose blocks a caller can change while `evaluate` reads the source again.
+pub fn undrawn(pic: Picture) -> Option<Diagnostic> {
+    for panel in pic.panels {
+        let .Chain(graph) = panel.output else { continue }
+        let .Some(span) = beyond_drawing(graph) else { continue }
+        return .Some(Diagnostic { code: "graph_not_drawn", span,
+            message: "Things with words, groups and links with a name or words are not drawn yet. Read them with 'glide inspect'." })
+    }
+    .None
+}
+
 /// One block plus its nodes and arrows must fit the reader's item budget.
 /// Reject malformed external Graph values before indexing their endpoints.
 priv fn graph_svg(graph: Graph, dark: bool, width: u64) -> Option<(str, u64)> {
-    if width < 240 || width > 1600 { return .None }
+    if width < 240 || width > 1600 || beyond_drawing(graph) is .Some(_) { return .None }
     let n = graph.nodes.len()
     let m = graph.edges.len()
     if n == 0 || m == 0 || n >= MAX_ITEMS || m >= MAX_ITEMS || n + m >= MAX_ITEMS { return .None }

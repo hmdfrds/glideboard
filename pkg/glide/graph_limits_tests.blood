@@ -1,0 +1,166 @@
+/// Limits, byte positions and the callers that do not draw the new forms yet.
+namespace glide
+
+priv fn many_links(count: u64, words: str) -> str {
+    let s = "glide 1\nrate = 2\na = \"A\"\nb = \"B\"\n"
+    for _ in 0..count { s.push("a -> b \"$words\"\n") }
+    s
+}
+
+test "a link pays for its first piece of words and one more for each further piece" {
+    // One value, one graph and two things leave 1,020 items for the links.
+    for (words, most) in [("open", 1020u64), ("{rate} an hour", 510), ("about {rate} an hour", 340)] {
+        assert read(many_links(most, words)).ok()
+        let doc = read(many_links(most + 1, words))
+        assert !doc.ok() && doc.errors[0].code == "limit_items" && doc.errors[0].span.line == most + 5
+    }
+}
+
+test "every name, arrow and label keeps its bytes with a mark, CRLF and no last line end" {
+    let source = "\u{feff}glide 1\r\n# Café\r\ndock = \"Dock\" { # é\r\n a = \"A\"\r\n one = a -> a \"é\"\r\n}\r\nb = \"B\"\r\nb->dock.a"
+    let doc = read(source)
+    if !doc.ok() || doc.blocks.len() != 1 { assert false; return }
+    let .Chain(g) = doc.blocks[0].content else { assert false; return }
+    if g.nodes.len() != 3 || g.edges.len() != 2 { assert false; return }
+    let first = g.edges[0]
+    let last = g.edges[1]
+    assert source[g.nodes[1].span.start..g.nodes[1].span.end] == "a" && g.nodes[1].span.line == 4
+    assert source[first.name_span.start..first.name_span.end] == "one" && first.name_span.line == 5
+    assert source[first.words[0].span.start..first.words[0].span.end] == "é"
+    assert source[last.arrow_span.start..last.arrow_span.end] == "->"
+    assert source[last.to.span.start..last.to.span.end] == "dock.a" && last.to.span.column == 4
+}
+
+test "the writers refuse a declared thing, a link name or words and still draw a plain graph" {
+    assert svg(evaluate(read("glide 1\nseed -> tree"), Selection {}), false, 720) is .Some(_)
+    for (source, line) in [("glide 1\na = \"A\"", 2u64), ("glide 1\na -> b\nx = a -> b", 3), ("glide 1\na -> b\na -> b \"x\"", 3)] {
+        let doc = read(source)
+        assert doc.ok()
+        assert svg(evaluate(doc, Selection {}), false, 720) is .None
+        // render and the viewer both ask this before they draw anything.
+        assert undrawn(evaluate(doc, Selection {})) is .Some(e) && e.code == "graph_not_drawn" && e.span.line == line
+    }
+    assert undrawn(evaluate(read("glide 1\nseed -> tree"), Selection {})) is .None
+}
+
+test "words or a group alone keep a changed graph from being drawn without them" {
+    let pic = evaluate(read("glide 1\na -> a"), Selection {})
+    if pic.panels.len() != 1 { assert false; return }
+    let .Chain(plain) = pic.panels[0].output.clone() else { assert false; return }
+    assert svg(pic, false, 720) is .Some(_) && undrawn(pic) is .None
+    let words: Vec<Run> = [Run { span: Span {}, text: "A" }]
+    for fault in 0..7u64 {
+        let g = plain.clone()
+        if fault == 0 { g.nodes[0].declared = true }
+        if fault == 1 { g.nodes[0].words = words.clone() }
+        if fault == 2 { g.nodes[0].group = .Some(0) }
+        if fault == 3 { g.edges[0].name = "one" }
+        if fault == 4 { g.edges[0].words = words.clone() }
+        if fault == 5 { g.edges[0].group = .Some(0) }
+        if fault == 6 { g.nodes[0].brace = .Some(Span {}) }
+        pic.panels[0].output = .Chain(g)
+        assert svg(pic, false, 720) is .None && undrawn(pic) is .Some(_)
+    }
+}
+
+test "set refuses a file whose graph words read a value and works beside plain words" {
+    let edit = Edit { name: "rate", expected: 2000, value: 3000 }
+    let reads = propose_text("glide 1\nrate = 2\na -> b \"{rate}\"", edit)
+    assert !reads.ok() && reads.errors[0].code == "edit_graph_words" && reads.errors[0].span.line == 3
+    let plain = propose_text("glide 1\nrate = 2\na -> b \"open\"", edit)
+    assert plain.ok() && plain.changed && plain.source == "glide 1\nrate = 3\na -> b \"open\""
+}
+
+/// 127 places with words, then a caption. The words of the graph have 260,094 bytes less `short`, the base 262,136 and the scene 262,142.
+priv fn long_graph(links: bool, short: u64) -> str {
+    let full = ""
+    for _ in 0..MAX_CAPTION { full.push("A") }
+    let s = "glide 1\nx = 1\ny = 1\nz = -999999.999 min\nscene high { y = 1000000 }\nn0 = \"${full[0..2043 - short]}{{x}}\"\n"
+    for i in 1..127u64 { s.push(if links { "n0 -> n0 \"$full\"\n" } else { "n$i = \"$full\"\n" }) }
+    s.push("say \"")
+    for _ in 0..136u64 { s.push("{z}") }
+    s.push("{x}{y}\"")
+    s
+}
+
+test "set counts the words of things and links in a scene that inherits the value" {
+    let edit = Edit { name: "x", expected: ONE, value: LIMIT }
+    let high = Selection { scene: "high" }
+    for links in [false, true] {
+        for (short, fits) in [(4u64, true), (3, false), (0, false)] {
+            let source = long_graph(links, short)
+            let doc = read(source)
+            assert doc.ok() && evaluate(doc, Selection {}).ok() && evaluate(doc, high).ok()
+            // The base fits after the edit in every case. With 4 bytes less the scene has exactly 262,144.
+            let next = read(source.replace("\nx = 1\n", "\nx = 1000000\n"))
+            assert evaluate(next, Selection {}).ok() && evaluate(next, high).ok() == fits
+            let p = propose(doc, edit)
+            if fits { assert p.ok() && p.source == next.source } else { denied_edit(p, "edit_reading") }
+        }
+    }
+}
+
+/// Twelve groups in each other, all links in the last one. Each path of seven words fits only from the top of the file, and from every scope
+/// around the link its first words are found: 133 million steps for a search through all names of the file.
+priv fn deep_links(count: u64) -> str {
+    let s = "glide 1\n"
+    for _ in 0..MAX_DEPTH { s.push("g = \"G\" {\n") }
+    for i in 0..count { s.push("e$i = p.p.p.p.p.p.a -> p.p.p.p.p.p.a\n") }
+    for closed in 1..MAX_DEPTH + 1 {
+        let chain = std.num.min(6u64, closed)
+        s.push("}\n")
+        for _ in 0..chain { s.push("p = \"P\" {\n") }
+        if closed == MAX_DEPTH { s.push("a = \"A\"\n") }
+        for _ in 0..chain { s.push("}\n") }
+    }
+    s
+}
+
+test "the longest paths on the most links still find their thing" {
+    // One graph, 12 groups g, 57 groups p and the thing a leave 953 items for the links.
+    let doc = read(deep_links(953))
+    if !doc.ok() || doc.blocks.len() != 1 { assert false; return }
+    let .Chain(g) = doc.blocks[0].content else { assert false; return }
+    assert g.nodes.len() == 70 && g.edges.len() == 953
+    assert g.edges.all(|e| e.from.node == 69 && e.to.node == 69)
+    assert told_path(g.path(69)) == "p.p.p.p.p.p.a"
+    let over = read(deep_links(954))
+    assert !over.ok() && over.errors[0].code == "limit_items"
+}
+
+/// The innermost of twelve groups p holds all links and things. Each path of eight words is tried in that group from eight scopes: 16 million
+/// steps for a search through the names of one scope. `words` links have words, one token more and no item more.
+priv fn crowded_links(things: u64, words: u64 = 0) -> str {
+    let s = "glide 1\n"
+    for _ in 0..MAX_DEPTH { s.push("p = \"P\" {\n") }
+    for i in 0..989u64 {
+        s.push("e$i = p.p.p.p.p.p.p.a -> p.p.p.p.p.p.p.a")
+        if i < words { s.push(" \"K\"") }
+        s.push("\n")
+    }
+    for i in 0..things { s.push("k$i = \"K\"\n") }
+    s.push("a = \"A\"\n")
+    for _ in 0..MAX_DEPTH { s.push("}\n") }
+    s
+}
+
+test "a crowded group at both limits still finds the one thing that each path means" {
+    // One graph, 12 groups, a, 989 links and 21 things are 1,024 items. 33 tokens a link make 32,765 of 32,768 with the rest.
+    let doc = read(crowded_links(21))
+    if !doc.ok() || doc.blocks.len() != 1 { assert false; return }
+    let .Chain(g) = doc.blocks[0].content else { assert false; return }
+    assert g.nodes.len() == 34 && g.edges.len() == 989 && g.nodes[33].name == "a"
+    assert g.edges.all(|e| e.from.node == 33 && e.to.node == 33)
+    let over = read(crowded_links(22))
+    assert !over.ok() && over.errors[0].code == "limit_items"
+}
+
+test "three words more reach the token limit of a crowded group and a fourth passes it" {
+    // The items stay at 1,024, so only the tokens can refuse: 32,765 and 3 are 32,768.
+    let doc = read(crowded_links(21, 3))
+    if !doc.ok() || doc.blocks.len() != 1 { assert false; return }
+    let .Chain(g) = doc.blocks[0].content else { assert false; return }
+    assert g.edges.len() == 989 && g.edges[2].words.len() == 1 && g.edges[3].words.len() == 0
+    let over = read(crowded_links(21, 4))
+    assert !over.ok() && over.errors[0].code == "limit_tokens"
+}

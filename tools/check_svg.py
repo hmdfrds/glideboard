@@ -128,10 +128,18 @@ def verify(program, examples):
     for arg in (["--width", "319"], ["--width", "1601"], ["--theme", "blue"]):
         assert invoke(unusual, *arg, status=2)["code"] == "usage"
     invoke(unusual, "--text", status=2)
-    for split, count in [(b"", 1), (b"\n", 2)]:
-        graph = invoke(b"glide 1\na -> b\n" + split + b"b -> c")
-        desc = page(graph, 960, "light").findtext(NS + "desc")
-        assert desc.count("Graph · panel ") == count
+    joined = b"glide 1\na -> b\nb -> c"
+    graph = invoke(joined)
+    assert page(graph, 960, "light").findtext(NS + "desc").count("Graph · panel ") == 1
+    assert invoke(joined.replace(b"\nb", b"\n\nb")) == graph, "a blank line changed the picture"
+    # A picture may not leave out a group, words or the name of a link without a word (#182).
+    for source, line in ((b"a = \"A\"", 2), (b"a -> b\nx = a -> b", 3), (b"a -> b \"open\"", 2)):
+        refusal = invoke(b"glide 1\n" + source, status=1)
+        assert refusal["code"] == "graph_not_drawn" and refusal["span"]["line"] == line
+    # One drawing by its number leaves out captions and graphs, whatever they say.
+    drawing = b"glide 1\nframe 100 100 {\na = circle (50,50) radius 20 fill coral\n}\n"
+    alone = invoke(drawing, "--frame", "1", "100", "100")
+    assert invoke(drawing + b"b = \"B\"\n", "--frame", "1", "100", "100") == alone
     tall = b"glide 1\n" + 31 * b"frame 100 100 {\na = circle (5,5) radius 2 fill coral\n}\n"
     assert invoke(tall, status=1)["code"] == "render_limit"
     for path, original in originals.items():

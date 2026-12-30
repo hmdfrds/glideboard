@@ -1,0 +1,13 @@
+/// cmd/view: no window and no half graph until the viewer can draw the forms.
+namespace glideview
+
+test "the viewer opens a plain graph and refuses each new form" {
+    assert open_view(glide.read("glide 1\nseed -> tree"), glide.Selection {}, "light", .None) is .Some(_)
+    for source in ["glide 1\na = \"A\"", "glide 1\nx = a -> b", "glide 1\na -> b \"x\"", "glide 1\nd = \"D\" {\n a = \"A\"\n}"] {
+        let doc = glide.read(source)
+        assert doc.ok() && open_view(doc, glide.Selection {}, "light", .None) is .None
+        // The document is public. Its source still decides what would be drawn.
+        doc.blocks = []
+        assert open_view(doc, glide.Selection {}, "light", .None) is .None
+    }
+}

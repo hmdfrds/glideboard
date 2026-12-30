@@ -24,7 +24,7 @@ In [shoot.glide](../examples/shoot.glide), change just the `4` on line 2 to `7`.
 | What to try | What to expect |
 |---|---|
 | [A short sequence](../examples/tree.glide) | `seed -> sprout -> tree` gives three nodes and two directed links. |
-| [Two inputs to a loom](../examples/loom.glide) | Repeating `loom` reuses one node. A blank line ends a graph. A comment alone keeps it together. |
+| [Two inputs to a loom](../examples/loom.glide) | Repeating `loom` reuses one node. Blank lines and comments between links change nothing. |
 | [Tide at Gull Point](../examples/harbour.glide) | Change one input to move the sea, the grip and the reading. The `flood` and `ebb` scenes use the same artwork. |
 | [Two editable readings](../examples/twin-gauges.glide) | Try each grip independently. Reset to the selected source scene. |
 | [Two gauges](../examples/gauges.glide) | The base has east at 2 m and west at 1 m. The `later` scene sets east to 5 m. The west bar stays put. |
@@ -33,7 +33,7 @@ In [shoot.glide](../examples/shoot.glide), change just the `4` on line 2 to `7`.
 
 - Put one statement or mark on a physical line. Use `#` to start a comment outside quoted text. Use spaces or tabs between adjacent words and numbers. Names start with an ASCII letter followed by letters, digits or underscores. Names are case sensitive. Captions and comments support Unicode. Directional controls and U+FFFE and U+FFFF are refused with a source location.
 - Use `west = 1 m` for a fixed quantity. `input` adds an increasing closed interval and a positive step that divides it exactly. Values are signed decimals with up to three fractional digits, between −1,000,000 and 1,000,000. Write `0.5` for a half. Supported units are `m`, `cm`, `min` or no unit. Units must match exactly.
-- `scene later { east = 5 m }` overrides one named value. Every other value comes from `base`. An explicit override equal to the base still owns its number. Each scene and value needs a unique name.
+- `scene later { east = 5 m }` overrides one named value. Every other value comes from `base`. An explicit override equal to the base still owns its number. Values, scenes and the things and links outside groups share one set of names. Use each name once.
 - A `frame` starts with positive width and height, then `{`. End with `}` on a line of its own. Coordinates start at the top left and increase to the right and down. A point takes two literal coordinates or scale calls, in any combination. Scale names and mark names belong to their frame. A scale must cover all allowed values it uses.
 - Use `rect (0,0) (80,40) fill teal`, `line (0,0) (80,40) stroke ink width 2` or `circle (40,20) radius 8 fill gold` after a mark name and `=`. Widths and radii are positive. Paints are `paper`, `ink`, `teal`, `moss`, `gold` and `coral`.
 - `pull = handle east along y at x=64` binds a vertical track to an input and a scale. Both ends of travel must fit inside the frame. Midpoints snap toward the higher input even on a reversed scale. A track with indistinguishable steps fails validation.
@@ -43,7 +43,9 @@ In [shoot.glide](../examples/shoot.glide), change just the `4` on line 2 to `7`.
 
 In [the loom](../examples/loom.glide), `warp -> loom -> cloth` uses the same word `loom` as the target of the first arrow and the source of the second. The next line, `weft -> loom`, names the same node at a different byte range. [Inspect each arrow](cli.md#find-one-arrow) to see which words it uses.
 
-Node names belong to one graph panel and must be distinct from root values and explicitly declared scenes. The implicit scene allows a node called `base`. A comment alone keeps the group together. After a blank line, the same name in another graph refers to a separate node.
+A file has one graph. Blank lines, comments, values and scenes between its links do not divide it. A frame or a caption ends it. A name in the graph cannot also be a value or a declared scene. The implicit scene allows a node called `base`.
+
+Give a thing words with `dock = "Dock"`, open a group with `{` after them and reach into it with `dock.a`. [Name the things in a graph](graph-groups.md) has the rules. `glide inspect` reads these forms. The viewer and `glide render` refuse them for now.
 
 `glide set` proposes numeric changes only. Replacing the middle word in a chain changes both links. To redirect just the first arrow while keeping `loom -> cloth`, you may need to split the chain into two lines. See the [graph design decision](graph-mentions.md).
 
@@ -67,9 +69,10 @@ A span uses zero-based byte offsets `[start, end)` and one-based line and byte c
 | Name | 64 bytes |
 | Quoted caption before expansion | 2,048 bytes between quotes |
 | Facts, scenes, blocks, marks, runs, nodes and links combined | 1,024 |
+| Groups inside each other | 12 |
 | Diagnostics returned | 32 |
 
-Each group of linked chains counts as one graph block plus its distinct nodes and every directed link. Blank lines separate groups. The text reading numbers graph panels so that a repeated name across independent graphs stays distinct.
+The graph counts as one block plus its distinct nodes and every directed link. The words of a node or link count one for each piece of text or value, and the first piece pays for the node or link.
 
 Run [the viewer](viewer.md) to control a value or [export a still](cli.md#render-one-scene) with `glide render`. Both consume the same evaluated panels and bindings as `glide inspect`.
 

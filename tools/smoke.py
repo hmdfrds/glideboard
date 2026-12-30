@@ -55,7 +55,7 @@ def smoke(program, examples):
     assert plant["panels"][1]["text"] == "The shoot is 7 cm tall."
     loom = run("inspect", examples / "loom.glide")["panels"][0]
     assert len(loom["nodes"]) == 4 and len(loom["edges"]) == 3
-    assert sum(e["to"] == "loom" for e in loom["edges"]) == 2
+    assert sum(e["to"] == ["loom"] for e in loom["edges"]) == 2
     warp, cloth, weft = loom["edges"]
     assert warp["to_span"] == cloth["from_span"] == loom["nodes"][1]["span"]
     assert warp["to_span"] == dict(start=16, end=20, line=2, column=9)
@@ -64,11 +64,25 @@ def smoke(program, examples):
     joined = b"glide 1\na -> b\nb -> c\n"
     split = joined.replace(b"\nb ", b"\n\nb ")
     label = "Graph · panel ".encode()
-    for sample, count in [(joined, 1), (split, 2)]:
-        assert len(run("inspect", "-", data=sample)["panels"]) == count
+    for sample in (joined, split):
+        assert len(run("inspect", "-", data=sample)["panels"]) == 1
         plain = run("inspect", "-", "--text", data=sample, raw=True)
-        assert plain.count(label) == count
-        assert label + str(count).encode() in plain
+        assert plain.count(label) == 1 and label + b"1" in plain
+    late = run("check", "-", data=b"glide 1\na -> b\nsay \"x\"\nb -> c\n", code=1)
+    assert late["code"] == "graph_order" and late["span"]["line"] == 4
+
+    port = b'glide 1\nrate = 2\ndock = "Dock" {\n a = "A"\n one = a -> park.a "{rate} boats"\n}\npark = "Park" {\n a = "A"\n}\n'
+    graph, = run("inspect", "-", data=port)["panels"]
+    assert [(n["path"], n["made_by"], n["text"]) for n in graph["nodes"]] == [
+        (["dock"], "line", "Dock"), (["dock", "a"], "line", "A"), (["park"], "line", "Park"), (["park", "a"], "line", "A")]
+    link, = graph["edges"]
+    assert (link["path"], link["group"]) == (["dock", "one"], ["dock"])
+    assert (link["from"], link["to"]) == (["dock", "a"], ["park", "a"])
+    assert (link["text"], link["uses"]) == ("2 boats", ["rate"])
+    wrong = run("check", "-", data=port.replace(b"-> park.a", b"-> park.b"), code=1)
+    assert wrong["code"] == "unknown_thing" and wrong["span"]["line"] == 5
+    twice = run("check", "-", data=port + b'dock = 3\n', code=1)
+    assert twice["code"] == "duplicate_name" and [r["span"]["line"] for r in twice["related"]] == [3]
 
     source = b"\xef\xbb\xbf" + initial[gauge].replace(b"\n", b"\r\n").rstrip(b"\r\n")
     source = source.replace(b"east = input", "# 水 2\r\neast = input".encode())

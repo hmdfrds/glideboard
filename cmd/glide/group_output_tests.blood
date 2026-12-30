@@ -1,0 +1,157 @@
+/// cmd/glide: inspect carries each thing as a list of names. render refuses.
+namespace glidecli
+
+priv const PORT: str = "glide 1\nrate = 2\ndock = \"dock.a\" {\n a = \"a -> b\"\n one = a -> park.a \"{rate} -> b\"\n}\npark = \"Park\" {\n a = \"A\"\n}\nsay \"dock.a -> park.a\""
+
+test "inspect names each thing by its groups as a list and never by a joined word" {
+    let pic = glide.evaluate(glide.read(PORT), glide.Selection {})
+    assert pic.ok()
+    let .Some(json) = inspection(PORT, pic) else { assert false; return }
+    assert json.contains("\"path\":[\"dock\",\"a\"]") && json.contains("\"path\":[\"park\",\"a\"]")
+    assert json.contains("\"from\":[\"dock\",\"a\"]") && json.contains("\"to\":[\"park\",\"a\"]")
+    assert json.contains("\"path\":[\"dock\",\"one\"]") && json.contains("\"group\":[\"dock\"]") && json.contains("\"text\":\"2 -> b\"") && json.contains("\"uses\":[\"rate\"]")
+    // Words that look like source add no thing and no link.
+    assert std.text.count(json, "\"arrow_span\"") == 1 && std.text.count(json, "\"made_by\"") == 4
+}
+
+test "inspect tells a declared thing from one that a link made" {
+    let source = "glide 1\nseed -> tree"
+    let pic = glide.evaluate(glide.read(source), glide.Selection {})
+    let .Some(json) = inspection(source, pic) else { assert false; return }
+    assert json.contains("\"made_by\":\"mention\"") && !json.contains("\"made_by\":\"line\"")
+    let .Some(text) = inspection(source, pic, true) else { assert false; return }
+    assert text.contains("seed  ·  made by mention")
+}
+
+test "both readings refuse a thing, link name or label that the source does not have" {
+    let pic = glide.evaluate(glide.read(PORT), glide.Selection {})
+    let at = pic.panels.find_index(|p| p.output is .Chain(_)) ?? 0
+    let .Chain(g) = pic.panels[at].output else { assert false; return }
+    for fault in 0..5u64 {
+        let bad = g.clone()
+        if fault == 0 { bad.nodes[1].group = .None }
+        if fault == 1 { bad.nodes[1].declared = false }
+        if fault == 2 { bad.edges[0].name = "two" }
+        if fault == 3 { bad.edges[0].words = [] }
+        if fault == 4 { bad.edges[0].group = .None }
+        let shown = pic.clone()
+        shown.panels[at].output = .Chain(bad)
+        assert inspection(PORT, shown) is .None && inspection(PORT, shown, true) is .None
+    }
+}
+
+test "a brace and a comment sign that change places move a link out of its group and neither reading takes one for the other" {
+    // The link keeps its bytes, and so does the last line that ends the panel.
+    let head = "glide 1\na = \"A\"\nb = \"B\"\ndock = \"D\" {\n"
+    for link in ["one = a -> b", "a -> b"] {
+        let within = "$head#\n$link\n}\nz = \"Z\""
+        let outside = "$head}\n$link\n#\nz = \"Z\""
+        let a = glide.evaluate(glide.read(within), glide.Selection {})
+        let b = glide.evaluate(glide.read(outside), glide.Selection {})
+        assert a.ok() && b.ok()
+        for plain in [false, true] {
+            let .Some(one) = inspection(within, a, plain) else { assert false; return }
+            let .Some(two) = inspection(outside, b, plain) else { assert false; return }
+            assert one != two && inspection(within, b, plain) is .None && inspection(outside, a, plain) is .None
+        }
+    }
+}
+
+test "an empty group and a plain thing in the same bytes are two readings" {
+    let group = "glide 1\na = \"A\"{\n}\nz = \"Z\""
+    let plain = "glide 1\na = \"A\"#\n#\nz = \"Z\""
+    let a = glide.evaluate(glide.read(group), glide.Selection {})
+    let b = glide.evaluate(glide.read(plain), glide.Selection {})
+    assert group.len == plain.len && a.ok() && b.ok()
+    for (text, mark) in [(false, "\"brace_span\":{\"start\":15,\"end\":16,\"line\":2,\"column\":8}"), (true, "a  “A”  ·  group  ·  declared on line 2")] {
+        let .Some(one) = inspection(group, a, text) else { assert false; return }
+        let .Some(two) = inspection(plain, b, text) else { assert false; return }
+        assert one.contains(mark) && !two.contains("brace_span") && !two.contains("·  group")
+        assert inspection(group, b, text) is .None && inspection(plain, a, text) is .None
+    }
+}
+
+test "the longest known answer of inspect is whole" {
+    // Twelve groups, one thing and 1,010 named links with a label. Each name has 64 bytes, and each link repeats three paths of 13 names.
+    // The length is what this file costs and no limit of the program.
+    let long = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefgh"
+    let label = "${long[0..55]}"
+    let source = "glide 1\n"
+    for _ in 0..12u64 { source.push("${long}g000 = \"G\" {\n") }
+    for i in 1000..2010u64 { source.push("$long$i = ${long}a000 -> ${long}a000 \"$label\"\n") }
+    source.push("${long}a000 = \"A\"\n")
+    for _ in 0..12u64 { source.push("}\n") }
+    let pic = glide.evaluate(glide.read(source), glide.Selection {})
+    assert pic.ok()
+    let .Some(raw) = inspection(source, pic) else { assert false; return }
+    let .Some(text) = inspection(source, pic, true) else { assert false; return }
+    assert raw.len > 3800000 && text.len > 2600000 && std.text.count(text, " → ") == 1010
+    // An answer that is cut is no JSON.
+    let edges = std.json.Value.parse(raw)?.get("panels")?.at(0)?.get("edges")?
+    assert edges.len() == 1010
+    for at in [0u64, 1009] {
+        let edge = edges.at(at)?
+        let name = "$long${1000 + at}"
+        let start = source.find("$name = ")?
+        for (key, last) in [("path", name.clone()), ("from", "${long}a000"), ("to", "${long}a000")] {
+            let path = edge.get(key)?
+            assert path.len() == 13 && path.at(12)?.as_str() == .Some(last.clone())
+            for k in 0..12u64 { assert path.at(k)?.as_str() == .Some("${long}g000") }
+        }
+        assert edge.get("text")?.as_str() == .Some(label.clone())
+        for (key, first, end) in [("name_span", 0u64, 64u64), ("from_span", 67, 131), ("arrow_span", 132, 134), ("to_span", 135, 199)] {
+            let span = edge.get(key)?
+            assert span.get("start")?.as_u64() == .Some(start + first) && span.get("end")?.as_u64() == .Some(start + end)
+            assert span.get("line")?.as_u64() == .Some(14 + at) && span.get("column")?.as_u64() == .Some(1 + first)
+        }
+        assert text.contains("  ·  line ${14 + at}  ·  from [${start + 67},${start + 131})  arrow [${start + 132},${start + 134})  to [${start + 135},${start + 199})\n")
+    }
+}
+
+test "the same number with another unit, name or range in the same bytes is another picture" {
+    let link = "a -> b \"{x}\""
+    for (one, two, scenes) in [
+        ("x = 2 cm\ny = 2\n", "x = 2 m \ny = 2\n", false),
+        ("x = 2\ny = 3\n", "y = 2\nx = 3\n", false),
+        ("x = input 2 in 0..5 step 1\n", "x = input 2 in 0..6 step 1\n", false),
+        ("x = 2\nscene p { x = 3 }\n", "x = 2\nscene q { x = 3 }\n", true)] {
+        let left = "glide 1\n$one$link"
+        let right = "glide 1\n$two$link"
+        assert left.len == right.len
+        for scene in ["base", "p", "q"] {
+            let a = glide.evaluate(glide.read(left), glide.Selection { scene: scene.clone() })
+            let b = glide.evaluate(glide.read(right), glide.Selection { scene: scene.clone() })
+            // Every base is drawn. Only the last pair has scenes: p in the left file, q in the right one.
+            let base = scene == "base"
+            assert a.ok() == (base || (scenes && scene == "p")) && b.ok() == (base || (scenes && scene == "q"))
+            // The two files with scenes have the same base, so there each picture fits both.
+            if a.ok() { assert graph_reports(left, a, true) && graph_reports(right, a, base && scenes) }
+            if b.ok() { assert graph_reports(right, b, true) && graph_reports(left, b, base && scenes) }
+        }
+    }
+}
+
+test "equal words with the value in another place are two pictures, and a preview tells them apart" {
+    let head = "glide 1\nx = input 1 in 0..5 step 1\na -> b "
+    let left = "$head\"{{{x}}} {{1}}\""
+    let right = "$head\"{{1}} {{{x}}}\""
+    for (preview, one, two) in [(false, "“{1} {1}”", "“{1} {1}”"), (true, "“{2} {1}”", "“{1} {2}”")] {
+        let choice = glide.Selection {}
+        if preview { choice.preview = .Some(glide.Setting { name: "x", value: 2000 }) }
+        let a = glide.evaluate(glide.read(left), choice)
+        let b = glide.evaluate(glide.read(right), choice)
+        assert inspection(left, a, true) is .Some(first) && first.contains(one)
+        assert inspection(right, b, true) is .Some(second) && second.contains(two)
+        assert graph_reports(right, a, false) && graph_reports(left, b, false)
+    }
+}
+
+test "graph words without their value give no reading at all" {
+    let pic = glide.evaluate(glide.read(PORT), glide.Selection {})
+    assert show_reading(pic) is .Some(_)
+    pic.bindings = []
+    assert show_reading(pic) is .None
+    let named = glide.evaluate(glide.read("glide 1\nx = 1\na = \"{x}\""), glide.Selection {})
+    named.bindings = []
+    assert show_reading(named) is .None
+}

@@ -26,32 +26,32 @@ test "both readings reject substitutions between identical arrows" {
     let bad = g.clone()
     bad.edges[1].from.span = first.from.span
     assert rejects_chain(source, pic, bad)
-    bad.edges[1] = second
+    bad.edges[1] = second.clone()
     bad.edges[1].to.span = first.to.span
     assert rejects_chain(source, pic, bad)
-    bad.edges[1] = second
+    bad.edges[1] = second.clone()
     bad.edges[1].arrow_span = first.arrow_span
     assert rejects_chain(source, pic, bad)
-    bad.edges[1] = second
+    bad.edges[1] = second.clone()
     bad.edges[1].arrow_span.line = first.arrow_span.line
     assert rejects_chain(source, pic, bad)
-    bad.edges[1] = second
+    bad.edges[1] = second.clone()
     bad.edges[1].to.span.column += 1
     assert rejects_chain(source, pic, bad)
-    bad.edges[1] = second
+    bad.edges[1] = second.clone()
     // Byte 15 is inside é. Never slice this range to check its spelling.
     bad.edges[1].arrow_span = glide.Span { start: 15, end: 17, line: 2, column: 7 }
     assert rejects_chain(source, pic, bad)
-    bad.edges[1] = second
+    bad.edges[1] = second.clone()
     bad.edges[1].from.node = second.to.node
     assert rejects_chain(source, pic, bad)
-    bad.edges[1] = second
+    bad.edges[1] = second.clone()
     bad.edges[1].from.node = g.nodes.len()
     assert rejects_chain(source, pic, bad)
-    bad.edges[1] = second
+    bad.edges[1] = second.clone()
     bad.edges[1].to.node = std.u64.MAX
     assert rejects_chain(source, pic, bad)
-    bad.edges[1] = second
+    bad.edges[1] = second.clone()
     bad.nodes[0].span = second.from.span
     assert rejects_chain(source, pic, bad)
     bad = g.clone()
@@ -60,20 +60,21 @@ test "both readings reject substitutions between identical arrows" {
 
     // Both caches agree on the wrong order. Only the source can correct it.
     bad = g.clone()
-    bad.edges = [second, first]
+    bad.edges = [second.clone(), first.clone()]
     doc.blocks[0].content = .Chain(bad.clone())
     assert rejects_chain(doc.source, pic, bad)
     assert graph_reports(doc.source, glide.evaluate(doc, glide.Selection {}), true)
 }
 
-test "a comment and a blank swap the middle arrow between two panels without moving a token" {
+test "a comment and a blank between equal arrows leave them in one panel" {
     let left = "glide 1\n# Café\na->b\n#\na->b\n \na->b"
     let right = "glide 1\n# Café\na->b\n \na->b\n#\na->b"
     let a = glide.evaluate(glide.read(left), glide.Selection {})
     let b = glide.evaluate(glide.read(right), glide.Selection {})
-    assert a.panels.len() == 2 && b.panels.len() == 2
-    assert graph_reports(left, a, true) && graph_reports(right, b, true)
-    assert graph_reports(left, b, false) && graph_reports(right, a, false)
+    assert a.panels.len() == 1 && b.panels.len() == 1
+    let .Some(one) = inspection(left, a, true) else { assert false; return }
+    let .Some(two) = inspection(right, b, true) else { assert false; return }
+    assert one == two
 }
 
 test "a caption cannot add a graph heading on a new line in either inspection" {
@@ -92,7 +93,7 @@ test "a caption cannot add a graph heading on a new line in either inspection" {
 }
 
 test "graph inspection checks each panel kind and span and requires the last panel" {
-    let source = "glide 1\nsay \"Same\"\na -> b\n\na -> b"
+    let source = "glide 1\nsay \"Same\"\na -> b\nsay \"Same\""
     let pic = glide.evaluate(glide.read(source), glide.Selection {})
     if !pic.ok() || pic.panels.len() != 3 { assert false; return }
     assert graph_reports(source, pic, true)

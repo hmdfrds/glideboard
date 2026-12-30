@@ -2,7 +2,7 @@ namespace glide
 
 /// These inputs scan cleanly. Table errors must discard all earlier rows.
 priv fn table_problem(source: str, code: str) -> Span {
-    let input = scan_fields(source)
+    let input = scan(source)
     assert input.errors.len() == 0
     let errors: Vec<Diagnostic> = []
     let row = 0u64
@@ -17,7 +17,7 @@ test "a named table retains exact token spans through comments, CRLF and UTF-8" 
     let header = "\u{feff}glide rows 1\r\nrows lock(time min, level m, gates text, step cm, count number) {\r\n# 水\r\n\r\n"
     let quoted = "\"水 # {now.level} {{x}} \\\"gate\\\" \\\\\""
     let source = header.concat("  wait 4 +3.500 ").concat(quoted).concat(" -0.5 2 # seen\r\ngo 5 4 \"\" 0 3\r\n} # end\r\npick now from lock at wait")
-    let input = scan_fields(source)
+    let input = scan(source)
     assert input.errors.len() == 0
     let errors: Vec<Diagnostic> = []
     let row = 1u64
@@ -77,7 +77,7 @@ test "cell text limits count the original bytes inside the quotes" {
     for raw in [std.text.repeat("é", MAX_CELL_TEXT / 2), std.text.repeat("\\\\", MAX_CELL_TEXT / 2)] {
         let prefix = "rows lock(gate text) {\na \""
         let source = prefix.concat(raw).concat("\"\n}")
-        let input = scan_fields(source)
+        let input = scan(source)
         let errors: Vec<Diagnostic> = []
         let row = 0u64
         let left = 4u64
@@ -99,7 +99,7 @@ test "row keys and columns stop at their first excess name" {
     let source = header.concat(") {\n")
     let tail = std.text.repeat(" 1", MAX_COLUMNS).concat("\n")
     for i in 0..MAX_ROWS { source.push("r$i"); source.push(tail) }
-    let input = scan_fields(source.concat("}"))
+    let input = scan(source.concat("}"))
     let errors: Vec<Diagnostic> = []
     let row = 0u64
     let left = (MAX_COLUMNS + 1) * (MAX_ROWS + 1)
@@ -112,7 +112,7 @@ test "row keys and columns stop at their first excess name" {
 
 test "one shared item budget charges the table, each column, row key and cell in order" {
     let source = "rows data(t min, gate text) {\na 7 \"open\"\n}"
-    let input = scan_fields(source)
+    let input = scan(source)
     assert input.errors.len() == 0
     let charged = ["data", "t", "gate", "a", "7", "\"open\""]
     for budget in 0..charged.len() {

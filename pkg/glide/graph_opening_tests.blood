@@ -10,7 +10,6 @@ priv fn open_graph(mut serial: u64, source: str) -> Option<GraphOpening> {
     .Some(GraphOpening { serial, buffer })
 }
 
-@derive(Copy)
 priv struct ArrowRef { opening: u64, revision: u64, panel: u64, ordinal: u64, edge: GraphEdge }
 
 /// Resolve in the destination supplied by the host. Never slice at a caller's offsets.
@@ -30,7 +29,7 @@ priv fn refused_arrow(page: GraphOpening, request: ArrowRef) {
 }
 
 test "identical arrows belong to one opening, revision, panel and position" {
-    let source = "glide 1\r\n# Café\r\na -> b\r\na -> b\r\n\r\na -> b\r\nx=1"
+    let source = "glide 1\r\n# Café\r\na -> b\r\na -> b\r\nsay \"a -> b\"\r\nx=1"
     let serial = 0u64
     let .Some(a) = open_graph(mut serial, source) else { assert false; return }
     let .Some(b) = open_graph(mut serial, source) else { assert false; return }
@@ -42,45 +41,43 @@ test "identical arrows belong to one opening, revision, panel and position" {
     let start = a.buffer.snapshot()
     if !start.doc.ok() || start.doc.blocks.len() != 2 { assert false; return }
     let .Chain(g) = start.doc.blocks[0].content else { assert false; return }
-    let .Chain(next) = start.doc.blocks[1].content else { assert false; return }
-    if g.edges.len() != 2 || next.edges.len() != 1 { assert false; return }
+    if g.edges.len() != 2 { assert false; return }
     let first = g.edges[0]
     let second = g.edges[1]
     assert first.from.node == second.from.node && first.to.node == second.to.node
     assert first.arrow_span.start == 20 && second.arrow_span.start == 28
-    let pick = ArrowRef { opening: a.serial, revision: start.revision, panel: 0, ordinal: 0, edge: first }
-    let other = ArrowRef { opening: b.serial, ..pick }
+    let pick = ArrowRef { opening: a.serial, revision: start.revision, panel: 0, ordinal: 0, edge: first.clone() }
+    let other = ArrowRef { opening: b.serial, ..pick.clone() }
     assert matches_arrow(a, pick) && matches_arrow(b, other)
     refused_arrow(b, pick)
     refused_arrow(a, other)
-    refused_arrow(a, ArrowRef { panel: 1, ..pick })
-    refused_arrow(a, ArrowRef { panel: std.u64.MAX, ..pick })
-    refused_arrow(a, ArrowRef { ordinal: 1, ..pick })
-    refused_arrow(a, ArrowRef { ordinal: std.u64.MAX, ..pick })
+    refused_arrow(a, ArrowRef { panel: 1, ..pick.clone() })
+    refused_arrow(a, ArrowRef { panel: std.u64.MAX, ..pick.clone() })
+    refused_arrow(a, ArrowRef { ordinal: 1, ..pick.clone() })
+    refused_arrow(a, ArrowRef { ordinal: std.u64.MAX, ..pick.clone() })
     for edge in [
-        GraphEdge { from: second.from, ..first },
-        GraphEdge { arrow_span: second.arrow_span, ..first },
-        GraphEdge { to: second.to, ..first },
-        GraphEdge { arrow_span: Span { column: 4, ..first.arrow_span }, ..first }
+        GraphEdge { from: second.from, ..first.clone() },
+        GraphEdge { arrow_span: second.arrow_span, ..first.clone() },
+        GraphEdge { to: second.to, ..first.clone() },
+        GraphEdge { arrow_span: Span { column: 4, ..first.arrow_span }, ..first.clone() }
     ] {
-        refused_arrow(a, ArrowRef { edge, ..pick })
+        refused_arrow(a, ArrowRef { edge: edge.clone(), ..pick.clone() })
     }
-    assert matches_arrow(a, pick) && matches_arrow(a, ArrowRef { ordinal: 1, edge: second, ..pick })
-    assert matches_arrow(a, ArrowRef { panel: 1, edge: next.edges[0], ..pick })
+    assert matches_arrow(a, pick) && matches_arrow(a, ArrowRef { ordinal: 1, edge: second.clone(), ..pick.clone() })
 
     assert a.buffer.replace(1, source)
     refused_arrow(a, pick)
-    let replaced = ArrowRef { revision: 2, ..pick }
+    let replaced = ArrowRef { revision: 2, ..pick.clone() }
     assert matches_arrow(a, replaced)
     a.buffer.allow_edits(false)
     a.buffer.allow_edits(true)
     refused_arrow(a, replaced)
-    assert matches_arrow(a, ArrowRef { revision: 4, ..pick })
+    assert matches_arrow(a, ArrowRef { revision: 4, ..pick.clone() })
 
     let .Some(reopened) = open_graph(mut serial, source) else { assert false; return }
     a = reopened
     assert a.buffer.current(reply)
     refused_arrow(a, pick)
     refused_arrow(a, other)
-    assert matches_arrow(a, ArrowRef { opening: a.serial, ..pick }) && matches_arrow(b, other)
+    assert matches_arrow(a, ArrowRef { opening: a.serial, ..pick.clone() }) && matches_arrow(b, other)
 }

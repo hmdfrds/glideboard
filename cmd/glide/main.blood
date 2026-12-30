@@ -25,7 +25,20 @@ priv fn fault(code: str, message: str, text: bool, status: u8, format: str = GLI
 
 priv fn byte_range(span: glide.Span) -> str { "[${span.start},${span.end})" }
 
-priv fn show_reading(pic: glide.Picture) -> str {
+/// Nothing without words. No answer if a value is missing, as in `write_graph_words`.
+priv fn quoted_words(pic: glide.Picture, runs: Vec<glide.Run>) -> Option<str> {
+    if runs.len() == 0 { return .Some("") }
+    let (text, _) = pic.words(runs) ?? return .None
+    .Some("  “$text”")
+}
+
+/// A path for people, with dots. No answer if the graph has no such path.
+priv fn dotted(path: Option<Vec<str>>) -> Option<str> {
+    let .Some(names) = path else { return .None }
+    .Some(std.text.join(names, "."))
+}
+
+priv fn show_reading(pic: glide.Picture) -> Option<str> {
     let out = "Scene  ${pic.scene}\n"
     for binding in pic.bindings {
         let s = binding.original.span
@@ -41,9 +54,30 @@ priv fn show_reading(pic: glide.Picture) -> str {
             .Caption { text, .. } => out.push("Caption · panel ${i + 1}  $text\n")
             .Chain(graph) => {
                 out.push("Graph · panel ${i + 1}\n")
-                for edge in graph.edges {
-                    out.push("${graph.nodes[edge.from.node].name} → ${graph.nodes[edge.to.node].name}  ·  line ${edge.arrow_span.line}")
+                for k in 0..graph.edges.len() {
+                    let edge = graph.edges[k]
+                    if edge.name != "" {
+                        out.push(dotted(graph.link_path(k)) ?? return .None)
+                        out.push(": ")
+                    }
+                    out.push(dotted(graph.path(edge.from.node)) ?? return .None)
+                    out.push(" → ")
+                    out.push(dotted(graph.path(edge.to.node)) ?? return .None)
+                    out.push(quoted_words(pic, edge.words) ?? return .None)
+                    if edge.name == "" && edge.group is .Some(_) {
+                        out.push("  ·  in ")
+                        out.push(dotted(graph.group_path(edge.group)) ?? return .None)
+                    }
+                    out.push("  ·  line ${edge.arrow_span.line}")
                     out.push("  ·  from ${byte_range(edge.from.span)}  arrow ${byte_range(edge.arrow_span)}  to ${byte_range(edge.to.span)}\n")
+                }
+                for k in 0..graph.nodes.len() {
+                    let node = graph.nodes[k]
+                    let made = if node.declared { "declared on line ${node.span.line}" } else { "made by mention on line ${node.span.line}" }
+                    let words = quoted_words(pic, node.words) ?? return .None
+                    let group = if node.brace is .Some(_) { "  ·  group" } else { "" }
+                    out.push(dotted(graph.path(k)) ?? return .None)
+                    out.push("$words$group  ·  $made\n")
                 }
             }
             .Drawing(canvas) => {
@@ -56,7 +90,7 @@ priv fn show_reading(pic: glide.Picture) -> str {
             }
         }
     }
-    out
+    .Some(out)
 }
 
 priv fn show_proposal(edit: glide.Edit, change: glide.Proposal) -> str {
@@ -119,6 +153,7 @@ priv fn run(cmd: Request, doc: glide.Document) -> u8 needs { std.sys.Env, std.sy
     let pic = glide.evaluate(doc, cmd.selection)
     if !pic.ok() { return failure(pic.errors, cmd.text, 1) }
     if cmd.verb == "render" {
+        if glide.undrawn(pic) is .Some(problem) { return failure([problem], cmd.text, 1) }
         let dark = theme_of(cmd)
         let .Some(svg) = glide.svg(pic, dark, cmd.width) else {
             return fault("render_limit", "Cannot export this picture at the requested size. Check the frame, text and page limits.", false, 1)

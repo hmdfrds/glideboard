@@ -26,11 +26,11 @@ test "input and scene literals retain their spelling and byte positions" {
     assert doc.blocks.len() == 1 && doc.blocks[0].content is .Caption(runs) && runs.len() == 1 && runs[0].fact == "frame"
 }
 
-test "comments join chains while blanks and other statements end them" {
-    let doc = syntax_fixture("\u{feff}glide 1\nwarp -> loom -> cloth\n# same graph\nweft->loom\n  \nloom -> frame\nsay = input 1 in 0..2 step 1\nscene -> say")
-    if !doc.ok() || doc.blocks.len() != 3 || doc.facts.len() != 1 { assert false; return }
+test "comments, blanks and values leave the chains of a file in one graph" {
+    let doc = syntax_fixture("\u{feff}glide 1\nwarp -> loom -> cloth\n# same graph\nweft->loom\n  \nloom -> frame\nsay = input 1 in 0..2 step 1\nscene -> loom")
+    if !doc.ok() || doc.blocks.len() != 1 || doc.facts.len() != 1 { assert false; return }
     let .Chain(g) = doc.blocks[0].content else { assert false; return }
-    if g.nodes.len() != 4 || g.edges.len() != 3 { assert false; return }
+    if g.nodes.len() != 6 || g.edges.len() != 5 { assert false; return }
     assert g.nodes[0].name == "warp" && g.nodes[1].name == "loom"
     assert g.nodes[2].name == "cloth" && g.nodes[3].name == "weft"
     assert g.edges[0].from.node == 0 && g.edges[0].to.node == 1
@@ -39,8 +39,9 @@ test "comments join chains while blanks and other statements end them" {
     assert g.edges[0].to == g.edges[1].from
     assert g.edges[0].to.span == Span { start: 19, end: 23, line: 2, column: 9 }
     assert g.edges[2].to.span == Span { start: 52, end: 56, line: 4, column: 7 }
-    assert doc.blocks[1].content is .Chain(b) && b.nodes.len() == 2 && b.nodes[0].name == "loom"
-    assert doc.blocks[2].content is .Chain(c) && c.nodes.len() == 2 && c.nodes[0].name == "scene"
+    assert g.nodes[4].name == "frame" && g.edges[3].from.node == 1 && g.edges[3].to.node == 4
+    assert g.nodes[5].name == "scene" && g.edges[4].from.node == 5 && g.edges[4].to.node == 1
+    assert doc.blocks[0].span.start == 11 && doc.blocks[0].span.end == doc.source.len
     assert doc.facts[0].grid is .Some(grid) && grid.step.unit == "" && grid.domain.unit == ""
 }
 

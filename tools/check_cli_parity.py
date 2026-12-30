@@ -103,8 +103,8 @@ def check(program, folder):
     chain, = report["panels"]
     assert chain["kind"] == "chain"
     assert [(e["from"], e["to"]) for e in chain["edges"]] == [
-        ("push", "build"), ("build", "browser"), ("browser", "ready"),
-        ("build", "database"), ("database", "ready")]
+        (["push"], ["build"]), (["build"], ["browser"]), (["browser"], ["ready"]),
+        (["build"], ["database"]), (["database"], ["ready"])]
     require_same(svg, expected)
     check_occurrences(run)
     check_limit(program, folder)

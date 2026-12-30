@@ -46,7 +46,7 @@ priv fn schema() -> str {
     w.field_str("quantities", "signed decimal strings with up to three fractional places")
     w.field_str("numbers", "JSON numbers for drawing coordinates, counts and source addresses")
     w.field_str("spans", "zero-based UTF-8 bytes [start,end), one-based line and byte column")
-    w.field_str("graph", "Within a chain panel, nodes keep their first span. Edges in source order carry from, to, from_span, arrow_span and to_span for each occurrence.")
+    w.field_str("graph", "A file has one graph, in a chain panel. Each node has its path, a list of names from the outermost group, and made_by: line for a declared thing, mention for one that a link made. Its span is that name, or the first mention. A thing that opens a group, also an empty one, has brace_span. Edges in source order carry the paths from and to with from_span, arrow_span and to_span, and group, the path of the group that the link was written in, empty at the top. A link with a name also has a path of its own and name_span. A node or edge with words has text and uses, as a caption does.")
     w.field_str("source", "one .glide file or - for stdin")
     w.field_u64("max_bytes", glide.MAX_BYTES)
     w.field_bool("writes_files", false)
