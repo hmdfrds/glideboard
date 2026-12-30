@@ -223,7 +223,7 @@ test "a line that could not be read in both texts is told once, wherever it stan
     // The words and the scene are the same and the reason is not. The older text has two reports with these words, and the one that went is named.
     let open = "this \"{\" has no \"}\""
     std.test.assert_eq_str("reason", unreads("scenarios: { late: {\nsteps: {", "scenarios: { late: {\nsteps: {\n}\n} }"),
-        "2 steps: {: a scene cannot hold \"steps\"; -1 scenarios: {: $open; -1 late: {: $open; -2 steps: {: $open")
+        "2 steps: {: a scene cannot hold \"steps\". A card with this name needs quotation marks; -1 scenarios: {: $open; -1 late: {: $open; -2 steps: {: $open")
     // As often as both have it. Of the older ones the last is the one too many.
     std.test.assert_eq_str("fewer", unreads("-> pot\n-> pot\nbud", "bud\n-> pot"), "2 -> pot: $SIDES; -2 -> pot: $SIDES")
     std.test.assert_eq_str("more", unreads("bud\n-> pot", "-> pot\n-> pot\nbud"), "1 -> pot: $SIDES; +2 -> pot: $SIDES")
