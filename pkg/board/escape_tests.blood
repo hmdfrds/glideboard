@@ -41,6 +41,13 @@ test "words with an escaped quotation mark are offered as D2 reads them, and eve
     offered("c: |md\n  N\n", "|; a: \"6\\\" Pot; x\"", "", "|; a.label: |glideboard 6\" Pot; x |", "c= / a=6\" Pot; x")
 }
 
+test "an offer cannot clear a refusal by hiding the card that a group tried to remove" {
+    let text = "5\".\".\".\" {\na: \"6\\\" x; bud.label: Scarlet\"\n}\n5\".\": {\n\".\": { bud: null }\n}\n5\".\".\".\".bud: null"
+    assert read(text).bad.any(|x| x.0 == 4) && escaped_label(text, 1) is .None
+    let ordinary = "bed {\na: \"6\\\" x\"\nmissing: null\n}"
+    assert escaped_label(ordinary, 1) == .Some("bed {\na.label: |glideboard 6\" x |\nmissing: null\n}")
+}
+
 test "the offer shows what a card loses, and the original keeps it until somebody chooses" {
     // Our own editor wrote this for two cards. As D2 reads it, the words of b are words of a.
     let text = "b: Cat\na: Oak\na.label: \"6\\\" Pot; b.label: Bud\""

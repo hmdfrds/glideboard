@@ -457,6 +457,13 @@ test "the immediate parent can agree while the outer box disagrees" {
     assert b.bad.len() == 1 && b.bad[0].0 == 5
 }
 
+test "the first and last boxes can agree while a middle one disagrees" {
+    let b = read("room: {\n5\".\".\".\".bud\n5\".\": {\nlabel: Outer\nchild: Seed\n\".\": {\nbud: null\n}\nlabel: Pine\n}\n}")
+    let ns = b.scenes[0].nodes
+    assert b.bad.len() == 1 && b.bad[0].0 == 6 && ns.len() == 7
+    assert ns[5].label == "Pine" && ns[6].label == "Seed" && ns[4].up == .Some(3)
+}
+
 test "a removal still needs the right parent when no open card would move" {
     let b = read("5\".\"p {\nlabel: Pine\nchild: Seed\n}\n5\".\"p.b\"\n5\".\"p {\nb\": null\nlabel: X\n}")
     let ns = b.scenes[0].nodes

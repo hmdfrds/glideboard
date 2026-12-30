@@ -21,6 +21,36 @@ test "Tidy and a later edit keep the card that a different group could not remov
     assert ns[2].label == "X" && ns[3].label == "Seed" && ns[3].up == .Some(2)
 }
 
+test "Tidy keeps the same grouped removals even when later statements hide them" {
+    // Without the bare name the deletion below succeeds and a later line brings the outside card back.
+    let start = "5\".\"p\n5\".\"p.b\""
+    let line = "\n5\".\"p {\nb\": Scarlet\nb\": null\n}\n5\".\"p.b\": Scarlet"
+    let first = "${start}.left: 7${line}"
+    let want = "${start}${line}"
+    tidied_to(first, want)
+    let b = read(want)
+    assert b.bad.len() == 1 && b.bad[0].0 == 4 && b.scenes[0].nodes[2].label == "Scarlet"
+    // Without both names there is still one refusal, but on c instead of b.
+    let more = "\n5\".\"p {\nc\""
+    let end = "\n}\n5\".\"p.c\"\n5\".\"p {\nc\": null\n}\n5\".\"p.c\""
+    tidied_to("${first}${more}.left: 8${end}", "${want}${more}${end}")
+    // A local card can have been removed before the board is shown.
+    tidied_to("bed {\nb.left: 1\nb: null\n}", "bed {\nb\nb: null\n}")
+    tidied_to("a.left: 1\na: null\nx", "a: null\nx")
+}
+
+test "Tidy cannot move a refusal between two removals on the same line" {
+    let text = "5\".\".\".b.\".left: 7\n5\".\": {\n\".c.\".left: 8\n}\n5\".\".\".c.\"\n5\".\": { \".b.\": null; \".c.\": null }\n5\": null\nx"
+    let want = "5\".\".\".b.\"\n5\".\": {\n\".c.\"\n}\n5\".\".\".c.\"\n5\".\": { \".b.\": null; \".c.\": null }\n5\": null\nx"
+    tidied_to(text, want)
+    for source in [text, want] {
+        let b = read(source)
+        assert b.bad.len() == 1 && b.bad[0].0 == 5
+        assert read(source.replace("\".b.\": null; ", "")).bad.len() == 0
+        assert read(source.replace("; \".c.\": null", "")).bad.len() == 1
+    }
+}
+
 test "what only looks like a place stays" {
     for text in [
         // The words of an arrow, a column, a style, something the reader leaves out, the name of a scene, code and a remark.
