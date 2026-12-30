@@ -36,27 +36,34 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str>
     if same(b, want) { return .Some(text.clone()) }
     let ways = spellings(key, value)
     let own = addressed(id, notes.marked) ?? return .None
-    for at in places(text, all, scene, id, key, notes) {
-        for (words, block) in ways {
-            if block && !at.free { continue }
+    let spots = places(text, all, scene, id, key, notes)
+    // First every place with the forms that D2 reads alike. `Shelf\` in `a.label: Oak; b: Bud` needs bars, and only a line below has room for them (#190).
+    // The other forms come last: behind a name such as `6" pot` no place takes bars, and there the words are kept for this reader as before.
+    for exact in [true, false] { for at in spots {
+        for (words, block, alike) in ways {
+            if alike != exact || block && !at.free { continue }
             let next = "${text[0..at.from]}${at.before}${own}.${key}: ${words}${at.behind}${text[at.to..text.len]}"
             let told: Vec<Told> = []
             let now = parts(next, mut told)
             let seen = Notes {}
             if !gains_mark(text, next) && only_one(all, now, at.nth, id, key) && same(read_parts(next, mut now, told, [], mut seen), want) && seen.removals == notes.removals { return .Some(next) }
         }
-    }
+    } }
     .None
 }
 
-/// How a value can be written, the plainest first, and whether that is a block: as it is, between quotation marks, and for the words of a card between
-/// bars. Marks also around words that need none, for behind some names only those read back. But not behind a `\` at their end: `"Shelf\"` is a string without
-/// an end for D2 (v0.12.0, d2parser/parse.go:1641-1666). Empty: there is no way to write it.
-priv fn spellings(key: str, value: str) -> Vec<(str, bool)> {
-    let all: Vec<(str, bool)> = []
+/// How a value can be written, the plainest first, whether that is a block, and whether D2 (v0.12.0) reads the same words there: as it is, between quotation
+/// marks, and for the words of a card between bars. Marks also around words that need none, for behind some names only those read back. Between bars D2 changes
+/// a variable that the board has, the signs of a name in `\${…}` and white space at the ends, and no form that both read keeps those. A form that D2 reads
+/// in another way stays in the list: without it `set` would refuse an edit that this reader can keep. Only marks that this reader does not need are left out around words
+/// with a `\` at their end, for D2 would miss the end of the string. Empty: there is no way to write it. Tests: "a label is written so that D2 …", "an edit that this reader can keep …",
+/// "the forms of a value …" (#190).
+priv fn spellings(key: str, value: str) -> Vec<(str, bool, bool)> {
+    let all: Vec<(str, bool, bool)> = []
+    let marks = !value.contains("\"") && !escapes(value)
     if quoted(value) is .Some(words) {
-        all.push((words.clone(), false))
-        if words == value && !value.contains("\"") && !value.ends_with("\\") { all.push(("\"${value}\"", false)) }
+        all.push((words.clone(), false, if words == value { !escapes(value) && !means_more(value) } else { marks }))
+        if words == value && !value.contains("\"") && !value.ends_with("\\") { all.push(("\"${value}\"", false, marks)) }
     }
     if key == "label" {
         // One bar more than stand side by side in the words, so that none of them ends the block.
@@ -67,9 +74,22 @@ priv fn spellings(key: str, value: str) -> Vec<(str, bool)> {
             run = if b[at] == '|' { run + 1 } else { 0 }
             if run == bars.len { bars.push("|") }
         }
-        all.push(("${bars}${OURS} ${value} ${bars}", true))
+        all.push(("${bars}${OURS} ${value} ${bars}", true, true))
     }
     all
+}
+
+/// Whether D2 reads something else than letters in these words, as they are and between quotation marks: a `\` takes the next sign with it, also the end of the
+/// line or of the string, and `${` begins a variable (v0.12.0, d2parser/parse.go:1459-1500, 1628-1660).
+priv fn escapes(words: str) -> bool { words.contains("\\") || variable_in(words, 0, words.len) }
+
+/// Whether D2 takes a value for something else than words when it stands without quotation marks: a list, an import, a string between apostrophes, a word with a
+/// meaning, a truth value, which it gives back in small letters, or white space at an end (v0.12.0, d2parser/parse.go:1335-1349, 1906-1988). It
+/// compares the words with `strings.EqualFold`, for which a long s is an s. The other signs get marks for this reader already.
+priv fn means_more(value: str) -> bool {
+    for sign in ["[", "@", "...@", "'"] { if value.starts_with(sign) { return true } }
+    let low = std.text.lower(value).replace("\u{17f}", "s")
+    trimmed(value) != value || low == "suspend" || low == "unsuspend" || value != low && (low == "true" || low == "false")
 }
 
 /// Whether the new statements are all the old ones in their order, and beside them only the one that sets this value. The board alone does not show it.
