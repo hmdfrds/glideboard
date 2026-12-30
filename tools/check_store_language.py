@@ -15,10 +15,10 @@ from check_store import check, check_catalog
 
 ROOT = Path(__file__).resolve().parents[1]
 GOOD = b"glide 1\nrate=2"
-GRAPH = b'glide 1\na -> b\nsay "x"\nb -> c'
+GRAPH = b'glide 1\na -> b\nb -> c\nsay "x"'
 PRIOR = "glide 1\r\n# Café 3\r\nx=+002.000".encode()
 SAVED = ("\ufeffglide 1\r\n# Café 3 +002.000\r\nrate = +002.000\r\n"
-         'a -> b\r\nsay "x"\r\nb -> c').encode()
+         'a -> b\r\nb -> c\r\nsay "x"').encode()
 CHANGED = SAVED.replace(b"rate = +002.000", b"rate = 3")
 
 

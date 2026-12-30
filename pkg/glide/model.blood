@@ -8,7 +8,8 @@ pub struct Span {
     start: u64 = 0, end: u64 = 0, line: u64 = 1, column: u64 = 1
 }
 
-pub struct Diagnostic { code: str, message: str, span: Span }
+/// `related` are the other places that the message speaks of, such as both things that a path can mean.
+pub struct Diagnostic { code: str, message: str, span: Span, related: Vec<Span> = [] }
 
 pub const MAX_BYTES: u64 = 262144
 pub const MAX_ERRORS: u64 = 32
@@ -19,6 +20,12 @@ pub const MAX_CAPTION: u64 = 2048
 priv fn report(mut errors: Vec<Diagnostic>, span: Span, code: str, message: str) {
     if errors.len() < MAX_ERRORS {
         errors.push(Diagnostic { code: code.clone(), message: message.clone(), span })
+    }
+}
+
+priv fn report_beside(mut errors: Vec<Diagnostic>, span: Span, code: str, message: str, related: Vec<Span>) {
+    if errors.len() < MAX_ERRORS {
+        errors.push(Diagnostic { code: code.clone(), message: message.clone(), span, related: related.clone() })
     }
 }
 
@@ -53,16 +60,53 @@ pub struct Mark { name: str, span: Span, shape: Shape }
 pub struct Frame { width: i64, height: i64, marks: Vec<Mark> = [] }
 
 /// Exactly one of fixed text or reference contributes to each caption run.
+@derive(Eq)
 pub struct Run { span: Span, text: str = "", fact: str = "" }
 
-/// A node keeps its first mention in this graph. Each edge keeps the
-/// particular names and arrow written together in the source.
-pub struct Node { name: str, span: Span }
+/// A declared node stands on a line of its own, with its words, and can lie in the group of another node before it. Any other node was made by
+/// a link and keeps its first mention. Each edge keeps the particular paths and arrow written together in the source.
+/// `brace` opens the group of this node, also an empty one: without it an empty group would read like a plain thing.
+@derive(Eq)
+pub struct Node { name: str, span: Span, group: Option<u64> = .None, words: Vec<Run> = [], declared: bool = false, brace: Option<Span> = .None }
 @derive(Copy, Eq)
 pub struct GraphMention { node: u64, span: Span }
-@derive(Copy, Eq)
-pub struct GraphEdge { from: GraphMention, arrow_span: Span, to: GraphMention }
+/// Without a name `name` is empty. Its span is then of no use. `group` is the thing that the link was written in, whatever its ends are: dock
+/// and park can each have a link called one between the same two things.
+@derive(Eq)
+pub struct GraphEdge { from: GraphMention, arrow_span: Span, to: GraphMention, group: Option<u64> = .None, name: str = "", name_span: Span = Span {}, words: Vec<Run> = [] }
+@derive(Eq)
 pub struct Graph { nodes: Vec<Node> = [], edges: Vec<GraphEdge> = [] }
+
+/// The names from the outermost group to this node, as a list: a name joined with dots could look like another one. No answer if a name or a
+/// node is missing, or if a node lies in one that opens no group or stands behind it. A part of a path would be the path of something else.
+pub fn Graph.path(graph: Graph, node: u64) -> Option<Vec<str>> {
+    let up: Vec<str> = []
+    let at = node
+    loop {
+        if at >= graph.nodes.len() || graph.nodes[at].name == "" { return .None }
+        up.push(graph.nodes[at].name.clone())
+        let .Some(group) = graph.nodes[at].group else { break }
+        // Each step goes to an earlier node, so this ends.
+        if group >= at || graph.nodes[group].brace is .None { return .None }
+        at = group
+    }
+    .Some([up[up.len() - 1 - i].clone() for i in 0..up.len()])
+}
+
+/// The names of the groups around something that was written in `group`. Empty at the top of the file. No answer as for `path`.
+pub fn Graph.group_path(graph: Graph, group: Option<u64>) -> Option<Vec<str>> {
+    let .Some(node) = group else { return .Some([]) }
+    if node >= graph.nodes.len() || graph.nodes[node].brace is .None { return .None }
+    graph.path(node)
+}
+
+/// A link with a name has a path as a thing has: the groups that it was written in, then its name. A link without a name has none.
+pub fn Graph.link_path(graph: Graph, link: u64) -> Option<Vec<str>> {
+    if link >= graph.edges.len() || graph.edges[link].name == "" { return .None }
+    let up = graph.group_path(graph.edges[link].group) ?? return .None
+    up.push(graph.edges[link].name.clone())
+    .Some(up)
+}
 
 pub enum Content { Drawing(Frame), Caption(Vec<Run>), Chain(Graph) }
 pub struct Block { span: Span, content: Content }

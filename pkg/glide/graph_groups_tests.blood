@@ -1,0 +1,301 @@
+/// Things in groups, named links and words. These tests see a graph only
+/// through `told`, so they fix the meaning and not the shape of the model.
+namespace glide
+
+/// The one graph of a file, one entry for each thing and link in source order.
+/// Things: path, then ="words" or ? when a link made them. Links: path:from>to=words.
+priv fn told(source: str) -> str {
+    let doc = read(source)
+    if !doc.ok() {
+        let e = doc.errors[0]
+        return "${e.code} ${e.span.line}:${e.span.column} ${source[e.span.start..e.span.end]}"
+    }
+    for block in doc.blocks {
+        if block.content is .Chain(graph) { return told_graph(graph) }
+    }
+    "no graph"
+}
+
+priv fn told_words(runs: Vec<Run>) -> str {
+    let out = ""
+    for run in runs { if run.fact == "" { out.push(run.text) } else { out.push("<${run.fact}>") } }
+    out
+}
+
+priv fn told_path(path: Option<Vec<str>>) -> str {
+    let .Some(names) = path else { return "no path" }
+    std.text.join(names, ".")
+}
+
+priv fn told_graph(graph: Graph) -> str {
+    let out: Vec<str> = []
+    for i in 0..graph.nodes.len() {
+        let n = graph.nodes[i]
+        let path = told_path(graph.path(i))
+        out.push(if n.declared { "$path=${told_words(n.words)}" } else { "$path?" })
+    }
+    for i in 0..graph.edges.len() {
+        let e = graph.edges[i]
+        let name = if e.name == "" { "" } else { told_path(graph.link_path(i)) }
+        let from = told_path(graph.path(e.from.node))
+        let to = told_path(graph.path(e.to.node))
+        out.push("$name:$from>$to${if e.words.len() == 0 { "" } else { "=${told_words(e.words)}" }}")
+    }
+    std.text.join(out, " ")
+}
+
+priv fn boats(dock: str, park: str, tail: str = "") -> str {
+    "glide 1\ndock = \"Dock\" {\n$dock}\npark = \"Park\" {\n$park}\n$tail"
+}
+
+test "a chain without a declared thing still makes its things" {
+    assert told("glide 1\nseed -> sprout -> tree") == "seed? sprout? tree? :seed>sprout :sprout>tree"
+    assert told("glide 1\nwarp -> loom -> cloth\nweft -> loom") == "warp? loom? cloth? weft? :warp>loom :loom>cloth :weft>loom"
+    assert told("glide 1\nwarp -> loom \"raised\"") == "warp? loom? :warp>loom=raised"
+    assert told("glide 1\nfirst = warp -> loom") == "warp? loom? first:warp>loom"
+}
+
+test "after the first declared thing an unknown name is refused, wherever that thing stands" {
+    let both = "seed = \"Seed\"\ntray = \"Tray\"\n"
+    assert told("glide 1\n${both}seed -> tray") == "seed=Seed tray=Tray :seed>tray"
+    assert told("glide 1\n${both}sed -> tray") == "unknown_thing 4:1 sed"
+    assert told("glide 1\nsed -> tray\n$both") == "unknown_thing 2:1 sed"
+    assert told("glide 1\n${both}first = sed -> tray \"x\"") == "unknown_thing 4:9 sed"
+    assert told("glide 1\npark.b -> c") == "unknown_thing 2:1 park"
+    // Behind a dot the message is about the wrong word, not about the group that was found.
+    let inside = read("glide 1\nyard = \"Yard\" {\n cart = \"Cart\"\n}\nyard.card -> yard")
+    assert inside.errors.len() == 1 && inside.errors[0].span.line == 5 && inside.errors[0].span.column == 6
+    assert inside.errors[0].code == "unknown_thing" && inside.errors[0].message.starts_with("\"yard\" holds no thing named \"card\".")
+    // A wrong name in the middle of a chain belongs to two arrows and is reported once.
+    assert read("glide 1\n${both}seed -> sed -> tray").errors.len() == 1
+    // A value, a caption and a link name declare no thing.
+    assert told("glide 1\nrate = 2\nfirst = seed -> tray\nsay \"{rate}\"") == "seed? tray? first:seed>tray"
+}
+
+test "a named link stays the same link when groups and links change places" {
+    let one = " one = a -> b \"open\"\n"
+    let two = " two = a -> b \"open\"\n"
+    let things = " a = \"A\"\n b = \"B\"\n"
+    for swap_groups in [false, true] {
+        for swap_dock in [false, true] {
+            for swap_park in [false, true] {
+                let d = if swap_dock { "$things$two$one" } else { "$things$one$two" }
+                let p = if swap_park { "$things$two$one" } else { "$things$one$two" }
+                let dock = "dock = \"Dock\" {\n$d}\n"
+                let park = "park = \"Park\" {\n$p}\n"
+                let source = if swap_groups { "glide 1\n$park$dock" } else { "glide 1\n$dock$park" }
+                let doc = read(source)
+                if !doc.ok() || doc.blocks.len() != 1 { assert false; return }
+                let .Chain(g) = doc.blocks[0].content else { assert false; return }
+                assert g.nodes.len() == 6 && g.edges.len() == 4
+                let hits = 0u64
+                for e in g.edges {
+                    if e.name != "two" || !told_path(g.path(e.from.node)).starts_with("park.") { continue }
+                    hits += 1
+                    // The span leads to the line that says two inside park.
+                    let start = source.find("park =") ?? 0
+                    assert e.arrow_span.start > start && told_path(g.path(e.to.node)) == "park.b"
+                }
+                assert hits == 1
+            }
+        }
+    }
+    // The same name between the same two things: the group tells the links apart, in either order.
+    let top = "glide 1\na = \"A\"\nb = \"B\"\n"
+    let dock = "dock = \"D\" {\n one = a -> b\n a -> b\n}\n"
+    let park = "park = \"P\" {\n one = a -> b\n a -> b\n}\n"
+    assert told("$top$dock$park") == "a=A b=B dock=D park=P dock.one:a>b :a>b park.one:a>b :a>b"
+    assert told("$top$park$dock") == "a=A b=B park=P dock=D park.one:a>b :a>b dock.one:a>b :a>b"
+    let doc = read("$top$dock$park")
+    if !doc.ok() { assert false; return }
+    let .Chain(g) = doc.blocks[0].content else { assert false; return }
+    if g.edges.len() != 4 { assert false; return }
+    // A link without a name belongs to its group as well.
+    assert told_path(g.group_path(g.edges[1].group)) == "dock" && told_path(g.group_path(g.edges[3].group)) == "park"
+    assert told(boats(" a = \"A\"\n b = \"B\"\n$one$one", "")) == "duplicate_name 6:2 one"
+}
+
+test "a graph gives no path when a name, a thing or a group on the way is missing" {
+    let empty = Graph {}
+    assert empty.path(0) is .None && empty.link_path(0) is .None && empty.group_path(.Some(0)) is .None
+    assert told_path(empty.group_path(.None)) == ""
+    let doc = read("glide 1\ndock = \"D\" {\n a = \"A\"\n one = a -> a\n a -> a\n}")
+    if !doc.ok() || doc.blocks.len() != 1 { assert false; return }
+    let .Chain(whole) = doc.blocks[0].content else { assert false; return }
+    if whole.nodes.len() != 2 || whole.edges.len() != 2 { assert false; return }
+    assert told_path(whole.path(1)) == "dock.a" && told_path(whole.link_path(0)) == "dock.one"
+    assert whole.link_path(1) is .None && whole.link_path(2) is .None && whole.path(2) is .None
+    for fault in 0..6u64 {
+        let g = whole.clone()
+        if fault == 0 { g.nodes[1].group = .Some(1) }
+        if fault == 1 { g.nodes[1].group = .Some(9) }
+        if fault == 2 { g.nodes[0].brace = .None }
+        if fault == 3 { g.nodes[0].name = "" }
+        if fault == 4 { g.edges[0].group = .Some(9) }
+        if fault == 5 { g.edges[0].name = "" }
+        // The first four break the path of the thing, the last four that of the link.
+        assert told_path(g.path(1)) == (if fault < 4 { "no path" } else { "dock.a" })
+        assert told_path(g.link_path(0)) == (if fault > 1 { "no path" } else { "dock.one" })
+    }
+}
+
+test "a path from inside a group and one from outside reach the same thing" {
+    let inside = told(boats(" a = \"A\"\n a -> park.b\n", " b = \"B\"\n"))
+    let outside = told(boats(" a = \"A\"\n", " b = \"B\"\n", "dock.a -> park.b"))
+    assert inside == "dock=Dock dock.a=A park=Park park.b=B :dock.a>park.b" && inside == outside
+    let doc = read(boats(" a = \"A\"\n a -> b\n", " b = \"B\"\n"))
+    assert !doc.ok() && doc.errors[0].code == "unknown_thing" && doc.errors[0].message.contains("park.b on line 7")
+}
+
+test "a path with two meanings is refused at the path" {
+    let near = " a = \"A\"\n park = \"Near\" {\n  b = \"Near B\"\n }\n a -> park.b\n"
+    assert told(boats(near, " b = \"B\"\n")) == "two_meanings 7:7 park.b"
+    let empty = " a = \"A\"\n park = \"Near\"\n a -> park.b\n"
+    assert told(boats(empty, " b = \"B\"\n")).ends_with(":dock.a>park.b")
+    let same = "glide 1\napi = \"API\"\ncache = \"Cache\" {\n cache = \"Store\"\n api -> "
+    assert told("${same}cache\n}") == "two_meanings 5:9 cache"
+    assert told("${same}cache.cache\n}").ends_with(":api>cache.cache")
+}
+
+test "only a thing can stand at an end of a link" {
+    assert told("glide 1\nrate = 2\nrate -> tree") == "expected_thing 3:1 rate"
+    assert told("glide 1\nfirst = seed -> tree\nfirst -> tree") == "expected_thing 3:1 first"
+    assert told("glide 1\ntray = seed -> tray") == "expected_thing 2:16 tray"
+    // The same word can name a link in one group and a thing outside it.
+    let mixed = "glide 1\nquay = \"Quay\"\ndock = \"Dock\" {\n a = \"A\"\n quay = a -> quay\n}"
+    assert told(mixed) == "quay=Quay dock=Dock dock.a=A dock.quay:dock.a>quay"
+}
+
+test "a label reads a value for its scene and keeps text that looks like source" {
+    let s = "glide 1\nrate = input 2 in 0..5 step 1\na -> b \"{rate} an hour\"\nscene later { rate = 5 }\nsay \"c -> d and dock.a\""
+    assert told(s) == "a? b? :a>b=<rate> an hour"
+    for (scene, shown) in [("base", "2 an hour"), ("later", "5 an hour")] {
+        let pic = evaluate(read(s), Selection { scene: scene.clone() })
+        if pic.panels.len() == 0 { assert false; return }
+        let .Chain(g) = pic.panels[0].output else { assert false; return }
+        let .Some((text, uses)) = pic.words(g.edges[0].words) else { assert false; return }
+        assert text == shown && uses == ["rate"]
+    }
+    assert told("glide 1\ndock = \"a -> b\" {\n a = \"dock.a\"\n b = \"{{x}}\"\n a -> b \"x -> y\"\n}")
+        == "dock=a -> b dock.a=dock.a dock.b={x} :dock.a>dock.b=x -> y"
+    assert told("glide 1\na -> b \"{rat}\"") == "unknown_fact 2:9 {rat}"
+}
+
+test "blank lines and comments do not divide a graph" {
+    let plain = told("glide 1\na -> b\nb -> c")
+    for gap in ["\n", " \n", "# note\n", "rate = 2\n", "rate = 2\nscene later { rate = 5 }\n"] { assert told("glide 1\na -> b\n${gap}b -> c") == plain }
+    for (block, line) in [("say \"x\"", 4u64), ("frame 2 2 {\n}", 5)] {
+        let doc = read("glide 1\na -> b\n$block\nb -> c\nc -> d")
+        if doc.errors.len() != 1 { assert false; return }
+        let e = doc.errors[0]
+        assert e.code == "graph_order" && e.span.line == line && e.message.contains("on line 3")
+        assert e.related.len() == 1 && e.related[0].line == 3
+    }
+}
+
+test "names and words need one arrow and words need a letter or a value" {
+    assert told("glide 1\nfirst = a -> b -> c") == "one_arrow 2:16 ->"
+    assert told("glide 1\na -> b -> c \"x\"") == "one_arrow 2:13 \"x\""
+    assert told("glide 1\na -> b \" \"") == "blank_words 2:8 \" \""
+    assert told("glide 1\ndock = \"\"") == "blank_words 2:8 \"\""
+    for space in ["\u{a0}", "\u{3000}"] { assert told("glide 1\ndock = \"$space\"").starts_with("blank_words 2:8") }
+}
+
+test "groups close, hold only things and links, and nest twelve deep" {
+    assert told("glide 1\ndock = \"Dock\" {\n rate = 2\n}") == "syntax_group 3:9 2"
+    assert told("glide 1\ndock = \"Dock\" {\n a = \"A\"") == "syntax_group 2:15 {"
+    let nest = "glide 1\n"
+    for i in 0..12u64 { nest.push("g$i = \"G\" {\n") }
+    let deep = nest.clone()
+    for _ in 0..12u64 { nest.push("}\n") }
+    assert read(nest).ok()
+    deep.push("last = \"G\" {\n}\n")
+    for _ in 0..12u64 { deep.push("}\n") }
+    assert told(deep) == "limit_depth 14:1 last"
+}
+
+test "words that a later version may use stay names today and every other form is refused" {
+    for word in ["graph", "view", "add", "remove", "scene", "say", "frame"] {
+        assert told("glide 1\n$word -> tree") == "$word? tree? :$word>tree"
+        assert told("glide 1\n$word = \"X\"") == "$word=X"
+    }
+    for line in ["graph detail {\n}", "view detail {\n}", "a, b, c"] {
+        assert told("glide 1\n$line").starts_with("syntax_")
+    }
+}
+
+test "a message about two places carries both" {
+    let source = "glide 1\napi = \"API\"\ncache = \"Cache\" {\n cache = \"Store\"\n api -> cache\n}"
+    let doc = read(source)
+    if doc.errors.len() != 1 { assert false; return }
+    let e = doc.errors[0]
+    assert e.code == "two_meanings" && e.message.contains("cache.cache on line 4") && e.message.contains("cache on line 3")
+    assert e.related.len() == 2 && e.related[0].line == 4 && e.related[1].line == 3
+    let again = read("glide 1\na = \"A\"\na = 2")
+    assert again.errors.len() == 1 && again.errors[0].span.line == 3
+    assert again.errors[0].related.len() == 1 && again.errors[0].related[0].line == 2
+    let marks = read("glide 1\nframe 2 2 {\n y = scale 0..1 to 2..0\n y = circle (0,0) radius 1 fill ink\n}")
+    assert marks.errors.len() == 1 && marks.errors[0].code == "duplicate_mark" && marks.errors[0].span.line == 4
+    assert marks.errors[0].related.len() == 1 && marks.errors[0].related[0].line == 3
+}
+
+test "a wrong name that was declared as well is not seen as wrong" {
+    // The limit of the rule: a declaration says that the name is meant. Only the reading shows the extra thing.
+    assert told("glide 1\nseed = \"Seed\"\nsead = \"Seed\"\ntray = \"Tray\"\nsead -> tray") == "seed=Seed sead=Seed tray=Tray :sead>tray"
+}
+
+test "a refused line that opens a group keeps the lines below out of the group around" {
+    // One error for each wrong line, and none about the right names below it.
+    for (head, code) in [("dock = Dock {", "syntax_group"), ("dock = \"Dock\" now {", "syntax_trailing"), ("a -> b {", "syntax_expected")] {
+        let doc = read("glide 1\nport = \"Port\" {\n $head\n  a = \"A\"\n }\n a = \"A\"\n}\nquay = \"Quay\"")
+        assert doc.errors.len() == 1 && doc.errors[0].span.line == 3 && doc.errors[0].code == code
+    }
+    for (dock, park) in [("dock = Dock {", "park = Park {"), ("dock \"Dock\" {", "park \"Park\" {"), ("dock = {", "park = {")] {
+        let two = read("glide 1\n$dock\n a = \"A\"\n}\n$park\n a = \"A\"\n}")
+        assert two.errors.len() == 2 && two.errors[0].span.line == 2 && two.errors[1].span.line == 5
+    }
+}
+
+test "a refused frame or scene keeps its own lines and a brace behind a number opens nothing" {
+    // More marks than errors fit: read as things they would hide what is wrong with the group around.
+    let marks = ""
+    for i in 0..40u64 { marks.push("dot$i = circle (1,1) radius 1 fill ink\n") }
+    for body in [marks.clone(), "a -> b\nrate = 3\n", "each r in lock {\n${marks}}\n"] {
+        for head in ["frame 10 10 {", "scene fast {"] {
+            let doc = read("glide 1\nport = \"Port\" {\n $head\n$body }\n a = \"A\"\n}\nport.a -> port")
+            assert doc.errors.len() == 1 && doc.errors[0].span.line == 3 && doc.errors[0].code == "syntax_group"
+            let open = read("glide 1\nport = \"Port\" {\n $head\n$body}")
+            assert open.errors.len() == 2 && open.errors[0].span.line == 3 && open.errors[1].span.line == 2
+        }
+    }
+    for head in ["frame 10 {", "frame {", "frame 10 10 now {"] {
+        let doc = read("glide 1\n$head\n dot = circle (1,1) radius 1 fill ink\n}\nsay \"x\"")
+        assert doc.errors.len() == 1 && doc.errors[0].span.line == 2
+    }
+    // The value is declared once: the line in the refused scene is no second one.
+    for end in ["}\nsay \"{rate}\"", ""] {
+        let scene = read("glide 1\nrate = 2\nscene fast {\n rate = 3\n$end")
+        assert scene.errors.len() == 1 && scene.errors[0].span.line == 3 && scene.errors[0].code == "syntax_name"
+    }
+    for value in ["2", "2 m", "input 2 in 0..5 step 1"] {
+        let stray = read("glide 1\nrate = $value {\nstep = 3\nsay \"x\"")
+        assert stray.errors.len() == 1 && stray.errors[0].code == "syntax_trailing"
+    }
+    // A keyword stays a name before '=' and '->', so its group is read as any other.
+    for head in ["frame = Frame {", "scene -> dock {"] {
+        let doc = read("glide 1\n$head\n a = \"A\"\n a = \"B\"\n}")
+        assert doc.errors.len() == 2 && doc.errors[0].span.line == 2 && doc.errors[1].code == "duplicate_name"
+    }
+}
+
+test "the item limit is reported once" {
+    // 1,023 things and the graph use every item. With 1,022 the first caption gets its block and fails at its words.
+    for (count, tail) in [(1023u64, "last = \"L\" junk\nmore = \"M\""), (1022, "say \"x\"\nsay \"y\"")] {
+        let s = "glide 1\n"
+        for i in 0..count { s.push("n$i = \"N\"\n") }
+        assert read(s).ok()
+        let hits = 0u64
+        for e in read("$s$tail").errors { if e.code == "limit_items" { hits += 1 } }
+        assert hits == 1
+    }
+}

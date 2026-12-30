@@ -55,8 +55,8 @@ def sequence(report, steps):
 
 def graph(chain, names, edges):
     assert chain["kind"] == "chain"
-    assert [(e["from"], e["to"]) for e in chain["edges"]] == edges
-    assert [node["name"] for node in chain["nodes"]] == names, "graph nodes"
+    assert [(e["from"], e["to"]) for e in chain["edges"]] == [([a], [b]) for a, b in edges], "graph links"
+    assert [node["path"] for node in chain["nodes"]] == [[name] for name in names], "graph nodes"
 
 
 def check_steps(run):
@@ -69,6 +69,10 @@ def check_steps(run):
         if start == finish:
             chain["nodes"].append(dict(chain["nodes"][1]))
             run.broken(graph, "graph nodes", chain, nodes, edges)
+            chain["nodes"].pop()
+            # The same two words, but both at one end.
+            chain["edges"][0].update({"from": [], "to": ["Draft", start]})
+            run.broken(graph, "graph links", chain, nodes, edges)
 
     def draw(steps, *actions, guide=False):
         data = run.document("steps", *actions)

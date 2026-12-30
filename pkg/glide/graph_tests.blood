@@ -89,20 +89,20 @@ test "a malformed graph or a list beyond the drawing cap fails as a whole" {
     let graph = Graph { nodes: [Node { name: "a", span: Span {} }], edges: [loop_edge] }
     assert graph_svg(Graph {}, false, 240) is .None
     assert graph_svg(graph, false, 239) is .None && graph_svg(graph, true, 1601) is .None
-    graph.edges.push(edge)
+    graph.edges.push(edge.clone())
     assert graph_layers(graph) is .None && graph_svg(graph, false, 240) is .None
     graph.edges[1] = GraphEdge { from: b, arrow_span: Span {}, to: a }
     assert graph_layers(graph) is .None && graph_svg(graph, false, 240) is .None
-    graph.edges[1] = edge
+    graph.edges[1] = edge.clone()
     graph.nodes.push(Node { name: "a", span: Span {} })
     assert graph_svg(graph, false, 240) is .None
     graph.nodes[1].name = "<script>"
     assert graph_svg(graph, false, 240) is .None
     graph.nodes[1].name = "b"
     graph.edges = []
-    for _i in 0..315u64 { graph.edges.push(edge) }
+    for _i in 0..315u64 { graph.edges.push(edge.clone()) }
     let .Some(last) = graph_svg(graph, false, 240) else { assert false; return }
     assert last.1 == 16376
-    graph.edges.push(edge)
+    graph.edges.push(edge.clone())
     assert graph_svg(graph, false, 240) is .None
 }

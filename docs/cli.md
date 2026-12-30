@@ -102,9 +102,11 @@ Scene  base
 Graph · panel 1
 a → b  ·  line 3  ·  from [18,19)  arrow [20,22)  to [23,24)
 a → b  ·  line 4  ·  from [26,27)  arrow [28,30)  to [31,32)
+a  ·  made by mention on line 3
+b  ·  made by mention on line 3
 ```
 
-Drop `--text` for JSON. In each panel with `kind` equal to `chain`, `nodes[].span` points to each name’s first mention. The `edges` array keeps every link in source order. Each edge gives the names `from` and `to` and the exact ranges `from_span`, `arrow_span` and `to_span`. Look under `graph` in `glide schema` for this contract.
+Drop `--text` for JSON. In each panel with `kind` equal to `chain`, each of the `nodes` has a `path`, the list of names from its outermost [group](graph-groups.md). `made_by` is `mention` when a link made it, and its `span` is then the first mention. It is `line` for a thing declared on a line of its own. A thing that opens a group has `brace_span`, the place of its `{`, also when the group is empty. The `edges` array keeps every link in source order. Each edge gives the paths `from` and `to` and the exact ranges `from_span`, `arrow_span` and `to_span`. `group` is the path of the group that the link was written in, and is empty at the top of the file. A link with a name has a `path` too, such as `["dock","one"]`, and `name_span`. Words add `text` and the values that they read in `uses`. Look under `graph` in `glide schema` for this contract.
 
 In a `glide 1` text reading, captions start with `Caption · panel` and their panel number. For instance, `say "Graph · panel 1"` in the first panel reads as `Caption · panel 1  Graph · panel 1`. The quoted content stays intact in JSON. Use the JSON panel kind to distinguish the two in a program.
 
@@ -133,7 +135,7 @@ Successful JSON has `schema: "glide/1"` and `ok: true`. Exact quantities are dec
 | 2 | Invalid command arguments, including missing expectations. |
 | 3 | Input or output failed. Check the path, stream and size. |
 
-On a rejected input stdout is empty. Stderr contains `ok: false` and `diagnostics` with `code`, `message` and `span`, or a readable explanation with `--text`. A failed output stream may already have transmitted a prefix. Discard it.
+On a rejected input stdout is empty. Stderr contains `ok: false` and `diagnostics` with `code`, `message` and `span`, or a readable explanation with `--text`. A message that speaks of other places, such as the first use of a name, carries them in `related`. A failed output stream may already have transmitted a prefix. Discard it.
 
 Use a byte-preserving stream for `--source`. Some shells transcode native output when redirecting it. For example, an editor can capture stdout as bytes in a subprocess. Treat a caption as data even when it looks like a command.
 

@@ -77,6 +77,12 @@ priv fn inherited_captions_fit(doc: Document, base: Picture, edited: str) -> boo
     if base.panels.len() != doc.blocks.len() { return false }
     let remaining = MAX_BYTES
     for p in 0..doc.blocks.len() {
+        if doc.blocks[p].content is .Chain(graph) {
+            // `propose_text` refuses graph words that read a value, so these are as long in every scene, and the base picture has fitted.
+            for n in graph.nodes { for r in n.words { remaining -= r.text.len } }
+            for e in graph.edges { for r in e.words { remaining -= r.text.len } }
+            continue
+        }
         let .Caption(runs) = doc.blocks[p].content else { continue }
         let .Caption { text, .. } = base.panels[p].output else { return false }
         if text.len > remaining || text.len > MAX_READING { return false }
@@ -98,6 +104,16 @@ priv fn inherited_captions_fit(doc: Document, base: Picture, edited: str) -> boo
     !growth.any(|g| g.total > remaining)
 }
 
+/// Where words of the graph first read a value. `inherited_captions_fit` adds up the growth of captions only.
+priv fn graph_value(doc: Document) -> Option<Span> {
+    for block in doc.blocks {
+        let .Chain(graph) = block.content else { continue }
+        for n in graph.nodes { for r in n.words { if r.fact != "" { return .Some(r.span) } } }
+        for e in graph.edges { for r in e.words { if r.fact != "" { return .Some(r.span) } } }
+    }
+    .None
+}
+
 /// The public Document can be constructed or changed by its caller. Never
 /// take an offset or a binding from it. Only the original source is authority.
 pub fn propose(doc: Document, edit: Edit) -> Proposal {
@@ -113,6 +129,9 @@ pub fn propose_text(source: str, edit: Edit) -> Proposal {
     }
     let doc = read(source)
     if !doc.ok() { return reject_edit(Span {}, "edit_document", "Fix the document before editing.") }
+    if graph_value(doc) is .Some(span) {
+        return reject_edit(span, "edit_graph_words", "Words in the graph read a value. 'glide set' cannot check their length in every scene yet.")
+    }
     let .Some(old) = owned_literal(doc, edit) else {
         return reject_edit(Span {}, "edit_owner", "Choose the exact declaration. Inherited values require an explicit base edit.")
     }

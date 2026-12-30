@@ -248,8 +248,10 @@ This proposed **small grammar** covers the gauge, the shoot and the arrow chain.
 
 ```ebnf
 document   = "glide" "1" NL { (statement | comment) NL | NL }
-statement  = name "=" value | scene | frame | "say" string | chain
-chain      = name "->" name { "->" name }
+statement  = name "=" value | scene | frame | "say" string | thing | link
+thing      = name "=" string [ "{" NL { (thing | link | comment) NL | NL } "}" ]
+link       = path "->" path { "->" path } | [ name "=" ] path "->" path [ string ]
+path       = name { "." name }
 scene      = "scene" name "{" name "=" quantity "}"
 value      = quantity | "input" quantity "in" interval "step" quantity
 interval   = number ".." number [unit]
@@ -272,7 +274,7 @@ coord      = number | name "(" name ")"
 - The first scale is linear. Require an increasing domain. Its drawing range can be reversed. For a guide require a unique input, matching units, nonzero drawing span, full coverage of the input domain and a reachable track in the frame. A scale ending at 4 m cannot drive a handle that goes to 5 m. Diagnose the binding and withhold that handle.
 - A press and release without movement preserves the value and writes nothing. During a drag retain the initial pointer offset, invert in local space, clamp at the ends and snap to the closest step from the lower bound. Break exact half-step ties toward the higher value. Compute from the release coordinates and the original grab offset, regardless of intermediate samples. Cancel discards the preview and sends no request. Arrow keys move one step. Suppress unchanged edits, including returning to the initial step.
 - Root values and scenes have unique names. An override can only replace a root literal or an input's default, with the same unit and valid domain. One active scene inherits directly from base. Frames have local names.
-- Consecutive chains share one graph and node table. A blank line or any non-chain statement ends the graph. A comment alone leaves it open. An undeclared chain name introduces a node with that label. Within that graph a repeated name references the same node. Reject a collision with a non-node. The next graph gets its own node table.
+- A file has one graph. A frame or a caption ends it. Blank lines, comments, values and scenes leave it open. While no thing is declared, a name in a link introduces a node with that label. The first declared thing closes the graph to unknown names. A group has its own names. Look a path up in every group around it and reject two answers. Reject a collision with a non-node. [Name the things in a graph](../graph-groups.md) gives the reasons.
 - [Palette names](appearance.md) include `paper`, `ink`, `moss`, `gold`, `teal` and `coral`. Check them against the actual background. Switching display preferences preserves the source. A caption follows its frame in reading order. A graph and a frame each take their own block in the initial flowing layout. Actions need stable explicit targets.
 
 **Extensions in the examples.** Rows, dotted references, conditions, formulas, parts, curve paths, repetition, custom type and transforms are outside this grammar. Test them as opt-in experiments. Treat `glide 1` as a placeholder in all examples. Give incompatible trials distinct revisions before saving files. A production reader must clearly reject unsupported features.

@@ -37,13 +37,13 @@ def check_limit(program, folder):
     assert report["scene"] == "base" and report["scenes"] == ["base"] and report["bindings"] == []
     panel, = report["panels"]
     node, = panel["nodes"]
-    assert panel["kind"] == "chain" and node["name"] == name.decode("ascii")
+    assert panel["kind"] == "chain" and node["path"] == [name.decode("ascii")]
     _span(panel["span"], source, len(prefix), 3075, 1, body)
     _span(node["span"], source, len(prefix), 3075, 1, name)
     assert len(panel["edges"]) == 1022
     for i, edge in enumerate(panel["edges"]):
         start = len(prefix) + i * (len(row) + 1)
-        assert edge["from"] == edge["to"] == node["name"]
+        assert edge["from"] == edge["to"] == node["path"]
         _span(edge["from_span"], source, start, 3075 + i, 1, name)
         _span(edge["arrow_span"], source, start, 3075 + i, 66, b"->")
         _span(edge["to_span"], source, start, 3075 + i, 69, name)

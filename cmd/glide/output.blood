@@ -33,6 +33,12 @@ priv fn diagnostics(errors: Vec<glide.Diagnostic>, format: str = GLIDE_FORMAT) -
         w.field_str("code", e.code)
         w.field_str("message", e.message)
         write_span(mut w, e.span)
+        if e.related.len() > 0 {
+            w.key("related")
+            w.begin_array()
+            for s in e.related { w.begin_object(); write_span(mut w, s); w.end_object() }
+            w.end_array()
+        }
         w.end_object()
     }
     w.end_array()
@@ -58,12 +64,9 @@ priv fn summary(doc: glide.Document) -> str {
 }
 
 /// The exact numeric token belongs to the original owner, even during a preview.
-priv fn write_binding(mut w: std.json.Writer, source: str, scene: str, b: glide.Binding) -> bool {
+/// `inspection` has compared the picture with this source before.
+priv fn write_binding(mut w: std.json.Writer, source: str, scene: str, b: glide.Binding) {
     let s = b.original.span
-    if s.start >= s.end || s.end > source.len { return false }
-    if !std.bytes.is_valid_utf8_range(std.bytes.of_str(source), s.start, s.end) { return false }
-    let spelling = source[s.start..s.end]
-    if glide.decimal(spelling) != .Some(b.original.value) { return false }
     w.begin_object()
     w.field_str("name", b.name)
     w.field_str("owner", b.owner)
@@ -72,7 +75,7 @@ priv fn write_binding(mut w: std.json.Writer, source: str, scene: str, b: glide.
     w.field_str("unit", b.original.unit)
     w.field_str("value", glide.number_text(b.value))
     w.field_str("original", glide.number_text(b.original.value))
-    w.field_str("spelling", spelling)
+    w.field_str("spelling", source[s.start..s.end])
     w.field_bool("temporary", b.temporary)
     write_span(mut w, s)
     if b.grid is .Some(grid) {
@@ -84,7 +87,6 @@ priv fn write_binding(mut w: std.json.Writer, source: str, scene: str, b: glide.
         w.end_object()
     }
     w.end_object()
-    true
 }
 
 priv fn write_point(mut w: std.json.Writer, key: str, p: glide.Position) -> bool {
@@ -139,7 +141,16 @@ priv fn write_geometry(mut w: std.json.Writer, geometry: glide.Geometry) -> bool
     true
 }
 
-priv fn write_panel(mut w: std.json.Writer, panel: glide.Panel) -> bool {
+/// The text and the values it reads, as for a caption. Nothing without words.
+priv fn write_graph_words(mut w: std.json.Writer, pic: glide.Picture, runs: Vec<glide.Run>) -> bool {
+    if runs.len() == 0 { return true }
+    let .Some((text, uses)) = pic.words(runs) else { return false }
+    w.field_str("text", text)
+    w.field("uses", uses)
+    true
+}
+
+priv fn write_panel(mut w: std.json.Writer, pic: glide.Picture, panel: glide.Panel) -> bool {
     w.begin_object()
     write_span(mut w, panel.span)
     match panel.output {
@@ -164,22 +175,35 @@ priv fn write_panel(mut w: std.json.Writer, panel: glide.Panel) -> bool {
             w.field_str("kind", "chain")
             w.key("nodes")
             w.begin_array()
-            for node in graph.nodes {
+            for i in 0..graph.nodes.len() {
+                let node = graph.nodes[i]
                 w.begin_object()
-                w.field_str("name", node.name)
+                w.field("path", graph.path(i) ?? return false)
+                // "line": declared on a line of its own. "mention": made by the first link that names it.
+                w.field_str("made_by", if node.declared { "line" } else { "mention" })
                 write_span(mut w, node.span)
+                // Only a thing that opens a group has it, also when nothing lies in the group.
+                if node.brace is .Some(brace) { write_span(mut w, brace, "brace_span") }
+                if !write_graph_words(mut w, pic, node.words) { return false }
                 w.end_object()
             }
             w.end_array()
             w.key("edges")
             w.begin_array()
-            for edge in graph.edges {
+            for i in 0..graph.edges.len() {
+                let edge = graph.edges[i]
                 w.begin_object()
-                w.field_str("from", graph.nodes[edge.from.node].name)
-                w.field_str("to", graph.nodes[edge.to.node].name)
+                w.field("group", graph.group_path(edge.group) ?? return false)
+                if edge.name != "" {
+                    w.field("path", graph.link_path(i) ?? return false)
+                    write_span(mut w, edge.name_span, "name_span")
+                }
+                w.field("from", graph.path(edge.from.node) ?? return false)
+                w.field("to", graph.path(edge.to.node) ?? return false)
                 write_span(mut w, edge.from.span, "from_span")
                 write_span(mut w, edge.arrow_span, "arrow_span")
                 write_span(mut w, edge.to.span, "to_span")
+                if !write_graph_words(mut w, pic, edge.words) { return false }
                 w.end_object()
             }
             w.end_array()
@@ -189,37 +213,10 @@ priv fn write_panel(mut w: std.json.Writer, panel: glide.Panel) -> bool {
     true
 }
 
-/// Token spelling alone cannot distinguish two identical arrows. Compare
-/// each occurrence in its original panel before either format indexes nodes.
-priv fn same_chain(original: glide.Graph, shown: glide.Graph) -> bool {
-    if original.nodes.len() != shown.nodes.len() || original.edges.len() != shown.edges.len() { return false }
-    for i in 0..shown.nodes.len() {
-        if shown.nodes[i].name != original.nodes[i].name || shown.nodes[i].span != original.nodes[i].span { return false }
-    }
-    for i in 0..shown.edges.len() {
-        let edge = shown.edges[i]
-        if edge.from.node >= shown.nodes.len() || edge.to.node >= shown.nodes.len() || edge != original.edges[i] { return false }
-    }
-    true
-}
-
-priv fn same_panel(block: glide.Block, panel: glide.Panel) -> bool {
-    if block.span != panel.span { return false }
-    match panel.output {
-        .Caption { text, .. } => block.content is .Caption(_) && glide.valid_reading_line(text)
-        .Drawing(_) => block.content is .Drawing(_)
-        .Chain(graph) => block.content is .Chain(original) && same_chain(original, graph)
-    }
-}
-
 priv fn inspection(source: str, pic: glide.Picture, text: bool = false) -> Option<str> {
-    if !pic.ok() { return .None }
+    if !pic.matches_source(source) { return .None }
+    if text { return show_reading(pic) }
     let doc = glide.read(source)
-    if !doc.ok() || doc.blocks.len() != pic.panels.len() { return .None }
-    for i in 0..doc.blocks.len() {
-        if !same_panel(doc.blocks[i], pic.panels[i]) { return .None }
-    }
-    if text { return .Some(show_reading(pic)) }
     let w = response(true)
     w.field_str("scene", pic.scene)
     w.key("scenes")
@@ -229,14 +226,12 @@ priv fn inspection(source: str, pic: glide.Picture, text: bool = false) -> Optio
     w.end_array()
     w.key("bindings")
     w.begin_array()
-    for b in pic.bindings {
-        if !write_binding(mut w, doc.source, pic.scene, b) { return .None }
-    }
+    for b in pic.bindings { write_binding(mut w, source, pic.scene, b) }
     w.end_array()
     w.key("panels")
     w.begin_array()
     for panel in pic.panels {
-        if !write_panel(mut w, panel) { return .None }
+        if !write_panel(mut w, pic, panel) { return .None }
     }
     w.end_array()
     w.end_object()

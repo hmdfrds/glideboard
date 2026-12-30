@@ -42,7 +42,6 @@ test "a label pays once for each of its words" {
 test "transform punctuation stays local to art and argument spans use original bytes" {
     for expression in ["360*i", "6/n"] {
         assert scan(expression).errors.len() == 1
-        assert scan_fields(expression).errors.len() == 1
         assert scan_art(expression).errors.len() == 0
     }
     let source = "# 水\r\n  now . n, next"

@@ -43,11 +43,8 @@ test "the loom keeps its two input tips apart in native drawing records" {
     }
 }
 
-test "moving the blank line moves both visible and spoken duplicate rows to the other panel" {
-    // Each arrow keeps its byte range. The middle one changes panels.
-    for pair in 0..2u64 {
-        let source = if pair == 0 { "glide 1\n# Café\na->b\n#\na->b\n \na->b" }
-            else { "glide 1\n# Café\na->b\n \na->b\n#\na->b" }
+test "blank lines between equal arrows leave one panel with a visible and spoken row for each" {
+    for source in ["glide 1\n# Café\na->b\n#\na->b\n \na->b", "glide 1\n# Café\na->b\n \na->b\n#\na->b"] {
         let doc = glide.read(source)
         for w in [320.0f32, 960.0] {
             for theme in ["light", "dark"] {
@@ -57,22 +54,17 @@ test "moving the blank line moves both visible and spoken duplicate rows to the 
                 let shell = ui.FakeShell {}
                 show(s, mut scene, mut shell)
                 let panels = ui.key("root").child("scroll").child("pages").child("live").child("panel")
-                let single = panels.index(1u64 - pair).child("chain")
-                assert scene.rect_of(single.child("diagram")) is .Some(box) && box.h == 48.0
-                assert scene.a11y.speak(single) == "group, a to b. "
-                let ranks = single.child("diagram").child("levels").child("rank")
-                assert shown_text(scene, ranks.index(0).child("node").index(0).child("name")) == "a"
-                assert shown_text(scene, ranks.index(1).child("node").index(1).child("name")) == "b"
-                let rows = panels.index(pair).child("chain")
-                assert scene.rect_of(rows.child("diagram")) is .None
-                for i in 0..2u64 {
+                let rows = panels.index(0).child("chain")
+                assert scene.rect_of(rows) is .Some(_) && scene.rect_of(rows.child("diagram")) is .None
+                for i in 0..3u64 {
                     let row = rows.child("link").index(i)
                     assert shown_text(scene, row.child("from").child("line 0")) == "a"
                     assert shown_text(scene, row.child("direction")) == "to"
                     assert shown_text(scene, row.child("to").child("line 0")) == "b"
                     assert scene.a11y.speak(row) == "group, a to b"
                 }
-                assert scene.rect_of(rows.child("link").index(2)) is .None
+                assert scene.rect_of(rows.child("link").index(3)) is .None
+                assert scene.rect_of(panels.index(1).child("chain")) is .None
             }
         }
     }
