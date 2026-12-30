@@ -113,6 +113,10 @@ test "a space at the end of a name or a value is seen" {
     let value = beside("a: Bed { shape: sql_table; x: red }", "a: Bed { shape: sql_table; x: \"red \" }", 1.0)
     let words = [w.text.clone() for w in letters(mut value)]
     assert words.contains("red") && words.contains("\"red \"")
+    // A pasted no-break space looks the same as none.
+    let pasted = beside("a: Bed { shape: sql_table; x: red }", "a: Bed { shape: sql_table; x: \"red\u{a0}\" }", 1.0)
+    let seen = letters(mut pasted)
+    assert seen.any(|w| w.red && w.text == "red") && seen.any(|w| w.green && w.text == "\"red\u{a0}\"")
     // The second value has the marks as its own words.
     let marks = beside("a: Bed { shape: sql_table; x: \"red \" }", "a: Bed { shape: sql_table; x: \"\"red \"\" }", 1.0)
     let both = letters(mut marks)
@@ -189,6 +193,42 @@ test "a picture and a board in a card end above the strip, in both themes" {
                 let picture = d.at(board_id().child("ground").child(part).child("at").index(0).child("c"))
                 assert card.w > 300.0 && (picture.w - 218.0).abs() < 0.01 && (picture.h - 108.0).abs() < 0.01
             }
+        }
+    }
+}
+
+test "all that a card shows now stands above the strip" {
+    for new in ["a: Bed { shape: image; icon: bed.png }", "a: Bed { shape: cylinder; icon: star }", "a: Bed { shape: person }"] {
+        let d = beside(BED_TABLE, new, 1.0)
+        check_card(mut d, new)
+        let all = letters(mut d)
+        assert all.any(|w| w.red) && all.any(|w| !w.red)
+        let strip = card_of(d).y + card_of(d).h
+        for w in all { if w.red { strip = std.num.min(strip, w.y) } }
+        for w in all { assert w.red || w.y + w.high <= strip }
+        // `set_at` makes a box from the corner of the board to the end of the icon.
+        if new.contains("star") { assert d.at(board_id().child("ground").child("cards").child("at").index(0)).h <= strip }
+    }
+}
+
+test "a person has round ends only without a strip, which they would cut" {
+    let person = "a: Bed { shape: person }"
+    for (old, round) in [(person, true), (BED_TABLE, false)] {
+        let d = beside(old, person, 1.0)
+        let card = card_of(d)
+        assert d.scene.slab.v.decl.paints.any(|p| p.mark.border_w > 0.0 && p.mark.at.h == card.h && p.mark.radius == (if round { card.h / 2.0 } else { 8.0 }))
+    }
+}
+
+test "every row of the strip has its band" {
+    for old in [BED_TABLE, BED_CODE, BED_NOTE] {
+        let d = beside(old, BED, 1.0)
+        let t = d.s.held.style.ink
+        let band = ui.Color.from_rgb(mix(t.page, t.red, 0.16), 1.0)
+        let gone = [w.clone() for w in letters(mut d) if w.red]
+        assert gone.len() > 0
+        for w in gone {
+            assert d.scene.slab.v.decl.paints.any(|p| p.mark.fill == band && p.mark.at.x <= w.x && w.right <= p.mark.at.x + p.mark.at.w && p.mark.at.y <= w.y && w.y + w.high <= p.mark.at.y + p.mark.at.h)
         }
     }
 }

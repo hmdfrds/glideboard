@@ -1,5 +1,5 @@
 /// Draws a board: boxes, over them the arrows, over them the cards, over them the words of the arrows. All places glide.
-/// Tests: boardview_tests.blood.
+/// Tests: boardview_tests.blood, and kinds_tests.blood for a card that was of another kind.
 namespace boardview
 
 const BAR: f32 = 52.0
@@ -166,9 +166,21 @@ priv const COLUMN: f32 = 24.0
 priv fn column_wide<M>(mut v: ui.View<M>, name: str, says: str, m: board.Mark) -> f32 { v.measure_text(signed(spaced(name, m), m), mono(WORDS)) + v.measure_text(spaced(says, m), mono(WORDS)) + 52.0 }
 
 /// Spaces at an end cannot be seen, and they can be the whole difference. So words that came or went stand between quotation marks then. Words that
-/// begin with such a mark get a pair of their own, or `red ` would look like `"red "`: two different words never look the same.
+/// begin with such a mark get a pair of their own, or `red ` would look like `"red "`.
 /// All others stay as they are: the SVG export looks for exactly the words of the board.
-priv fn spaced(words: str, m: board.Mark) -> str { if m == board.Mark.Same || words.trim() == words && !words.starts_with("\"") { words.clone() } else { "\"${words}\"" } }
+priv fn spaced(words: str, m: board.Mark) -> str { if m == board.Mark.Same || !spaced_end(words) && !words.starts_with("\"") { words.clone() } else { "\"${words}\"" } }
+
+/// White space at one of the two ends, as Unicode counts it: `trim` knows only that of ASCII, and a pasted no-break space looks the same.
+priv fn spaced_end(words: str) -> bool {
+    let begun = false
+    let first = false
+    let last = false
+    for c in words.chars() {
+        last = std.text.is_whitespace(c)
+        if !begun { first = last; begun = true }
+    }
+    first || last
+}
 
 /// What a card said before, when it was something else: a table that is a note now. It stands in a strip at the bottom of the card, so that
 /// everything above it is drawn as in any other card. Nothing: no strip.
@@ -523,8 +535,8 @@ priv fn cards(mut v: ui.View<Msg>, at: str, scene: board.Scene, shot: Shot, held
     // Pictures and icons are children, and children are drawn over what was painted.
     for ix in 0..scene.nodes.len() {
         let n = scene.nodes[ix]
-        let a = if shot.holds[ix] { shot.now.areas[ix] } else { above(mut v, n, shot.now.areas[ix], z, held) }
         if n.icon == "" || shot.stands[ix] != ix || shot.holds[ix] && closed_box(scene, shot, ix) { continue }
+        let a = if shot.holds[ix] { shot.now.areas[ix] } else { above(mut v, n, shot.now.areas[ix], z, held) }
         let drawn = sign(n.icon)
         if drawn == "" {
             let high = a.h - (if n.label != "" { 32.0 * z } else { 0.0 })

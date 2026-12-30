@@ -1,6 +1,6 @@
 namespace boardproof
 
-test "the external caller changes a colour and a scene through the view package" {
+test "the external caller changes a colour and a scene, and compares two texts" {
     let s = boardview.State.of(SAMPLE)
     assert s.board.bad.len() == 0 && s.board.scenes.len() == 2
     assert s.light("seed")

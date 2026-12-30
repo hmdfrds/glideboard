@@ -101,6 +101,7 @@ test "only what is seen is compared: another shape alone is no difference, hidde
     assert !differs(hidden, "t { shape: sql_table; x: 2 }\nt.shape: text")
     // Code shows no name, so a new one is not seen.
     assert !differs(CODE, "${CODE}\na.label: Dig")
+    std.test.assert_eq_str("code with a name", change("${CODE}\na.label: Dig", BOX), "()Bed|||dig()")
     // A note that says the very name of the other card: the same words are seen, so only the column is a difference.
     let says_bed = "a: |md\n  Bed\n|"
     for same in [BOX, "a: Bed { shape: sql_table }"] { assert !differs(same, says_bed) && !differs(says_bed, same) }
@@ -140,6 +141,8 @@ test "a box with others in it shows only its name, whatever its shape is" {
     for (new, says) in [("a: Cot { shape: code }", "(Bed)Cot|||"), ("a: Cot { shape: text }", "(Bed)Cot|||"), (CODE, "(Bed)|+dig()||"), (NOTE, "(Bed)|+dig it||")] {
         std.test.assert_eq_str(new, change("a: Bed { c: Child }", new), says)
     }
+    // Others only in the new one: it has a title now, whatever its shape is.
+    for shape in ["code", "text"] { std.test.assert_eq_str(shape, change("a: Bed", "a: Cot { shape: ${shape}; c: Child }"), "(Bed)Cot|||") }
     // The table was seen before it got others in it.
     std.test.assert_eq_str("table", change("harvest { shape: sql_table; beans: 3 }", "harvest { seed: Seed }"), "harvest|||beans=3")
 }
