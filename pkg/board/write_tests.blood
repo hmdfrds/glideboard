@@ -754,3 +754,27 @@ test "a new label beside a card that goes in a group leaves it gone, in every fo
         }
     }
 }
+
+test "cards with the names of the scene words are edited between quotation marks, and a reported line stays as it is" {
+    // Two cards and the word itself. An edit of one reaches only that one, in the first view and in the scene.
+    let text = "\"steps\": One\n\"Steps\": Two\nSTEPS: { late: { can } }"
+    for (id, scene, want) in [
+        ("steps", "", "\"steps\": One\n\"Steps\": Two\n\"steps\".left: 7\nSTEPS: { late: { can } }"), ("Steps", "", "\"steps\": One\n\"Steps\": Two\n\"Steps\".left: 7\nSTEPS: { late: { can } }"),
+        ("steps", "late", "\"steps\": One\n\"Steps\": Two\nSTEPS: { late: { can; \"steps\".left: 7 } }"), ("can", "late", "\"steps\": One\n\"Steps\": Two\nSTEPS: { late: { can; can.left: 7 } }")
+    ] {
+        let one = put(text, id, "left", "7", scene)
+        std.test.assert_eq_str(id, one, want)
+        std.test.assert_eq_str("again", put(one, id, "left", "8", scene), want.replace("7", "8"))
+        assert read(one).bad.len() == 0
+    }
+    // In a card the words are names, so Tidy takes the place away and keeps the name.
+    for name in ["Steps", "steps", "steps.later", "Scenarios.a"] { std.test.assert_eq_str(name, edited("pot: {\n  ${name}.left: 5\n}", [.Tidy]), "pot: {\n  ${name}\n}") }
+    // For D2 these lines speak about scenes. So the edit goes on a line of its own, and Tidy leaves them.
+    for line in ["steps.left: 5", "Steps.later: { can: Can }", "steps.style.fill: red", "pot -> steps"] {
+        for key in ["left", "style.fill"] {
+            let before = "\"steps\": One\n${line}\npot"
+            std.test.assert_eq_str(line, put(before, "steps", key, "7"), "${before}\n\"steps\".${key}: 7")
+            std.test.assert_eq_str("tidy", edited("${before}\npot.left: 1", [.Tidy]), before)
+        }
+    }
+}

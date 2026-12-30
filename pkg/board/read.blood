@@ -169,8 +169,13 @@ priv fn scenes_of(mut all: Vec<Part>, bad: Vec<Told>, out: Vec<u64>, mut notes: 
             .Style => { let up = stack[stack.len() - 2].clone(); scenes[now].style(up, p.head, p, mut told); Within.Skip }
             // Only outside of every card these two words begin scenes. In a card they are names like any other, as in D2 (v0.12.0,
             // d2compiler/nested_board_names_test.go). Scenes there would leave the number of the open card behind and could stop the program (#147).
-            _ => if here is .Root && (p.head == "scenarios" || p.head == "steps") {
-                if deep == 0 { Within.Scenes } else { if p.opens { told.push(Told { at: p.stretch(), why: "a scene cannot hold \"${p.head}\"" }) }; Within.Skip }
+            // Every other use of them outside of cards is reported: `steps.later` begins a scene in D2, and as a card the scene would be lost unseen (#155).
+            _ => if here is .Root && scene_word(p.head) is .Some(word) {
+                if deep == 0 && opens_scenes(p) { Within.Scenes } else {
+                    let what = if deep != 0 { "a scene cannot hold \"${word}\"" } else { "outside of cards \"${word}\" only begins scenes, as in steps: { late: { can } }" }
+                    told.push(Told { at: p.stretch(), why: "${what}. A card with this name needs quotation marks" })
+                    Within.Skip
+                }
             } else if p.head == "style" { Within.Style } else { scenes[now].take(here, p, stack, mut told, mut notes) }
         }
         if here is .Root && p.head == "title" && deep == 0 { title = p.value.clone() }
@@ -260,7 +265,29 @@ pub fn Board.find(b: Board, name: str) -> Option<(u64, str)> {
     .Some((b.scenes.find_index(|z| z.nodes.any(|n| n.id == id)) ?? 0, id))
 }
 
-fn opens_scenes(p: Part) -> bool { p.opens && (p.head == "scenarios" || p.head == "steps") }
+fn opens_scenes(p: Part) -> bool { p.opens && begins_scenes(p.head) }
+
+/// Whether a name begins scenes when it stands outside of every card: in any case, and not between quotation marks, for the marks belong to `name` here
+/// (D2 v0.12.0, d2ast/keywords.go:12-21). The reader, the order of the scenes and the editor all ask this one. Tests: "scene words …" (#155).
+priv fn begins_scenes(name: str) -> bool { let low = std.text.lower(name); low == "scenarios" || low == "steps" }
+
+/// The word that begins scenes and with which this statement, or a path at one of its arrows, begins: `steps.later` and `a -> steps` have one, `a.steps`
+/// and `"steps"` have none. It counts only outside of cards.
+priv fn scene_word(head: str) -> Option<str> {
+    // Most statements do not hold the words at all, and cutting each one a second time would cost a part of the time of every line (#186).
+    let low = std.text.lower(head)
+    if !low.contains("scenarios") && !low.contains("steps") { return .None }
+    // `a--steps` is one name in this reader.
+    if !arrow_in(head) { let own = names(head); return if begins_scenes(own[0]) { .Some(own[0].clone()) } else { .None } }
+    let rest = head.clone()
+    loop {
+        let (at, next) = first_arrow(rest)
+        let own = names(rest[0..at])
+        if begins_scenes(own[0]) { return .Some(own[0].clone()) }
+        if next == "" { return .None }
+        rest = rest[at + next.len..rest.len].clone()
+    }
+}
 
 /// The scenes start from everything outside of them, also from what is written below them. A card without its closing bracket ends before them:
 /// else they would lie in it, although they stand above it. Test: "a card without its closing bracket …" (#147).
@@ -499,7 +526,8 @@ pub fn Node.words(n: Node) -> str { if n.label != "" { n.label.clone() } else { 
 priv fn last_name(written: str) -> str { let all = names(written); called(all[all.len() - 1]) }
 
 /// One spelling for each name, so that `Seed bed` and `"Seed bed"` are one card: without marks, unless the name would then be read as something
-/// else. An edit writes `id.left: 5`, so that is what is tried. A name that holds a mark gets none: nobody could tell them from its own (#179).
+/// else. An edit writes `id.left: 5`, so that is what is tried. The card `"steps"` keeps the id `steps` that hosts know: in a card it needs no marks, and outside
+/// of cards `addressed` writes them (#155). A name that holds a mark gets none: nobody could tell them from its own (#179).
 priv fn spelled(written: str) -> str {
     let name = called(written)
     if !name.contains("\"") && (name == "style" || !reads_bare(name)) { "\"${name}\"" } else { name }

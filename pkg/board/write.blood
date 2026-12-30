@@ -197,7 +197,7 @@ priv fn places(text: str, was: Vec<Part>, scene: str, id: str, key: str, notes: 
     let clean: Option<u64> = .None
     for k in 0..was.len() {
         let p = was[k].clone()
-        let home = if scene == "" { heads.len() == 0 } else { heads.len() == 2 && (heads[0] == "scenarios" || heads[0] == "steps") && called(heads[1]) == scene }
+        let home = if scene == "" { heads.len() == 0 } else { heads.len() == 2 && begins_scenes(heads[0]) && called(heads[1]) == scene }
         if p.closes {
             if home && scene != "" { close = .Some((p.line, p.at)) }
             if heads.len() > 0 { heads.truncate(heads.len() - 1) }
@@ -270,10 +270,11 @@ priv fn remarked(statement: str) -> bool {
     false
 }
 
-/// Whether this statement sets `key` of the card with this id, in whatever spelling its path has.
+/// Whether this statement sets `key` of the card with this id, in whatever spelling its path has. Asked only of statements outside of cards, and there
+/// `steps.left: 5` is no place of the card `"steps"` but a reported line, which stays as it is (#155).
 priv fn Part.sets(p: Part, id: str, key: str) -> bool {
     let (card, what) = setting(p.head) ?? return false
-    what == key && path(card) == id
+    what == key && path(card) == id && scene_word(card) is .None
 }
 
 /// The text without the places that a hand gave. A line goes when it is nothing but one place of a card, as the reader sees it; `left` in the
@@ -341,7 +342,8 @@ priv fn ends_after(line: str, from: u64) -> bool {
 
 /// Whether this path alone makes that card, outside and inside of another one. `title` and `a.label` have a meaning by themselves. No list of such
 /// words here: it is tried.
-priv fn stands(card: str) -> bool { let id = path(card); read_inside(card).scenes[0].nodes.any(|n| n.id == id) && read_inside("x: {\n${card}\n}").scenes[0].nodes.any(|n| n.id == "x.${id}") }
+/// A path that begins with a scene word is asked only inside: outside it is reported, so such a place always stands in a card (#155). Test: "cards with the names of the scene words …".
+priv fn stands(card: str) -> bool { let id = path(card); (scene_word(card) is .Some(_) || read_inside(card).scenes[0].nodes.any(|n| n.id == id)) && read_inside("x: {\n${card}\n}").scenes[0].nodes.any(|n| n.id == "x.${id}") }
 
 /// Whether Tidy would change this text. It reads the text up to four times: ask once for each new text, and not for each frame.
 pub fn placed(text: str) -> bool {
