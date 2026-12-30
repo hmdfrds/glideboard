@@ -160,7 +160,7 @@ flowchart LR
 
 On the large board one step of the mouse wheel brings it closer by a quarter, or takes it as far away again, and keeps what is under the mouse. That is so on Windows at its default of 3 lines for a step. Another setting makes a step larger or smaller. Two fingers on a touchpad move the board. With Ctrl they bring it closer too. On Windows the two fingers are new after v0.1.3. There they brought the board closer, because Blood 0.0.25 did not tell them from a wheel. A mouse wheel that turns in parts of a step counts as two fingers, for Windows sends the same for both. A slide stays a slide until half a second has passed without one, even if a later part of it is as long as a step.
 
-Since v0.1.3 the view sends `Msg.Turn` for both, with the new view and what Blood remembers of the slide. It sends no `Look` any more, which a host can still send itself. A host that passes every message to `on` changes nothing. One that lists all messages needs a case for `Turn`, and one that lets only some through must let it through too, or the wheel does nothing.
+After v0.1.3 the view sends `Msg.Turn` for both, with the new view and what Blood remembers of the slide. Up to v0.1.3 it sent `Look`, which a host can still send itself. A host that passes every message to `on` changes nothing. One that lists all messages needs a case for `Turn`, and one that lets only some through must let it through too, or the wheel does nothing.
 
 ## Letters in names
 

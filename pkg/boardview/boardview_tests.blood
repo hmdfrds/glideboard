@@ -390,9 +390,9 @@ test "two fingers move the board, also when one part of the slide is as long as 
     let left = 300.0 - (box.x + box.w / 2.0) * 3.9
     d.send(.Look(Cam { x: left, y: top, zoom: 3.9 }))
     // Windows sends 120 for a step and calls everything else precise (Blood 0.0.28, pkg/ui/win/shell_win.c:2501). Here 40, 80, 120 and back 80 and 40, in
-    // points. `give` lets 30 ms pass, so the 120 comes 470 ms after the part before it: still the same slide.
+    // points. `give` lets 30 ms pass, so the 120 comes 490 ms after the part before it and 520 ms after the first: each part begins the half second anew.
     let gone = 0.0f32
-    for (rest, dy, whole) in [(0u64, -33.3125f32, false), (0, -66.625, false), (440, -100.0, true), (0, 66.625, false), (0, 33.3125, false)] {
+    for (rest, dy, whole) in [(0u64, -33.3125f32, false), (0, -66.625, false), (460, -100.0, true), (0, 66.625, false), (0, 33.3125, false)] {
         d.wait(rest)
         d.give(.Wheel { x, y, dy, precise: !whole, notch: whole })
         gone += dy
@@ -407,7 +407,7 @@ test "two fingers move the board, also when one part of the slide is as long as 
     assert d.s.outs.len() == 1 && d.s.outs[0] is .Enter { link } && link == "in.board"
 }
 
-/// The wheel as the window of Windows sends it: sixteenths of a point the other way round, and the keys held with it (Blood 0.0.28, pkg/ui/win/shell_win.c:2489).
+/// The wheel as the window of Windows sends it: sixteenths of a point the other way round, and the keys held with it (Blood 0.0.28, pkg/ui/win/shell_win.c:2497).
 /// `ui.Input.Wheel` cannot carry a key.
 priv fn Trial.turn(mut d: Trial, dy: f32, mods: u32) {
     let ev = ui.engine.HostEvent { kind: ui.engine.EV_SCROLL, mods, a: 0, b: (-16.0 * dy).to_i32(), t_ns: d.now }
