@@ -342,7 +342,8 @@ priv fn ends_after(line: str, from: u64) -> bool {
 
 /// Whether this path alone makes that card, outside and inside of another one. `title` and `a.label` have a meaning by themselves. No list of such
 /// words here: it is tried.
-priv fn stands(card: str) -> bool { let id = path(card); read_inside(card).scenes[0].nodes.any(|n| n.id == id) && read_inside("x: {\n${card}\n}").scenes[0].nodes.any(|n| n.id == "x.${id}") }
+/// A path that begins with a scene word is asked only inside: outside it is reported, so such a place always stands in a card (#155). Test: "cards with the names of the scene words …".
+priv fn stands(card: str) -> bool { let id = path(card); (scene_word(card) is .Some(_) || read_inside(card).scenes[0].nodes.any(|n| n.id == id)) && read_inside("x: {\n${card}\n}").scenes[0].nodes.any(|n| n.id == "x.${id}") }
 
 /// Whether Tidy would change this text. It reads the text up to four times: ask once for each new text, and not for each frame.
 pub fn placed(text: str) -> bool {

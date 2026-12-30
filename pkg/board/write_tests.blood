@@ -767,6 +767,8 @@ test "cards with the names of the scene words are edited between quotation marks
         std.test.assert_eq_str("again", put(one, id, "left", "8", scene), want.replace("7", "8"))
         assert read(one).bad.len() == 0
     }
+    // In a card the words are names, so Tidy takes the place away and keeps the name.
+    for name in ["Steps", "steps", "steps.later", "Scenarios.a"] { std.test.assert_eq_str(name, edited("pot: {\n  ${name}.left: 5\n}", [.Tidy]), "pot: {\n  ${name}\n}") }
     // For D2 these lines speak about scenes. So the edit goes on a line of its own, and Tidy leaves them.
     for line in ["steps.left: 5", "Steps.later: { can: Can }", "steps.style.fill: red", "pot -> steps"] {
         for key in ["left", "style.fill"] {

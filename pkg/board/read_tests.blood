@@ -224,7 +224,7 @@ test "scene words directly in a scene are left out and reported" {
         let b = read("a: One\nscenarios: {\n  late: {\n    ${word}: More { more: { a: null } }\n    c: Two\n    ${word}\n  }\n  next: { d; ${word}: { e } }\n}")
         std.test.assert_eq_str(word, std.text.join([told(z) for z in b.scenes], " / "), "a |  / a c |  / a d | ")
         assert [x.line for x in b.bad] == [3, 5, 7]
-        for x in b.bad { std.test.assert_eq_str("reason", x.why, "a scene cannot hold \"${word}\"") }
+        for x in b.bad { std.test.assert_eq_str("reason", x.why, "a scene cannot hold \"${word}\". A card with this name needs quotation marks") }
     }
     // Both words may begin scenes in one board, also with words behind them.
     let b = read("a: One\nscenarios: { late: { c } }\nsteps: Views { last: { d } }")
@@ -728,6 +728,9 @@ test "scene words begin scenes in any case, and every other use outside of cards
         let b = read("pot: Pot\n${word}: { later: { can: Can } }")
         std.test.assert_eq_str(word, std.text.join([told(z) for z in b.scenes], " / "), "pot |  / pot can | ")
         assert b.bad.len() == 0 && b.scenes[1].name == "later"
+        // Scenes above the cards start from all of them as well.
+        let above = read("${word}: { later: { can: Can } }\npot: Pot")
+        std.test.assert_eq_str("above", std.text.join([listed(z) for z in above.scenes], " || "), "pot=Pot || pot=Pot / can=Can")
         // No scene and no arrow goes without a word: the rest of the board stands, and one line is reported.
         for line in ["${word}.later: { can: Can }", "${word} . later: { can: Can }", "${word}.later.can: Can", "${word}.left: 5", "${word}.steps: { a }", "${word}", "${word}: Words", "pot -> ${word}", "${word} -> pot", "pot -> ${word}.later: { style.stroke: red }", "pot -> pan -> ${word}", "pot -- ${word}: x"] {
             for text in ["pot: Pot\n${line}\nleaf", "${line}\npot: Pot\nleaf\n${word}: { first: { seed } }"] {

@@ -182,7 +182,7 @@ shop."East; West" -> "v1.2": sells
 | `shop."East; West"` | `shop."East; West"` | East; West |
 | `"style"` | `"style"` | style |
 
-An id is the path of the card in one spelling. A name in it has quotation marks when it holds none itself and a line such as `name.left: 5` would not reach it without them, or when the name is `style`. So give an edit the id as `read` returns it, and compare ids as they are. An id can hold spaces and quotation marks, so escape it in a link or a file name. For a person use `Node.words`: the words of the card, or its path without quotation marks when it has none. `Node.plain` is that path alone. `Board.find` takes the id first, then the path without marks, the last name in it and the words. It compares the whole text, without regard to capital letters. So `"Seed bed"` with its marks finds nothing when the id is `Seed bed`. When both `"v1.2"` and `v1.2` are there, `v1.2` finds the second.
+An id is the path of the card in one spelling. A name in it has quotation marks when it holds none itself and a line such as `name.left: 5` would not reach it without them, or when the name is `style`. The card `"steps"` is an exception, and so is `"scenarios"`: its id is `steps`, and a line for it outside of every card needs the marks, as in `"steps".left: 5`. An edit writes them. So give an edit the id as `read` returns it, and compare ids as they are. An id can hold spaces and quotation marks, so escape it in a link or a file name. For a person use `Node.words`: the words of the card, or its path without quotation marks when it has none. `Node.plain` is that path alone. `Board.find` takes the id first, then the path without marks, the last name in it and the words. It compares the whole text, without regard to capital letters. So `"Seed bed"` with its marks finds nothing when the id is `Seed bed`. When both `"v1.2"` and `v1.2` are there, `v1.2` finds the second.
 
 - Only the sign `"` counts as a quotation mark. D2 also takes `'`. For D2 a `\` begins an escape, also between marks. Here it is a letter.
 - A name stands between marks only when the second one is its last sign. `"Old" and "New" -> pot` joins a card with that whole name.
@@ -378,15 +378,15 @@ This board has one scene besides the first view. In it the card `pipeline.steps`
 | In the brackets of an arrow | Left out, like other unknown words there |
 | Directly in a scene | Left out and reported |
 
-Write the brackets: `steps: { later: { … } }`. For D2 0.12.0 `steps.later: { … }` is the same scene, and `Steps` the same word. v0.1.2 and v0.1.3 make cards of both, so a scene is lost there and nobody is told. Now `Steps: { … }` begins scenes, and the dotted form is reported with the form that works ([#155](https://github.com/hmdfrds/glideboard/issues/155)). An edit leaves a reported line as it is.
+Write the brackets: `steps: { later: { … } }`. For D2 0.12.0 `steps.later: { … }` is the same scene, and `Steps` the same word. v0.1.2 and v0.1.3 make cards of both, so a scene is lost there and nobody is told. Now `Steps: { … }` begins scenes, and the dotted form is reported with the form that works ([#155](https://github.com/hmdfrds/glideboard/issues/155)). An edit leaves a reported statement as it is.
 
-**Before you take this release**, look at the boards that v0.1.2 or v0.1.3 has shown. There `steps.left: 5`, `a -> steps` and `Steps: Check` made a card outside of every card. That card is gone now, with its arrows and its place. Two steps find such boards:
+**Before you take this release**, look at the boards that v0.1.2 or v0.1.3 has shown. There `steps.left: 5`, `a -> steps` and `Steps: Check` made a card outside of every card. Now the whole statement is left out, and with it goes everything that only this statement names. In `pot -> pan -> steps` that is also the card `pan` and the arrow from `pot` to it. `boardsvg` gives no picture of a board with a reported line. That is so too where v0.1.3 left out the word without a report: `steps: Words`, `steps` alone, and `steps` without brackets directly in a scene. Two steps find such boards:
 
 1. Read each board with the new release. `board.read(text).bad` names every line with such a use, but not the one with brackets.
-2. `Steps: { retry }` was the card `Steps` with `retry` in it, and is the scene `retry` now. That is not reported. This search in Bash names each line where one of the two words has brackets, in small letters too. Those with small letters only were scenes before:
+2. `Steps: { retry }` was the card `Steps` with `retry` in it, and is the scene `retry` now. That is not reported. Neither is a note or code with brackets behind its last bar, as `Steps: |md … | { … }`. This search in Bash names each line where one of the two words has brackets or a block, in small letters too. Those with small letters only were scenes before:
 
 ```sh
-git grep -InEi '(^|\\[nrt]|[^[:alnum:]_.])(steps|scenarios)[[:space:]]*(:[^{]*)?\{' -- ':/'
+git grep -InEi '(^|\\[nrt]|[^[:alnum:]_.])(steps|scenarios)[[:space:]]*(\{|:[^{]*(\{|\|))' -- ':/'
 ```
 
 When the card was meant, put quotation marks around its name in every line outside of cards and in the scenes: `"Steps": { retry }`, `a -> "Steps"`, `"Steps".left: 5`. Its id is `Steps`, as before, so a program that has kept the id finds the card again. The search sees tracked files of this repository only, and no board that comes from elsewhere at run time.
@@ -397,12 +397,12 @@ When the card was meant, put quotation marks around its name in every line outsi
 |---|---|---|
 | `Steps: { later: { … } }` | The scene `later`. An unquoted word counts in any case (`d2ast/keywords.go:12-21`) | The same |
 | `steps.later: { … }` | The scene `later` (`d2ir/compile.go:1350-1362`) | Reported |
-| `steps.left: 5` | A scene with the name `left` and no card, which is not drawn (`d2compiler/compile.go:347`, `486-489`) | Reported |
+| `steps.left: 5` | A scene with the name `left` and no card, which is not drawn (`d2compiler/compile.go:347`, `490-493`) | Reported |
 | `steps: Words` | Passed over (`d2compiler/compile.go:476-479`) | Reported, for v0.1.2 and v0.1.3 made a card of `Steps: Words` |
 | `a -> steps` | Error: an arrow with this word alone (`d2ir/compile_test.go:383-389`) | Reported |
 | `steps.a -> steps.b` | Error: an arrow between two scenes (`d2ir/compile_test.go:376-382`) | Reported |
 
-**Why the dotted form is not read.** `steps.later.a: One` and `steps.later.b: Two` name one scene twice, so scenes of one name would have to be joined. Here they are two scenes, and an edit in one of two is refused ([#211](https://github.com/hmdfrds/glideboard/issues/211)). That also holds for `steps: { late: … }` with `Steps: { late: … }` below it. Reading the form without that would show scenes that no edit can reach. Reconsider this when boards with the dotted form turn up.
+**Why the dotted form is not read.** `steps.later.a: One` and `steps.later.b: Two` name one scene twice, so scenes of one name would have to be joined. Here they would be two scenes of one name, and an edit in one of those is refused ([#211](https://github.com/hmdfrds/glideboard/issues/211)). That also holds for `steps: { late: … }` with `Steps: { late: … }` below it. Reading the form without that would show scenes that no edit can reach. Reconsider this when boards with the dotted form turn up.
 
 Not the same as in D2: the name of a scene can hold a dot here. `steps: { 1. Sow: { can } }` is the scene `1. Sow`, and in D2 the scene `1` with a card `Sow`. `"1. Sow"` is one scene in both. `layers` has no meaning here and makes a card.
 
@@ -654,6 +654,9 @@ A change of a value keeps every remark. Tidy takes a line away when it is nothin
 | The same with `<U+FEFF>seed.left: 40` below, as an edit in v0.1.2 wrote it | The place of the first card | Another card, and the first one has no place. [Search for it](#a-byte-order-mark-before-the-text) before you take this release. |
 | U+FEFF and `# keep`, `title: Shed` or `scenarios: { … }` as the first line | A card | A remark, the title, scenes |
 | `"title": Shed`, `"scenarios": { … }` outside of every card | The title, scenes | Cards |
+| `Steps: { retry }` outside of every card | The card `Steps`, and `retry` in it | The scene `retry`. Write `"Steps": { retry }` for the card. |
+| `steps.left: 5`, `steps.later: { … }`, `a -> steps` outside of every card | Cards | [Left out and reported](#where-scenes-begin). `boardsvg` gives no picture of such a board. |
+| `steps: Words`, or `steps` without brackets directly in a scene | Left out | Reported as well, so `boardsvg` gives no picture of such a board. |
 | `a: { style: { "fill": red } }`, `a -> b: { "label": x }` | A colour, the words of the arrow | Reported. D2 refuses both. |
 | `style . x: int` in a table | A column | A style, and no column. Write `"style . x"`. |
 
