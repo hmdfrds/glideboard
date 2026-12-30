@@ -98,6 +98,8 @@ class Session:
         self.expect("operation", "undo", self.doc, 2, winner)
         self.expect("duplicate", "undo", self.doc, 4, winner,
                     document=self.doc, revision=5, op=winner, applied=5)
+        # An idempotent answer must leave the stored revision and spelling intact.
+        self.snapshot(5, original())
         return winner == "freshUndo"
 
 
@@ -125,7 +127,7 @@ def verify():
         assert correct.reviewed_undo_won()
         assert not faulty.reviewed_undo_won()
 
-        expected = Counter(init=1, status=9, source=9, set=5, undo=6,
+        expected = Counter(init=1, status=10, source=10, set=5, undo=6,
                            receipt=6, compare=6)
         assert correct.calls == faulty.calls == expected, (correct.calls, faulty.calls)
         calls = sum(correct.calls.values()) + sum(faulty.calls.values())

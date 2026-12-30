@@ -35,7 +35,7 @@ This removes the experimental `glide.EditBuffer` and `glide.EditReply` from the 
 | Previous call | What the host does now |
 |---|---|
 | `EditBuffer.open`, `snapshot` | Keep the original bytes and a fresh opening identity. Use `EditSnapshot { revision, doc }` with `glide.read(source)` for `Grab`. |
-| `replace`, `allow_edits` | Invalidate outstanding reviews and replies when the source is replaced, even by identical bytes, or permission changes. Preserve invalid work in progress for correction. |
+| `replace`, `allow_edits` | Discard pending reviews, replies, focus and undo rights on any permission change or source replacement, even with identical bytes. Preserve invalid work in progress for correction. |
 | `apply` | Retain the typed `Edit`. Review `glide.propose_text(source, edit)` and its ordered `read_by`. Recompute inside the host’s conditional update on the same opening and revision. A refusal or an unchanged value leaves the source alone. |
 | `current` | Accept a reply only for the live request that produced it. Keep the undo address with the committed edit. A delivered reply never chooses a new write. |
 
@@ -52,7 +52,7 @@ The host checks the original text, the proposed bytes, span, both spellings and 
 
 An empty queue can still have a live window. If the next queue starts numbering from zero, a new window may get A’s number. Both windows can then issue a first request with identical credentials. Keep one allocator across communicating windows. When replacing it, carry forward the last assigned number. Restart numbering only after retiring **all** earlier openings and excluding every old message and credential. These checks assume cooperating callers.
 
-[Queued input](../cmd/view/queued_input_tests.blood) needs the same check **before** UI dispatch. An old move can change a newer drag on the same track. With the origin recorded before queuing, the newer drag continues through 3 and 3.5 to 4 m. [An edit-capable grip](../pkg/glide/gesture_tests.blood) can request a change even with no intermediate movement. A viewer grip only previews. This is a scripted comparison. It cannot attribute a raw event that first arrives after the switch.
+[Queued input](../cmd/view/queued_input_tests.blood) needs the same check **before** UI dispatch. An old move can change a newer drag on the same track. This host allows one drag at a time. While it holds a grip it refuses another press through either the raw or typed input route. Release or cancel before pressing again. With the origin recorded before queuing, the newer drag continues through 3 and 3.5 to 4 m. [An edit-capable grip](../pkg/glide/gesture_tests.blood) can request a change even with no intermediate movement. A viewer grip only previews. This is a scripted comparison. It cannot attribute a raw event that first arrives after the switch.
 
 ## What a board host still needs
 
@@ -73,10 +73,10 @@ Stop other writers before [recovery](store.md#resolve-a-lost-reply). Replaying A
 | B reviews 4 and requests a new undo | Yes | Absent | 5 |
 | Faulty caller replaces 2 with 4 on A’s old undo | Yes | 5 | Absent |
 
-The check reads both receipts and replays only the committed request to confirm its payload. Operation names distinguish the two requests. They cannot prove who was at the keyboard.
+The check reads both receipts, replays only the committed request to confirm its payload and rechecks the resulting revision and bytes. Operation names distinguish the two requests. They cannot prove who was at the keyboard.
 
 ## Repeat and limits
 
-Run `python tools/verify.py --group native --group store` following [the verification guide](verification.md). The store comparison expects 84 commands, including four wrong-document refusals and one detected substitution. All source bytes, including the byte order mark, accent, line endings and missing final newline, must round-trip.
+Run `python tools/verify.py --group native --group store` following [the verification guide](verification.md). The store comparison expects 88 commands, including four wrong-document refusals and one detected substitution. All source bytes, including the byte order mark, accent, line endings and missing final newline, must round-trip.
 
 [Issue #202](https://github.com/hmdfrds/glideboard/issues/202) tests the caller boundary. [The editor work](https://github.com/hmdfrds/glideboard/issues/182) still needs real host integration, device input, persistence and conversion. Reopen this choice if a host needs multiple simultaneous reviews per opening or cannot retain one authority across all communicating views. Compare that host against these same deliveries before expanding the API.

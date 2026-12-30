@@ -46,7 +46,7 @@ EXPORTS = "PASS  Three CLI exports matched and the changed lock was rejected.\n"
 # a viewer and a CLI or silently losing a check changes the observed sequence.
 CLI, VIEW = "glidecli.main", "glideview.main"
 STORE = "glidestore.main"
-OPENINGS = "PASS  84 calls, two stores, four wrong-document refusals and one rewritten undo detected.\n"
+OPENINGS = "PASS  88 calls, two stores, four wrong-document refusals and one rewritten undo detected.\n"
 REQUIRED = {
     "native": [("test_verify",), ("test_record",), ("test_consumer",), ("test_board_headers",), ("test",)],
     "author": [("smoke", CLI), ("check_agent", CLI), ("check_discovery", CLI), ("check_svg", CLI), ("check_single_frame", CLI),
@@ -211,12 +211,12 @@ class Verification(unittest.TestCase):
         for group, name, report in [
             ("store", "check_openings", ""),
             ("store", "check_openings", "PASS  fixture"),
-            ("store", "check_openings", OPENINGS.replace("84", "83")),
+            ("store", "check_openings", OPENINGS.replace("88", "87")),
             ("store", "check_openings", OPENINGS.replace("four wrong", "three wrong")),
             ("store", "check_openings", OPENINGS.replace("one rewritten", "no rewritten")),
             ("store", "check_openings", OPENINGS * 2),
-            ("store", "check_openings", OPENINGS + OPENINGS.replace("84", "83")),
-            ("store", "check_openings", OPENINGS.replace("84", "83") + OPENINGS),
+            ("store", "check_openings", OPENINGS + OPENINGS.replace("88", "87")),
+            ("store", "check_openings", OPENINGS.replace("88", "87") + OPENINGS),
             ("author", "check_cli_parity", ""),
             ("author", "check_cli_parity", "PASS  fixture"),
             ("author", "check_cli_parity", EXPORTS * 2),

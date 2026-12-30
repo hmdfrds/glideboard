@@ -23,8 +23,14 @@ priv fn QueuedDial.deliver(mut d: QueuedDial, sent: DialOrigin, event: DialDeliv
     // Either route can consume capture before the next frame is drawn.
     if sent != d.origin || sent.serial == std.u64.MAX { return false }
     match event {
-        .Raw(input) => d.scene.input_serial(mut d.s, input, sent.serial)
-        .Typed(msg) => ui.dispatch(mut d.scene, mut d.s, msg)
+        .Raw(input) => {
+            if sent.held && input is .Down { .. } { return false }
+            d.scene.input_serial(mut d.s, input, sent.serial)
+        }
+        .Typed(msg) => {
+            if sent.held && msg is .Press { .. } { return false }
+            ui.dispatch(mut d.scene, mut d.s, msg)
+        }
     }
     Desktop.after_input(mut d.s, mut d.scene, .Ordinary)
     d.origin.held = d.s.drag is .Some(_)
