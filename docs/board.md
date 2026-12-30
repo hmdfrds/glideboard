@@ -8,7 +8,7 @@ To put one scene on a page, [export a static SVG](board-svg.md) from this checko
 
 Use Blood 0.0.25 and pin `board` and `boardview` together. Check [the v0.1.2 release record](https://github.com/hmdfrds/glideboard/issues/138) for the published tag, full commit, both package hashes and a successful fresh installation before adopting it. These packages read `.board` files. The `.glide` programs remain experimental.
 
-The [small external caller](../tools/board_consumer/package.blood.in) imports both packages. Replace each `PIN` with `tag: "v0.1.2"`. Keep the UI dependency and explicit grants in that example. A host using both can put these declarations in its `deps` list.
+The [small external caller](../tools/board_consumer/package.blood.in) imports both packages. Take it from the same tag that you pin, because the caller on `main` also tests what is newer. Replace each `PIN` with `tag: "v0.1.2"`. Keep the UI dependency and explicit grants in that example. A host using both can put these declarations in its `deps` list.
 
 ```blood
 Dep { name: "board", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", tag: "v0.1.2", path: "pkg/board" } }
@@ -298,7 +298,7 @@ In the large view of a comparison, a press on the board is always sent as the gr
 
 ### What counts as a difference
 
-A comparison compares what a card shows. A new place, colour, link or sign is no difference. Neither is another shape, as long as both show only the same name.
+A comparison compares what a card shows. A new place, colour, link or sign is no difference. Neither is another shape, as long as both show the same words in the same way: a cylinder and a box with one name, or a `class` and an `sql_table` with the same columns.
 
 | The card shows | Compared |
 |---|---|
@@ -306,7 +306,7 @@ A comparison compares what a card shows. A new place, colour, link or sign is no
 | Lines of code | Each line |
 | Words of a note | The words. Where a line ends is no difference. A blank line between words is, and so are more spaces between them |
 | A picture | The name. When it is the same, the file, as long as the new card is a picture |
-| Other cards in it | Its name, and each of those cards. Its own columns, lines or words are not seen, so they are not compared |
+| Other cards in it | Its name, its picture when it is one, and each of those cards. Its own columns, lines or words are not seen, so they are not compared |
 
 | Before [#90](https://github.com/hmdfrds/glideboard/issues/90) | Now |
 |---|---|
@@ -315,10 +315,14 @@ A comparison compares what a card shows. A new place, colour, link or sign is no
 *A fictional garden plan beside its older text. Harvest was a table and is a note, Seed store was a table, Plan was a note. In Zones the word `east` moved from the name of a field to its value.*
 
 - **Another kind of content.** When a table becomes a note, all columns went and all words came. What went stands in a strip at the bottom of the same card, with `−` and in red. The same holds for lines of code and for the words of a note. An old name stands before the new one, or above the new lines or words. When a note says just the name of the other card, the same words are seen, so they are no difference.
-- **Spaces at an end.** The name or value of a column that came or went stands between quotation marks when it begins or ends with a space, or begins with a quotation mark of its own.
+- **Spaces at an end.** The name or value of a column that came or went stands between quotation marks when it begins or ends with white space, or begins with a quotation mark of its own.
 - **Long fields.** A long old field makes the card wide, as a long column does in any table. When the whole board has to fit a narrow window, its letters can become too small to be drawn. The red band stays. Open the board and zoom in to read the field.
+- **Long notes.** The strip shows at most nine lines of an old note and ends with `…`, as every note does. The rest is in the older text.
+- **A note that is only a name.** `plan: Dig the bed { shape: text }` has no lines of its own. Its words count as the name of the card, so they stand beside the new name and not in the strip.
 - **Code has no name.** A name given to a card with code is not seen, so it is not compared, unless there are other cards in it or were before.
-- **Not shown yet.** A table, code or note that becomes a box with other cards in it counts as a difference, but the strip is missing there. On the way back, the new columns, lines or words are missing ([#176](https://github.com/hmdfrds/glideboard/issues/176)). A picture that went has no sign for its file ([#165](https://github.com/hmdfrds/glideboard/issues/165)).
+- **Not shown yet.** A table, code or note that becomes a box with other cards in it counts as a difference, but the strip is missing there. On the way back, the new columns, lines or words are missing ([#176](https://github.com/hmdfrds/glideboard/issues/176)). A picture that went has no sign for its file. Neither has one that came, when the plain card before it named the same file ([#165](https://github.com/hmdfrds/glideboard/issues/165)).
+
+**For a host.** `board.differs`, `board.both`, `State.both` and `marked()` follow these rules. v0.1.2 does not have them yet: it misses, for example, a table that becomes a note with the same name. A host that draws a `board.Node` itself finds the old content of another kind in `before`, a `board.Body`. Old lines of code that became a note are there too, and no longer in `rows`.
 
 **Decision ([#90](https://github.com/hmdfrds/glideboard/issues/90)).** One card keeps one name and one place, so its arrows keep their end. Git treats a file that becomes a link in the same way: one deletion and one creation under one name. Two cards would share a name, and arrows and choices find a card by its name. Drawing the old words in the new shape would lose the two fields of a column.
 
@@ -454,7 +458,7 @@ Use Blood 0.0.25, a configured Git client with read access, Clang and a native l
 python tools/check_consumer.py COMMIT --version 0.1.2 --match-checkout
 ```
 
-The check starts outside the workspace with an empty package cache. [Its manifest](../tools/board_consumer/package.blood.in) pins both packages directly. Importing `board` checks that the host can apply the edits returned by `boardview`. Both must resolve at the same commit, together with Blood's `ui` and `diff` dependencies. The script checks the two board pins and their `allow_ffi` flags. Blood checks the dependency graph and callback grants when it builds the caller. The exercise runs an external edit and scene test, compares both [desktop nursery PNGs](#desktop-lettering) byte for byte by default and checks the lock again offline. The [market comparison](table-headings.md#repeat-the-comparison) tests table headings separately. Different fonts or rendering backends can affect the byte comparison. Investigate a mismatch before replacing a reference.
+The check starts outside the workspace with an empty package cache. [Its manifest](../tools/board_consumer/package.blood.in) pins both packages directly. Importing `board` checks that the host can apply the edits returned by `boardview`. Both must resolve at the same commit, together with Blood's `ui` and `diff` dependencies. The script checks the two board pins and their `allow_ffi` flags. Blood checks the dependency graph and callback grants when it builds the caller. The exercise runs an external test of an edit, a scene and a comparison, compares both [desktop nursery PNGs](#desktop-lettering) byte for byte by default and checks the lock again offline. The [market comparison](table-headings.md#repeat-the-comparison) tests table headings separately. Different fonts or rendering backends can affect the byte comparison. Investigate a mismatch before replacing a reference.
 
 Use `--match-checkout` to compare all fetched Blood files in each package with the source under review. This works before publication. For the release check, use the full merge commit and the two `blake3:` hashes in [#138](https://github.com/hmdfrds/glideboard/issues/138). Require a fresh installation by revision first, then by tag.
 
