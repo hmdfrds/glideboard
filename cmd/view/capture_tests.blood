@@ -1,0 +1,69 @@
+/// A still that fails says why (#236). The file system of these tests is in memory.
+namespace glideview
+
+/// Two pixels, blue and red, in the window's order: blue, green, red, alpha.
+priv fn two_pixels() -> Vec<u8> { [255, 0, 0, 255, 0, 0, 255, 255] }
+
+priv fn two_wide(path: str) -> Launch { Launch { path: "a.glide", w: 2.0, h: 1.0, capture: path.clone() } }
+
+/// `saved`, or the words that the reader gets.
+priv fn still_answer(w: u32, got: u64, move px: Vec<u8>, path: str) -> str needs { std.sys.Fs } {
+    try {
+        save_still(ui.PixelSize { w, h: 1 }, got, move px, two_wide(path))?
+        "saved"
+    } catch {
+        fault => fault.words()
+    }
+}
+
+priv fn there(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        let _ = std.sys.Fs.stat(path)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+test "a finished picture is saved with its red and blue in the order of a PNG" {
+    provide { std.sys.MemFs } {
+        assert still_answer(2, 8, two_pixels(), "/new.png") == "saved"
+        let back = image.decode(std.sys.Fs.read("/new.png")?.view_of(), image.Caps {})?
+        assert back.w == 2 && back.h == 1 && back.pixels == [0u8, 0, 255, 255, 255, 0, 0, 255]
+    }
+}
+
+test "a window of another size does not blame the path" {
+    provide { std.sys.MemFs } {
+        assert still_answer(3, 12, Vec.filled<u8>(12, 0), "/new.png") == "The window did not open at the requested size. Choose another width or height."
+        assert still_answer(0, 0, [], "/new.png") == "The window did not open at the requested size. Choose another width or height."
+        assert !there("/new.png")
+    }
+}
+
+test "a picture that was not finished asks for the same command again" {
+    provide { std.sys.MemFs } {
+        for got in [0u64, 4] {
+            assert still_answer(2, got, two_pixels(), "/new.png") == "The picture was not finished. This can happen on a busy PC. Run the same command again."
+        }
+        assert !there("/new.png")
+    }
+}
+
+test "a picture that the PNG writer refuses is a fault of the program" {
+    provide { std.sys.MemFs } {
+        // Eight bytes were promised and four are there. No window does this. It only makes the writer refuse.
+        assert still_answer(2, 8, [255, 0, 0, 255], "/new.png") == "The picture could not be written as PNG. Please report the command."
+        assert !there("/new.png")
+    }
+}
+
+test "only a file that cannot be written sends the reader to the path" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.write("/old.png", [7u8, 8, 9])?
+        for path in ["/old.png", "/missing/new.png"] {
+            assert still_answer(2, 8, two_pixels(), path) == "Choose a new PNG path and check the output directory."
+        }
+        assert std.sys.Fs.read("/old.png")? == [7u8, 8, 9] && !there("/missing/new.png")
+    }
+}
