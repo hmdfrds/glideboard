@@ -12,7 +12,7 @@ These are fictional headless windows. Compare the small rectangle just right of 
 
 Blood 0.0.21 groups work into 256 ordered bands. Within one band a triangle has rank 1. A stroke has rank 3. Putting both in the last band can leave a line visible over a face declared later. Counting unused bands cannot tell a caller whether this will happen.
 
-The [test](../cmd/order/order_tests.blood) makes 254 overlapping line and face pairs. It adds 15 disjoint strokes and one last stroke. Both histories use exactly the same number of records. Only the last stroke's position changes. Then the test adds a small triangle, a line and a face that overlaps the line. It calls the same placement function used by the pinned renderer. The [headless program](../cmd/order/main.blood) checks the band identifiers on the actual submission before capture.
+The [test](../cmd/order/order_tests.blood) makes 254 overlapping line and face pairs. It adds 15 disjoint strokes and one last stroke. Both histories use exactly the same number of records. Only the last stroke's position changes. Then the test adds a small triangle, a line and a face that overlaps the line. It reads the band of every stroke and triangle from the submission itself, for Blood 0.0.28 keeps the function that places them private. The [headless program](../cmd/order/main.blood) checks the band identifiers on the actual submission before capture.
 
 | Last host position | Host band | Small triangle | Line | Covering face | Centre of the small sample at (825,26) |
 |---|---|---|---|---|---|

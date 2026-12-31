@@ -40,7 +40,7 @@ All four ideas fit with the existing strokes and labels. The byte example draws 
 
 ## Repeat the comparison
 
-Follow the [build and queue instructions](../../CONTRIBUTING.md#verify-locally). Use Blood 0.0.25, a compiled Glide CLI and Python with assertions enabled. Supply the actual CLI path.
+Follow the [build and queue instructions](../../CONTRIBUTING.md#verify-locally). Use Blood 0.0.28, a compiled Glide CLI and Python with assertions enabled. Supply the actual CLI path.
 
 ```sh
 python tools/check_lessons.py PATH_TO_GLIDE

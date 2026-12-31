@@ -27,8 +27,8 @@
 <path id="mark-1-12" data-path="wheel.sail[0].inner" d="M202 73 Q214 84 217 116" stroke="#72DED3" stroke-width="6"/>
 <path id="mark-1-13" data-path="wheel.sail[0].fold" d="M202 85 L215 119" stroke="#72DED3" stroke-width="7"/>
 <path id="mark-1-14" data-path="wheel.sail[0].heel" d="M202 140 L223 107" stroke="#72DED3" stroke-width="3"/>
-<path id="mark-1-15" data-path="wheel.sail[1].spar" d="M202 188 L290.3883476483185 99.61165235168156" stroke="#F6F2E7" stroke-width="2"/>
-<path id="mark-1-16" data-path="wheel.sail[1].edge" d="M290.3883476483185 99.61165235168156 Q298.16652224137044 130.0172439427031 271.29646455628165 146.98780669118025" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-15" data-path="wheel.sail[1].spar" d="M202 188 L290.3883476483184 99.61165235168156" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-16" data-path="wheel.sail[1].edge" d="M290.3883476483184 99.61165235168156 Q298.16652224137044 130.0172439427031 271.29646455628165 146.98780669118025" stroke="#72DED3" stroke-width="6"/>
 <path id="mark-1-17" data-path="wheel.sail[1].inner" d="M283.31727983645294 106.68272016354703 Q284.0243866176395 122.94617613083761 263.5182899632296 147.69491347236678" stroke="#72DED3" stroke-width="6"/>
 <path id="mark-1-18" data-path="wheel.sail[1].fold" d="M274.8319984622144 115.1680015377856 L259.9827560572969 148.40202025355333" stroke="#72DED3" stroke-width="7"/>
 <path id="mark-1-19" data-path="wheel.sail[1].heel" d="M235.94112549695427 154.05887450304573 L274.12489168102786 145.57359312880715" stroke="#72DED3" stroke-width="3"/>
@@ -57,10 +57,10 @@
 <path id="mark-1-42" data-path="wheel.sail[6].inner" d="M87 188 Q98 176 130 173" stroke="#72DED3" stroke-width="6"/>
 <path id="mark-1-43" data-path="wheel.sail[6].fold" d="M99 188 L133 175" stroke="#72DED3" stroke-width="7"/>
 <path id="mark-1-44" data-path="wheel.sail[6].heel" d="M154 188 L121 167" stroke="#72DED3" stroke-width="3"/>
-<path id="mark-1-45" data-path="wheel.sail[7].spar" d="M202 188 L113.61165235168156 99.61165235168156" stroke="#F6F2E7" stroke-width="2"/>
-<path id="mark-1-46" data-path="wheel.sail[7].edge" d="M113.61165235168156 99.61165235168156 Q144.0172439427031 91.83347775862953 160.98780669118025 118.70353544371834" stroke="#72DED3" stroke-width="6"/>
-<path id="mark-1-47" data-path="wheel.sail[7].inner" d="M120.68272016354703 106.68272016354703 Q136.9461761308376 105.97561338236048 161.69491347236678 126.48171003677035" stroke="#72DED3" stroke-width="6"/>
-<path id="mark-1-48" data-path="wheel.sail[7].fold" d="M129.16800153778559 115.1680015377856 L162.40202025355333 130.0172439427031" stroke="#72DED3" stroke-width="7"/>
+<path id="mark-1-45" data-path="wheel.sail[7].spar" d="M202 188 L113.61165235168157 99.61165235168156" stroke="#F6F2E7" stroke-width="2"/>
+<path id="mark-1-46" data-path="wheel.sail[7].edge" d="M113.61165235168157 99.61165235168156 Q144.0172439427031 91.83347775862953 160.98780669118025 118.70353544371834" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-47" data-path="wheel.sail[7].inner" d="M120.68272016354705 106.68272016354703 Q136.9461761308376 105.97561338236048 161.6949134723668 126.48171003677035" stroke="#72DED3" stroke-width="6"/>
+<path id="mark-1-48" data-path="wheel.sail[7].fold" d="M129.1680015377856 115.1680015377856 L162.40202025355336 130.0172439427031" stroke="#72DED3" stroke-width="7"/>
 <path id="mark-1-49" data-path="wheel.sail[7].heel" d="M168.05887450304573 154.05887450304573 L159.57359312880715 115.87510831897215" stroke="#72DED3" stroke-width="3"/>
 <circle id="mark-1-50" data-path="wheel.rim" cx="202" cy="188" r="24" fill="#F6F2E7"/>
 <circle id="mark-1-51" data-path="wheel.washer" cx="202" cy="188" r="20" fill="#102630"/>

@@ -7,9 +7,9 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 CURL = Path(os.environ["SystemRoot"]) / "System32" / "curl.exe"
-COMMIT = "427981f4d5a53da52eaa1f70b75170bd23c2de46"
+COMMIT = "c3b7430d145ebedb7248e0b92a86780d14c8c211"
 URL = f"https://raw.githubusercontent.com/anomalyco/blood/{COMMIT}/tools/install/install.ps1"
-DIGEST = "d9d321a1b85fa34f6dd2ba8ebcf2ab4229d657381c043e84cebd7d6b281574df"
+DIGEST = "f61a2ef0cac6a53b01fede3aec66e14a67085d99371b6b1c7f7e8d3a12a784af"
 
 
 def fetch(destination):

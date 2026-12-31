@@ -12,7 +12,7 @@ sys.dont_write_bytecode = True
 import verification_record as records
 
 REV = "a" * 40
-COMPILER = "0.0.25"
+COMPILER = "0.0.28"
 PLAN = {"native": ["check", "test"], "print": ["check_print_view"], "board_session": ["check_session"]}
 
 

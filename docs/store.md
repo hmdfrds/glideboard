@@ -22,11 +22,11 @@ sequenceDiagram
  S-->>H: Saved at revision 3
 ```
 
-A busy store can also return `unavailable`. An old revision never gains authority when the source changes back to the same bytes.
+The store returns `unavailable` while another program has it open. Try again after that program has finished. If the answer stays and no other program is at work, this build usually cannot read the files, for example because [an older build wrote the session](#when-an-older-build-wrote-the-session). Trying again does not help then. [#227](https://github.com/hmdfrds/glideboard/issues/227) is to give the two cases different answers. An old revision never gains authority when the source changes back to the same bytes.
 
 ## Try the example
 
-Build from the repository with Blood 0.0.25. Use the [shared PC queue](../HANDOFF.md#working-on-this-pc) on this machine. See [the verification script](../tools/verify.py) for a complete temporary build.
+Build from the repository with Blood 0.0.28. Use the [shared PC queue](../HANDOFF.md#working-on-this-pc) on this machine. See [the verification script](../tools/verify.py) for a complete temporary build.
 
 ```sh
 blood pkg fetch
@@ -77,6 +77,23 @@ with tempfile.TemporaryDirectory() as folder:
 ```
 
 This example stops on failure. For a long-lived, operator-approved session, keep the directory and use the recovery steps below before any retry. Give a process arguments as an array. Never run text from the drawing as a command.
+
+## When an older build wrote the session
+
+A build with Blood 0.0.28 opens a session from a build with 0.0.25 as long as its changes fit in the log. Once about 16 MiB have been saved, Blood also writes tables, and 0.0.28 cannot read those of 0.0.25. Every change stores the whole text at least once, so a long drawing gets there sooner. A folder `glide.session/records` with an `sst-` file has tables.
+
+For such a session the new build answers `status`, `source` and every change with `unavailable` and exit 3. It changes no file, and the older build can still read everything. There is no converter. To carry the text across:
+
+1. Build `glidestore` at the revision that wrote the session, with the Blood version that `workspace.blood` names there. For the tag `v0.1.3` that is 0.0.25. Use this build for steps 2 to 4.
+2. Stop other writes and [settle every request without a reply](#resolve-a-lost-reply). Its receipt stays behind.
+3. Ask for `status` and then for `source DOC REV`. A paused session needs a `resume` by its owner first, and then `status` again, for its revision is one higher. Keep the bytes in a file exactly as they come. Take them with a program, as in the example above, because `>` in Windows PowerShell 5.1 can change them.
+4. Send `pause DOC REV OP` with the same `REV` and a fresh `OP`. It succeeds only if nothing was saved since that revision, and nothing can be saved afterwards until someone resumes the session. The refusal `revision` says that something newer was saved. Go back to step 2 then. After any other refusal, or no answer, [settle this request](#resolve-a-lost-reply) first.
+5. Start a new session with the bytes in another folder, using `init` of the new build. Compare its `source` with the file.
+6. Keep the old folder. Nobody has tried whether 0.0.25 can read a folder in which 0.0.28 has written tables, and Blood's source says that it cannot.
+
+`init` can refuse a text that the older reader accepted, or read it as another drawing. See [what changes for a file from v0.1.3](graph-groups.md#what-changes-for-a-file-from-v013) and [when the drawing needs a correction](#when-the-drawing-needs-a-correction).
+
+Only the text comes across. The new session has its own document ID and begins at revision 1. Undo, comparisons and the receipts of earlier operations stay behind.
 
 ## The command contract
 

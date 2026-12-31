@@ -18,15 +18,15 @@ REPO = "https://github.com/hmdfrds/glideboard.git"
 VERSION = "0.1.3"
 CONSUMER_TESTS = 92
 PACKAGES = ("board", "boardview")
-# Full PNGs from the two tagged callers on Server 2022. See docs/verification.md.
+# Full PNGs of Blood 0.0.28 on Server 2022, drawn beside those of 0.0.25 in one run. See docs/verification.md.
 WINDOWS_2022 = {
-    "light": "f6f1a8b947ba8acdcdcf8fb020efa6a25065845f164e6ff5d96ca1f934c25034",
-    "dark": "41ad3b61a4b09f7a1e37ea2201743a4c074a6108ccf3e89eb748d4a270ddd355",
+    "light": "ef17f3e4871e1f1496a9c660a47868b14760b82870ac00d9ad1bc5d13c8697b8",
+    "dark": "6cebed52409015378420fe3b8cc163d7917d00431b13ebae34d4b0d956d748a4",
 }
 
 
 def check_lock(lock, commit, version, tag, hashes):
-    # Only inspect fields of the flat LockedDep records Blood 0.0.25 emitted.
+    # Only inspect fields of the flat LockedDep records Blood 0.0.28 emitted.
     seen = {}
     for item in lock.decode("utf-8").split("LockedDep {")[1:]:
         fields = re.findall(r'^\s*(\w+): "([^"\r\n]*)"', item, re.MULTILINE)
@@ -182,8 +182,8 @@ def exercise(folder, commit, version, tag, hashes, windows_2022, match_checkout)
         return output
 
     banner = run("blood", "--version").strip()
-    if len(banner.splitlines()) != 1 or banner.split()[:2] != ["blood", "0.0.25"]:
-        raise SystemExit("Use Blood 0.0.25.")
+    if len(banner.splitlines()) != 1 or banner.split()[:2] != ["blood", "0.0.28"]:
+        raise SystemExit("Use Blood 0.0.28.")
     run("blood", "pkg", "lock")
     initial = lock.read_bytes()
     resolved = check_lock(initial, commit, version, tag, hashes)

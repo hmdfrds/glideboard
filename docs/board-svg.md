@@ -57,7 +57,7 @@ The command runs the board's own painter off screen and writes down the rectangl
 
 Keep the five XML text escapes local. The other exporter is private to the separate drawing reader. Calling it here would add that reader as a dependency solely for escaping. Check punctuation and markup-like labels through this command. Revisit sharing if a third exporter needs it.
 
-The cost is that the command reads the engine's list of paints, which Blood 0.0.25 does not promise to keep. The exporter refuses transformed or restyled runs that it cannot reproduce. A change of toolchain has to pass the checks below. To remove the feature, delete `cmd/boardsvg`, its check and this page.
+The cost is that the command reads the engine's list of paints, which Blood does not promise to keep. The exporter refuses transformed or restyled runs that it cannot reproduce. A change of toolchain has to pass the checks below. To remove the feature, delete `cmd/boardsvg`, its check and this page.
 
 ## Check it
 

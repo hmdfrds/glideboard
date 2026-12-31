@@ -58,7 +58,7 @@ jobs:
             throw 'Missing installer comparison.'
           }
 
-      - name: Install Blood 0.0.25 and locate LLVM
+      - name: Install Blood 0.0.28 and locate LLVM
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $llvm = "$env:ProgramFiles\LLVM\bin"
@@ -67,8 +67,8 @@ jobs:
           $installer = "$env:RUNNER_TEMP\install-blood.ps1"
           $root = "$env:RUNNER_TEMP\blood"
           python -I -B tools/windows_installer.py
-          pwsh -NoProfile -File $installer -Version 0.0.25 -Arch x64 -InstallRoot $root -NoPathUpdate -SkipDoctor `
-            -ExpectedSha256 5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914
+          pwsh -NoProfile -File $installer -Version 0.0.28 -Arch x64 -InstallRoot $root -NoPathUpdate -SkipDoctor `
+            -ExpectedSha256 096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b
           "$root\bin" >> $env:GITHUB_PATH
           $llvm >> $env:GITHUB_PATH
           "BLOOD_CC=$llvm\clang.exe" >> $env:GITHUB_ENV
@@ -155,8 +155,8 @@ jobs:
         run: |
           set -euo pipefail
           tools=$(mktemp -d "$RUNNER_TEMP/blood.XXXXXXXX")
-          url=https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-linux-x86_64.tar.gz
-          sha=0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
+          url=https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-linux-x86_64.tar.gz
+          sha=6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
           curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$url" -o "$tools/archive.tar.gz"
           printf '%s  %s\n' "$sha" "$tools/archive.tar.gz" | sha256sum --check --strict -
           echo "Verified $url sha256=$sha"
@@ -165,7 +165,7 @@ jobs:
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           version=$("$tools/blood" --version)
           echo "$version"
-          [[ "$version" =~ ^blood\ 0\.0\.25($|[[:space:]]) ]]
+          [[ "$version" =~ ^blood\ 0\.0\.28($|[[:space:]]) ]]
           "$tools/blood" pkg fetch
           git diff --exit-code HEAD -- package.lock
           export BLOOD_OFFLINE=1

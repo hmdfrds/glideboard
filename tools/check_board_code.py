@@ -53,7 +53,7 @@ def layout(panel):
     assert 6 <= first["size"] <= 13 and first["x"] == last["x"]
     assert len({runs[i]["rgb"] for i in (0, 2, 4, 8)}) == 4
     for run in runs:
-        assert run["face"] == 4 and run["size"] == first["size"] == run["size16"] / 16
+        assert run["face"] == 4 and run["size"] == first["size"] == run["stored_size"]
         assert run["advance"] > 0 and run["advance"] <= run["w"] + 0.01
         assert card["x"] < run["x"] and run["x"] + run["w"] < card["x"] + card["w"]
         assert run["y"] == first["y"] or run is last
