@@ -133,11 +133,7 @@ priv fn display<A: ui.App<Msg> + Desktop>(mut s: A, launch: Launch) -> u8 needs 
             std.sys.Stdio.eprintln(Desktop.missing_picture(s, launch.w))
             return 1
         }
-        if !capture(window, launch) {
-            std.sys.Stdio.eprintln("Capture failed. Choose a new PNG path and check the output directory.")
-            return 3
-        }
-        return 0
+        return capture(window, launch)
     }
 
     let events: Vec<ui.engine.HostEvent> = []
