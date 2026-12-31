@@ -8,8 +8,7 @@ priv enum CaptureFault { Size, Pixels, Encoding, File }
 priv fn CaptureFault.words(f: Self) -> str {
     match f {
         .Size => "The window did not open at the requested size. Choose another width or height."
-        // The Windows part of Blood 0.0.28 gives up on a frame after 5 s (FENCE_WAIT_TIMEOUT_MS in pkg/ui/win/d3d12_win.c).
-        .Pixels => "The picture was not finished. This can happen on a busy PC. Run the same command again."
+        .Pixels => "The picture was not finished. Run the same command again."
         .Encoding => "The picture could not be written as PNG. Please report the command."
         .File => "Choose a new PNG path and check the output directory."
     }

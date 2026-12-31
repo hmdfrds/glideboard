@@ -127,7 +127,7 @@ Use [`glide render`](cli.md#render-one-scene) for a labelled SVG of one state wi
 
 Capture uses a 1× surface. It presents one frame by default or up to ten with `--frames`. It does not poll scripted input. An existing file, including another writer’s new file, is never opened for replacement. An I/O failure after exclusive creation can leave an incomplete new file. Check the exit status before using a capture.
 
-A failed capture ends with exit 3 and says which step failed. When the picture was not finished, for example on a busy PC, the same command can be run again. Only a file that could not be written asks for another path. The [four reasons](../cmd/view/capture.blood) and [their tests](../cmd/view/capture_tests.blood) stand together, because one common sentence used to blame the path every time ([#236](https://github.com/hmdfrds/glideboard/issues/236)).
+A failed capture ends with exit 3 and says which step failed. When the picture was not finished, run the same command again. Only a file that could not be written asks for another path. The [four reasons](../cmd/view/capture.blood) and [their tests](../cmd/view/capture_tests.blood) stand together, because one common sentence used to blame the path every time ([#236](https://github.com/hmdfrds/glideboard/issues/236)).
 
 ## Scope
 

@@ -44,7 +44,7 @@ test "a window of another size does not blame the path" {
 test "a picture that was not finished asks for the same command again" {
     provide { std.sys.MemFs } {
         for got in [0u64, 4] {
-            assert still_answer(2, got, two_pixels(), "/new.png") == "The picture was not finished. This can happen on a busy PC. Run the same command again."
+            assert still_answer(2, got, two_pixels(), "/new.png") == "The picture was not finished. Run the same command again."
         }
         assert !there("/new.png")
     }
