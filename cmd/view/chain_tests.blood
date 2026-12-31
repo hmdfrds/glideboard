@@ -58,9 +58,9 @@ test "blank lines between equal arrows leave one panel with a visible and spoken
                 assert scene.rect_of(rows) is .Some(_) && scene.rect_of(rows.child("diagram")) is .None
                 for i in 0..3u64 {
                     let row = rows.child("link").index(i)
-                    assert shown_text(scene, row.child("from").child("line 0")) == "a"
+                    assert shown_text(scene, row.child("from").child("name")) == "a"
                     assert shown_text(scene, row.child("direction")) == "to"
-                    assert shown_text(scene, row.child("to").child("line 0")) == "b"
+                    assert shown_text(scene, row.child("to").child("name")) == "b"
                     assert scene.a11y.speak(row) == "group, a to b"
                 }
                 assert scene.rect_of(rows.child("link").index(3)) is .None
