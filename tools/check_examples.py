@@ -320,11 +320,16 @@ def exports(found, programs):
         require(programs.svg(file, setting, size) == (PICTURES / name).read_bytes(), "a stale picture", name)
 
 
+def oversized(refusal):
+    require(re.fullmatch(r"Prints unavailable\. Frame \d+ has too many marks for the desktop viewer\. "
+                         r"Export this setting with 'glide render' to see all of it\.\s*", refusal), "the wrong refusal", refusal)
+
+
 def stills(found, programs):
     """Each setting in the viewer. This shows that it opens and responds, not that it draws correctly."""
     for row in found:
         if row.file in OVERSIZED:
-            programs.still(row.file, row.setting, code=1)
+            oversized(programs.still(row.file, row.setting, code=1))
             continue
         still = programs.still(row.file, row.setting)
         if row.setting != OPEN and drawn(programs.inspect(row.file, row.setting)) != drawn(programs.inspect(row.file, OPEN)):
@@ -400,6 +405,7 @@ def controls(text, found, programs):
         ("commands for a drawing of another section", in_place, text.replace("examples/observations/lock.glide", "examples/tree.glide")),
         ("a pair of two readings", commands, edit("--question coverage change", "--question coverage all")),
         ("changed prose without a check", prose, edit("**46 m**", "**47 m**"), programs),
+        ("the wrong refusal", oversized, "Prints unavailable. Cannot show the complete drawing here."),
         # One mark of two behaves differently from the sentence.
         ("the wrong kind of ink", inks, {"a": b"1", "b": b"2"}, {"a": b"1", "b": b"3"}, True),
         ("the wrong kind of ink", inks, {"a": b"1", "b": b"2"}, {"a": b"1", "b": b"3"}, False),

@@ -99,6 +99,14 @@ priv fn print_key(mut v: ui.View<Msg>, swatches: Vec<glide.Swatch>, night: bool,
     }
 }
 
+/// The room for the prints in a window of width `w`.
+priv fn print_width(w: f32) -> f32 { std.num.min(w - 48.0, 1552.0).to_u64().to_f32() }
+
+/// The drawing on the screen: the one being tried while its answer stands, else the document's own.
+priv fn displayed_prints(s: RowView, c: glide.Composition, answered: bool) -> glide.Composition {
+    if answered && s.query.trial is .Some(t) { t.clone() } else { c.clone() }
+}
+
 priv fn draw_prints(s: RowView, c: glide.Composition, mut v: ui.View<Msg>) {
     let w = v.width()
     let night = Desktop.night(s)
@@ -108,13 +116,13 @@ priv fn draw_prints(s: RowView, c: glide.Composition, mut v: ui.View<Msg>) {
     }
     let wide = w >= 740.0
     let pad = if wide { 24.0f32 } else { 12.0f32 }
-    let width = std.num.min(w - 48.0, 1552.0).to_u64().to_f32()
+    let width = print_width(w)
     // The scroll viewport starts at its padding. A narrower fixed child
     // needs its own symmetric inset, independent of the navigation bar.
     let inset = (w - width) * 0.5
     let answer = checked_answer(s, c)
     let preview = s.query.trial is .Some(_) && answer is .Some(_)
-    let displayed = if preview && s.query.trial is .Some(t) { t.clone() } else { c.clone() }
+    let displayed = displayed_prints(s, c, answer is .Some(_))
     let plan = print_plan(mut v, displayed, night, width)
     let table = c.pick.name != ""
     let bg = v.style(ui.Style { bg: .Some(surround(night)) })

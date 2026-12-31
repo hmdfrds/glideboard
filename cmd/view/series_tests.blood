@@ -141,6 +141,8 @@ priv fn shown_refusal(source: str, width: f32) -> str {
         words.push(shown_text(scene, line).trim())
     }
     assert drawn == (words == "")
+    // Without a window the same words go to the caller.
+    if !drawn { assert Desktop.missing_picture(s, width) == "Prints unavailable. $words" }
     words
 }
 
