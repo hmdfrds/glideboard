@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 from typing import NamedTuple
+from xml.etree import ElementTree
 
 sys.dont_write_bytecode = True
 from check_questions import reject
@@ -218,6 +219,17 @@ def commands(text):
     return pairs
 
 
+def painted(data):
+    """Each mark of an export with its paint. The page and the title follow the theme in every file."""
+    return {e.get("data-path"): ElementTree.tostring(e) for e in static_svg(data).iter() if e.get("data-path")}
+
+
+def inks(light, dark, fixed):
+    """Either every mark keeps its paint in the other theme, or every mark changes it."""
+    require(light and list(light) == list(dark), "the wrong marks")
+    require({light[path] == dark[path] for path in light} == {fixed}, "the wrong kind of ink")
+
+
 def prose(text, programs):
     """The sentences around the tables: one refusal, the two nearest answers and the two kinds of ink."""
     for sentence in PROSE:
@@ -241,8 +253,7 @@ def prose(text, programs):
 
     for file, setting, fixed in (("composition/weave-room.glide", "--sample station 2", False),
                                  ("composition/rain-collector.glide", OPEN, True)):
-        light, dark = (programs.svg(file, setting, "--frame 1 672 540", theme) for theme in ("light", "dark"))
-        require((light == dark) is fixed, "the wrong kind of ink")
+        inks(*(painted(programs.svg(file, setting, "--frame 1 672 540", theme)) for theme in ("light", "dark")), fixed)
 
 
 def exports(found, programs):
@@ -320,6 +331,9 @@ def controls(text, found, programs):
         ("an unsupported answer", supported, lock_report, wrong_record),
         ("a pair of two readings", commands, edit("--question coverage change", "--question coverage all")),
         ("changed prose without a check", prose, edit("**46 m**", "**47 m**"), programs),
+        # One mark of two behaves differently from the sentence.
+        ("the wrong kind of ink", inks, {"a": b"1", "b": b"2"}, {"a": b"1", "b": b"3"}, True),
+        ("the wrong kind of ink", inks, {"a": b"1", "b": b"2"}, {"a": b"1", "b": b"3"}, False),
     ]
     for reason, check, *args in cases:
         reject(reason, check, *args)
