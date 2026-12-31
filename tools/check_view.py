@@ -74,10 +74,10 @@ def check(program, examples, folder):
         capture("loom", width, "light")
 
     # Rows hold still. The first frame has to be the last word on where they break, or they would move under a pointer (#182, #231). The library keeps
-    # 1,024 widths of texts and goes over a frame at most four times. Each page here passed one of these limits, at one width at least, when the viewer
-    # measured every beginning of a row, or each row after the one before it: 64 things with a few words, a path through eight groups, three long
-    # captions, that path beside a caption, and 31 links between 32 long names. The numbers inside long words are measured by the viewer
-    # itself, 120 different ones here, above that path.
+    # 1,024 widths of texts and goes over a frame at most four times. Four pages passed one of these limits when the viewer measured every beginning of a
+    # row, or each row after the one before it: 64 things with a few words, a path through eight groups, three long captions, and that path beside a
+    # caption (at 320 its last names stand below the picture). The 31 links between 32 long names held still then too. They are here because the same
+    # code draws them now. "numbers" has what the viewer still measures: 120 different numbers in one word, above that path.
     words = "the harbour pump sends one record for every boat at the gate"
     full = "".join(f'n{i} = "{i} {words}"\n' for i in range(64)) + "".join(f"n{i} -> n{i + 32}\n" for i in range(8))
     groups = ("signal_mast", "pilot_station", "ice_hold", "tilting_platform", "cold_store", "utility_tunnel", "market_hall", "village")

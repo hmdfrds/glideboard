@@ -50,8 +50,10 @@ test "a number inside a word wider than its row stays whole, and the row ends be
         ("harbour_at_gate={x}.", "harbour_at_gate=\n$n.", "harbour_at_gate=3.4 m."),
         // The library fills one row with this name. What is left of it and the number fit in the next one, whatever letter it broke at.
         ("harbour_gate_level_of_the_west_pier={x}", "harbour_gate_level_of_the_west_pier=$n", "west_pier=3.4 m"),
+        // One letter more, and it depends on where the library broke the name. So the number gets a row of its own.
+        ("harbour_gate_level_of_the_west_piers={x}", "harbour_gate_level_of_the_west_piers=\n$n", "west_piers=3.4 m"),
         ("level={x} at noon", "level=$n at noon", "level=3.4 m at noon"),
-        ("{x},{x},{x},{x},{x},{x}", "$n,$n,$n,\n$n,$n,$n", "3.4 m,3.4 m,3.4 m,3.4 m,3.4 m,3.4 m"),
+        ("{x},{x},{x},{x},{x},{x},{x}", "$n,$n,$n,\n$n,$n,$n,\n$n", "3.4 m,3.4 m,3.4 m,3.4 m,3.4 m,3.4 m,3.4 m"),
         ("The rope is {x} long, and so is the other rope.", "The rope is $n long, and so is the other rope.", "The rope is 3.4 m long, and so is the other rope."),
     ]
     for (text, narrow, heard) in cases {
