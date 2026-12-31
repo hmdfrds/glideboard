@@ -129,7 +129,7 @@ Capture uses a 1× surface. It presents one frame by default or up to ten with `
 
 ## Scope
 
-For `glide 1` the viewer accepts at most 16 panels, six drawing frames, 32 bindings, 32 graph links, 64 things of a [graph with words or groups](graph-groups.md#in-the-viewer) and 4,096 bytes of expanded captions and words per state. The lists of its graphs may draw 8,192 bytes, for a link repeats the words of its ends. A canvas allows 256 strokes. A grip needs three. The viewer refuses a drawing it cannot fit, names the limit and offers a text or SVG alternative. An unavailable frame has no interactive target. Complex chains fall back to one readable row per edge.
+For `glide 1` the viewer accepts at most 16 panels, six drawing frames, 32 bindings, 32 graph links, 64 things of a [graph with words or groups](graph-groups.md#in-the-viewer) and 4,096 bytes of expanded captions and words per state. The lists of its graphs may draw 8,192 bytes, for a link repeats the words of its ends. The viewer refuses a document, scene or step that passes one of these limits, and names it. A canvas allows 256 strokes. A grip needs three. A drawing that the viewer cannot fit has a message in its place, which points to the text and the SVG. An unavailable frame has no interactive target. Complex chains fall back to one readable row per edge.
 
 Observations allow [up to eight frames and 64 rows](observations.md). Each visible sample needs three strokes including its outline. The selected one adds two more. A frame that exceeds the canvas budget shows a message in its place. Its row choices and text stay available.
 

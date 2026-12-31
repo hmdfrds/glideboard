@@ -38,15 +38,16 @@ priv fn kept_together(text: str) -> str {
 /// Seen only, like the path. The image around both is what a screen reader says.
 /// The library breaks the rows, at the width that the text really gets. `lines` would measure every beginning of every row, and the library keeps 1,024
 /// such widths and asks for at most 768 in a frame (blood-v0.0.28 pkg/ui/text/measure_cache.blood:8-18). A full graph needs more than that, so its rows
-/// would break by a guess first and move later. Test: tools/check_view.py, "holds still".
+/// would break by a guess first and move later. Test: tools/check_view.py, "hold still".
 priv fn outline_words(mut v: ui.View<Msg>, text: glide.OutlineText, strong: bool, look: OutlineLook) {
     if text.words == "" { return }
     v.text_box("words", kept_together(text.words), .Fill, .Hug, v.style(ui.Style { font: font_of(15.0, strong), color: .Some(tone(look.night, "ink")) }))
     v.decorative()
 }
 
-/// A path has no space for the library to break at, so its rows end behind a dot. That takes one width for the whole path, and if it is too long two for
-/// each name in it at most. A name wider than a row is broken by the library.
+/// A path has no space for the library to break at, so its rows end behind a dot. Each name is measured once, with its dot, and the widths are added. So no
+/// width depends on where the row before it ended, and all are known after the first pass of a frame. The library makes four at most, and a long path that
+/// asked for one row after the other was not done by then (#228). A name wider than a row is broken by the library.
 priv fn outline_path(mut v: ui.View<Msg>, text: glide.OutlineText, width: f32, look: OutlineLook) {
     let path = text.path
     if path == "" { return }
@@ -55,16 +56,18 @@ priv fn outline_path(mut v: ui.View<Msg>, text: glide.OutlineText, width: f32, l
     let room = width - 3.0
     let rows: Vec<str> = []
     let start = 0u64
-    if v.measure_text(path, font) > room {
-        let fits = 0u64
-        for i in 0..path.len {
-            if path.byte(i) != '.' && i + 1 != path.len { continue }
-            if fits > start && v.measure_text(path[start..i + 1], font) > room {
-                rows.push(path[start..fits].clone())
-                start = fits
-            }
-            fits = i + 1
+    let name = 0u64
+    let used = 0.0f32
+    for i in 0..path.len {
+        if path.byte(i) != '.' && i + 1 != path.len { continue }
+        let wide = v.measure_text(path[name..i + 1], font)
+        if name > start && used + wide > room {
+            rows.push(path[start..name].clone())
+            start = name
+            used = 0.0
         }
+        used += wide
+        name = i + 1
     }
     rows.push(path[start..path.len].clone())
     let style = v.style(ui.Style { font, color: .Some(look.tint) })

@@ -343,14 +343,18 @@ test "a refused document says which limit it passes and what still shows it" {
     let source = "glide 1\n"
     for i in 0..65u64 { source.push("n$i = \"N\"\n") }
     std.test.assert_eq_str("things", refusal(glide.read(source), glide.Selection {}),
-        "This picture has 65 things in graphs. A window holds 64. Use 'glide render' for the whole picture or 'glide inspect' for its text.")
+        "Cannot show this picture. It has 65 things in graphs. A window holds 64. Read it with 'glide inspect' or try 'glide render'.")
     // The trial fits here and the source does not, and Compare shows both. Two things, for the language allows 4,096 bytes in one place itself.
     let words = ""
     for _ in 0..300u64 { words.push("{x}") }
     let doc = glide.read("glide 1\nx = input 1000000 in 0..1000000 step 1\na = \"$words\"\nb = \"$words\"")
     let trial = glide.Selection { preview: .Some(glide.Setting { name: "x", value: 0 }) }
     assert open_view(doc, trial, "light", .None) is .None
-    assert refusal(doc, trial).starts_with("This picture has 4200 bytes of captions and words. A window holds 4096.")
+    assert refusal(doc, trial).starts_with("Cannot show the source of this trial. It has 4200 bytes of captions and words. A window holds 4096. ")
+    // What the language itself refuses comes with its place, like every other error.
+    let long = glide.read("glide 1\nx = 1000000\na = \"$words$words\"")
+    let said = refusal(long, glide.Selection {})
+    assert long.ok() && said.starts_with("3:") && said.contains("  [limit_reading] ")
 }
 
 test "a scene whose words in a graph pass the limit is skipped, and the next press goes on" {
@@ -359,9 +363,20 @@ test "a scene whose words in a graph pass the limit is skipped, and the next pre
     let source = "glide 1\nx = 1\nscene huge { x = 1000000 }\nscene later { x = 2 }\na = \"$words\"\nb = \"$words\""
     let .Some(s) = open_view(glide.read(source), glide.Selection {}, "light", .None) else { assert false; return }
     update(mut s, .NextScene)
-    assert s.selection.scene == "base" && s.notice.contains("Cannot show huge") && s.image.bindings[0].value == 1000
+    assert s.selection.scene == "base" && s.image.bindings[0].value == 1000
+    std.test.assert_eq_str("scene", s.notice, "Cannot show huge. It has 4200 bytes of captions and words. A window holds 4096. Press again for the next scene.")
     update(mut s, .NextScene)
     assert s.selection.scene == "later" && s.image.bindings[0].value == 2000 && s.source.doc.source == source
+}
+
+test "a step that passes the limit names it and leaves the picture as it was" {
+    let words = ""
+    for _ in 0..300u64 { words.push("{x}") }
+    let source = "glide 1\nx = input 0 in 0..1000000 step 1000000\na = \"$words\"\nb = \"$words\""
+    let .Some(s) = open_view(glide.read(source), glide.Selection {}, "light", .None) else { assert false; return }
+    update(mut s, .Step { name: "x", up: true })
+    std.test.assert_eq_str("step", s.notice, "Cannot show this trial. It has 4200 bytes of captions and words. A window holds 4096.")
+    assert s.image.bindings[0].value == 0 && s.selection.preview is .None && s.source.doc.source == source
 }
 
 test "a plain chain keeps its drawing and has no lists" {

@@ -48,11 +48,11 @@ priv fn dark(s: State) -> bool { glide.dark_theme(s.theme, s.hint) ?? false }
 
 priv fn drawn_bytes(t: glide.OutlineText) -> u64 { t.words.len + t.path.len }
 
-/// What of this picture a window cannot hold, in words for the person, and "" when it holds all.
+/// What of this picture a window cannot hold, in words for the person that follow "Cannot show …", and "" when it holds all.
 /// Keep the worst case within the native frame budget even in a comparison.
 /// SVG and the text reading remain available outside the desktop limits.
 priv fn beyond_limits(pic: glide.Picture) -> str {
-    if !pic.ok() { return "This picture has errors." }
+    if pic.errors.len() > 0 { return pic.errors[0].message.clone() }
     let count = 0u64
     let words = 0u64
     let edges = 0u64
@@ -64,7 +64,7 @@ priv fn beyond_limits(pic: glide.Picture) -> str {
             .Drawing(_) => count += 1
             .Chain(graph) => {
                 edges += graph.edges.len()
-                let .Some(all) = pic.outline(graph) else { return "This graph has a part that is missing." }
+                let .Some(all) = pic.outline(graph) else { return "A part of its graph is missing." }
                 things += all.things.len()
                 for thing in all.things {
                     words += thing.text.words.len
@@ -78,25 +78,29 @@ priv fn beyond_limits(pic: glide.Picture) -> str {
         }
     }
     // The ends of 32 links can be 64 things. A group and a thing without a link count like them.
-    // Each link shows the words and paths of both ends again, so 32 links could turn 4,096 bytes into 130,000. The library draws at most 32,768 signs in a
+    // Each link shows the words and paths of both ends again, so 32 links could turn 4,096 bytes into 260,000. The library draws at most 32,768 signs in a
     // frame and leaves out the rest without a word (blood-v0.0.28 pkg/ui/win/d3d12_win.c:54,3189). Both sides of a comparison with 8,192 in graphs and
     // 4,096 in captions are 24,576, which leaves a quarter for the controls.
     // A plain chain never passes it: 64 names of 64 letters, each at one end of a link, are 8,192.
     let limits = [(pic.panels.len(), 16u64, "panels"), (pic.bindings.len(), 32, "values"), (count, 6, "drawing frames"), (edges, 32, "links"),
                   (things, 64, "things in graphs"), (words, 4096, "bytes of captions and words"), (drawn, 8192, "bytes to draw in the lists of its graphs")]
-    for (has, most, what) in limits { if has > most { return "This picture has $has $what. A window holds $most." } }
+    for (has, most, what) in limits { if has > most { return "It has $has $what. A window holds $most." } }
     ""
 }
 
 priv fn within_limits(pic: glide.Picture) -> bool { beyond_limits(pic) == "" }
 
-/// Why `open_view` gives no window. The trial comes first, for the person asked for that one.
+/// Why `open_view` gives no window. The trial comes first, for the person asked for that one. Its source has to fit too, because Compare shows both.
 priv fn refusal(doc: glide.Document, selection: glide.Selection) -> str {
-    for asked in [selection.clone(), glide.Selection { scene: selection.scene.clone() }] {
+    for (asked, what) in [(selection.clone(), "this picture"), (glide.Selection { scene: selection.scene.clone() }, "the source of this trial")] {
         let pic = glide.evaluate(doc, asked)
-        if pic.errors.len() > 0 { return pic.errors[0].message.clone() }
+        if pic.errors.len() > 0 {
+            let e = pic.errors[0]
+            return "${e.span.line}:${e.span.column}  [${e.code}] ${e.message}"
+        }
         let why = beyond_limits(pic)
-        if why != "" { return "$why Use 'glide render' for the whole picture or 'glide inspect' for its text." }
+        // A page has a limit of its own, its height, so only the text is sure to be there.
+        if why != "" { return "Cannot show $what. $why Read it with 'glide inspect' or try 'glide render'." }
     }
     "Check the scene and preview with 'glide inspect'."
 }
@@ -122,8 +126,10 @@ priv fn announce(image: glide.Picture) -> str {
 
 priv fn choose(mut s: State, selection: glide.Selection, active: Option<(u64, Fit)> = .None) -> bool {
     let pic = glide.evaluate(s.source.doc, selection)
-    if !within_limits(pic) {
-        s.notice = "Cannot show this trial. Check the reading limits."
+    let why = beyond_limits(pic)
+    if why != "" {
+        let what = if selection.preview is .Some(_) { "this trial" } else { selection.scene.clone() }
+        s.notice = "Cannot show $what. $why"
         return false
     }
     // A preview can turn a zero-height bar into another stroke, or move a
@@ -196,7 +202,7 @@ priv fn update(mut s: State, move msg: Msg) {
             let name = if i >= scenes.len() { "base" } else { scenes[i].name.clone() }
             s.next_scene = if i >= scenes.len() { 0u64 } else { i + 1 }
             if !choose(mut s, glide.Selection { scene: name.clone() }) {
-                s.notice = "Cannot show $name within the desktop limits. Press again for the next scene."
+                s.notice = "${s.notice} Press again for the next scene."
             }
         }
         .Theme => {

@@ -73,15 +73,19 @@ def check(program, examples, folder):
         capture("gauges", width, "light", "--scene", "later", "--preview", "east", "4", "--compare")
         capture("loom", width, "light")
 
-    # A full graph holds still. Its first frame has to be the last word on where the rows break, or they would move under a pointer. The viewer gets the
-    # widths of texts from a store of 1,024, which 64 things with a few words each go beyond when every beginning of a row is measured (#182).
-    full = folder / "full graph.glide"
+    # Graphs hold still. The first frame has to be the last word on where the rows break, or they would move under a pointer (#182). The library keeps
+    # 1,024 widths of texts and goes over a frame at most four times. 64 things with a few words each pass the first limit when every beginning of a row
+    # is measured. A path through eight groups passes the second when each row is measured after the one before it.
     words = "the harbour pump sends one record for every boat at the gate"
-    things = "".join(f'n{i} = "{i} {words}"\n' for i in range(64))
-    full.write_text("glide 1\n" + things + "".join(f"n{i} -> n{i + 32}\n" for i in range(8)), encoding="utf-8")
-    for width in (320, 960):
-        first, later = (capture("full graph", width, "light", height=1600, frames=n, src=full) for n in (1, 5))
-        assert first == later, f"the rows of a full graph moved after the first frame at {width}"
+    full = "".join(f'n{i} = "{i} {words}"\n' for i in range(64)) + "".join(f"n{i} -> n{i + 32}\n" for i in range(8))
+    groups = ("signal_mast", "pilot_station", "ice_hold", "tilting_platform", "cold_store", "utility_tunnel", "market_hall", "village")
+    deep = "".join(f'{name} = "G" {{\n' for name in groups) + 'lower_deck = "T"\n' + "}\n" * len(groups)
+    for name, body in (("full", full), ("deep", deep)):
+        page = folder / f"{name} graph.glide"
+        page.write_text("glide 1\n" + body, encoding="utf-8")
+        for width in (320, 960):
+            first, later = (capture(name, width, "light", height=1600, frames=n, src=page) for n in (1, 5))
+            assert first == later, f"the rows of a {name} graph moved after the first frame at {width}"
 
     (folder / "existing.png").write_bytes(b"keep this data")
     capture("shoot", 320, "light", filename="existing.png", code=3)
