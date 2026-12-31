@@ -12,6 +12,8 @@ priv struct RowView {
     reveal_focus: Option<ui.Id> = .None
     prints: Option<glide.Composition> = .None
     problem: str = "", query: QuestionView = QuestionView {}
+    // Escape also ends a press on a button, as in `State` (#222).
+    escaped: bool = false
 }
 
 /// A page request belongs to the view in which the key was pressed.
@@ -75,6 +77,8 @@ impl ui.App<Msg> for RowView {
         if s.prints is .Some(c) { draw_prints(s, c, mut v) } else { draw_rows(s, mut v) }
     }
     fn on(mut s: RowView, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        // Also for an Escape that comes too late for its question: the held button is no part of that question.
+        if msg is .Cancel || msg is .EscapeQuestion { .. } { s.escaped = true }
         let question = ui.key("root").child("scroll").child("question")
         // A failed search retains its invoking button until dismissal.
         let selected = if s.query.goal is .Some(g) { glide.goal_name(g) } else { "change" }
@@ -236,9 +240,10 @@ impl Desktop for RowView {
         s.problem == "" && (s.prints is .None || scene.rect_of(ui.key("root").child("scroll").child("prints")) is .Some(_))
     }
     fn after_input(mut s: RowView, mut scene: ui.Scene<Msg>, turn: InputTurn) {
-        // Keep keyboard focus on resize. Cancel a press made in the old coordinates.
+        // Keep keyboard focus. End a press made in the old coordinates, or before Escape (#222).
         let interrupted = turn != InputTurn.Ordinary
-        if turn == InputTurn.Resize && scene.pressed() != ui.Id.none() { scene.input(mut s, .Cancel) }
+        if turn == InputTurn.Resize || s.escaped { drop_press(mut s, mut scene) }
+        s.escaped = false
         if stale_question(s) {
             if s.query.message != QUESTION_STALE {
                 invalidate_question(mut s)
