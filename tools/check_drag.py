@@ -46,19 +46,19 @@ def verify_files(records, output):
     return rows
 
 
-def capture(source, output, mode):
-    output.mkdir()
+def capture(output):
+    output.mkdir(parents=True)
     with tempfile.TemporaryDirectory(prefix="drag-") as folder:
         work = Path(folder).resolve()
         if run(work, "blood", "--version").split()[1:2] != [b"0.0.28"]:
             raise ValueError("Use Blood 0.0.28.")
-        shutil.copyfile(source / "workspace.blood", work / "workspace.blood")
+        shutil.copyfile(ROOT / "workspace.blood", work / "workspace.blood")
         for package in ("pkg/glide", "cmd/view"):
             target = work / package
             target.mkdir(parents=True)
-            for path in (source / package).glob("*.blood"):
+            for path in (ROOT / package).glob("*.blood"):
                 shutil.copyfile(path, target / path.name)
-        # Retain the real entry point and its capabilities. Replace only the last
+        # Retain the real entry file and its package. Replace only the last
         # function in the temporary copy with the scripted headless input loop.
         entry = work / "cmd/view/main.blood"
         body = entry.read_bytes().replace(b"\r\n", b"\n")
@@ -74,7 +74,7 @@ def capture(source, output, mode):
         exe = work / ("drag.exe" if os.name == "nt" else "drag")
         run(work, "blood", "build", "glideview.main", "-o", str(exe))
         assert (work / "package.lock").read_bytes() == lock
-        shown = call(output, str(exe), mode, stderr=subprocess.PIPE)
+        shown = call(output, str(exe), stderr=subprocess.PIPE)
         # One refusal in each of the four trials, from the real window.
         assert shown.stderr.decode("utf-8").splitlines() == [OTHER_SIZE] * 4, shown.stderr
         records = [json.loads(line) for line in shown.stdout.splitlines()]
@@ -91,23 +91,20 @@ def capture(source, output, mode):
         for references in ("one", "ten"):
             prefix = f"{theme}-{references}"
             data = [rows[f"{prefix}-{step}.png"] for step in STAGES]
-            lost = mode == "original" and references == "ten"
             assert [r["drag"] for r in data] == [False, True, False]
-            assert [r["value"] for r in data] == [0, 1000000, 0 if lost else 1000000]
-            assert [r["temporary"] for r in data] == [False, True, not lost]
+            assert [r["value"] for r in data] == [0, 1000000, 1000000]
+            assert [r["temporary"] for r in data] == [False, True, True]
             for field in ("caption_h", "canvas_y"):
                 initial, held, final = [r[field] for r in data]
-                assert initial > 0
-                assert (held > initial + 20 if lost else held == initial)
-                assert (final > initial + 20 if references == "ten" and not lost else final == initial)
-            print(mode, prefix, "canvas y", [r["canvas_y"] for r in data], "released", data[-1]["value"])
-    # In the corrected viewer these two grips have the same value and
-    # position. A caption mix-up still has to fail.
-    substitutions = [("light-one-held.png", "light-ten-held.png")]
-    if mode == "fixed":
-        # Here even the page geometry matches. Releasing clears the live header.
-        substitutions.extend((theme + "-one-released.png", theme + "-one-held.png")
-                             for theme in ("light", "dark"))
+                assert initial > 0 and held == initial
+                assert (final > initial + 20 if references == "ten" else final == initial)
+            print(prefix, "canvas y", [r["canvas_y"] for r in data], "released", data[-1]["value"])
+    # The first two grips have the same value and position. A caption mix-up
+    # still has to fail. In the other pairs even the page geometry matches,
+    # but releasing clears the live header.
+    substitutions = [("light-one-held.png", "light-ten-held.png"),
+                     ("light-one-released.png", "light-one-held.png"),
+                     ("dark-one-released.png", "dark-one-held.png")]
     for other, target in substitutions:
         swapped = [dict(r, sha256=rows[other]["sha256"]) if r["file"] == target else r for r in persisted]
         try:
@@ -124,7 +121,7 @@ def capture(source, output, mode):
             raise
     else:
         raise AssertionError("Accepted a missing stage replaced with a duplicate.")
-    print(mode, "rejected", len(substitutions), "picture substitutions and a duplicate stage")
+    print("rejected", len(substitutions), "picture substitutions and a duplicate stage")
 
 
 def main():
@@ -132,12 +129,7 @@ def main():
         raise SystemExit("Enable Python assertions.")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new folder for native captures")
-    parser.add_argument("--before", type=Path, help="trusted checkout before the drag correction")
-    args = parser.parse_args()
-    args.output.mkdir(parents=True)
-    if args.before:
-        capture(args.before.resolve(), args.output / "original", "original")
-    capture(ROOT, args.output / "fixed", "fixed")
+    capture(parser.parse_args().output)
     print("PASS  Two themes and two captions. Native redraw before release, live ring and final value.")
 
 
