@@ -1,0 +1,403 @@
+/// A graph with words, groups and named links in the window (#182).
+namespace glideview
+
+priv const OUTLINE_PORT: str = "glide 1\nrate = input 2 in 0..5 step 1\ndock = \"Dock\" {\n a = \"Red boat\"\n one = a -> park.a \"{rate} an hour\"\n park.a -> a\n}\npark = \"Park\" {\n a = \"Blue boat\"\n empty = \"Shed\" {\n }\n}"
+
+/// Tall enough that the tree has every part, for one outside of the window has no place in it.
+priv fn outline_scene(s: State, w: f32) -> ui.Scene<Msg> {
+    let scene = ui.Scene.new<Msg>(w, 12000.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    show(s, mut scene, mut shell)
+    scene
+}
+
+priv fn outline_id(w: f32) -> ui.Id { body_id(w).child("pages").child("live").child("panel").index(0).child("outline") }
+
+/// The names of the images in the order of the tree.
+priv fn images_heard(scene: ui.Scene<Msg>) -> Vec<str> {
+    let out: Vec<str> = []
+    for id in scene.slab.v.decl.id {
+        let name = image_name(scene, id)
+        if name != "" { out.push(name) }
+    }
+    out
+}
+
+test "the window and the page of glide render say the same parts in the same order" {
+    let doc = glide.read(OUTLINE_PORT)
+    assert doc.ok()
+    let page = glide.svg(glide.evaluate(doc, glide.Selection {}), false, 720) ?? ""
+    let want: Vec<str> = []
+    for line in page.split("\n") { if line.starts_with("<g role=\"img\"") { want.push(line.split("\"")[3].clone()) } }
+    // Five things, and a start, a label and an end for each of the two links.
+    assert want.len() == 11 && want[4] == "Shed, park.empty, an empty group"
+    for w in [320.0f32, 739.0, 1600.0] {
+        for theme in ["light", "dark"] {
+            let .Some(s) = open_view(doc, glide.Selection {}, theme, .None) else { assert false; return }
+            let scene = outline_scene(s, w)
+            std.test.assert_eq_str("$w", std.text.join(images_heard(scene), "\n"), std.text.join(want, "\n"))
+            let things = outline_id(w).child("things")
+            assert scene.a11y.speak(things) == "Things, group" && scene.a11y.speak(outline_id(w).child("links")) == "Links, group"
+            assert scene.a11y.speak(things.child("thing").index(0).child("inside")) == "In Dock, dock, group"
+            // What is seen is a text of the image, not a second thing to hear.
+            let words = things.child("thing").index(0).child("head").child("said").child("words")
+            assert shown_text(scene, words) == "Dock" && scene.a11y.node(words) is .None
+            // An empty group looks like a thing, so it says what it is.
+            let shed = things.child("thing").index(2).child("inside").child("thing").index(4).child("head").child("said").child("path").child("row 0")
+            assert shown_text(scene, shed) == "park.empty · empty group" && scene.a11y.node(shed) is .None
+            assert shown_text(scene, outline_id(w).child("things count")) == "5 things"
+            assert shown_text(scene, outline_id(w).child("links count")) == "2 links"
+        }
+    }
+}
+
+/// What is seen of a thing, an end or a label: the words, and behind a bar the path.
+priv fn seen(scene: ui.Scene<Msg>, at: ui.Id) -> str {
+    let d = scene.slab.v.decl
+    let out = if d.find(at.child("words")) is .Some(_) { shown_text(scene, at.child("words")) } else { "" }
+    out.push("|")
+    let row = 0u64
+    while d.find(at.child("path").child("row $row")) is .Some(_) {
+        out.push(shown_text(scene, at.child("path").child("row $row")))
+        row += 1
+    }
+    out
+}
+
+priv fn thing_seen(scene: ui.Scene<Msg>, at: ui.Id) -> str { seen(scene, at.child("head").child("said")) }
+
+priv fn style_of(scene: ui.Scene<Msg>, at: ui.Id) -> ui.Style {
+    let d = scene.slab.v.decl
+    let .Some(i) = d.find(at) else { return ui.Style.plain() }
+    d.styles[d.style[i.to_u64()].to_u64()]
+}
+
+priv fn same_ink(got: Option<ui.Color>, want: ui.Color) -> bool {
+    let ink = got ?? return false
+    ink.r == want.r && ink.g == want.g && ink.b == want.b && ink.a == want.a
+}
+
+/// Whether the text has this colour of the page.
+priv fn inked(scene: ui.Scene<Msg>, at: ui.Id, want: ui.Color) -> bool { same_ink(style_of(scene, at).color, want) }
+
+test "every thing and link shows its own words and path, in the colours of the theme" {
+    for theme in ["light", "dark"] {
+        let .Some(s) = open_view(glide.read(OUTLINE_PORT), glide.Selection {}, theme, .None) else { assert false; return }
+        for (w, beside) in [(320.0f32, false), (1600.0, true)] {
+            let scene = outline_scene(s, w)
+            let dock = outline_id(w).child("things").child("thing").index(0)
+            let park = outline_id(w).child("things").child("thing").index(2)
+            assert thing_seen(scene, dock) == "Dock|dock" && thing_seen(scene, dock.child("inside").child("thing").index(1)) == "Red boat|dock.a"
+            assert thing_seen(scene, park) == "Park|park" && thing_seen(scene, park.child("inside").child("thing").index(3)) == "Blue boat|park.a"
+            let links = outline_id(w).child("links").child("link")
+            for (i, from, label_seen, to) in [(0u64, "Red boat|dock.a", "2 an hour|dock.one", "Blue boat|park.a"), (1, "Blue boat|park.a", "|in dock", "Red boat|dock.a")] {
+                let between = links.index(i).child("between")
+                std.test.assert_eq_str("from $i", seen(scene, links.index(i).child("from").child("said")), from)
+                std.test.assert_eq_str("label $i", seen(scene, if beside { between } else { between.child("said") }), label_seen)
+                std.test.assert_eq_str("to $i", seen(scene, links.index(i).child("to").child("said")), to)
+            }
+            // Beside each other the words stand above the arrow and the name below it.
+            let between = links.index(0).child("between")
+            if beside {
+                let .Some(words) = scene.rect_of(between.child("words")) else { assert false; return }
+                let .Some(arrow) = scene.rect_of(between.child("arrow")) else { assert false; return }
+                let .Some(path) = scene.rect_of(between.child("path")) else { assert false; return }
+                assert words.y + words.h <= arrow.y && arrow.y + arrow.h <= path.y
+            }
+            let red = dock.child("inside").child("thing").index(1).child("head").child("said")
+            let night = theme == "dark"
+            assert inked(scene, red.child("words"), tone(night, "ink")) && inked(scene, red.child("path").child("row 0"), tone(night, "teal"))
+            assert !inked(scene, red.child("words"), tone(!night, "ink"))
+            // A group has bold words and a fainter frame than a thing. An end of a link is a thing. The line has the colour of its tip.
+            let teal = tone(night, "teal")
+            assert style_of(scene, dock.child("head").child("said").child("words")).font.face == ui.FACE_SEMIBOLD
+            assert style_of(scene, red.child("words")).font.face == ui.FACE_REGULAR
+            for (at, edge) in [(dock, teal.with_alpha(0.6)), (dock.child("inside").child("thing").index(1), teal), (links.index(0).child("from"), teal)] {
+                assert style_of(scene, at).border_w == 1.5 && same_ink(style_of(scene, at).border, edge)
+            }
+            assert same_ink(style_of(scene, between.child("arrow").child("line")).bg, teal)
+        }
+    }
+}
+
+test "a group steps in by 14 where there is room, and a graph without links has no list of them" {
+    let .Some(s) = open_view(glide.read("glide 1\nrate = 2\na = \"A\" {\n b = \"B\" {\n  c = \"C\"\n }\n}"), glide.Selection {}, "light", .None) else { assert false; return }
+    let scene = outline_scene(s, 1120.0)
+    let at = outline_id(1120.0).child("things").child("thing").index(0)
+    for i in 1..3u64 {
+        let .Some(around) = scene.rect_of(at) else { assert false; return }
+        at = at.child("inside").child("thing").index(i)
+        let .Some(r) = scene.rect_of(at) else { assert false; return }
+        assert r.x == around.x + 14.0 && r.x + r.w == around.x + around.w - 14.0
+    }
+    let d = scene.slab.v.decl
+    assert d.find(outline_id(1120.0).child("things count")) is .Some(_)
+    assert d.find(outline_id(1120.0).child("links count")) is .None && d.find(outline_id(1120.0).child("links")) is .None
+}
+
+test "an arrow meets both ends of its link, whatever the label needs" {
+    let long = "a label with many more words than the two ends have, so that it needs several rows in a window of any width that a person would choose"
+    let source = "glide 1\nrate = 2\na = \"A\"\nb = \"B\"\na -> b \"$long\"\na -> b"
+    let .Some(s) = open_view(glide.read(source), glide.Selection {}, "light", .None) else { assert false; return }
+    for (w, beside) in [(320.0f32, false), (1600.0, true)] {
+        let scene = outline_scene(s, w)
+        for i in 0..2u64 {
+            let row = outline_id(w).child("links").child("link").index(i)
+            let between = row.child("between")
+            let .Some(from) = scene.rect_of(row.child("from")) else { assert false; return }
+            let .Some(to) = scene.rect_of(row.child("to")) else { assert false; return }
+            let .Some(arrow) = scene.rect_of(between.child("arrow")) else { assert false; return }
+            if beside {
+                assert from.y == to.y && from.h == to.h && from.x + from.w < arrow.x && arrow.x + arrow.w < to.x
+                assert arrow.y >= from.y && arrow.y + arrow.h <= from.y + from.h
+            } else {
+                assert from.x == to.x && from.w == to.w && arrow.y == from.y + from.h && arrow.y + arrow.h == to.y && arrow.h >= 34.0
+            }
+            // It has no name, so it is nothing to hear between the label and the end.
+            assert scene.a11y.node(between.child("arrow")) is .None && scene.a11y.node(between.child("arrow").child("line")) is .None
+            // Only the first link has a label.
+            let words = if beside { between.child("words") } else { between.child("said").child("words") }
+            assert (scene.rect_of(words) is .Some(_)) == (i == 0)
+            // The library breaks it into several rows, and one row is less than 22 high.
+            if i == 0 { assert scene.rect_of(words) is .Some(r) && r.h > 44.0 }
+            // Below each other the words keep room to the box above them.
+            if !beside && i == 0 { assert scene.rect_of(words) is .Some(r) && r.y >= from.y + from.h + OUTLINE_PAD }
+        }
+    }
+}
+
+test "the ends of a link stand beside each other from 672 on, and below that a line divides the links" {
+    let pic = glide.evaluate(glide.read("glide 1\na = \"A\"\na -> a \"x\"\na -> a"), glide.Selection {})
+    if pic.panels.len() != 1 { assert false; return }
+    let .Chain(graph) = pic.panels[0].output else { assert false; return }
+    let .Some(all) = pic.outline(graph) else { assert false; return }
+    for (width, beside) in [(671.0f32, false), (672.0, true)] {
+        let v = ui.View.empty<Msg>(width, 900.0)
+        outline(mut v, all, width, false, "")
+        v.finish_build()
+        let links = ui.key("outline").child("links")
+        assert (v.decl.find(links.child("link").index(0).child("between").child("said")) is .None) == beside
+        assert (v.decl.find(links.child("under 1")) is .None) == beside && v.decl.find(links.child("under 0")) is .None
+    }
+}
+
+test "twelve groups in each other keep their innermost words whole in the narrowest window" {
+    // A family of four with four tones of skin is the widest usual sign.
+    let family = "\u{1f468}\u{1f3fb}\u{200d}\u{1f469}\u{1f3fc}\u{200d}\u{1f467}\u{1f3fd}\u{200d}\u{1f466}\u{1f3fe}"
+    let source = "glide 1\n"
+    for i in 0..12u64 { source.push("g$i = \"G$i\" {\n") }
+    source.push("last = \"$family\"\n")
+    for _ in 0..12u64 { source.push("}\n") }
+    let .Some(s) = open_view(glide.read(source), glide.Selection {}, "light", .None) else { assert false; return }
+    let scene = outline_scene(s, 320.0)
+    let at = outline_id(320.0).child("things").child("thing").index(0)
+    let .Some(first) = scene.rect_of(at) else { assert false; return }
+    let around = first
+    for i in 1..13u64 {
+        at = at.child("inside").child("thing").index(i)
+        let .Some(r) = scene.rect_of(at) else { assert false; return }
+        // Each box stands inside of the one around it, on every side.
+        assert r.x > around.x && r.x + r.w < around.x + around.w && r.y > around.y && r.y + r.h < around.y + around.h
+        around = r
+    }
+    assert around.w >= 222.9
+    let said = at.child("head").child("said")
+    assert shown_text(scene, said.child("words")) == family
+    // The path is too long for one row. It breaks behind a dot, so every name stays whole.
+    let path = said.child("path")
+    let whole = ""
+    for i in 0..10u64 {
+        let line = path.child("row $i")
+        if scene.rect_of(line) is .None { break }
+        assert i == 0 || whole.ends_with(".")
+        whole.push(shown_text(scene, line))
+    }
+    std.test.assert_eq_str("path", whole, "g0.g1.g2.g3.g4.g5.g6.g7.g8.g9.g10.g11.last")
+    assert shown_text(scene, path.child("row 0")) != whole
+}
+
+test "a number keeps its unit in a row, and every other space stays a place to break" {
+    // Blood breaks at a space and not at U+00A0. Units are those of `glide.breakable_space`.
+    for (text, want) in [("rope 2.5 m long", "rope 2.5\u{a0}m long"), ("12 boats  at 3 cm", "12 boats  at 3\u{a0}cm"), ("3 km", "3 km"), ("5 m", "5\u{a0}m"), (" x ", " x "), ("", "")] {
+        std.test.assert_eq_str(text, kept_together(text), want)
+    }
+}
+
+/// The rows of a path in a box of this width.
+priv fn path_rows(path: str, width: f32) -> Vec<str> {
+    let v = ui.View.empty<Msg>(4000.0, 900.0)
+    let none = v.style(ui.Style {})
+    outline_path(mut v, glide.OutlineText { words: "", path: path.clone() }, width, OutlineLook { night: false, group: none, thing: none, line: none, tint: tone(false, "teal") })
+    v.finish_build()
+    let rows: Vec<str> = []
+    while v.decl.find(ui.key("path").child("row ${rows.len()}")) is .Some(id) {
+        let i = id.to_u64()
+        let start = v.decl.text_at[i].to_u64()
+        rows.push(std.text.from_utf8_lossy(v.decl.bytes.view_of()[start..start + v.decl.text_len[i].to_u64()]))
+    }
+    rows
+}
+
+/// The width of a box that just holds this path in one row, with half a unit to spare for rounding.
+priv fn path_width(path: str) -> f32 {
+    let v = ui.View.empty<Msg>(400.0, 400.0)
+    v.measure_text(path, font_of(13.0, false)) + 3.5
+}
+
+test "a path ends its rows behind a dot and loses no letter" {
+    let one = path_width("pier.boat")
+    let whole = path_width("dock.pier.boat")
+    assert path_rows("dock.pier.boat", whole) == ["dock.pier.boat"]
+    assert path_rows("dock.pier.boat", whole - 1.0) == ["dock.pier.", "boat"]
+    // The beginning does not fit, and the rest does in one row.
+    assert path_rows("dock.pier.boat", one) == ["dock.", "pier.boat"]
+    assert path_rows("dock.pier.boat", one - 1.0) == ["dock.", "pier.", "boat"]
+    // A name that is wider than the box stays one text, and the library breaks it.
+    assert path_rows("dock.harbourmaster.boat", path_width("harbour")) == ["dock.", "harbourmaster.", "boat"]
+    assert path_rows("harbourmaster", path_width("harbour")) == ["harbourmaster"]
+}
+
+test "the line of an arrow reaches its tip" {
+    for down in [false, true] {
+        let v = ui.View.empty<Msg>(100.0, 100.0)
+        outline_head(mut v, down, tone(false, "teal"))
+        v.finish_build()
+        if v.decl.canvases.len() != 1 || v.decl.strokes.len() != 3 { assert false; return }
+        let along = if down { 1u64 } else { 0 }
+        let tips = [std.simd.f32x4.to_array(s.end_w)[along] for s in v.decl.strokes]
+        assert std.simd.f32x4.to_array(v.decl.strokes[0].ctrl)[along] == 0.0
+        assert tips[0] == 9.0 && tips[1] == tips[0] && tips[2] == tips[0]
+    }
+}
+
+/// The label of the first link on a narrow panel.
+priv fn first_label(outline: ui.Id) -> ui.Id { outline.child("links").child("link").index(0).child("between").child("said") }
+
+test "a drag keeps the words of a graph at the press, and a pinned graph says that it is one" {
+    let source = "$DIAL\nshore = \"Shore\"\nshore -> shore \"{east} away\""
+    let .Some(s) = open_view(glide.read(source), glide.Selection {}, "light", .None) else { assert false; return }
+    update(mut s, .Compare)
+    let scene = ui.Scene.new<Msg>(960.0, 2400.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    show(s, mut scene, mut shell)
+    let pages = body_id(960.0).child("compare")
+    let live = pages.child("live").child("panel")
+    let graph = live.index(2).child("outline")
+    let pinned = pages.child("reference").child("panel").index(2).child("outline")
+    assert scene.a11y.speak(pinned) == "Pinned source., group" && image_name(scene, first_label(pinned)) == "words 2 m away"
+    assert !scene.a11y.speak(graph).contains("press") && image_name(scene, first_label(graph)) == "words 2 m away"
+    // Heard with the space of the source, and drawn with one that no row breaks at.
+    assert shown_text(scene, first_label(graph).child("words")) == "2\u{a0}m away"
+    let art = live.index(0).child("art")
+    let .Some(r) = scene.rect_of(art) else { assert false; return }
+    let .Drawing(frame) = s.image.panels[0].output else { assert false; return }
+    let .Some(a) = fit(frame, r.w, 540.0) else { assert false; return }
+    let x = r.x + a.x + 64.0 * a.zoom
+    let y = r.y + a.y + 72.0 * a.zoom
+    let end = y - 40.0 * a.zoom
+    send(mut s, mut scene, mut shell, .Down { x, y })
+    send(mut s, mut scene, mut shell, .Move { x, y: end })
+    // The value has moved, and only the words have not.
+    assert s.drag is .Some(_) && s.image.bindings[0].value == 4000
+    assert scene.a11y.speak(graph) == "At press., group" && image_name(scene, first_label(graph)) == "words 2 m away"
+    send(mut s, mut scene, mut shell, .Up { x, y: end })
+    assert s.drag is .None && s.image.bindings[0].value == 4000
+    assert !scene.a11y.speak(graph).contains("press") && image_name(scene, first_label(graph)) == "words 4 m away"
+    assert image_name(scene, first_label(pinned)) == "words 2 m away" && s.source.doc.source == source
+}
+
+priv fn opens(source: str) -> bool {
+    let doc = glide.read(source)
+    assert doc.ok()
+    open_view(doc, glide.Selection {}, "light", .None) is .Some(_)
+}
+
+test "the window takes 64 things, 32 links and 4,096 bytes of words, and no more" {
+    for (count, fits) in [(64u64, true), (65, false)] {
+        let source = "glide 1\n"
+        for i in 0..count { source.push("n$i = \"N\"\n") }
+        assert opens(source) == fits
+    }
+    for (count, fits) in [(32u64, true), (33, false)] {
+        let source = "glide 1\na = \"A\"\n"
+        for _ in 0..count { source.push("a -> a\n") }
+        assert opens(source) == fits
+    }
+    // Things, links and captions share the bytes: 3 times 1,365 and one more are 4,096.
+    let third = ""
+    for _ in 0..1365u64 { third.push("A") }
+    for (more, fits) in [("A", true), ("AA", false)] {
+        assert opens("glide 1\na = \"$third$more\"\na -> a \"$third\"\nsay \"$third\"") == fits
+        assert opens("glide 1\na = \"$third\"\na -> a \"$third$more\"\nsay \"$third\"") == fits
+    }
+}
+
+test "a link shows the words of its ends again, and a window draws 8,192 bytes of a graph" {
+    // The words and the path of `a` stand in its box and at both ends of the link: 3 times 2,049 bytes. The label has the rest.
+    // Both together are 4,093 bytes of words, so only the bytes to draw can refuse the last one.
+    let words = ""
+    for _ in 0..2048u64 { words.push("A") }
+    let label = ""
+    for _ in 0..2045u64 { label.push("b") }
+    assert opens("glide 1\na = \"$words\"\na -> a \"$label\"") && !opens("glide 1\na = \"$words\"\na -> a \"${label}b\"")
+    // An ordinary graph at both other limits still fits.
+    let full = "glide 1\n"
+    for i in 0..64u64 { full.push("n$i = \"A thing with a few words $i\"\n") }
+    for i in 0..32u64 { full.push("n$i -> n${63 - i} \"goes to $i\"\n") }
+    assert opens(full)
+    // The longest chain without words opened before there were lists, and still does.
+    let tail = ""
+    for _ in 0..61u64 { tail.push("x") }
+    let chain = "glide 1\n"
+    for i in 10..42u64 { chain.push("a$i$tail -> b$i$tail\n") }
+    assert opens(chain)
+}
+
+test "a refused document says which limit it passes and what still shows it" {
+    let source = "glide 1\n"
+    for i in 0..65u64 { source.push("n$i = \"N\"\n") }
+    std.test.assert_eq_str("things", refusal(glide.read(source), glide.Selection {}),
+        "Cannot show this picture. It has 65 things in graphs. A window holds 64. Read it with 'glide inspect' or try 'glide render'.")
+    // The trial fits here and the source does not, and Compare shows both. Two things, for the language allows 4,096 bytes in one place itself.
+    let words = ""
+    for _ in 0..300u64 { words.push("{x}") }
+    let doc = glide.read("glide 1\nx = input 1000000 in 0..1000000 step 1\na = \"$words\"\nb = \"$words\"")
+    let trial = glide.Selection { preview: .Some(glide.Setting { name: "x", value: 0 }) }
+    assert open_view(doc, trial, "light", .None) is .None
+    assert refusal(doc, trial).starts_with("Cannot show the source of this trial. It has 4200 bytes of captions and words. A window holds 4096. ")
+    // What the language itself refuses comes with its place, like every other error.
+    let long = glide.read("glide 1\nx = 1000000\na = \"$words$words\"")
+    let said = refusal(long, glide.Selection {})
+    assert long.ok() && said.starts_with("3:") && said.contains("  [limit_reading] ")
+}
+
+test "a scene whose words in a graph pass the limit is skipped, and the next press goes on" {
+    let words = ""
+    for _ in 0..300u64 { words.push("{x}") }
+    let source = "glide 1\nx = 1\nscene huge { x = 1000000 }\nscene later { x = 2 }\na = \"$words\"\nb = \"$words\""
+    let .Some(s) = open_view(glide.read(source), glide.Selection {}, "light", .None) else { assert false; return }
+    update(mut s, .NextScene)
+    assert s.selection.scene == "base" && s.image.bindings[0].value == 1000
+    std.test.assert_eq_str("scene", s.notice, "Cannot show huge. It has 4200 bytes of captions and words. A window holds 4096. Press again for the next scene.")
+    update(mut s, .NextScene)
+    assert s.selection.scene == "later" && s.image.bindings[0].value == 2000 && s.source.doc.source == source
+}
+
+test "a step that passes the limit names it and leaves the picture as it was" {
+    let words = ""
+    for _ in 0..300u64 { words.push("{x}") }
+    let source = "glide 1\nx = input 0 in 0..1000000 step 1000000\na = \"$words\"\nb = \"$words\""
+    let .Some(s) = open_view(glide.read(source), glide.Selection {}, "light", .None) else { assert false; return }
+    update(mut s, .Step { name: "x", up: true })
+    std.test.assert_eq_str("step", s.notice, "Cannot show this trial. It has 4200 bytes of captions and words. A window holds 4096.")
+    assert s.image.bindings[0].value == 0 && s.selection.preview is .None && s.source.doc.source == source
+}
+
+test "a plain chain keeps its drawing and has no lists" {
+    let .Some(s) = open_view(glide.read("glide 1\nrate = 2\nseed -> tree"), glide.Selection {}, "light", .None) else { assert false; return }
+    let scene = outline_scene(s, 960.0)
+    let panel = body_id(960.0).child("pages").child("live").child("panel").index(0)
+    assert scene.rect_of(panel.child("chain").child("diagram")) is .Some(_) && scene.rect_of(panel.child("outline")) is .None
+}
