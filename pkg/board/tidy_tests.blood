@@ -173,6 +173,8 @@ test "Tidy keeps two statements apart when the line between them goes" {
     tidied_to("b\na: x\\\n\nb.left: 5\nc: Bud", "b\na: x\\\n\nc: Bud")
     tidied_to("b\na: x\\\\\nb.left: 5\nc: Bud", "b\na: x\\\\\nc: Bud")
     tidied_to("b # note\\\nb.left: 5\nc: Bud", "b # note\\\nc: Bud")
+    // Nothing went between these two, only further up. So the lines of the author stay as they are.
+    tidied_to("b.left: 5\nb: Oak\na: x\\\nc: Bud", "b: Oak\na: x\\\nc: Bud")
     tidied_to("b\na: x\nb.left: 5\nc: Bud", "b\na: x\nc: Bud")
 }
 
