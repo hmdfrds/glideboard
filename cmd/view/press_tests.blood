@@ -1,0 +1,233 @@
+/// Escape ends what the pointer has begun: a drag, or a button that is still held (#222).
+namespace glideview
+
+// The same order as one turn of `display`: the input, the turn's own work, then a frame.
+priv fn turn<A: ui.App<Msg> + Desktop>(mut s: A, mut scene: ui.Scene<Msg>, mut shell: ui.FakeShell, input: ui.Input) {
+    scene.input(mut s, input)
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+}
+
+// The middle of a button that a press there would really reach.
+priv fn middle(scene: ui.Scene<Msg>, id: ui.Id) -> Option<(f32, f32)> {
+    let r = scene.rect_of(id) ?? return .None
+    let x = r.x + r.w * 0.5
+    let y = r.y + r.h * 0.5
+    let hit = scene.pick(.Control, x, y) ?? return .None
+    if hit.target.owner.key != id.bits { return .None }
+    .Some((x, y))
+}
+
+test "a step button held while Escape closes the trial does nothing on release" {
+    for scheme in ["light", "dark"] {
+        for (side, amount) in [("more", 2500i64), ("less", 1500)] {
+            let .Some(s) = open_view(glide.read(DIAL), glide.Selection {}, scheme, .None) else { assert false; return }
+            let scene = ui.Scene.new<Msg>(960.0, 960.0)
+            scene.prefer(.Instant)
+            let shell = ui.FakeShell {}
+            show(s, mut scene, mut shell)
+            let id = body_id(960.0).child("values").child("binding").index(0).child("step").child(side)
+            let .Some((x, y)) = middle(scene, id) else { assert false; return }
+            turn(mut s, mut scene, mut shell, .Down { x, y })
+            turn(mut s, mut scene, mut shell, .Up { x, y })
+            // Each step asserts here and not only in `assert_east`, so that the line of a failure names the step.
+            assert s.selection.preview is .Some(first) && first.value == amount
+
+            turn(mut s, mut scene, mut shell, .Down { x, y })
+            assert scene.pressed() == id
+            turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+            assert s.selection.preview is .None
+            // The release has to land on the same button, or it would prove nothing.
+            assert middle(scene, id) == .Some((x, y))
+            turn(mut s, mut scene, mut shell, .Up { x, y })
+            assert s.selection.preview is .None
+            assert_east(s, 2000, false)
+
+            // The keyboard stays where it was, and the next click counts.
+            assert scene.focused() == id
+            turn(mut s, mut scene, mut shell, .Key { key: if side == "more" { .Right } else { .Left } })
+            assert_east(s, amount, true)
+            turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+            turn(mut s, mut scene, mut shell, .Down { x, y })
+            turn(mut s, mut scene, mut shell, .Up { x, y })
+            assert_east(s, amount, true)
+
+            // A pointer that the system cancels stays without effect.
+            turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+            turn(mut s, mut scene, mut shell, .Down { x, y })
+            assert scene.pressed() == id
+            turn(mut s, mut scene, mut shell, .Cancel)
+            turn(mut s, mut scene, mut shell, .Up { x, y })
+            assert_east(s, 2000, false)
+        }
+    }
+}
+
+test "Escape during a drag returns to the trial before the press and not to the source" {
+    let .Some(s) = open_view(glide.read(DIAL), glide.Selection {}, "light", .None) else { assert false; return }
+    let scene = ui.Scene.new<Msg>(960.0, 960.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    update(mut s, .Step { name: "east", up: true })
+    show(s, mut scene, mut shell)
+    let id = body_id(960.0).child("pages").child("live").child("panel").index(0).child("art")
+    let .Some(rect) = scene.rect_of(id) else { assert false; return }
+    let .Drawing(frame) = s.image.panels[0].output else { assert false; return }
+    let .Some(area) = fit(frame, rect.w, 540.0) else { assert false; return }
+    // East is at 2.5 m, so its ring is at 62 of 112..12 for 0..5 m.
+    let x = rect.x + area.x + 64.0 * area.zoom
+    let y = rect.y + area.y + 62.0 * area.zoom
+    let end = y - 30.0 * area.zoom
+    turn(mut s, mut scene, mut shell, .Down { x, y })
+    turn(mut s, mut scene, mut shell, .Move { x, y: end })
+    assert s.drag is .Some(_)
+    assert_east(s, 4000, true)
+    turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.drag is .None
+    assert_east(s, 2500, true)
+    turn(mut s, mut scene, mut shell, .Up { x, y: end })
+    assert_east(s, 2500, true)
+}
+
+// When a release never arrives, the library ends the old drag as part of the next press and then goes on with that press.
+test "a press on a button after a drag without a release still counts" {
+    let .Some(s) = open_view(glide.read(DIAL), glide.Selection {}, "light", .None) else { assert false; return }
+    let scene = ui.Scene.new<Msg>(960.0, 960.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    update(mut s, .Step { name: "east", up: true })
+    show(s, mut scene, mut shell)
+    let art = body_id(960.0).child("pages").child("live").child("panel").index(0).child("art")
+    let .Some(rect) = scene.rect_of(art) else { assert false; return }
+    let .Drawing(frame) = s.image.panels[0].output else { assert false; return }
+    let .Some(area) = fit(frame, rect.w, 540.0) else { assert false; return }
+    // The ring of 2.5 m, as in the test above.
+    let x = rect.x + area.x + 64.0 * area.zoom
+    let y = rect.y + area.y + 62.0 * area.zoom
+    turn(mut s, mut scene, mut shell, .Down { x, y })
+    turn(mut s, mut scene, mut shell, .Move { x, y: y - 30.0 * area.zoom })
+    assert s.drag is .Some(_)
+    let more = body_id(960.0).child("values").child("binding").index(0).child("step").child("more")
+    let .Some((bx, by)) = middle(scene, more) else { assert false; return }
+    turn(mut s, mut scene, mut shell, .Down { x: bx, y: by })
+    assert s.drag is .None
+    assert_east(s, 2500, true)
+    assert scene.pressed() == more
+    turn(mut s, mut scene, mut shell, .Up { x: bx, y: by })
+    assert_east(s, 3000, true)
+}
+
+test "Escape without a held button leaves the hover mark under the pointer" {
+    let .Some(s) = open_view(glide.read(DIAL), glide.Selection {}, "light", .None) else { assert false; return }
+    let scene = ui.Scene.new<Msg>(960.0, 960.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    update(mut s, .Step { name: "east", up: true })
+    show(s, mut scene, mut shell)
+    let id = body_id(960.0).child("values").child("binding").index(0).child("step").child("more")
+    let .Some((x, y)) = middle(scene, id) else { assert false; return }
+    turn(mut s, mut scene, mut shell, .Move { x, y })
+    assert scene.hovered() == id && scene.pressed() == ui.Id.none()
+    turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.selection.preview is .None
+    assert scene.hovered() == id
+}
+
+test "a held More of a model does nothing on release after Escape" {
+    for scheme in ["light", "dark"] {
+        let s = model_state(demo_model(false), 90000)
+        s.theme = scheme.clone()
+        let scene = ui.Scene.new<Msg>(960.0, 720.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let id = ui.key("root").child("model").child("higher")
+        let .Some((x, y)) = middle(scene, id) else { assert false; return }
+        turn(mut s, mut scene, mut shell, .Down { x, y })
+        assert scene.pressed() == id
+        turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+        assert s.prints is .Some(reset) && reset.sample is .Some(m) && m.current == 0
+        assert middle(scene, id) == .Some((x, y))
+        turn(mut s, mut scene, mut shell, .Up { x, y })
+        assert s.prints is .Some(after) && after.sample is .Some(n) && n.current == 0
+        turn(mut s, mut scene, mut shell, .Down { x, y })
+        turn(mut s, mut scene, mut shell, .Up { x, y })
+        assert s.prints is .Some(clicked) && clicked.sample is .Some(k) && k.current == 30000
+    }
+}
+
+test "a held Next of a table does nothing on release after Escape" {
+    for scheme in ["light", "dark"] {
+        let s = pond(scheme)
+        let scene = ui.Scene.new<Msg>(960.0, 720.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let id = ui.key("root").child("navigation").child("next")
+        let .Some((x, y)) = middle(scene, id) else { assert false; return }
+        turn(mut s, mut scene, mut shell, .Down { x, y })
+        assert scene.pressed() == id
+        turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+        assert s.o.pick.key == "wait" && middle(scene, id) == .Some((x, y))
+        turn(mut s, mut scene, mut shell, .Up { x, y })
+        assert s.o.pick.key == "wait"
+        turn(mut s, mut scene, mut shell, .Down { x, y })
+        turn(mut s, mut scene, mut shell, .Up { x, y })
+        assert s.o.pick.key == "go"
+    }
+}
+
+// With a question in the document, Escape sends another message. An open answer is the harder case: Escape closes only the answer and keeps
+// the input, so a release that still counts would step on from there.
+test "a held More or Next of a document with a question does nothing on release after Escape" {
+    for asked in [false, true] {
+        for (bar, name) in [("model", "higher"), ("navigation", "next")] {
+            let s = question_state(question_demo())
+            if asked { complete_query(mut s, .Change) } else { assert visit(mut s, "yard") }
+            let kept = if asked { 42000i64 } else { 41000 }
+            let scene = ui.Scene.new<Msg>(960.0, 720.0)
+            scene.prefer(.Instant)
+            let shell = ui.FakeShell {}
+            let _ = scene.step(s, mut shell, ui.OutlineText {})
+            assert (s.query.answer is .Some(_)) == asked
+            let id = ui.key("root").child(bar).child(name)
+            let .Some((x, y)) = middle(scene, id) else { assert false; return }
+            turn(mut s, mut scene, mut shell, .Down { x, y })
+            assert scene.pressed() == id
+            turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+            assert s.query.answer is .None && s.o.pick.key == "park"
+            assert s.prints is .Some(closed) && closed.sample is .Some(m) && m.current == kept
+            assert middle(scene, id) == .Some((x, y))
+            turn(mut s, mut scene, mut shell, .Up { x, y })
+            assert s.o.pick.key == "park"
+            assert s.prints is .Some(after) && after.sample is .Some(n) && n.current == kept
+            turn(mut s, mut scene, mut shell, .Down { x, y })
+            turn(mut s, mut scene, mut shell, .Up { x, y })
+            assert s.o.pick.key == (if name == "next" { "yard" } else { "park" })
+            assert s.prints is .Some(clicked) && clicked.sample is .Some(k) && k.current == (if name == "higher" { kept + 1000 } else { kept })
+        }
+    }
+}
+
+// Such an Escape was sent for a drawing with an earlier question, so the answer on the screen stays. The held button still ends.
+test "an Escape that comes too late for its question still ends the press" {
+    let s = question_state(question_demo())
+    let past = s.query.generation
+    complete_query(mut s, .Change)
+    assert s.query.generation != past
+    let scene = ui.Scene.new<Msg>(960.0, 720.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let id = ui.key("root").child("navigation").child("next")
+    let .Some((x, y)) = middle(scene, id) else { assert false; return }
+    turn(mut s, mut scene, mut shell, .Down { x, y })
+    assert scene.pressed() == id
+    let cmds = ui.Cmds.new<Msg>()
+    ui.App.on(mut s, Msg.EscapeQuestion { generation: past }, mut cmds)
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    assert s.query.answer is .Some(_)
+    assert scene.pressed() == ui.Id.none()
+    turn(mut s, mut scene, mut shell, .Up { x, y })
+    assert s.o.pick.key == "park"
+}
