@@ -700,10 +700,10 @@ test "a form that D2 reads in another way is taken only where no place has a bet
         std.test.assert_eq_str(text, put(text, "a", "label", words, scene), want)
         std.test.assert_eq_str("words", read(want).scenes[if scene == "" { 0u64 } else { 1u64 }].nodes[0].label, words)
     }
-    // No place takes bars behind a name with one `"`, or below a list that D2 may read on. The words are kept as before, and only D2 goes on to the next line.
+    // No place takes bars behind a name with one `"`, or below a list that D2 may read on. The words are kept for this reader, and D2 leaves out the `\`.
     for (text, id, words, want) in [
-        ("6\" pot.label: Oak\nb: Bud", "6\" pot", "Shelf\\", "6\" pot.label: Shelf\\\nb: Bud"), ("6\" pot.label: Oak\nb: Bud", "6\" pot", "[spare]", "6\" pot.label: \"[spare]\"\nb: Bud"),
-        ("a: [@x]\nb", "b", "Shelf\\", "a: [@x]\nb\nb.label: Shelf\\")
+        ("6\" pot.label: Oak\nb: Bud", "6\" pot", "Shelf\\", "6\" pot.label: Shelf\\ \nb: Bud"), ("6\" pot.label: Oak\nb: Bud", "6\" pot", "[spare]", "6\" pot.label: \"[spare]\"\nb: Bud"),
+        ("a: [@x]\nb", "b", "Shelf\\", "a: [@x]\nb\nb.label: Shelf\\ ")
     ] {
         std.test.assert_eq_str(text, put(text, id, "label", words), want)
         let nodes = read(want).scenes[0].nodes
@@ -776,5 +776,94 @@ test "cards with the names of the scene words are edited between quotation marks
             std.test.assert_eq_str(line, put(before, "steps", key, "7"), "${before}\n\"steps\".${key}: 7")
             std.test.assert_eq_str("tidy", edited("${before}\npot.left: 1", [.Tidy]), before)
         }
+    }
+}
+
+test "words that end with a `\\` and have no bars leave the next statement alone in D2" {
+    // D2 joins two statements only when the `\` stands right before what parts them. The space does not belong to the words, and one is enough.
+    for (text, id, key, words, scene, want) in [
+        ("6\" pot.label: Oak\nb: Bud", "6\" pot", "label", "Shelf\\", "", "6\" pot.label: Shelf\\ \nb: Bud"), ("x\\y.label: Oak\nb: Bud", "x\\y", "label", "Shelf\\", "", "x\\y.label: Shelf\\ \nb: Bud"),
+        ("a: [@x]\nb.label: Oak\nc: Bud", "b", "label", "Shelf\\", "", "a: [@x]\nb.label: Shelf\\ \nc: Bud"), ("6\" pot.label: Oak\r\nb: Bud", "6\" pot", "label", "Shelf\\", "", "6\" pot.label: Shelf\\ \r\nb: Bud"),
+        // At the end of the text D2 refuses a `\` with nothing behind it.
+        ("6\" pot", "6\" pot", "label", "Shelf\\", "", "6\" pot\n6\" pot.label: Shelf\\ "), ("a", "a", "style.fill", "red\\", "", "a\na.style.fill: red\\ "), ("a.style.fill: red; b", "a", "style.fill", "red\\", "", "a.style.fill: red\\ ; b"),
+        // White space that stands there already is enough.
+        ("6\" pot.label: Oak \nb: Bud", "6\" pot", "label", "Shelf\\", "", "6\" pot.label: Shelf\\ \nb: Bud"), ("6\" pot.label: Oak\t\nb: Bud", "6\" pot", "label", "Shelf\\", "", "6\" pot.label: Shelf\\\t\nb: Bud"),
+        ("x\\y\nsteps: { late: { x\\y.label: Oak } }", "x\\y", "label", "Shelf\\", "late", "x\\y\nsteps: { late: { x\\y.label: Shelf\\ } }"),
+        // A `:` needs no quotation marks, and between them D2 would refuse the board. A `;` needs them, for this reader too.
+        ("x\\y.label: Oak\nb: Bud", "x\\y", "label", "N:\\", "", "x\\y.label: N:\\ \nb: Bud"), ("a: [@x]\nb.label: Oak\nc: Bud", "b", "label", "N:\\", "", "a: [@x]\nb.label: N:\\ \nc: Bud"), ("x\\y.label: Oak\nb: Bud", "x\\y", "label", "a;\\", "", "x\\y.label: \"a;\\\"\nb: Bud"),
+        // Two of them are one letter for D2, and three are a letter and one that takes the end of the line along.
+        ("6\" pot.label: Oak\nb: Bud", "6\" pot", "label", "Shelf\\\\", "", "6\" pot.label: Shelf\\\\\nb: Bud"), ("6\" pot.label: Oak\nb: Bud", "6\" pot", "label", "Shelf\\\\\\", "", "6\" pot.label: Shelf\\\\\\ \nb: Bud"),
+        // Controls: other words get no space, and bars need none.
+        ("6\" pot.label: Oak\nb: Bud", "6\" pot", "label", "Shelf", "", "6\" pot.label: Shelf\nb: Bud"), ("6\" pot.label: Oak\nb: Bud", "6\" pot", "label", "\\x", "", "6\" pot.label: \\x\nb: Bud"), ("a.label: Oak\nb: Bud", "a", "label", "Shelf\\", "", "a.label: |glideboard Shelf\\ |\nb: Bud")
+    ] {
+        let one = put(text, id, key, words, scene)
+        std.test.assert_eq_str(text, one, want)
+        let b = read(one)
+        let at = b.scenes[if scene == "" { 0u64 } else { 1u64 }]
+        assert b.bad.len() == read(text).bad.len() && at.nodes.len() == read(text).scenes[0].nodes.len()
+        assert at.nodes.any(|n| n.id == id && (if key == "label" { n.label == words } else { n.color == words }))
+        // The same words again change nothing, so the spaces do not add up.
+        std.test.assert_eq_str("again", put(one, id, key, words, scene), one)
+    }
+}
+
+test "an edit of a statement that D2 counts to the words before it leaves it there and writes a new one" {
+    // For D2 `b.left: 5` is a part of the words of `a`. In its place it would never see the 7, and `a` would say something else (#219).
+    for (text, key, value, scene, want) in [
+        ("a: Shelf\\\nb.left: 5", "left", "7", "", "a: Shelf\\\nb.left: 5\nb.left: 7"), ("a: Shelf\\\n  b: Bud", "label", "Leaf", "", "a: Shelf\\\n  b: Bud\nb.label: Leaf"), ("a.label: x\\; b.label: Bud", "label", "Leaf", "", "a.label: x\\; b.label: Bud\nb.label: Leaf"),
+        ("a: Shelf\\\nb.left: 5\nsteps: { late: { } }", "left", "7", "", "a: Shelf\\\nb.left: 5\nb.left: 7\nsteps: { late: { } }"), ("b\nsteps: { late: { a: x\\; b.left: 5 } }", "left", "7", "late", "b\nsteps: { late: { a: x\\; b.left: 5; b.left: 7 } }"),
+        ("a: Shelf\\\n\u{a0}b.left: 5", "left", "7", "", "a: Shelf\\\n\u{a0}b.left: 5\nb.left: 7"), ("a.label: x\\;\u{2003}b.label: Bud", "label", "Leaf", "", "a.label: x\\;\u{2003}b.label: Bud\nb.label: Leaf"),
+        // In a scene without its end no other place counts, so the edit is made here rather than refused.
+        ("b\nsteps: {\n  late: {\n    a: x\\\n    b.left: 5", "left", "7", "late", "b\nsteps: {\n  late: {\n    a: x\\\n    b.left: 7"),
+        // Controls: D2 reads these as statements of their own, so the value is written in its place.
+        ("a: Shelf\\\n\nb.left: 5", "left", "7", "", "a: Shelf\\\n\nb.left: 7"), ("a: Shelf\\\r\nb.left: 5", "left", "7", "", "a: Shelf\\\r\nb.left: 7"), ("a: Shelf\\\\\nb.left: 5", "left", "7", "", "a: Shelf\\\\\nb.left: 7"),
+        ("a: Shelf\\ ; b.left: 5", "left", "7", "", "a: Shelf\\ ; b.left: 7"), ("a # note\\\nb.left: 5", "left", "7", "", "a # note\\\nb.left: 7"), ("a: Shelf\nb.left: 5", "left", "7", "", "a: Shelf\nb.left: 7")
+    ] {
+        let one = put(text, "b", key, value, scene)
+        std.test.assert_eq_str(text, one, want)
+        // The next edit writes over the new one, so there is never a third.
+        let next = if key == "left" { "8" } else { "Fern" }
+        std.test.assert_eq_str("again", put(one, "b", key, next, scene).replace(next, value), one)
+    }
+}
+
+test "below words that end with a `\\` a new line takes bars" {
+    // Right below them no block counts. Behind the empty line it is known again what D2 reads, so words that only bars can hold are no longer refused (#219).
+    for (text, scene, want) in [
+        ("b\na: Shelf\\", "", "b\na: Shelf\\\n\nb.label: |glideboard 6\"; x |"), ("b\nsteps: {\n  late: {\n    a: x\\\n  }\n}", "late", "b\nsteps: {\n  late: {\n    a: x\\\n\n    b.label: |glideboard 6\"; x |\n  }\n}"),
+        ("b\nsteps: { late: { a: x\\ } }", "late", "b\nsteps: { late: { a: x\\\n\n  b.label: |glideboard 6\"; x |\n} }")
+    ] {
+        std.test.assert_eq_str(text, put(text, "b", "label", "6\"; x", scene), want)
+        std.test.assert_eq_str("words", read(want).scenes[if scene == "" { 0u64 } else { 1u64 }].nodes[0].label, "6\"; x")
+    }
+}
+
+test "a value in which D2 could begin a list or a block is refused only above bars, for a card whose name leaves it no other form" {
+    for name in ["x\\y", "@s", "'til"] { for (key, value, form) in [("label", "|x", "\"|x\""), ("style.fill", "#|", "\"#|\"")] {
+        let text = "${name}\nsteps: { late: { } }\nb.label: "
+        assert applied("${text}|glideboard Bud |", [.Set { scene: "late", id: name.clone(), key: key.clone(), value: value.clone() }]) is .None
+        std.test.assert_eq_str("${name} ${value}", put("${text}Bud", name, key, value, "late"), "${name}\nsteps: { late: { ${name}.${key}: ${form} } }\nb.label: Bud")
+        std.test.assert_eq_str("a plain name", put("a\nsteps: { late: { } }\nb.label: |glideboard Bud |", "a", key, value, "late"), "a\nsteps: { late: { a.${key}: ${form} } }\nb.label: |glideboard Bud |")
+    } }
+}
+
+test "a new statement stays apart from words that end with a `\\` before it" {
+    // Without the empty line or the space D2 has `b.left: 7` in the words of `a` (#219).
+    for (text, scene, want) in [
+        ("b\na: Shelf\\", "", "b\na: Shelf\\\n\nb.left: 7"), ("b\na: Shelf\\\n", "", "b\na: Shelf\\\n\nb.left: 7\n"), ("b\na: Shelf\\\\\\", "", "b\na: Shelf\\\\\\\n\nb.left: 7"),
+        // The empty line that stands between them stays there. A second one stays below, as everywhere.
+        ("b\na: Shelf\\\n\n\nsteps: { late: { } }", "", "b\na: Shelf\\\n\nb.left: 7\n\nsteps: { late: { } }"), ("b\na: Shelf\\\n\nsteps: { late: { } }", "", "b\na: Shelf\\\n\nb.left: 7\nsteps: { late: { } }"), ("b\na: Shelf\\\nsteps: { late: { } }", "", "b\na: Shelf\\\n\nb.left: 7\nsteps: { late: { } }"),
+        ("b\r\na: Shelf\\\r\n\r\nsteps: { late: { } }", "", "b\r\na: Shelf\\\r\n\r\nb.left: 7\r\nsteps: { late: { } }"), ("b\r\na: Shelf\\", "", "b\r\na: Shelf\\\r\n\r\nb.left: 7"),
+        // A `#` between quotation marks begins no remark.
+        ("b\na.style.fill: \"#fde\"; a.label: x\\", "", "b\na.style.fill: \"#fde\"; a.label: x\\\n\nb.left: 7"),
+        // Between brackets the space that stood there stays.
+        ("b\nsteps: { late: { a: x\\ } }", "late", "b\nsteps: { late: { a: x\\ ; b.left: 7 } }"), ("b\nsteps: {\n  late: {\n    a: x\\\n  }\n}", "late", "b\nsteps: {\n  late: {\n    a: x\\\n\n    b.left: 7\n  }\n}"),
+        // Controls: nothing is taken along here, so nothing more is written.
+        ("b\na: Shelf", "", "b\na: Shelf\nb.left: 7"), ("b\na: Shelf\\\\", "", "b\na: Shelf\\\\\nb.left: 7"), ("b\na: Shelf\\ ", "", "b\na: Shelf\\ \nb.left: 7"), ("b # note\\", "", "b # note\\\nb.left: 7"),
+        ("b\nsteps: {\n  late: {\n    a: x\\\n\n  }\n}", "late", "b\nsteps: {\n  late: {\n    a: x\\\n\n    b.left: 7\n  }\n}"), ("b\nsteps: { late: { a: x } }", "late", "b\nsteps: { late: { a: x; b.left: 7 } }")
+    ] {
+        std.test.assert_eq_str(text, put(text, "b", "left", "7", scene), want)
+        // The next edit writes over it.
+        std.test.assert_eq_str("again", put(want, "b", "left", "8", scene), want.replace("b.left: 7", "b.left: 8"))
     }
 }
