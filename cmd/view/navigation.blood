@@ -18,8 +18,8 @@ priv fn scroll_page(mut scene: ui.Scene<Msg>, down: bool) {
 }
 
 /// A button that is still held ends without a click, by the library's own way for a lost pointer (blood-v0.0.28 pkg/ui/step.blood:109). It keeps the
-/// keyboard focus, which revoking the button would clear (pkg/ui/authority.blood:46-57). A drag is no held button there: cancelling it as well would
-/// count as a second Escape and lose the trial from before the drag. Tests: press_tests.blood (#222).
+/// keyboard focus, which revoking the button would clear (pkg/ui/authority.blood:46-57). Only while a button is held, for the cancel also takes the hover
+/// mark away until the pointer moves. A drag is no held button there and has its own end, `restore`. Tests: press_tests.blood (#222).
 priv fn drop_press<A: ui.App<Msg>>(mut s: A, mut scene: ui.Scene<Msg>) {
     if scene.pressed() != ui.Id.none() { scene.input(mut s, .Cancel) }
 }

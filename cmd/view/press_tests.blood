@@ -145,3 +145,35 @@ test "a held Next of a table does nothing on release after Escape" {
         assert s.o.pick.key == "go"
     }
 }
+
+// With a question in the document, Escape sends another message. An open answer is the harder case: Escape closes only the answer and keeps
+// the input, so a release that still counts would step on from there.
+test "a held More or Next of a document with a question does nothing on release after Escape" {
+    for asked in [false, true] {
+        for (bar, name) in [("model", "higher"), ("navigation", "next")] {
+            let s = question_state(question_demo())
+            if asked { complete_query(mut s, .Change) } else { assert visit(mut s, "yard") }
+            let kept = if asked { 42000i64 } else { 41000 }
+            let scene = ui.Scene.new<Msg>(960.0, 720.0)
+            scene.prefer(.Instant)
+            let shell = ui.FakeShell {}
+            let _ = scene.step(s, mut shell, ui.OutlineText {})
+            assert (s.query.answer is .Some(_)) == asked
+            let id = ui.key("root").child(bar).child(name)
+            let .Some((x, y)) = middle(scene, id) else { assert false; return }
+            turn(mut s, mut scene, mut shell, .Down { x, y })
+            assert scene.pressed() == id
+            turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+            assert s.query.answer is .None && s.o.pick.key == "park"
+            assert s.prints is .Some(closed) && closed.sample is .Some(m) && m.current == kept
+            assert middle(scene, id) == .Some((x, y))
+            turn(mut s, mut scene, mut shell, .Up { x, y })
+            assert s.o.pick.key == "park"
+            assert s.prints is .Some(after) && after.sample is .Some(n) && n.current == kept
+            turn(mut s, mut scene, mut shell, .Down { x, y })
+            turn(mut s, mut scene, mut shell, .Up { x, y })
+            assert s.o.pick.key == (if name == "next" { "yard" } else { "park" })
+            assert s.prints is .Some(clicked) && clicked.sample is .Some(k) && k.current == (if name == "higher" { kept + 1000 } else { kept })
+        }
+    }
+}

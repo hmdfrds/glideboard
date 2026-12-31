@@ -77,7 +77,7 @@ impl ui.App<Msg> for RowView {
         if s.prints is .Some(c) { draw_prints(s, c, mut v) } else { draw_rows(s, mut v) }
     }
     fn on(mut s: RowView, msg: Msg, mut cmds: ui.Cmds<Msg>) {
-        // Also for an Escape that comes too late for its question: the held button is no part of that question.
+        // Also for an Escape that comes too late for its question: whatever button is held was pressed before it. Tests: press_tests.blood (#222).
         if msg is .Cancel || msg is .EscapeQuestion { .. } { s.escaped = true }
         let question = ui.key("root").child("scroll").child("question")
         // A failed search retains its invoking button until dismissal.
