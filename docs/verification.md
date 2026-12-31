@@ -77,7 +77,7 @@ Run the examples from the checkout root. `--list` and `--coverage` never invoke 
 | Group | What a failure can affect |
 |---|---|
 | `native` | Verifier and record tests, saved fixtures for the consumer and board headers, and native Blood tests |
-| `author` | Agent and human commands, [reader discovery](discovery.md), SVG, [single drawings](single-frame.md), [CLI comparisons](#compare-the-linux-and-windows-cli), viewer, [board SVG](board-svg.md#check-it) |
+| `author` | Agent and human commands, [reader discovery](discovery.md), [the guide by question](#from-a-question-to-its-answer), SVG, [single drawings](single-frame.md), [CLI comparisons](#compare-the-linux-and-windows-cli), viewer, [board SVG](board-svg.md#check-it) |
 | `observations` | Typed tables, selected cells, missing data, choices and [ruler and paint comparisons](rulers.md#repeat-the-study) |
 | `print` | Composition, [shared paint](paint-scope.md), [frame and label boundaries](label-edges.md), [four computing diagrams and their program output](design/lesson-drawings.md), [five drawing edits](atlas.md#repeat-the-comparison), repeated artwork, fixed paint and drawing order |
 | `models` | Sampling, moving parts, [nearest settings](compare-settings.md), [temporary previews](preview-question.md), conditions, [two accounts](accounts.md) and [the indigo seam](indigo.md) |
@@ -92,6 +92,41 @@ For [measured endpoints](measured.md), [check the two rulers](../tools/check_mea
 For [illustrated links](illustrated-links.md), [check arrows](../tools/check_arrows.py) expects 129 commands including 27 SVG and PNG pairs. Check two frame exports, three reversed connections, ten refusal pairs, 12 changed SVGs, four stale heads, six leftover wings and eight covered wings. The browser also checks a horizontal arrow in both themes and rejects six obscured strokes. The [native print check](../tools/check_print_view.py) keeps 28 calls and four stale wheels, then uses four calls to compare SVG and native output at 256 and 257 native strokes.
 
 For [saved drawings](store.md#when-the-drawing-needs-a-correction), the [language check](../tools/check_store_language.py) makes 204 requests to three executables. Start with the normal reader. In a temporary copy, reduce the reader's limits to 28 source bytes, 8 bytes per name and a magnitude of 10. In a second copy also restore the condition that blocked recovery. Check exact bytes on both sides of the limit, including a current drawing that fits after an edit whose previous spelling no longer fits. This is a test limit only. [The interruption check](../tools/check_recovery.py) also builds a history with 254 real fences and a final numeric edit. Check the exact comparison and permissions at revision 256, then pause, resume and ask for the earlier receipts at revision 258. In the disposable reader, omit one fence from the history in memory. Status, a later receipt, its retry and comparison must all refuse. Run the same requests with a visible fence, then reopen both sessions with the original program to check their sources and receipts.
+
+## From a question to its answer
+
+[The guide](../examples/README.md) leads from a question to a drawing, a setting and an answer. A row can go wrong while every link still works: it can lead to another drawing, or the answer can be false. [The check](../tools/check_examples.py) reads the guide, runs each setting on the file that the row links to, and holds the report against [a fact for each sentence](../tools/example_answers.py).
+
+```mermaid
+flowchart LR
+ G["Row of the guide"] --> F["Linked file and setting"]
+ G --> S["Sentences of the answer"]
+ F --> P["glide inspect"]
+ S --> T["Fact for each sentence"]
+ P --> C{"Does the report support it?"}
+ T --> C
+ C -->|No| X["Stop: an unsupported answer"]
+ C -->|Yes| V["Export the SVG and open the viewer"]
+```
+
+*The guide is the only list of files and settings. A new drawing needs a row, and a new sentence needs a fact.*
+
+**The decision (#67).** We compared two ways on the same rows.
+
+| Way | Swapped rows | Guide and check wrong together | Size |
+|---|---|---|---|
+| A copy of every question, answer and paragraph, by file | Stops, because the guide differs from the copy | Passes. Five of five edits made in both places went through | About 1,900 lines with its pictures |
+| Facts by question, tested on the report of the linked file. Chosen | Stops, because the other drawing does not support the answer | Stops, unless the fact itself is about the wrong thing | About 670 lines |
+
+[doctest](https://docs.python.org/3/library/doctest.html) and [mdBook test](https://rust-lang.github.io/mdBook/cli/test.html) work the same way: the document is the input and the real program is the judge. doctest wants the output in the text, and a JSON report there would hide the answer from a reader.
+
+- **The facts must tell drawings apart.** Those of each row have to fail on every other drawing with the same reader and setting, and on the file without the setting. A few rows spell out what the file selects by itself. The check counts them.
+- **A repeated request is no evidence.** The key and the input that a report repeats are taken out before a fact is tested. So a program that reads another record under the right key is noticed.
+- **The two large drawings.** June Bakery and Supper have to be refused as a picture without a window, with a reason and no file.
+
+**What it cannot show.** For the viewer it shows that each setting opens and changes the picture. Whether the picture is right stays with the checks of each drawing. A fact can be about the wrong mark, so a reviewer reads each fact beside its sentence. The picture of Gull Point comes from a desktop and is not drawn again. Nobody has yet tried the guide with new readers ([#17](https://github.com/hmdfrds/glideboard/issues/17)).
+
+**What would change it.** Many rows that need long code of their own, or a stale drawing under a correct label in the viewer that no other check notices.
 
 ## Check that the verifier notices a wrong answer
 

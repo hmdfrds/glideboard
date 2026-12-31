@@ -2,7 +2,7 @@
 
 Write a diagram, chart or illustration in a `.glide` text file. Export it as SVG or ask an agent to trace a detail back to its source. A single rule can change both the drawing and its explanation.
 
-[Try it locally](#try-it-locally) · [Draw a graph](#draw-the-dependencies-in-three-lines) · [Try the tide control on desktop](docs/viewer.md#build-and-run) · [Embed a board](docs/board.md#use-the-released-packages)
+[Find a drawing by its question](examples/README.md) · [Try it locally](#try-it-locally) · [Draw a graph](#draw-the-dependencies-in-three-lines) · [Try the tide control on desktop](docs/viewer.md#build-and-run) · [Embed a board](docs/board.md#use-the-released-packages)
 
 ## Can 100 tarts leave on one rack?
 

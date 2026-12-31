@@ -50,7 +50,8 @@ OPENINGS = "PASS  88 calls, two stores, four wrong-document refusals and one rew
 REQUIRED = {
     "native": [("test_verify",), ("test_record",), ("test_consumer",), ("test_board_headers",), ("test",)],
     "author": [("smoke", CLI), ("check_agent", CLI), ("check_discovery", CLI), ("check_svg", CLI), ("check_single_frame", CLI),
-               ("check_cli_parity", CLI), ("check_view", VIEW), ("check_board_svg", "boardsvg.main")],
+               ("check_cli_parity", CLI), ("check_view", VIEW), ("check_board_svg", "boardsvg.main"),
+               ("check_examples", VIEW, CLI)],
     "observations": [("check_rows", CLI), ("check_rows_svg", CLI), ("check_rows_view", VIEW, CLI),
                      ("check_choices", CLI), ("check_choices_view", VIEW, CLI), ("check_rulers", CLI)],
     "print": [("check_composition", CLI), ("check_paint_scope", CLI), ("check_reuse", CLI),
