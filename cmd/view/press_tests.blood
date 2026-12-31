@@ -30,15 +30,17 @@ test "a step button held while Escape closes the trial does nothing on release" 
             let .Some((x, y)) = middle(scene, id) else { assert false; return }
             turn(mut s, mut scene, mut shell, .Down { x, y })
             turn(mut s, mut scene, mut shell, .Up { x, y })
-            assert_east(s, amount, true)
+            // Each step asserts here and not only in `assert_east`, so that the line of a failure names the step.
+            assert s.selection.preview is .Some(first) && first.value == amount
 
             turn(mut s, mut scene, mut shell, .Down { x, y })
             assert scene.pressed() == id
             turn(mut s, mut scene, mut shell, .Key { key: .Escape })
-            assert_east(s, 2000, false)
+            assert s.selection.preview is .None
             // The release has to land on the same button, or it would prove nothing.
             assert middle(scene, id) == .Some((x, y))
             turn(mut s, mut scene, mut shell, .Up { x, y })
+            assert s.selection.preview is .None
             assert_east(s, 2000, false)
 
             // The keyboard stays where it was, and the next click counts.
@@ -84,4 +86,62 @@ test "Escape during a drag returns to the trial before the press and not to the 
     assert_east(s, 2500, true)
     turn(mut s, mut scene, mut shell, .Up { x, y: end })
     assert_east(s, 2500, true)
+}
+
+test "Escape without a held button leaves the hover mark under the pointer" {
+    let .Some(s) = open_view(glide.read(DIAL), glide.Selection {}, "light", .None) else { assert false; return }
+    let scene = ui.Scene.new<Msg>(960.0, 960.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    show(s, mut scene, mut shell)
+    let id = body_id(960.0).child("values").child("binding").index(0).child("step").child("more")
+    let .Some((x, y)) = middle(scene, id) else { assert false; return }
+    turn(mut s, mut scene, mut shell, .Move { x, y })
+    assert scene.hovered() == id && scene.pressed() == ui.Id.none()
+    turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert scene.hovered() == id
+}
+
+test "a held More of a model does nothing on release after Escape" {
+    for scheme in ["light", "dark"] {
+        let s = model_state(demo_model(false), 90000)
+        s.theme = scheme.clone()
+        let scene = ui.Scene.new<Msg>(960.0, 720.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let id = ui.key("root").child("model").child("higher")
+        let .Some((x, y)) = middle(scene, id) else { assert false; return }
+        turn(mut s, mut scene, mut shell, .Down { x, y })
+        assert scene.pressed() == id
+        turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+        assert s.prints is .Some(reset) && reset.sample is .Some(m) && m.current == 0
+        assert middle(scene, id) == .Some((x, y))
+        turn(mut s, mut scene, mut shell, .Up { x, y })
+        assert s.prints is .Some(after) && after.sample is .Some(n) && n.current == 0
+        turn(mut s, mut scene, mut shell, .Down { x, y })
+        turn(mut s, mut scene, mut shell, .Up { x, y })
+        assert s.prints is .Some(clicked) && clicked.sample is .Some(k) && k.current == 30000
+    }
+}
+
+test "a held Next of a table does nothing on release after Escape" {
+    for scheme in ["light", "dark"] {
+        let s = pond(scheme)
+        let scene = ui.Scene.new<Msg>(960.0, 720.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        let _ = scene.step(s, mut shell, ui.OutlineText {})
+        let id = ui.key("root").child("navigation").child("next")
+        let .Some((x, y)) = middle(scene, id) else { assert false; return }
+        turn(mut s, mut scene, mut shell, .Down { x, y })
+        assert scene.pressed() == id
+        turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+        assert s.o.pick.key == "wait" && middle(scene, id) == .Some((x, y))
+        turn(mut s, mut scene, mut shell, .Up { x, y })
+        assert s.o.pick.key == "wait"
+        turn(mut s, mut scene, mut shell, .Down { x, y })
+        turn(mut s, mut scene, mut shell, .Up { x, y })
+        assert s.o.pick.key == "go"
+    }
 }
