@@ -35,7 +35,7 @@ While you [drag a gauge](gauge-drag.md), the header shows the current number. Th
 
 In the accessibility tree a drawing with a ring to drag is a described group. Every other frame is one image with its description as the name. A pinned drawing is always such an image and is described as the pinned source.
 
-Tab and Shift+Tab move among visible controls. Enter or Space activates a button. On a step control, use the Left and Right arrows. Page Up and Page Down scroll to controls outside the viewport. Escape during a drag restores the value from before the press. Otherwise Escape clears the trial. A cancelled pointer, lost focus or resize interrupts an active drag.
+Tab and Shift+Tab move among visible controls. Enter or Space activates a button. On a step control, use the Left and Right arrows. Page Up and Page Down scroll to controls outside the viewport. Escape during a drag restores the value from before the press. Otherwise Escape clears the trial. It also lets go of a button that you still hold, so releasing it does nothing. A cancelled pointer, lost focus or resize interrupts an active drag.
 
 ![A pinned source beside a trial. Only east changes from 5 m to 4 m.](design/pictures/gauges-compare.png)
 
@@ -52,7 +52,7 @@ The [canal lock](../examples/observations/lock.glide) has two rows at the same w
 
 ![A lock with both gates shut. The four-minute reading is selected and the viewer lists all four keys.](design/pictures/lock-wait-native.png)
 
-Use the list below the drawing to choose by key. Activate **Previous** or **Next** to move in source order. The two buttons wrap at the ends. When either button has focus, Left or Up selects the previous row and Right or Down selects the next. **Reset** or Escape returns to the key declared in the file, even after opening with `--pick`. Page Up and Page Down scroll the reading. Choosing a row brings the drawing back into view.
+Use the list below the drawing to choose by key. Activate **Previous** or **Next** to move in source order. The two buttons wrap at the ends. When either button has focus, Left or Up selects the previous row and Right or Down selects the next. **Reset** or Escape returns to the key declared in the file, even after opening with `--pick`. As in a drawing, Escape lets go of a held button. Page Up and Page Down scroll the reading. Choosing a row brings the drawing back into view.
 
 The [numbers at the ends of the plot](plot-axes.md) give the range of time and level. The ring identifies the chosen point. A shared position can mean exactly equal measurements or different values rounded to the same position. The viewer distinguishes these in words and keeps every key. A point beyond the domain or too close to a frame edge is omitted, with its reading and reason still available. The canvas accepts no input. Each drawing is one image in the accessibility tree, named by its frame number and the reading. The axes and notices are in the name of a plot only. Buttons carry the key, units, fields and any notice. A long key can appear beside a numbered button. A narrow row can show only the numbers until selected.
 
@@ -107,7 +107,7 @@ A [model](models.md) names one input and its exact step. Each action evaluates o
 | Home or End with either step button focused | Request the first or last value. |
 | Reset input | Restore the declared input. Leave any selected record in place. |
 | Reset in the row controls | Restore the declared record. Keep the current input. |
-| Escape | Return from a preview, stop a search or close its answer. With no comparison active, restore both declarations. |
+| Escape | Return from a preview, stop a search or close its answer. With no comparison active, restore both declarations. A button that you still hold does nothing on release. |
 
 For the [crank](../examples/composition/crank.glide), the source opens at 90°. A temporary input of 37° starts there, with the declared 90° still available through Reset input. Change the theme to see the semantic colours on the other ground.
 
