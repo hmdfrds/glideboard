@@ -50,7 +50,7 @@ The [scene tests](../cmd/view/wrap_tests.blood) also cover shrinking text, a sec
 
 ## Repeat the old comparison
 
-The script of this checkout tests only its own viewer. The event driver calls functions of the viewer, so one driver cannot serve two versions for long ([#239](https://github.com/hmdfrds/glideboard/issues/239)). To see the lost value again, use Blood 0.0.21 with [a checker from that time](https://github.com/hmdfrds/glideboard/tree/5dccb1ef597ff7fbd77c68d67b9e8667550d9ffd) and [the viewer from before the drag fix](https://github.com/hmdfrds/glideboard/tree/40f6c39c841c853fea4effdd22ad0d80f870fe5d). Check out each revision in a folder of its own and run this in the first one.
+The script of this checkout tests only its own viewer. The event driver calls functions of the viewer, so one driver cannot serve two versions for long ([#239](https://github.com/hmdfrds/glideboard/issues/239)). To see the lost value again, use Blood 0.0.21 with [a checker from that time](https://github.com/hmdfrds/glideboard/tree/5dccb1ef597ff7fbd77c68d67b9e8667550d9ffd) and [the viewer from before the drag fix](https://github.com/hmdfrds/glideboard/tree/40f6c39c841c853fea4effdd22ad0d80f870fe5d). Check out each revision in a folder of its own and run this in the first one, through the same queue. The lost value is in `ten-released` of both themes in the folder `original`, and `fixed` has the viewer of the checker's own revision.
 
 ```sh
 python tools/check_drag.py .wt/drag --before PATH_TO_40F6C39

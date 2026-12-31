@@ -58,7 +58,7 @@ def capture(output):
             target.mkdir(parents=True)
             for path in (ROOT / package).glob("*.blood"):
                 shutil.copyfile(path, target / path.name)
-        # Retain the real entry point and its capabilities. Replace only the last
+        # Retain the real entry file and its package. Replace only the last
         # function in the temporary copy with the scripted headless input loop.
         entry = work / "cmd/view/main.blood"
         body = entry.read_bytes().replace(b"\r\n", b"\n")
