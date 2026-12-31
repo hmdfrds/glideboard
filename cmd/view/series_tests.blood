@@ -118,5 +118,57 @@ test "an unreadable frame leaves an explanation and no partial print or successf
     let shell = ui.FakeShell {}
     let _ = scene.step(s, mut shell, ui.OutlineText {})
     assert !Desktop.can_capture(s, scene)
-    assert scene.rect_of(ui.key("root").child("scroll").child("problem")) is .Some(_)
+    let problem = ui.key("root").child("scroll").child("problem")
+    assert shown_text(scene, problem.child("line 0")).starts_with("Cannot show the complete drawing here.")
+}
+
+/// The whole explanation in place of the prints, or "" where they are drawn.
+priv fn shown_refusal(source: str, width: f32) -> str {
+    let s = print_state(source, glide.RowPick {})
+    let scene = ui.Scene.new<Msg>(width, 720.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+    let scroll = ui.key("root").child("scroll")
+    // The direction of an arrow follows the reading of the author.
+    assert shown_text(scene, scroll.child("caption").child("line 0")).starts_with("Two frames.")
+    let drawn = scene.rect_of(scroll.child("prints")) is .Some(_)
+    assert Desktop.can_capture(s, scene) == drawn
+    let words = ""
+    for i in 0..8 {
+        let line = scroll.child("problem").child("line $i")
+        if scene.rect_of(line) is .None { break }
+        if i > 0 { words.push(" ") }
+        words.push(shown_text(scene, line).trim())
+    }
+    assert drawn == (words == "")
+    // Without a window the same words go to the caller.
+    if !drawn { assert Desktop.missing_picture(s, width) == "Prints unavailable. $words" }
+    words
+}
+
+// June Bakery and Supper are such drawings (docs/readme-examples.md, "Choose a view").
+test "a frame above the desktop limit keeps its caption and names the export" {
+    let start = "glide trial 1\npart tip() {\n anchor end = (0,0)\n}\nframe 340 120 fill paper {\n dot = circle (70,60) radius 16 fill teal\n}\n"
+    start.push("frame 340 120 fill paper {\n a = tip() at (40,100)\n b = tip() at (300,100)\n")
+    let end = "}\nsay \"Two frames.\""
+    // The ground takes one of the 256 strokes and an arrow takes six.
+    let arrow = " feed = a.end -> b.end stroke ink width 3\n"
+    for (links, most) in [("", 255u64), (arrow, 249u64)] {
+        // Arrows follow the artwork and labels follow the arrows.
+        let full = start.clone()
+        for i in 0..most { full.push(" dot$i = circle (70,60) radius 16 fill teal\n") }
+        let over = full.concat(" last = circle (70,60) radius 16 fill teal\n")
+        let lost = " lost = text \"Hidden\" at (200,30) size 17 fill paper\n"
+        let small = " small = text \"Here\" at (200,30) size 12 fill ink\n"
+        for width in [320.0f32, 1600.0] {
+            assert shown_refusal(full.concat(links).concat(end), width) == ""
+            assert shown_refusal(over.concat(links).concat(end), width) ==
+                "Frame 2 has too many marks for the desktop viewer. Export this setting with 'glide render' to see all of it."
+            // The export refuses a label without contrast, so do not send anyone there.
+            assert shown_refusal(over.concat(links).concat(lost).concat(end), width).starts_with("Cannot show the complete drawing here.")
+            // Below 11 pixels a label is unreadable, so here the width decides which reason is true.
+            let reason = if width == 320.0 { "Cannot show the complete drawing here." } else { "Frame 2 has too many marks" }
+            assert shown_refusal(over.concat(links).concat(small).concat(end), width).starts_with(reason)
+        }
+    }
 }

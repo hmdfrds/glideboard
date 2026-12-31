@@ -8,6 +8,8 @@ glide check examples/composition/indigo.glide
 glide inspect examples/composition/indigo.glide
 ```
 
+To start from a question instead of a file, [look it up in the guide](../examples/README.md).
+
 ## Find the reader
 
 Use the first command to get the catalog. Pass the source to plain `check`. For a source held in memory, pass the catalog's `stdin` value (`-`) as the filename and supply the original bytes on every call. Keep the arguments separate. A path, caption or label can contain characters a shell treats as commands.

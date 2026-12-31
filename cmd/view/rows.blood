@@ -239,6 +239,12 @@ impl Desktop for RowView {
         if invalid_answer(s) { return false }
         s.problem == "" && (s.prints is .None || scene.rect_of(ui.key("root").child("scroll").child("prints")) is .Some(_))
     }
+    /// `load_question` answers or refuses a question before the window opens. So only the prints can be missing here.
+    fn missing_picture(s: RowView, w: f32) -> str {
+        let .Some(c) = s.prints else { return s.problem.clone() }
+        let shown = displayed_prints(s, c, checked_answer(s, c) is .Some(_))
+        "Prints unavailable. ${print_refusal(shown, Desktop.night(s), print_width(w))}"
+    }
     fn after_input(mut s: RowView, mut scene: ui.Scene<Msg>, turn: InputTurn) {
         // Keep keyboard focus. End a press made in the old coordinates, or before Escape (#222).
         let interrupted = turn != InputTurn.Ordinary

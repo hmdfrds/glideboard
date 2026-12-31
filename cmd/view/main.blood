@@ -100,6 +100,8 @@ priv enum InputTurn { Ordinary, Blur, Resize }
 /// Share only window operations. A table never constructs an editable snapshot.
 priv trait Desktop {
     fn can_capture(s: Self, scene: ui.Scene<Msg>) -> bool
+    /// Why there is no picture, for a window of this width. Asked only after `can_capture` says no.
+    fn missing_picture(s: Self, w: f32) -> str
     fn night(s: Self) -> bool
     fn announcement(s: Self) -> str
     fn after_layout(mut s: Self, mut scene: ui.Scene<Msg>) -> bool
@@ -128,7 +130,7 @@ priv fn display<A: ui.App<Msg> + Desktop>(mut s: A, launch: Launch) -> u8 needs 
             let _ = window.present(mut scene, kind, false)
         }
         if !Desktop.can_capture(s, scene) {
-            std.sys.Stdio.eprintln("Prints unavailable at this size or theme. Check the geometry, ink and label placement.")
+            std.sys.Stdio.eprintln(Desktop.missing_picture(s, launch.w))
             return 1
         }
         if !capture(window, launch) {
