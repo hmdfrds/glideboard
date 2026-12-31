@@ -812,6 +812,9 @@ test "an edit of a statement that D2 counts to the words before it leaves it the
     for (text, key, value, scene, want) in [
         ("a: Shelf\\\nb.left: 5", "left", "7", "", "a: Shelf\\\nb.left: 5\nb.left: 7"), ("a: Shelf\\\n  b: Bud", "label", "Leaf", "", "a: Shelf\\\n  b: Bud\nb.label: Leaf"), ("a.label: x\\; b.label: Bud", "label", "Leaf", "", "a.label: x\\; b.label: Bud\nb.label: Leaf"),
         ("a: Shelf\\\nb.left: 5\nsteps: { late: { } }", "left", "7", "", "a: Shelf\\\nb.left: 5\nb.left: 7\nsteps: { late: { } }"), ("b\nsteps: { late: { a: x\\; b.left: 5 } }", "left", "7", "late", "b\nsteps: { late: { a: x\\; b.left: 5; b.left: 7 } }"),
+        ("a: Shelf\\\n\u{a0}b.left: 5", "left", "7", "", "a: Shelf\\\n\u{a0}b.left: 5\nb.left: 7"), ("a.label: x\\;\u{2003}b.label: Bud", "label", "Leaf", "", "a.label: x\\;\u{2003}b.label: Bud\nb.label: Leaf"),
+        // In a scene without its end no other place counts, so the edit is made here rather than refused.
+        ("b\nsteps: {\n  late: {\n    a: x\\\n    b.left: 5", "left", "7", "late", "b\nsteps: {\n  late: {\n    a: x\\\n    b.left: 7"),
         // Controls: D2 reads these as statements of their own, so the value is written in its place.
         ("a: Shelf\\\n\nb.left: 5", "left", "7", "", "a: Shelf\\\n\nb.left: 7"), ("a: Shelf\\\r\nb.left: 5", "left", "7", "", "a: Shelf\\\r\nb.left: 7"), ("a: Shelf\\\\\nb.left: 5", "left", "7", "", "a: Shelf\\\\\nb.left: 7"),
         ("a: Shelf\\ ; b.left: 5", "left", "7", "", "a: Shelf\\ ; b.left: 7"), ("a # note\\\nb.left: 5", "left", "7", "", "a # note\\\nb.left: 7"), ("a: Shelf\nb.left: 5", "left", "7", "", "a: Shelf\nb.left: 7")

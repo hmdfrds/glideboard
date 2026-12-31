@@ -163,6 +163,9 @@ test "Tidy keeps two statements apart when the line between them goes" {
     tidied_to("b\r\na: x\\\r\nb.left: 5", "b\r\na: x\\\r\n")
     // A `#` between quotation marks begins no remark.
     tidied_to("b\na.style.fill: \"#fde\"; a.label: x\\\nb.left: 5\nc: Bud", "b\na.style.fill: \"#fde\"; a.label: x\\\n\nc: Bud")
+    // A line that keeps the name of its card stands apart as well, also when D2 had joined it.
+    tidied_to("a: x\\\nb.left: 5\nb.left: 7", "a: x\\\n\nb")
+    tidied_to("a: x\\\nb.left: 5\nc: Bud", "a: x\\\n\nb\nc: Bud")
     // An empty line that is there is enough, and so is the end of the line above at the end of the text.
     tidied_to("b\na: x\\\nb.left: 5\n\nc: Bud", "b\na: x\\\n\nc: Bud")
     tidied_to("b\na: x\\\nb.left: 5\n", "b\na: x\\\n")
