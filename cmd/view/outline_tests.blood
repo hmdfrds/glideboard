@@ -205,7 +205,7 @@ test "twelve groups in each other keep their innermost words whole in the narrow
 
 test "a number keeps its unit in a row, and every other space stays a place to break" {
     // Blood breaks at a space and not at U+00A0. Units are those of `glide.breakable_space`.
-    for (text, want) in [("rope 2.5 m long", "rope 2.5\u{a0}m long"), ("12 boats  at 3 km", "12 boats  at 3\u{a0}km"), ("5 m", "5\u{a0}m"), (" x ", " x "), ("", "")] {
+    for (text, want) in [("rope 2.5 m long", "rope 2.5\u{a0}m long"), ("12 boats  at 3 cm", "12 boats  at 3\u{a0}cm"), ("3 km", "3 km"), ("5 m", "5\u{a0}m"), (" x ", " x "), ("", "")] {
         std.test.assert_eq_str(text, kept_together(text), want)
     }
 }
@@ -225,18 +225,20 @@ priv fn path_rows(path: str, width: f32) -> Vec<str> {
     rows
 }
 
-/// The width of a box that just holds this path in one row.
+/// The width of a box that just holds this path in one row, with half a unit to spare for rounding.
 priv fn path_width(path: str) -> f32 {
     let v = ui.View.empty<Msg>(400.0, 400.0)
-    v.measure_text(path, font_of(13.0, false)) + 3.0
+    v.measure_text(path, font_of(13.0, false)) + 3.5
 }
 
 test "a path ends its rows behind a dot and loses no letter" {
-    let two = path_width("dock.pier.")
+    let one = path_width("pier.boat")
     let whole = path_width("dock.pier.boat")
     assert path_rows("dock.pier.boat", whole) == ["dock.pier.boat"]
     assert path_rows("dock.pier.boat", whole - 1.0) == ["dock.pier.", "boat"]
-    assert path_rows("dock.pier.boat", two - 1.0) == ["dock.", "pier.", "boat"]
+    // The beginning does not fit, and the rest does in one row.
+    assert path_rows("dock.pier.boat", one) == ["dock.", "pier.boat"]
+    assert path_rows("dock.pier.boat", one - 1.0) == ["dock.", "pier.", "boat"]
     // A name that is wider than the box stays one text, and the library breaks it.
     assert path_rows("dock.harbourmaster.boat", path_width("harbour")) == ["dock.", "harbourmaster.", "boat"]
     assert path_rows("harbourmaster", path_width("harbour")) == ["harbourmaster"]
@@ -317,11 +319,12 @@ test "the window takes 64 things, 32 links and 4,096 bytes of words, and no more
 }
 
 test "a link shows the words of its ends again, and a window draws 8,192 bytes of a graph" {
-    // The words and the path of `a` stand in its box and at both ends of the link: 3 times 2,701 bytes. The label has the rest.
+    // The words and the path of `a` stand in its box and at both ends of the link: 3 times 2,049 bytes. The label has the rest.
+    // Both together are 4,093 bytes of words, so only the bytes to draw can refuse the last one.
     let words = ""
-    for _ in 0..2700u64 { words.push("A") }
+    for _ in 0..2048u64 { words.push("A") }
     let label = ""
-    for _ in 0..89u64 { label.push("b") }
+    for _ in 0..2045u64 { label.push("b") }
     assert opens("glide 1\na = \"$words\"\na -> a \"$label\"") && !opens("glide 1\na = \"$words\"\na -> a \"${label}b\"")
     // An ordinary graph at both other limits still fits.
     let full = "glide 1\n"
@@ -341,10 +344,10 @@ test "a refused document says which limit it passes and what still shows it" {
     for i in 0..65u64 { source.push("n$i = \"N\"\n") }
     std.test.assert_eq_str("things", refusal(glide.read(source), glide.Selection {}),
         "This picture has 65 things in graphs. A window holds 64. Use 'glide render' for the whole picture or 'glide inspect' for its text.")
-    // The trial fits here and the source does not, and Compare shows both.
+    // The trial fits here and the source does not, and Compare shows both. Two things, for the language allows 4,096 bytes in one place itself.
     let words = ""
-    for _ in 0..600u64 { words.push("{x}") }
-    let doc = glide.read("glide 1\nx = input 1000000 in 0..1000000 step 1\na = \"$words\"")
+    for _ in 0..300u64 { words.push("{x}") }
+    let doc = glide.read("glide 1\nx = input 1000000 in 0..1000000 step 1\na = \"$words\"\nb = \"$words\"")
     let trial = glide.Selection { preview: .Some(glide.Setting { name: "x", value: 0 }) }
     assert open_view(doc, trial, "light", .None) is .None
     assert refusal(doc, trial).starts_with("This picture has 4200 bytes of captions and words. A window holds 4096.")
@@ -352,8 +355,8 @@ test "a refused document says which limit it passes and what still shows it" {
 
 test "a scene whose words in a graph pass the limit is skipped, and the next press goes on" {
     let words = ""
-    for _ in 0..600u64 { words.push("{x}") }
-    let source = "glide 1\nx = 1\nscene huge { x = 1000000 }\nscene later { x = 2 }\na = \"$words\""
+    for _ in 0..300u64 { words.push("{x}") }
+    let source = "glide 1\nx = 1\nscene huge { x = 1000000 }\nscene later { x = 2 }\na = \"$words\"\nb = \"$words\""
     let .Some(s) = open_view(glide.read(source), glide.Selection {}, "light", .None) else { assert false; return }
     update(mut s, .NextScene)
     assert s.selection.scene == "base" && s.notice.contains("Cannot show huge") && s.image.bindings[0].value == 1000
