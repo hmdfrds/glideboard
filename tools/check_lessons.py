@@ -97,7 +97,7 @@ def trace(work):
     for name in ("main.blood", "package.blood"):
         (source / name).write_bytes((HERE / name).read_bytes())
     (work / "workspace.blood").write_bytes(
-        b'Workspace {\n    members: ["pkg/*"]\n    toolchain: "0.0.25"\n}\n'
+        b'Workspace {\n    members: ["pkg/*"]\n    toolchain: "0.0.28"\n}\n'
     )
     target = work / ("trace.exe" if sys.platform == "win32" else "trace")
     env = {**os.environ, "BLOOD_OFFLINE": "1"}

@@ -97,7 +97,7 @@ priv fn scenes(mut v: ui.View<Msg>, s: State, style: Style) {
 
 /// After a change that has no way into the text. What can be done stands first and whole. The name of the card gets the room that is left, and is cut or
 /// left out when that is too little. Without this the row would make its longest text narrower, and that is the advice: it would break into two lines
-/// (Blood 0.0.25, pkg/ui/slab/layout.blood, text_wraps). Test: "the advice about a refused change stays whole …".
+/// (Blood 0.0.28, pkg/ui/slab/layout.blood, text_wraps). Test: "the advice about a refused change stays whole …".
 priv fn refusal(mut v: ui.View<Msg>, s: State, w: f32, style: Style) {
     let .Some(of) = s.refused else { return }
     let (what, way, side, gap) = ("Not changed.", "Edit the text of the board.", 16.0f32, 10.0f32)
@@ -654,7 +654,7 @@ priv fn column_line(mut v: ui.View<Msg>, name: str, says: str, m: board.Mark, a:
 priv fn code_line(mut v: ui.View<Msg>, text: str, m: board.Mark, a: board.Area, y: f32, z: f32, t: Tones, on: f32) {
     behind(mut v, m, board.Area { x: a.x + 1.0, y, w: a.w - 2.0, h: ROW * z }, t, on)
     // Below six points the Windows renderer raises the size but the card still shrinks.
-    // Measure and paint the same sixteenth-point size that Blood stores in a text run.
+    // Measure and paint a size that Blood stores exactly. It keeps 64ths of a point (0.0.28, pkg/ui/gpu/abi.blood:110), so each 16th is one.
     let size = WORDS * z
     if size < 6.0 { return }
     let font = mono(std.f32.floor(size * 16.0 + 0.5) / 16.0)
@@ -842,16 +842,19 @@ priv fn mouse(s: State, scene: board.Scene, goal: board.Placed, shot: Shot, eye:
         .Move => if s.grab is .Some(_) { .Send(.Pull { x: e.x, y: e.y }) } else { .Pass }
         .Up { .. } => if s.grab is .Some(_) { .Send(.Drop) } else { .Pass }
         .Cancel => if s.grab is .Some(_) { .Send(.Cancel) } else { .Pass }
-        // Two fingers move the board, a wheel brings it closer and keeps what is under the mouse.
-        .Wheel { dx, dy, precise } => if precise && !e.mods.cmd { .Send(.Look(Cam { x: eye.x - dx, y: eye.y - dy, zoom: eye.zoom })) } else {
-            let zoom = std.num.clamp(eye.zoom * std.f64.pow(1.25, -dy.to_f64() / 24.0).to_f32(), 0.05, 4.0)
+        // Two fingers move the board, a wheel brings it closer and keeps what is under the mouse. With Ctrl both bring it closer.
+        .Wheel { dx, dy, precise } => {
+            let wheel = s.wheel
+            let steps = wheel.step(e.time_ns.to_f64() / 1_000_000_000.0, !precise)
+            if !steps && !e.mods.cmd { return .Send(.Turn { cam: Cam { x: eye.x - dx, y: eye.y - dy, zoom: eye.zoom }, wheel }) }
+            let zoom = std.num.clamp(eye.zoom * std.f64.pow(1.25, -dy.to_f64() / NOTCH).to_f32(), 0.05, 4.0)
             let k = zoom / eye.zoom
             // Closer to a board in a box than all of the room: now one is in it.
             if dy < 0.0 && !s.compared && under(shot, e.x, e.y) is .Some(ix) && is_board(scene.nodes[ix].link) {
                 let a = shot.now.areas[ix]
                 if a.w * k > w * FULL || a.h * k > h * FULL || zoom >= 4.0 { return .Send(.Enter { id: scene.nodes[ix].id.clone() }) }
             }
-            .Send(.Look(Cam { x: e.x - (e.x - eye.x) * k, y: e.y - (e.y - eye.y) * k, zoom }))
+            .Send(.Turn { cam: Cam { x: e.x - (e.x - eye.x) * k, y: e.y - (e.y - eye.y) * k, zoom }, wheel })
         }
         _ => .Pass
     }
@@ -863,6 +866,10 @@ priv fn under(shot: Shot, x: f32, y: f32) -> Option<u64> {
     for ix in 0..shot.stands.len() { if shot.stands[ix] == ix && shot.now.areas[ix].has(x, y) { hit = .Some(ix) } }
     hit
 }
+
+/// So many points Windows gives for one step of the wheel, at the 3 lines that it is set to by default (Blood 0.0.28, pkg/ui/win/shell_win.c:1894). It was 24
+/// in 0.0.25. One step brings the board closer by a quarter. Test: "one step of the wheel brings the board closer by a quarter …".
+priv const NOTCH: f64 = 100.0
 
 /// So much of the room a box fills, in one of both directions, when the wheel leads into its board [choice].
 priv const FULL: f32 = 0.85

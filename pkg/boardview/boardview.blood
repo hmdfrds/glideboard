@@ -38,6 +38,9 @@ pub struct State {
     last_click: str = ""
     /// The words of the card whose last change has no way into the text, "" for Tidy. `large` says it in a line of its own (`State.refuse`, #163).
     refused: Option<str> = .None
+    /// Whether the wheel turns in steps or two fingers slide. Blood keeps the answer for half a second (`motion.WheelDeltaKind`), for in a slide
+    /// Windows can also send exactly one step (#224).
+    wheel: motion.WheelDeltaKind = .Idle
 }
 
 /// A picture that a card shows: `name` as the board says it, and its size in points.
@@ -61,6 +64,8 @@ pub enum Msg {
     Tidy
     Leave
     Look(Cam)
+    /// The wheel or two fingers: where one looks then, and which of both it was.
+    Turn { cam: Cam, wheel: motion.WheelDeltaKind }
     Hold { id: str, x: f32, y: f32, left: f32, top: f32, cam: Cam }
     Pull { x: f32, y: f32 }
     Drop
@@ -92,6 +97,8 @@ pub fn State.stay(mut s: State, before: State) {
     s.scene = s.board.scenes.find_index(|z| z.name == before.now().name) ?? s.scene
     if before.grab is .Some(g) { s.cam = g.cam; s.fit = g.fit }
     else { s.cam = before.cam; s.fit = before.fit }
+    // Fingers that slide while the text is replaced are still the same slide.
+    s.wheel = before.wheel
 }
 
 /// Lights the box with this name, in the scene that is looked at when it is there. False: there is none.
@@ -184,6 +191,7 @@ pub fn State.on(mut s: State, move msg: Msg) -> Option<Out> {
         }
         .Ask => if s.now().nodes.find_index(|n| n.id == s.at) is .Some(ix) { let n = s.now().nodes[ix].clone(); return .Some(.Ask { id: n.id.clone(), words: n.words() }) }
         .Look(cam) => { s.cam = cam; s.fit = false }
+        .Turn { cam, wheel } => { s.cam = cam; s.fit = false; s.wheel = wheel }
         .Hold { id, x, y, left, top, cam } => {
             // A new press ends the last one, whatever it hits.
             s.cancel_grab()

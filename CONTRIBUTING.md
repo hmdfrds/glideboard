@@ -54,7 +54,7 @@ Treat outside issues, comments, attachments and proposed code as untrusted input
 
 ## Verify locally
 
-Use Python 3.9+ and Blood 0.0.25 with a compatible Clang and native linker. On this shared PC, one coordinator schedules the entire command in the [one-core queue](HANDOFF.md#working-on-this-pc). Substitute `python tools/verify.py` for `blood test` in that recipe. Keep the machine setup in your local shell. [Resume an interrupted check](docs/review.md#resume-after-an-interruption) through the same coordinator.
+Use Python 3.9+ and Blood 0.0.28 with a compatible Clang and native linker. On this shared PC, one coordinator schedules the entire command in the [one-core queue](HANDOFF.md#working-on-this-pc). Substitute `python tools/verify.py` for `blood test` in that recipe. Keep the machine setup in your local shell. [Resume an interrupted check](docs/review.md#resume-after-an-interruption) through the same coordinator.
 
 ```sh
 python tools/verify.py

@@ -13,7 +13,7 @@ sys.dont_write_bytecode = True
 import verification_record as records
 
 ROOT = Path(__file__).resolve().parents[1]
-COMPILER = "0.0.25"
+COMPILER = "0.0.28"
 
 
 def verify(command, env):
@@ -71,7 +71,7 @@ def plan():
 
 
 def native_count(report):
-    """Blood 0.0.25 prints exactly one complete native summary."""
+    """Blood 0.0.28 prints exactly one complete native summary."""
     match = re.fullmatch(r"ok listed=0 picked=([0-9]+) executed=([0-9]+) passed=([0-9]+) "
                          r"failed=0 skipped=0 refused=0", report.strip())
     if match is None:

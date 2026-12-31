@@ -27,8 +27,8 @@ def run(work, *args, combined=False):
 def prepare(work, fixture, name, source=ROOT):
     """Use only board, boardview and the named proof. Leave the project lock untouched."""
     version = run(work, "blood", "--version").split()
-    if len(version) < 2 or version[1] != b"0.0.25":
-        raise ValueError("Use Blood 0.0.25.")
+    if len(version) < 2 or version[1] != b"0.0.28":
+        raise ValueError("Use Blood 0.0.28.")
     shutil.copyfile(source / "workspace.blood", work / "workspace.blood")
     (work / "cmd").mkdir()
     for package, folder in (("board", source / "pkg" / "board"),

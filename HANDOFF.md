@@ -110,7 +110,7 @@ For comparisons use the [named commit](#the-transfer-commit-is-known). Follow th
 
 ## Working on this PC
 
-- Put [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25) first on the command path for the queued process. Keep the older installation for historical comparisons.
+- Put [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) first on the command path for the queued process. Keep the older installation for historical comparisons.
 - **Every run of the compiler goes through the line of this PC**, one core, 30 minutes at most:
   `python C:/Users/Firda/Projects/games/.wt/salt-of-the-house-83-cool/tools/cool.py --desk --minutes 10 --memory 3 -- blood test`
   with `BLOOD_JOBS=1`, `BLOOD_THREADS=1` and `BLOOD_CC=C:/Users/Firda/Projects/games/tools/LLVM-20.1.8/bin/clang.exe`, and the `bin` of Blood in `PATH`.

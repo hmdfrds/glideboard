@@ -30,7 +30,7 @@ priv fn checkpoint(name: str) needs { std.sys.Fs, std.sys.Clock } {
 
 def instrument(folder):
     shutil.copyfile(ROOT / "workspace.blood", folder / "workspace.blood")
-    # Carry the reviewed lock into the disposable workspace. Blood 0.0.25
+    # Carry the reviewed lock into the disposable workspace. Blood
     # keeps verified packages outside the checkout. Reuse the same cache and
     # require a frozen fetch before building without network access.
     lock = (ROOT / "package.lock").read_bytes()

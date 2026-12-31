@@ -6,9 +6,9 @@ To put one scene on a page, [export a static SVG](board-svg.md) from this checko
 
 ## Use the released packages
 
-Use Blood 0.0.25 and pin `board` and `boardview` together. Check [the v0.1.3 release record](https://github.com/hmdfrds/glideboard/issues/174) for the published tag, full merge commit, both package hashes and fresh installations by commit and tag. Until both checks are recorded, keep your current pair. Review the [caller changes](#upgrade-from-v012) before adopting the new version. These packages read `.board` files. The `.glide` programs remain experimental.
+Use the Blood version of your pair, 0.0.25 for v0.1.3, and pin `board` and `boardview` together. The `main` branch builds with 0.0.28. Check [the v0.1.3 release record](https://github.com/hmdfrds/glideboard/issues/174) for the published tag, full merge commit, both package hashes and fresh installations by commit and tag. Until both checks are recorded, keep your current pair. Review the [caller changes](#upgrade-from-v012) before adopting the new version. These packages read `.board` files. The `.glide` programs remain experimental.
 
-The [small external caller](../tools/board_consumer/package.blood.in) imports both packages. Take it from the same tag that you pin, because the caller on `main` also tests what is newer. Replace each `PIN` with `tag: "v0.1.3"`. Keep the UI dependency and explicit grants in that example. A host using both can put these declarations in its `deps` list.
+The [small external caller](../tools/board_consumer/package.blood.in) imports both packages. Take it from the same tag that you pin, because the caller on `main` also tests what is newer. Replace each `PIN` with `tag: "v0.1.3"`. Keep the UI dependency and explicit grants in that example. From the next release on, which needs Blood 0.0.28, each `Grant` also names its source, `source: .Blood`, as the caller on `main` does. Leave that field out for v0.1.3. A host using both can put these declarations in its `deps` list.
 
 ```blood
 Dep { name: "board", source: .Git { url: "https://github.com/hmdfrds/glideboard.git", tag: "v0.1.3", path: "pkg/board" } }
@@ -157,6 +157,10 @@ flowchart LR
 ```
 
 `s.on(move msg)` can return no outward action, `Open`, `Close`, `Ask`, `Enter` or `Write`. An edit may already be visible in `s.text` before it is saved. Treat `Write` as intent. A host with the required permissions can use `board.edited` on verified current text, then commit conditionally. Text that comes back unchanged says so already, or the edit was refused. `board.applied`, which is newer than v0.1.2, tells the two apart: it gives `.None` for a refusal. Then call `s.take` with the current text, or the view goes on showing a change that was not saved, and tell the person. On a conflict show the latest content and require a fresh decision. Never replace a file with an old copy of `s.text`. [#6](https://github.com/hmdfrds/glideboard/issues/6) tracks a separate window and real concurrent edits.
+
+On the large board one step of the mouse wheel brings it closer by a quarter, or takes it as far away again, and keeps what is under the mouse. That is so on Windows at its default of 3 lines for a step. Another setting makes a step larger or smaller. Two fingers on a touchpad move the board. With Ctrl they bring it closer too. On Windows the two fingers are new after v0.1.3. There they brought the board closer, because Blood 0.0.25 did not tell them from a wheel. A mouse wheel that turns in parts of a step counts as two fingers, for Windows sends the same for both. A slide stays a slide until half a second has passed without one, even if a later part of it is as long as a step.
+
+After v0.1.3 the view sends `Msg.Turn` for both, with the new view and what Blood remembers of the slide. Up to v0.1.3 it sent `Look`, which a host can still send itself. A host that passes every message to `on` changes nothing. One that lists all messages needs a case for `Turn`, and one that lets only some through must let it through too, or the wheel does nothing.
 
 ## Letters in names
 
@@ -529,7 +533,7 @@ A cancelled press cannot count toward opening a linked card on the next click. A
 | `Tidy`, `Paint`, `Name` | No `Write`. Text, marks and selection stay. |
 | A `Hold` with a card's name, then `Pull` and `Drop` | The card stays and nothing is written. A press without a movement chooses it, or lets it go if it was chosen. |
 | `Hold`, `Pull` and `Drop` on the ground | The view moves. Before the release, `Cancel` and `Escape` put it back. A press without a movement ends the choice. |
-| All others, such as `Scene`, `Look`, `Fit` and `Leave` | As on any board. `Ask` and `Enter` answer too, but the view offers no control for them here. |
+| All others, such as `Scene`, `Look`, `Turn`, `Fit` and `Leave` | As on any board. `Ask` and `Enter` answer too, but the view offers no control for them here. |
 
 In the large view of a comparison, a press on the board is always sent as the ground, also over a card. On every board, a `Hold` with a name that the scene does not have ends the last press and holds nothing.
 
@@ -713,7 +717,7 @@ A checked edit, `Set` or `Tidy`, preserves scene order. The view keeps the selec
 
 ## Changes since 0.1.1
 
-The v0.1.2 pair keeps the public calls and the [readable table headings](table-headings.md) from [v0.1.1](https://github.com/hmdfrds/glideboard/issues/72). Move the caller's toolchain to 0.0.25, update both pins and run `blood pkg lock`. Check the resulting lock before committing it. Keep the UI and diff grants shown in the [caller manifest](../tools/board_consumer/package.blood.in).
+The v0.1.2 pair keeps the public calls and the [readable table headings](table-headings.md) from [v0.1.1](https://github.com/hmdfrds/glideboard/issues/72). Move the caller's toolchain to 0.0.25, update both pins and run `blood pkg lock`. Check the resulting lock before committing it. Keep the UI and diff grants shown in that tag's [caller manifest](https://github.com/hmdfrds/glideboard/blob/v0.1.2/tools/board_consumer/package.blood.in).
 
 Blood moved its spring tokens into the pure `motion` package. The view now declares that dependency and uses `motion.REFLOW` with the existing spring keys. The column marker is a private function in the view. Extending `board.Node` there passed a local build but failed when a separate project downloaded the package. Moving that helper into the public reader would expose a display detail to every caller.
 
@@ -748,7 +752,7 @@ These are the transferred view's **Now** scene, 880 × 472 at 1× on Windows. We
 
 ## Check a pinned consumer
 
-Use Blood 0.0.25, a configured Git client with read access, Clang and a native linker. On the shared PC place the following command inside the [one-core queue](../HANDOFF.md#working-on-this-pc). Replace `COMMIT` with the complete 40-character candidate commit already pushed to GitHub. Use only a reviewed commit you trust. The check builds and runs its code.
+Use the Blood version of the checkout, 0.0.28 on `main` and 0.0.25 at the tag v0.1.3, a configured Git client with read access, Clang and a native linker. On the shared PC place the following command inside the [one-core queue](../HANDOFF.md#working-on-this-pc). Replace `COMMIT` with the complete 40-character candidate commit already pushed to GitHub. Use only a reviewed commit you trust. The check builds and runs its code.
 
 ```sh
 python tools/check_consumer.py COMMIT --version 0.1.3 --match-checkout
