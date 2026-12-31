@@ -28,6 +28,20 @@ priv fn print_plan(mut v: ui.View<Msg>, c: glide.Composition, night: bool, width
     .Some(plan)
 }
 
+/// The words in place of the prints. No change of the window helps a frame
+/// with too many marks, so name the export. It uses the same layout. Where
+/// that fails, an export of this width and theme refuses the drawing too.
+priv fn print_refusal(c: glide.Composition, night: bool, width: f32) -> str {
+    if glide.art_layout(c, night, width.to_u64()) is .Some(_) {
+        for i in 0..c.frames.len() {
+            if print_strokes(c.frames[i]) > ui.canvas.CTX_STROKES {
+                return "Frame ${i + 1} has too many marks for the desktop viewer. Export this setting with 'glide render' to see all of it."
+            }
+        }
+    }
+    "Cannot show the complete drawing here. Check the frame size, ink contrast and label placement or use the text reading."
+}
+
 /// Shared layout chooses either a strip of tiles or one tile per row.
 /// Leave the host in charge of snapping the outer slots to its pixels.
 priv fn print_series(mut v: ui.View<Msg>, c: glide.Composition, layout: Option<glide.ArtLayout>, width: f32, preview: bool) -> bool {
@@ -85,6 +99,14 @@ priv fn print_key(mut v: ui.View<Msg>, swatches: Vec<glide.Swatch>, night: bool,
     }
 }
 
+/// The room for the prints in a window of width `w`.
+priv fn print_width(w: f32) -> f32 { std.num.min(w - 48.0, 1552.0).to_u64().to_f32() }
+
+/// The drawing on the screen: the one being tried while its answer stands, else the document's own.
+priv fn displayed_prints(s: RowView, c: glide.Composition, answered: bool) -> glide.Composition {
+    if answered && s.query.trial is .Some(t) { t.clone() } else { c.clone() }
+}
+
 priv fn draw_prints(s: RowView, c: glide.Composition, mut v: ui.View<Msg>) {
     let w = v.width()
     let night = Desktop.night(s)
@@ -94,13 +116,13 @@ priv fn draw_prints(s: RowView, c: glide.Composition, mut v: ui.View<Msg>) {
     }
     let wide = w >= 740.0
     let pad = if wide { 24.0f32 } else { 12.0f32 }
-    let width = std.num.min(w - 48.0, 1552.0).to_u64().to_f32()
+    let width = print_width(w)
     // The scroll viewport starts at its padding. A narrower fixed child
     // needs its own symmetric inset, independent of the navigation bar.
     let inset = (w - width) * 0.5
     let answer = checked_answer(s, c)
     let preview = s.query.trial is .Some(_) && answer is .Some(_)
-    let displayed = if preview && s.query.trial is .Some(t) { t.clone() } else { c.clone() }
+    let displayed = displayed_prints(s, c, answer is .Some(_))
     let plan = print_plan(mut v, displayed, night, width)
     let table = c.pick.name != ""
     let bg = v.style(ui.Style { bg: .Some(surround(night)) })
@@ -148,7 +170,7 @@ priv fn draw_prints(s: RowView, c: glide.Composition, mut v: ui.View<Msg>) {
             }
             observed_lines(mut v, "caption", displayed.caption(), width, 18, true, tone(night, "ink"))
             if !print_series(mut v, displayed, plan, width, preview) {
-                observed_lines(mut v, "problem", "Cannot show the complete drawing here. Check the frame size, ink contrast and label placement or use the text reading.", width, 16, true, tone(night, "coral"))
+                observed_lines(mut v, "problem", print_refusal(displayed, night, width), width, 16, true, tone(night, "coral"))
             }
             if table { data_key(mut v, s.o, width, night) }
             print_key(mut v, c.swatches, night, width)
