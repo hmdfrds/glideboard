@@ -28,7 +28,8 @@ priv fn there(path: str) -> bool needs { std.sys.Fs } {
 test "a finished picture is saved with its red and blue in the order of a PNG" {
     provide { std.sys.MemFs } {
         assert still_answer(2, 8, two_pixels(), "/new.png") == "saved"
-        let back = image.decode(std.sys.Fs.read("/new.png")?.view_of(), image.Caps {})?
+        let raw = std.sys.Fs.read("/new.png")?
+        let back = image.decode(raw.view_of(), image.Caps {})?
         assert back.w == 2 && back.h == 1 && back.pixels == [0u8, 0, 255, 255, 255, 0, 0, 255]
     }
 }
