@@ -178,7 +178,7 @@ test "a graph that no reader gives is refused as a whole" {
     if !pic.ok() || pic.panels.len() != 1 { assert false; return }
     let .Chain(whole) = pic.panels[0].output.clone() else { assert false; return }
     assert svg(pic, false, 720) is .Some(_)
-    for fault in 0..13u64 {
+    for fault in 0..15u64 {
         let g = whole.clone()
         if fault == 0 { g.nodes[1].group = .Some(9) }
         if fault == 1 { g.nodes[0].group = .Some(2) }
@@ -194,6 +194,8 @@ test "a graph that no reader gives is refused as a whole" {
         if fault == 11 { g.edges[0].from.node = 9 }
         // A thing that is no group holds no link.
         if fault == 12 { g.edges[0].group = .Some(1) }
+        if fault == 13 { g.edges[0].words = [Run { span: Span {}, fact: "gone" }] }
+        if fault == 14 { g.edges[0].words = [Run { span: Span {}, text: "a\nb" }] }
         pic.panels[0].output = .Chain(g)
         if svg(pic, false, 720) is .Some(_) { std.test.assert_eq_str("fault $fault", "drawn", "refused") }
     }

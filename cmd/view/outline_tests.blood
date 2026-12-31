@@ -67,13 +67,19 @@ priv fn seen(scene: ui.Scene<Msg>, at: ui.Id) -> str {
 
 priv fn thing_seen(scene: ui.Scene<Msg>, at: ui.Id) -> str { seen(scene, at.child("head").child("said")) }
 
-/// Whether the text has this colour of the page.
-priv fn inked(scene: ui.Scene<Msg>, at: ui.Id, want: ui.Color) -> bool {
+priv fn style_of(scene: ui.Scene<Msg>, at: ui.Id) -> ui.Style {
     let d = scene.slab.v.decl
-    let i = d.find(at) ?? return false
-    let ink = d.styles[d.style[i.to_u64()].to_u64()].color ?? return false
+    let .Some(i) = d.find(at) else { return ui.Style.plain() }
+    d.styles[d.style[i.to_u64()].to_u64()]
+}
+
+priv fn same_ink(got: Option<ui.Color>, want: ui.Color) -> bool {
+    let ink = got ?? return false
     ink.r == want.r && ink.g == want.g && ink.b == want.b && ink.a == want.a
 }
+
+/// Whether the text has this colour of the page.
+priv fn inked(scene: ui.Scene<Msg>, at: ui.Id, want: ui.Color) -> bool { same_ink(style_of(scene, at).color, want) }
 
 test "every thing and link shows its own words and path, in the colours of the theme" {
     for theme in ["light", "dark"] {
@@ -103,6 +109,14 @@ test "every thing and link shows its own words and path, in the colours of the t
             let night = theme == "dark"
             assert inked(scene, red.child("words"), tone(night, "ink")) && inked(scene, red.child("path").child("row 0"), tone(night, "teal"))
             assert !inked(scene, red.child("words"), tone(!night, "ink"))
+            // A group has bold words and a fainter frame than a thing. An end of a link is a thing. The line has the colour of its tip.
+            let teal = tone(night, "teal")
+            assert style_of(scene, dock.child("head").child("said").child("words")).font.face == ui.FACE_SEMIBOLD
+            assert style_of(scene, red.child("words")).font.face == ui.FACE_REGULAR
+            for (at, edge) in [(dock, teal.with_alpha(0.6)), (dock.child("inside").child("thing").index(1), teal), (links.index(0).child("from"), teal)] {
+                assert style_of(scene, at).border_w == 1.5 && same_ink(style_of(scene, at).border, edge)
+            }
+            assert same_ink(style_of(scene, between.child("arrow").child("line")).bg, teal)
         }
     }
 }
@@ -274,6 +288,8 @@ test "a drag keeps the words of a graph at the press, and a pinned graph says th
     let pinned = pages.child("reference").child("panel").index(2).child("outline")
     assert scene.a11y.speak(pinned) == "Pinned source., group" && image_name(scene, first_label(pinned)) == "words 2 m away"
     assert !scene.a11y.speak(graph).contains("press") && image_name(scene, first_label(graph)) == "words 2 m away"
+    // Heard with the space of the source, and drawn with one that no row breaks at.
+    assert shown_text(scene, first_label(graph).child("words")) == "2\u{a0}m away"
     let art = live.index(0).child("art")
     let .Some(r) = scene.rect_of(art) else { assert false; return }
     let .Drawing(frame) = s.image.panels[0].output else { assert false; return }

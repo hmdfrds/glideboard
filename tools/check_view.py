@@ -47,7 +47,7 @@ def check(program, examples, folder):
         if code:
             assert result.stderr
             assert (dst.read_bytes() if dst.exists() else None) == before
-            return
+            return result.stderr
         assert before is None
         raw = dst.read_bytes()
         assert png_size(raw) == (width, height)
@@ -80,12 +80,18 @@ def check(program, examples, folder):
     full = "".join(f'n{i} = "{i} {words}"\n' for i in range(64)) + "".join(f"n{i} -> n{i + 32}\n" for i in range(8))
     groups = ("signal_mast", "pilot_station", "ice_hold", "tilting_platform", "cold_store", "utility_tunnel", "market_hall", "village")
     deep = "".join(f'{name} = "G" {{\n' for name in groups) + 'lower_deck = "T"\n' + "}\n" * len(groups)
+    drawn = set()
     for name, body in (("full", full), ("deep", deep)):
         page = folder / f"{name} graph.glide"
         page.write_text("glide 1\n" + body, encoding="utf-8")
         for width in (320, 960):
             first, later = (capture(name, width, "light", height=1600, frames=n, src=page) for n in (1, 5))
             assert first == later, f"the rows of a {name} graph moved after the first frame at {width}"
+            drawn.add(first)
+    assert len(drawn) == 4  # An empty page holds still too.
+    page = folder / "too many things.glide"
+    page.write_text("glide 1\n" + "".join(f'n{i} = "N"\n' for i in range(65)), encoding="utf-8")
+    assert b"It has 65 things in graphs. A window holds 64." in capture("too many", 320, "light", code=1, src=page)
 
     (folder / "existing.png").write_bytes(b"keep this data")
     capture("shoot", 320, "light", filename="existing.png", code=3)
