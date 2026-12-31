@@ -1,4 +1,4 @@
-/// A still that fails says why (#236). The file system of these tests is in memory.
+/// A still that fails says why (#236). The file system and the console of these tests are in memory.
 namespace glideview
 
 /// Two pixels, blue and red, in the window's order: blue, green, red, alpha.
@@ -6,14 +6,15 @@ priv fn two_pixels() -> Vec<u8> { [255, 0, 0, 255, 0, 0, 255, 255] }
 
 priv fn two_wide(path: str) -> Launch { Launch { path: "a.glide", w: 2.0, h: 1.0, capture: path.clone() } }
 
-/// `saved`, or the words that the reader gets.
-priv fn still_answer(w: u32, got: u64, move px: Vec<u8>, path: str) -> str needs { std.sys.Fs } {
-    try {
-        save_still(ui.PixelSize { w, h: 1 }, got, move px, two_wide(path))?
-        "saved"
-    } catch {
-        fault => capture_advice(fault)
-    }
+/// The exit code and the words on stderr, for a window of this size that gives these bytes.
+priv fn still_answer(w: u32, h: u32, px: [u8], path: str) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl } fails { std.Malformed } {
+    std.sys.Stdio.Capture.clear_stderr()
+    let code = report_still(ui.PixelSize { w, h }, { mut dst: [u8] =>
+        for i in 0..px.len { dst[i] = px[i] }
+        px.len
+    }, two_wide(path))
+    let words = std.sys.Stdio.Capture.stderr_text()?
+    "$code $words"
 }
 
 priv fn there(path: str) -> bool needs { std.sys.Fs } {
@@ -26,8 +27,8 @@ priv fn there(path: str) -> bool needs { std.sys.Fs } {
 }
 
 test "a finished picture is saved with its red and blue in the order of a PNG" {
-    provide { std.sys.MemFs } {
-        assert still_answer(2, 8, two_pixels(), "/new.png") == "saved"
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        assert still_answer(2, 1, two_pixels().view_of(), "/new.png")? == "0 "
         let raw = std.sys.Fs.read("/new.png")?
         let back = image.decode(raw.view_of(), image.Caps {})?
         assert back.w == 2 && back.h == 1 && back.pixels == [0u8, 0, 255, 255, 255, 0, 0, 255]
@@ -35,35 +36,53 @@ test "a finished picture is saved with its red and blue in the order of a PNG" {
 }
 
 test "a window of another size does not blame the path" {
-    provide { std.sys.MemFs } {
-        assert still_answer(3, 12, Vec.filled<u8>(12, 0), "/new.png") == "The window did not open at the requested size. Choose another width or height."
-        assert still_answer(0, 0, [], "/new.png") == "The window did not open at the requested size. Choose another width or height."
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let told = "3 Capture failed. The window did not open at the requested size. Choose another width or height.\n"
+        assert still_answer(3, 1, [], "/new.png")? == told
+        assert still_answer(2, 2, [], "/new.png")? == told
         assert !there("/new.png")
     }
 }
 
 test "a picture that was not finished asks for the same command again" {
-    provide { std.sys.MemFs } {
-        for got in [0u64, 4] {
-            assert still_answer(2, got, two_pixels(), "/new.png") == "The picture was not finished. Run the same command again."
-        }
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let told = "3 Capture failed. The picture was not finished. Run the same command again.\n"
+        // No size, no bytes, and half of the bytes.
+        assert still_answer(0, 0, [], "/new.png")? == told
+        assert still_answer(2, 1, [], "/new.png")? == told
+        assert still_answer(2, 1, [255u8, 0, 0, 255], "/new.png")? == told
+        assert !there("/new.png")
+    }
+}
+
+test "a window that has no picture is reported by the capture itself" {
+    provide { ui.WindowHost, std.sys.MemFs, std.sys.Stdio.Capture } {
+        let window = ui.Window.headless(.Dark)
+        assert capture(window, two_wide("/new.png")) == 3
+        assert std.sys.Stdio.Capture.stderr_text()? == "Capture failed. The picture was not finished. Run the same command again.\n"
         assert !there("/new.png")
     }
 }
 
 test "a picture that the PNG writer refuses is a fault of the program" {
     provide { std.sys.MemFs } {
-        // Eight bytes were promised and four are there. No window does this. It only makes the writer refuse.
-        assert still_answer(2, 8, [255, 0, 0, 255], "/new.png") == "The picture could not be written as PNG. Please report the command."
+        // Two pixels need eight bytes. `save_still` never passes on fewer, so the writer is asked directly.
+        let told = try {
+            write_png(ui.PixelSize { w: 2, h: 1 }, [255u8, 0, 0, 255], "/new.png")?
+            "saved"
+        } catch {
+            fault => capture_advice(fault)
+        }
+        assert told == "The picture could not be encoded as PNG. Please report the command."
         assert !there("/new.png")
     }
 }
 
 test "only a file that cannot be written sends the reader to the path" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         std.sys.Fs.write("/old.png", [7u8, 8, 9])?
         for path in ["/old.png", "/missing/new.png"] {
-            assert still_answer(2, 8, two_pixels(), path) == "Choose a new PNG path and check the output directory."
+            assert still_answer(2, 1, two_pixels().view_of(), path)? == "3 Capture failed. Choose a new PNG path and check the output directory.\n"
         }
         assert std.sys.Fs.read("/old.png")? == [7u8, 8, 9] && !there("/missing/new.png")
     }

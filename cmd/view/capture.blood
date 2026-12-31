@@ -9,7 +9,7 @@ priv fn capture_advice(fault: CaptureFault) -> str {
     match fault {
         .Size => "The window did not open at the requested size. Choose another width or height."
         .Pixels => "The picture was not finished. Run the same command again."
-        .Encoding => "The picture could not be written as PNG. Please report the command."
+        .Encoding => "The picture could not be encoded as PNG. Please report the command."
         .File => "Choose a new PNG path and check the output directory."
     }
 }
@@ -23,17 +23,36 @@ priv fn write_new(path: str, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.I
     std.sys.Fs.close(move fd)?
 }
 
-priv fn capture(window: ui.Window, launch: Launch) needs { ui.WindowHost, std.sys.Fs } fails { CaptureFault } {
-    let size = window.pixel_size()
-    let px = Vec.filled<u8>(size.byte_len(), 0)
-    let got = window.read_pixels(mut px)
-    save_still(size, got, move px, launch)?
+/// Save the presented window, or say on stderr why there is no still. Answers the exit code.
+priv fn capture(window: ui.Window, launch: Launch) -> u8 needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
+    report_still(window.pixel_size(), { mut dst: [u8] => window.read_pixels(mut dst) }, launch)
 }
 
-/// `got` is the number of bytes that the window gave for a picture of `size`. Apart from `capture`, for no test can make a real window lose a frame.
-priv fn save_still(size: ui.PixelSize, got: u64, move read: Vec<u8>, launch: Launch) needs { std.sys.Fs } fails { CaptureFault } {
-    if size.is_empty() || size.w.to_f32() != launch.w || size.h.to_f32() != launch.h { fail .Size }
-    if got != size.byte_len() { fail .Pixels }
+/// `read` fills the picture and answers how many bytes it gave. It is an argument because Blood allows no test layer for `ui.WindowHost`.
+priv fn report_still(size: ui.PixelSize, read: |mut [u8]| -> u64, launch: Launch) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        save_still(size, read, launch)?
+        0u8
+    } catch {
+        fault => {
+            std.sys.Stdio.eprintln("Capture failed. ${capture_advice(fault)}")
+            3u8
+        }
+    }
+}
+
+priv fn save_still(size: ui.PixelSize, read: |mut [u8]| -> u64, launch: Launch) needs { std.sys.Fs } fails { CaptureFault } {
+    // A surface that lost its frame has no size (`Window.pixel_size`), so this is no wrong size.
+    if size.is_empty() { fail .Pixels }
+    if size.w.to_f32() != launch.w || size.h.to_f32() != launch.h { fail .Size }
+    let px: Vec<u8> = []
+    // Only the bytes that `read` reports stay in `px`.
+    let _ = px.write_zeroed_u8(size.byte_len(), { mut dst: [u8] => read(mut dst) })
+    if px.len() != size.byte_len() { fail .Pixels }
+    write_png(size, move px, launch.capture)?
+}
+
+priv fn write_png(size: ui.PixelSize, move read: Vec<u8>, path: str) needs { std.sys.Fs } fails { CaptureFault } {
     let px = move read
     // UI readback is BGRA. The window has an opaque background.
     let i = 0u64
@@ -49,7 +68,7 @@ priv fn save_still(size: ui.PixelSize, got: u64, move read: Vec<u8>, launch: Lau
         _ => fail .Encoding
     }
     try {
-        write_new(launch.capture, png.view_of())?
+        write_new(path, png.view_of())?
     } catch {
         _ => fail .File
     }
