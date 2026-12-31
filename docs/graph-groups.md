@@ -56,7 +56,7 @@ The [viewer](viewer.md) shows the same two lists, with the same names for a scre
 
 A window takes 64 things, 32 links and 4,096 bytes of words, captions included. Each link shows the words and paths of both its ends again. All that the lists draw may take 8,192 bytes. The viewer names the limit that a document, a scene or a step passes. `glide render` is limited by [the height of its page](#the-picture) instead. `glide inspect` still gives the text of a graph that only the window refuses.
 
-The ends of a link stand beside each other when the panel has 672 units of room. The rows break where the real font needs it, so they can differ from those of `glide render`. Beside a long caption a path can still break too early, or move after the first frame ([#231](https://github.com/hmdfrds/glideboard/issues/231)). A word wider than its row breaks between two letters.
+The ends of a link stand beside each other when the panel has 672 units of room. The rows break where the real font needs it, so they can differ from those of `glide render`. A word wider than its row breaks between two letters.
 
 ## The rules
 

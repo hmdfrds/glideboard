@@ -1,0 +1,41 @@
+/// Captions and the other text of `lines` in skin.blood (#231). That their rows hold still in the real font is checked by tools/check_view.py.
+namespace glideview
+
+test "a caption is drawn as one text whose number keeps its unit, and is heard as it was written" {
+    let source = "glide 1\nrope = input 2.5 m in 0..5 m step 0.5 m\nsay \"The rope is {rope} long.\"\nsay \"Two boats.\""
+    for w in [320.0f32, 960.0] {
+        for theme in ["light", "dark"] {
+            let .Some(s) = open_view(glide.read(source), glide.Selection {}, theme, .None) else { assert false; return }
+            let scene = ui.Scene.new<Msg>(w, 960.0)
+            scene.prefer(.Instant)
+            let shell = ui.FakeShell {}
+            show(s, mut scene, mut shell)
+            let panels = body_id(w).child("pages").child("live").child("panel")
+            let rope = panels.index(0).child("reading")
+            std.test.assert_eq_str("drawn", shown_text(scene, rope), "The rope is 2.5\u{a0}m long.")
+            assert scene.a11y.speak(rope).contains("The rope is 2.5 m long.") && !scene.a11y.speak(rope).contains("press")
+            std.test.assert_eq_str("no unit", shown_text(scene, panels.index(1).child("reading")), "Two boats.")
+            assert scene.a11y.speak(panels.index(1).child("reading")).contains("Two boats.")
+        }
+    }
+}
+
+test "a caption takes as many rows as its words need, and one long word as many as its letters need" {
+    let words = "the harbour pump sends one record for every boat at the gate"
+    let heights: Vec<f32> = []
+    for text in ["Boat", words, "b".repeat(200)] {
+        let .Some(s) = open_view(glide.read("glide 1\nsay \"$text\""), glide.Selection {}, "light", .None) else { assert false; return }
+        let scene = ui.Scene.new<Msg>(320.0, 960.0)
+        scene.prefer(.Instant)
+        let shell = ui.FakeShell {}
+        show(s, mut scene, mut shell)
+        let caption = body_id(320.0).child("pages").child("live").child("panel").index(0).child("reading")
+        std.test.assert_eq_str("drawn", shown_text(scene, caption), text)
+        let .Some(r) = scene.rect_of(caption) else { assert false; return }
+        // Two borders of the page and of the panel stand beside it.
+        assert r.w > 200.0 && r.x >= 0.0 && r.x + r.w <= 320.0
+        heights.push(r.h)
+    }
+    // 60 letters do not fit in two rows of 20 points at this width, and 200 need more rows than 60.
+    assert heights[0] > 15.0 && heights[1] > 2.5 * heights[0] && heights[2] > 1.5 * heights[1]
+}

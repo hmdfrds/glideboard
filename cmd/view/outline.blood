@@ -20,25 +20,8 @@ priv fn outline_text(mut v: ui.View<Msg>, key: str, text: glide.OutlineText, spo
     }
 }
 
-/// The library breaks a row at a space and not at a no-break space, so with one in between a number keeps its unit, as on the page of `glide render`.
-priv fn kept_together(text: str) -> str {
-    let out = ""
-    let from = 0u64
-    for i in 0..text.len {
-        if text.byte(i) == ' ' && !glide.breakable_space(text, i) {
-            out.push(text[from..i])
-            out.push("\u{a0}")
-            from = i + 1
-        }
-    }
-    out.push(text[from..text.len])
-    out
-}
-
-/// Seen only, like the path. The image around both is what a screen reader says.
-/// The library breaks the rows, at the width that the text really gets. `lines` would measure every beginning of every row, and the library keeps 1,024
-/// such widths and asks for at most 768 in a frame (blood-v0.0.28 pkg/ui/text/measure_cache.blood:8-18). A full graph needs more than that, so its rows
-/// would break by a guess first and move later. Test: tools/check_view.py, "hold still".
+/// Seen only, like the path. The image around both is what a screen reader says. The rows break as in `lines`.
+/// Test: tools/check_view.py, "hold still".
 priv fn outline_words(mut v: ui.View<Msg>, text: glide.OutlineText, strong: bool, look: OutlineLook) {
     if text.words == "" { return }
     v.text_box("words", kept_together(text.words), .Fill, .Hug, v.style(ui.Style { font: font_of(15.0, strong), color: .Some(tone(look.night, "ink")) }))
@@ -52,7 +35,7 @@ priv fn outline_path(mut v: ui.View<Msg>, text: glide.OutlineText, width: f32, l
     let path = text.path
     if path == "" { return }
     let font = font_of(13.0, false)
-    // As in `lines`: a row drawn at exactly its measured width could still be broken once more.
+    // A row drawn at exactly its measured width could still be broken once more by the library.
     let room = width - 3.0
     let rows: Vec<str> = []
     let start = 0u64

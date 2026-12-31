@@ -73,22 +73,32 @@ def check(program, examples, folder):
         capture("gauges", width, "light", "--scene", "later", "--preview", "east", "4", "--compare")
         capture("loom", width, "light")
 
-    # Graphs hold still. The first frame has to be the last word on where the rows break, or they would move under a pointer (#182). The library keeps
-    # 1,024 widths of texts and goes over a frame at most four times. 64 things with a few words each pass the first limit when every beginning of a row
-    # is measured. A path through eight groups passes the second when each row is measured after the one before it.
+    # Rows hold still. The first frame has to be the last word on where they break, or they would move under a pointer (#182, #231). The library keeps
+    # 1,024 widths of texts and goes over a frame at most four times. Each page here passed one of these limits when the viewer measured every beginning
+    # of a row, or each row after the one before it: 64 things with a few words, a path through eight groups, three long captions, that path beside a
+    # caption, and 32 links between long names.
     words = "the harbour pump sends one record for every boat at the gate"
     full = "".join(f'n{i} = "{i} {words}"\n' for i in range(64)) + "".join(f"n{i} -> n{i + 32}\n" for i in range(8))
     groups = ("signal_mast", "pilot_station", "ice_hold", "tilting_platform", "cold_store", "utility_tunnel", "market_hall", "village")
     deep = "".join(f'{name} = "G" {{\n' for name in groups) + 'lower_deck = "T"\n' + "}\n" * len(groups)
+    row = "the harbour pump sends one record for every boat"
+    long = ['say "' + " ".join(f"{k}{i} {row}" for i in range(22)) + '"\n' for k in "abc"]
+    links = "".join(f"n{i}_{'harbour_' * 6}pump -> n{i + 1}_{'harbour_' * 6}pump\n" for i in range(31))
+    pages = {"full graph": full, "deep graph": deep, "captions": "".join(long), "deep graph and caption": long[0] + deep, "links": links}
     drawn = set()
-    for name, body in (("full", full), ("deep", deep)):
-        page = folder / f"{name} graph.glide"
+    for name, body in pages.items():
+        page = folder / f"{name}.glide"
         page.write_text("glide 1\n" + body, encoding="utf-8")
-        for width in (320, 960):
+        for width in (320, 1120):
             first, later = (capture(name, width, "light", height=1600, frames=n, src=page) for n in (1, 5))
-            assert first == later, f"the rows of a {name} graph moved after the first frame at {width}"
+            assert first == later, f"the rows of the {name} moved after the first frame at {width}"
             drawn.add(first)
-    assert len(drawn) == 4  # An empty page holds still too.
+    assert len(drawn) == 2 * len(pages)  # An empty page holds still too.
+    # The shipped drawings moved as well, with a caption and a help line of one or two rows (#231).
+    for name in ("gauges", "harbour", "twin-gauges"):
+        for width in (320, 1120):
+            first, later = (capture(name, width, "light", height=1600, frames=n) for n in (1, 5))
+            assert first == later, f"the rows of {name} moved after the first frame at {width}"
     page = folder / "too many things.glide"
     page.write_text("glide 1\n" + "".join(f'n{i} = "N"\n' for i in range(65)), encoding="utf-8")
     assert b"It has 65 things in graphs. A window holds 64." in capture("too many", 320, "light", code=1, src=page)

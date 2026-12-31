@@ -49,7 +49,7 @@ test "a wrapping caption waits for release while the visible ring and fixed head
         let shell = ui.FakeShell {}
         show(s, mut scene, mut shell)
         let live = body_id(w).child(if s.pinned { "compare" } else { "pages" }).child("live")
-        let caption = live.child("panel").index(0).child("reading").child("line 0")
+        let caption = live.child("panel").index(0).child("reading")
         let art = live.child("panel").index(1).child("art")
         let header = ui.key("root").child("header").child("drag")
         let first = shown_text(scene, caption)
@@ -155,7 +155,7 @@ test "a shorter trial reflows after release and a second grip remains described 
         let panels = body_id(320.0).child("pages").child("live").child("panel")
         let art = panels.index(1).child("art")
         let other = panels.index(2).child("art")
-        let caption = panels.index(0).child("reading").child("line 0")
+        let caption = panels.index(0).child("reading")
         let prior = scene.a11y.speak(other)
         assert prior.contains("other") && !prior.contains("At press.")
         let .Some(r) = scene.rect_of(art) else { assert false; return }
@@ -169,7 +169,7 @@ test "a shorter trial reflows after release and a second grip remains described 
         scene.invalidate()
         show(s, mut scene, mut shell)
         assert s.drag is .Some(_) && s.image.bindings[0].value == 0
-        assert scene.rect_of(art) == .Some(r) && shown_text(scene, caption).starts_with("1.875 m")
+        assert scene.rect_of(art) == .Some(r) && shown_text(scene, caption).starts_with("1.875\u{a0}m")
         assert scene.a11y.speak(other).contains("other") && scene.a11y.speak(other).contains("At press.")
         if cancel { send(mut s, mut scene, mut shell, .Cancel) }
         send(mut s, mut scene, mut shell, .Up { x, y: end })
@@ -194,9 +194,9 @@ test "a live drawing can restore an earlier grip while its caption is held at pr
     show(s, mut scene, mut shell)
     let panels = body_id(320.0).child("pages").child("live").child("panel")
     let art = panels.index(0).child("art")
-    let caption = panels.index(1).child("reading").child("line 0")
+    let caption = panels.index(1).child("reading")
     let first = shown_text(scene, caption)
-    assert first.starts_with("East 4 m.")
+    assert first.starts_with("East 4\u{a0}m.")
     let .Some(r) = scene.rect_of(art) else { assert false; return }
     let .Drawing(frame) = s.image.panels[0].output else { assert false; return }
     let .Some(a) = fit(frame, r.w, 540.0) else { assert false; return }

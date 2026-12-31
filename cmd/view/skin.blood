@@ -18,32 +18,33 @@ priv fn label(mut v: ui.View<Msg>, key: str, text: str, size: f32, strong: bool,
     v.text(key, text, v.style(ui.Style { font: font_of(size, strong), color: .Some(ink) }))
 }
 
-/// Text remains readable on a narrow page, even for an unbroken identifier.
-priv fn lines(mut v: ui.View<Msg>, key: str, text: str, width: f32, size: f32, strong: bool, ink: ui.Color, at_press: bool = false) {
-    let font = font_of(size, strong)
-    let style = v.style(ui.Style { font, color: .Some(ink) })
-    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: 2.0 }) { mut v =>
-        let start = 0u64
-        while start < text.len {
-            let end = start
-            let word = start
-            while end < text.len {
-                let next = std.text.next_grapheme(text, end)
-                if next <= end || next > text.len { break }
-                if word == start && end > start && glide.starts_measurement(text, end) { word = end }
-                if end > start && v.measure_text(text[start..next], font) > width - 3.0 {
-                    if word > start { end = word }
-                    break
-                }
-                if glide.breakable_space(text, end) { word = next }
-                end = next
-            }
-            if end == start { break }
-            v.text_box("line $start", text[start..end], .Fill, .Hug, style)
-            if at_press { v.describe(ui.READ_ONLY, "At press.") }
-            start = end
+/// The library breaks a row at a space and not at a no-break space, so with one in between a number keeps its unit, as on the page of `glide render`.
+priv fn kept_together(text: str) -> str {
+    let out = ""
+    let from = 0u64
+    for i in 0..text.len {
+        if text.byte(i) == ' ' && !glide.breakable_space(text, i) {
+            out.push(text[from..i])
+            out.push("\u{a0}")
+            from = i + 1
         }
     }
+    out.push(text[from..text.len])
+    out
+}
+
+/// Text in as many rows as it needs, on a narrow page as well. The library breaks them: at a space, and between two letters of a word wider than its row.
+/// It uses the widths that the text really gets, so the rows stand from the first frame on. To measure here, letter by letter, cannot do that: a width
+/// that is not known yet counts as 7.8 units for each letter at 13 points, the first such guess ended the row, and each of the at most four passes of a
+/// frame learned one letter more (blood-v0.0.28 pkg/ui/text/measure_cache.blood:8-23, #231).
+/// Tests: caption_tests.blood and tools/check_view.py, "hold still".
+priv fn lines(mut v: ui.View<Msg>, key: str, text: str, width: f32, size: f32, strong: bool, ink: ui.Color, at_press: bool = false) {
+    if text == "" { return }
+    let kept = kept_together(text)
+    v.text_box(key, kept, .Fixed(width), .Hug, v.style(ui.Style { font: font_of(size, strong), color: .Some(ink) }))
+    // A screen reader gets the words of the source, not the no-break spaces.
+    if kept != text { v.describe_label(text) }
+    if at_press { v.describe(ui.READ_ONLY, "At press.") }
 }
 
 priv fn action(mut v: ui.View<Msg>, key: str, text: str, w: f32, strong: bool, enabled: bool, night: bool, move msg: Msg) {
