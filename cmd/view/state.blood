@@ -20,6 +20,8 @@ priv struct State {
     drag: Option<Drag> = .None
     notice: str = ""
     page_down: Option<bool> = .None
+    // Escape also ends a press on a button. Only the scene knows of it, so `after_input` does that in the same turn (#222).
+    escaped: bool = false
     next_scene: u64 = 0
 }
 
@@ -183,9 +185,13 @@ priv fn update(mut s: State, move msg: Msg) {
     let dragging = s.drag is .Some(_)
     restore(mut s)
     match move msg {
-        .Cancel => if !dragging {
-            let initial = glide.Selection { scene: s.selection.scene.clone() }
-            let _ = choose(mut s, initial)
+        .Cancel => {
+            // A drag has no held button. Its cancel can also be the first part of a new press, which has to count.
+            if !dragging {
+                s.escaped = true
+                let initial = glide.Selection { scene: s.selection.scene.clone() }
+                let _ = choose(mut s, initial)
+            }
         }
         .Reset => {
             let source = glide.Selection { scene: s.selection.scene.clone() }
@@ -246,6 +252,10 @@ impl Desktop for State {
     }
     fn after_input(mut s: State, mut scene: ui.Scene<Msg>, turn: InputTurn) {
         if turn != InputTurn.Ordinary { interrupt(mut s, mut scene) }
+        if s.escaped {
+            s.escaped = false
+            drop_press(mut s, mut scene)
+        }
         apply_scroll(mut s, mut scene)
     }
 }
