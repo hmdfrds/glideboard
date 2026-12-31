@@ -15,16 +15,18 @@ priv struct OutlineLook { night: bool, group: ui.StyleId, thing: ui.StyleId, lin
 priv fn outline_text(mut v: ui.View<Msg>, key: str, text: glide.OutlineText, spoken: str, width: f32, strong: bool, look: OutlineLook, pad: f32 = 0.0) {
     v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: 2.0, pad: ui.Insets.xy(0.0, pad) }) { mut v =>
         v.describe_image(spoken)
-        outline_words(mut v, text, strong, look)
+        outline_words(mut v, text, width, strong, look)
         outline_path(mut v, text, width, look)
     }
 }
 
 /// Seen only, like the path. The image around both is what a screen reader says. The rows break as in `lines`.
 /// Test: tools/check_view.py, "hold still".
-priv fn outline_words(mut v: ui.View<Msg>, text: glide.OutlineText, strong: bool, look: OutlineLook) {
+priv fn outline_words(mut v: ui.View<Msg>, text: glide.OutlineText, width: f32, strong: bool, look: OutlineLook) {
     if text.words == "" { return }
-    v.text_box("words", kept_together(text.words), .Fill, .Hug, v.style(ui.Style { font: font_of(15.0, strong), color: .Some(tone(look.night, "ink")) }))
+    let font = font_of(15.0, strong)
+    let shown = whole_numbers(mut v, text.words, width, font, 15.0)
+    v.text_box("words", shown, .Fill, .Hug, v.style(ui.Style { font, color: .Some(tone(look.night, "ink")) }))
     v.decorative()
 }
 
@@ -125,7 +127,7 @@ priv fn outline_link(mut v: ui.View<Msg>, all: glide.GraphOutline, at: u64, widt
             outline_end(mut v, "from", all, link.from, third, .Fill, look)
             v.col("between", ui.Box { w: .Fixed(third), h: .Fill, justify: .Center, pad: ui.Insets.xy(OUTLINE_PAD, 0.0) }) { mut v =>
                 if said != "" { v.describe_image(said) }
-                outline_words(mut v, link.text, false, look)
+                outline_words(mut v, link.text, room, false, look)
                 outline_arrow(mut v, false, look)
                 outline_path(mut v, link.text, room, look)
             }

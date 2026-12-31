@@ -224,6 +224,13 @@ test "a number keeps its unit in a row, and every other space stays a place to b
     }
 }
 
+test "a number inside a long word of a graph stays whole, like one in a caption" {
+    let .Some(s) = open_view(glide.read("glide 1\na = \"harbour_gate_water_levels=12.5 m\"\nb = \"B\"\na -> b"), glide.Selection {}, "light", .None) else { assert false; return }
+    let scene = outline_scene(s, 320.0)
+    let words = outline_id(320.0).child("things").child("thing").index(0).child("head").child("said").child("words")
+    std.test.assert_eq_str("words", shown_text(scene, words), "harbour_gate_water_levels=\n12.5\u{a0}m")
+}
+
 /// The rows of a path in a box of this width.
 priv fn path_rows(path: str, width: f32) -> Vec<str> {
     let v = ui.View.empty<Msg>(4000.0, 900.0)

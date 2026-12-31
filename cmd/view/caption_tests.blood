@@ -47,6 +47,9 @@ test "a number inside a word wider than its row stays whole, and the row ends be
     // Without a font each letter of a caption is measured as 12 units, and a caption is 264 wide.
     let cases = [
         ("harbour_gate_level={x}", "harbour_gate_level=\n$n", "harbour_gate_level=3.4 m"),
+        ("harbour_at_gate={x}.", "harbour_at_gate=\n$n.", "harbour_at_gate=3.4 m."),
+        // The library fills one row with this name. What is left of it and the number fit in the next one, whatever letter it broke at.
+        ("harbour_gate_level_of_the_north_pier={x}", "harbour_gate_level_of_the_north_pier=$n", "north_pier=3.4 m"),
         ("level={x} at noon", "level=$n at noon", "level=3.4 m at noon"),
         ("{x},{x},{x},{x},{x},{x}", "$n,$n,$n,\n$n,$n,$n", "3.4 m,3.4 m,3.4 m,3.4 m,3.4 m,3.4 m"),
         ("The rope is {x} long, and so is the other rope.", "The rope is $n long, and so is the other rope.", "The rope is 3.4 m long, and so is the other rope."),
@@ -69,7 +72,7 @@ test "only a number inside a long word is measured, from the number before it" {
     let found = glued_numbers("a=1 m bb=22 cm,-3 cm,4 is 5 m", 5)
     assert found.len() == 2
     // "a=1 m" has five bytes. The word after it starts at 6, and "4" has no unit.
-    assert found[0].from == 6 && found[0].at == 9 && found[0].end == 14 && found[0].first
-    assert found[1].from == 9 && found[1].at == 15 && found[1].end == 20 && !found[1].first
+    assert found[0].from == 6 && found[0].at == 9 && found[0].end == 15 && found[0].first
+    assert found[1].from == 9 && found[1].at == 15 && found[1].end == 21 && !found[1].first
     assert glued_numbers("5 m", 0).is_empty() && glued_numbers("", 0).is_empty()
 }

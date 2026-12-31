@@ -34,6 +34,7 @@ priv fn kept_together(text: str) -> str {
 }
 
 /// A number with a unit that stands inside a word, as in "height=3.4 m". `from` is the start of the word, or of the number before it in the same word.
+/// `end` is behind the sign that follows the unit, if one does, so a full stop or the 2 of a square stays with it.
 priv struct GluedNumber { from: u64, at: u64, end: u64, first: bool }
 
 /// The numbers inside words of more than `short` bytes. The library breaks a word wider than its row between any two letters, so also inside a number.
@@ -54,6 +55,7 @@ priv fn glued_numbers(text: str, short: u64) -> Vec<GluedNumber> {
             while text.byte(end) != ' ' { end += 1 }
             end += 1
             while end < text.len && text.byte(end) >= 'a' && text.byte(end) <= 'z' { end += 1 }
+            if end < text.len && text.byte(end) != ' ' { end = std.text.next_grapheme(text, end) }
             out.push(GluedNumber { from, at: i, end, first: from == word })
             from = i
         }
@@ -61,7 +63,7 @@ priv fn glued_numbers(text: str, short: u64) -> Vec<GluedNumber> {
     out
 }
 
-/// The text as it is drawn: a number stays whole and keeps its unit. Where a number inside a word would pass the end of the row, a row ends before it, as
+/// The text as it is drawn: a number stays whole and keeps its unit. Where a number inside a word could pass the end of the row, a row ends before it, as
 /// on the page of `glide render` (`glide.starts_measurement`).
 /// Every width is asked for whatever the others are, so the second pass of a frame has them all and the rows stand from the first frame on. This holds
 /// for up to 256 new widths in a pass, two for each such number (blood-v0.0.28 pkg/ui/text/measure_cache.blood:14).
@@ -74,8 +76,12 @@ priv fn whole_numbers(mut v: ui.View<Msg>, text: str, width: f32, font: ui.Font,
         let before = v.measure_text(text[n.from..n.at], font)
         let number = v.measure_text(text[n.at..n.end], font)
         used = if n.first { before } else { used + before }
+        // What stands before the number can be wider than a row. The library fills such rows letter by letter and leaves less than one em free in each,
+        // so this is the farthest place where the number can begin.
+        let full = (used / width).to_u64().to_f32()
+        let begins = used - full * (width - size)
         // One unit for rounding: a sum of widths is not the width of the sum to the last bit.
-        if used + number > width - 1.0 {
+        if begins + number > width - 1.0 {
             shown.push(kept_together(text[from..n.at]))
             shown.push("\n")
             from = n.at
