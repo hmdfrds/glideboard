@@ -60,13 +60,13 @@ priv fn outline_path(mut v: ui.View<Msg>, text: glide.OutlineText, width: f32, l
         for i in 0..path.len {
             if path.byte(i) != '.' && i + 1 != path.len { continue }
             if fits > start && v.measure_text(path[start..i + 1], font) > room {
-                rows.push(path[start..fits])
+                rows.push(path[start..fits].clone())
                 start = fits
             }
             fits = i + 1
         }
     }
-    rows.push(path[start..path.len])
+    rows.push(path[start..path.len].clone())
     let style = v.style(ui.Style { font, color: .Some(look.tint) })
     v.col("path", ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
         for i in 0..rows.len() { v.text_box("row $i", rows[i], .Fill, .Hug, style) }
