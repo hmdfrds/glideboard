@@ -1,7 +1,7 @@
 """Follow examples/README.md from each question to its answer, with the built programs.
 
 Issue #67. The guide is the only list of files and settings. This check runs what
-the guide says and holds the reports against the facts in example_answers.py.
+the guide says and lets the reports fill in the answers of example_answers.py.
 docs/verification.md records why it works this way and what it cannot show.
 """
 from copy import deepcopy
@@ -29,6 +29,7 @@ QUESTION = "--compare coverage change"
 # More marks than one desktop frame can draw (docs/readme-examples.md, "Choose a view").
 OVERSIZED = {"readme/bakery.glide", "readme/supper.glide"}
 # The pictures in the guide that the CLI can draw again, with the command from their own page.
+# The guide has to show each in the section of its file, or link it in the row of its file.
 DRAWN = {
     "lock-wait.svg": ("observations/lock.glide", "--pick now wait", "--width 960"),
     "loom-station-2.svg": ("composition/weave-room.glide", "--sample station 2", "--frame 1 672 428"),
@@ -82,9 +83,32 @@ def inventory(found, sources):
     require(len(set(files)) == len(files), "a drawing with two rows")
     require(set(files) == set(sources), "a drawing without a row")
     require({row.question for row in found} == set(ANSWERS) and len(found) == len(ANSWERS), "a question without facts")
+    for sentences in ANSWERS.values():
+        for sentence, *_ in sentences:
+            require(not re.search(r"\d|`|\b(Yes|No|Perhaps)\b", sentence.replace("`{}`", "")), "a value that no report fills in")
     for row in found:
-        require(row.answer == " ".join(sentence for sentence, *_ in ANSWERS[row.question]), "an answer without facts")
+        shape = " ".join(sentence for sentence, *_ in ANSWERS[row.question])
+        require(re.fullmatch(".+".join(map(re.escape, shape.split("{}"))), row.answer), "an answer without facts")
         require(sources[row.file].decode("utf-8-sig").splitlines()[0] == row.header, "the wrong reader")
+
+
+def in_place(text):
+    """Each picture and each pair of commands belongs to a drawing of its own section, a linked picture to its row."""
+    shown = 0
+    for section in re.split(r"^## ", text, flags=re.M)[1:]:
+        files = re.findall(r"\]\(([^)#]+\.glide)\)", section)
+        for file in re.findall(r"^glide(?:view| inspect) examples/(\S+)", section, flags=re.M):
+            require(file in files, "commands for a drawing of another section")
+        for line in section.splitlines():
+            for name in re.findall(r"\]\(\.\./docs/design/pictures/([^)]+\.svg)\)", line):
+                require(name in DRAWN, "a picture that is not drawn again")
+                file, setting, _ = DRAWN[name]
+                if line.startswith("|"):
+                    require(f"]({file}) | " + (f"`{setting}`" if setting else "—") + " |" in line, "a picture of another drawing")
+                else:
+                    require(file in files, "a picture of another drawing")
+                shown += 1
+    require(shown == len(DRAWN), "a picture that the guide does not show")
 
 
 def local_links(text):
@@ -107,10 +131,10 @@ def local_links(text):
 
 
 def unechoed(report):
-    """Without the names and values that repeat the request. They are no evidence of what was read."""
-    report = {k: v for k, v in report.items() if k != "pick"}
-    if "sample" in report:
-        report["sample"] = {"terms": report["sample"]["terms"]}
+    """Without the key, the input and the preview that repeat the request. They are no evidence of what was read."""
+    report = {k: v for k, v in report.items() if k not in ("pick", "sample")}
+    if "bindings" in report:
+        report["bindings"] = [{k: v for k, v in b.items() if k != "value" or not b["temporary"]} for b in report["bindings"]]
     return report
 
 
@@ -168,25 +192,36 @@ class Programs:
 
 
 def supported(row, inspect):
-    """Hold each sentence of the answer against the reports of the linked file."""
-    for sentence, *facts in ANSWERS[row.question]:
-        for setting, holds in facts:
+    """Let the reports of the linked file fill in the answer, and hold the guide against it."""
+    said = []
+    for sentence, *readings in ANSWERS[row.question]:
+        filled = []
+        for setting, read in readings:
             report = unechoed(inspect(row.file, row.setting if setting == ROW else setting))
             try:
-                true = holds(report)
-            except (KeyError, IndexError, ValueError, TypeError):
-                true = False  # The fact speaks of a mark or record that this drawing does not have.
-            require(true, "an unsupported answer")
+                values = read(report)
+            except (LookupError, ValueError, TypeError, ZeroDivisionError):
+                values = False  # The reading needs a mark or record that this drawing does not have.
+            require(values is not False, "an unsupported answer")
+            filled += [] if values is True else values
+        require(len(filled) == sentence.count("{}"), "an unsupported answer")
+        said.append(sentence.format(*filled))
+    require(" ".join(said) == row.answer, "an unsupported answer")
 
 
 def tell_apart(found, inspect):
-    """The facts of a row must fail on another drawing, and on the file without the setting."""
+    """The answer of a row must fail on each other drawing for the same reader, and on the file without the setting."""
     others = unselected = same = 0
     for row in found:
         for other in found:
-            if other.file != row.file and (other.header, other.setting) == (row.header, row.setting):
-                reject("an unsupported answer", supported, row._replace(file=other.file), inspect)
-                others += 1
+            if other.file == row.file or other.header != row.header:
+                continue
+
+            def elsewhere(_file, setting):
+                return inspect(other.file, OPEN if setting == OPEN else other.setting)
+
+            reject("an unsupported answer", supported, row, elsewhere)
+            others += 1
         if row.setting == OPEN:
             continue
         if drawn(inspect(row.file, row.setting)) == drawn(inspect(row.file, OPEN)):
@@ -300,7 +335,7 @@ def controls(text, found, programs):
             supported(row, programs.inspect)
 
     line = next(line for line in text.splitlines() if "](tree.glide)" in line)
-    lock_report = next(row for row in found if row.file == "composition/lock-report.glide")
+    lock_report, crank = (next(row for row in found if row.file == f"composition/{name}.glide") for name in ("lock-report", "crank"))
 
     def wrong_record(file, setting):
         """A CLI that repeats the requested key but reads another record."""
@@ -310,12 +345,20 @@ def controls(text, found, programs):
             report.update(caption=other["caption"], frames=other["frames"])
         return report
 
+    def first_drawing(file, setting):
+        """A CLI that repeats the requested input and says it in the caption, but draws the file as written."""
+        report = deepcopy(programs.inspect(file, setting))
+        report["frames"] = programs.inspect(file, OPEN)["frames"]
+        return report
+
     cases = [
         ("a drawing without a row", index, text.replace(line + "\n", "")),
         ("a drawing with two rows", index, text.replace(line, line + "\n" + line)),
         ("a question without facts", index, edit("What comes between seed and tree?", "What follows the seed?")),
-        ("an answer without facts", index, edit("At minute 14, when", "At minute 15, when")),
-        ("an answer without facts", index, edit("| No. Each task", "| Yes. Each task")),
+        ("an answer without facts", index, edit("| The sprout. |", "| It is the sprout. |")),
+        ("an unsupported answer", follow, edit("At minute 14, when", "At minute 15, when")),
+        ("an unsupported answer", follow, edit("| No. Each task", "| Yes. Each task")),
+        ("an unsupported answer", follow, edit("| The sprout. |", "| The root. |")),
         ("a broken row", index, edit("[Growth](tree.glide)", "Growth (tree.glide)")),
         ("a broken link", local_links, edit("](tree.glide)", "](trees.glide)")),
         ("a broken link", local_links, edit("](../docs/board.md)", "](../docs/Board.md)")),
@@ -329,6 +372,11 @@ def controls(text, found, programs):
         ("a refused setting", follow, edit("| `--pick now go` |", "| `--pick now noon` |")),
         ("a refused setting", follow, edit("| `--preview height 7` |", "| `--pick now go` |")),
         ("an unsupported answer", supported, lock_report, wrong_record),
+        ("an unsupported answer", supported, crank, first_drawing),
+        ("a picture of another drawing", in_place, swap("../docs/design/pictures/lock-wait.svg", "../docs/design/pictures/loom-station-2.svg")),
+        ("a picture of another drawing", in_place, swap("../docs/design/pictures/readme/bakery-49-light.svg",
+                                                        "../docs/design/pictures/readme/supper-light.svg")),
+        ("commands for a drawing of another section", in_place, text.replace("examples/observations/lock.glide", "examples/tree.glide")),
         ("a pair of two readings", commands, edit("--question coverage change", "--question coverage all")),
         ("changed prose without a check", prose, edit("**46 m**", "**47 m**"), programs),
         # One mark of two behaves differently from the sentence.
@@ -348,6 +396,7 @@ def check(viewer, cli, folder):
     found = rows(text)
     inventory(found, programs.sources)
     urls = local_links(text)
+    in_place(text)
     for row in found:
         checked = programs.ask(row.file, OPEN, "check")
         require(checked["ok"] and checked["bytes"] == len(programs.sources[row.file]), "the wrong source")

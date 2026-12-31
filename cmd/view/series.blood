@@ -28,12 +28,15 @@ priv fn print_plan(mut v: ui.View<Msg>, c: glide.Composition, night: bool, width
     .Some(plan)
 }
 
-/// The words in place of the prints. A frame with too many marks is sound,
-/// and no change of the window helps, so name the export that draws it.
-priv fn print_refusal(c: glide.Composition) -> str {
-    for i in 0..c.frames.len() {
-        if print_strokes(c.frames[i]) > ui.canvas.CTX_STROKES {
-            return "Frame ${i + 1} has more marks than the desktop viewer can draw. Export it with 'glide render' to see all of it."
+/// The words in place of the prints. No change of the window helps a frame
+/// with too many marks, so name the export. It uses the same layout, and
+/// where that fails the export refuses the drawing too.
+priv fn print_refusal(c: glide.Composition, night: bool, width: f32) -> str {
+    if glide.art_layout(c, night, width.to_u64()) is .Some(_) {
+        for i in 0..c.frames.len() {
+            if print_strokes(c.frames[i]) > ui.canvas.CTX_STROKES {
+                return "Frame ${i + 1} has too many marks for the desktop viewer. Export this setting with 'glide render' to see all of it."
+            }
         }
     }
     "Cannot show the complete drawing here. Check the frame size, ink contrast and label placement or use the text reading."
@@ -159,7 +162,7 @@ priv fn draw_prints(s: RowView, c: glide.Composition, mut v: ui.View<Msg>) {
             }
             observed_lines(mut v, "caption", displayed.caption(), width, 18, true, tone(night, "ink"))
             if !print_series(mut v, displayed, plan, width, preview) {
-                observed_lines(mut v, "problem", print_refusal(displayed), width, 16, true, tone(night, "coral"))
+                observed_lines(mut v, "problem", print_refusal(displayed, night, width), width, 16, true, tone(night, "coral"))
             }
             if table { data_key(mut v, s.o, width, night) }
             print_key(mut v, c.swatches, night, width)

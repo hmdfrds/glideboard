@@ -95,36 +95,39 @@ For [saved drawings](store.md#when-the-drawing-needs-a-correction), the [languag
 
 ## From a question to its answer
 
-[The guide](../examples/README.md) leads from a question to a drawing, a setting and an answer. A row can go wrong while every link still works: it can lead to another drawing, or the answer can be false. [The check](../tools/check_examples.py) reads the guide, runs each setting on the file that the row links to, and holds the report against [a fact for each sentence](../tools/example_answers.py).
+[The guide](../examples/README.md) leads from a question to a drawing, a setting and an answer. A row can go wrong while every link still works: it can lead to another drawing, or the answer can be false. [The check](../tools/check_examples.py) reads the guide, runs each setting on the file that the row links to, and lets the report [fill in the answer](../tools/example_answers.py). The guide has to say the same.
 
 ```mermaid
 flowchart LR
  G["Row of the guide"] --> F["Linked file and setting"]
- G --> S["Sentences of the answer"]
  F --> P["glide inspect"]
- S --> T["Fact for each sentence"]
- P --> C{"Does the report support it?"}
- T --> C
+ K["At minute __."] --> W["At minute 5."]
+ P --> W
+ G --> A["Answer: At minute 5."]
+ W --> C{"The same?"}
+ A --> C
  C -->|No| X["Stop: an unsupported answer"]
  C -->|Yes| V["Export the SVG and open the viewer"]
 ```
 
-*The guide is the only list of files and settings. A new drawing needs a row, and a new sentence needs a fact.*
+*The guide is the only list of files and settings. The key has a blank for each number, each name in code and each yes or no, and only a report can fill it.*
 
-**The decision (#67).** We compared two ways on the same rows.
+**The decision (#67).** We compared three ways on the same rows.
 
-| Way | Swapped rows | Guide and check wrong together | Size |
+| Way | Swapped rows | The same wrong value in the guide and the key | Size |
 |---|---|---|---|
-| A copy of every question, answer and paragraph, by file | Stops, because the guide differs from the copy | Passes. Five of five edits made in both places went through | About 1,900 lines with its pictures |
-| Facts by question, tested on the report of the linked file. Chosen | Stops, because the other drawing does not support the answer | Stops, unless the fact itself is about the wrong thing | About 680 lines |
+| A copy of every question, answer and paragraph, by file | Stops, because the guide differs from the copy | Passes. Five of five such edits went through | About 1,900 lines with its pictures |
+| Finished sentences, each with a test of the report | Stops, because the other drawing fails the test | Passes. Five of five went through, because nothing tied the sentence to its test | About 680 lines |
+| Sentences with blanks that the report fills in. Chosen | Stops, because the other drawing fills in something else | Stops. The key refuses a number, a name in code, and a yes, no or perhaps outside a blank | About 810 lines |
 
-[doctest](https://docs.python.org/3/library/doctest.html) and [mdBook test](https://rust-lang.github.io/mdBook/cli/test.html) work the same way: the document is the input and the real program is the judge. doctest wants the output in the text, and a JSON report there would hide the answer from a reader.
+[doctest](https://docs.python.org/3/library/doctest.html) and [mdBook test](https://rust-lang.github.io/mdBook/cli/test.html) work in a similar way: the document is the input and the real program is the judge. doctest wants the output in the text, and a JSON report there would hide the answer from a reader.
 
-- **The facts must tell drawings apart.** Those of each row have to fail on every other drawing with the same reader and setting, and on the file without the setting. A few rows spell out what the file selects by itself. The check counts them.
-- **A repeated request is no evidence.** The key and the input that a report repeats are taken out before a fact is tested. So a program that reads another record under the right key is noticed.
+- **An answer must belong to one drawing.** The answer of each row has to fail on every other drawing for the same reader, and on its own file without the setting. A few rows spell out what the file selects by itself. The check counts them.
+- **A repeated request is no evidence.** The key, the input and the previewed value that a report repeats are taken out before the blanks are filled. An answer about a model measures the marks and not the calculation. One planted fault repeats the requested input and draws the first setting.
+- **Pictures and commands stay with their drawing.** A picture in the text and a pair of commands have to belong to a drawing of the same section, and a picture linked in an answer to its row.
 - **The two large drawings.** June Bakery and Supper have to be refused as a picture without a window, with a reason and no file.
 
-**What it cannot show.** For the viewer it shows that each setting opens and changes the picture. Whether the picture is right stays with the checks of each drawing. A fact can be about the wrong mark, so a reviewer reads each fact beside its sentence. The picture of Gull Point comes from a desktop and is not drawn again. Nobody has yet tried the guide with new readers ([#17](https://github.com/hmdfrds/glideboard/issues/17)).
+**What it cannot show.** A reviewer still reads the rest: the words between the blanks, the names of the links, the text that describes a picture and the paragraphs around the tables, except for the sentences listed in the check. About a third of the answers rest on the caption or the recorded values and not on a mark, and for the viewer the check shows only that each setting opens and changes the picture. Whether a drawing is right stays with its own checks. The picture of Gull Point comes from a desktop and is not drawn again. Nobody has yet tried the guide with new readers ([#17](https://github.com/hmdfrds/glideboard/issues/17)).
 
 **What would change it.** Many rows that need long code of their own, or a stale drawing under a correct label in the viewer that no other check notices.
 

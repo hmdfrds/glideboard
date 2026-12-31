@@ -22,7 +22,7 @@ glide inspect examples/harbour.glide --preview tide 4.5
 | Question | Drawing | Try | Answer |
 |---|---|---|---|
 | Does the tide cover the pier? | [Gull Point](harbour.glide) | `--preview tide 4.5` | Yes, at 4.5 m. At 2 m the deck is above the water. |
-| Which scene owns the east reading? | [Two gauges](gauges.glide) | `--scene later --preview east 4` | The scene `later` owns it and says 5 m. The preview shows 4 m. |
+| Does the east gauge read something else later? | [Two gauges](gauges.glide) | `--scene later --preview east 4` | Yes. It reads 2 m at first and 5 m in the scene `later`. The preview shows 4 m. |
 | Does moving west change east? | [Two grips](twin-gauges.glide) | `--scene later --preview west 0` | No. West falls to 0 m and east stays at 5 m. |
 | Can a stem and its bud follow one measurement? | [Shoot](shoot.glide) | `--preview height 7` | Yes. At 7 cm the stem still ends in the middle of the bud. |
 | What changes after one more delivery? | [Progress](atlas/progress.glide) | `--preview delivered 8` | One more square is filled. The words go from 7 of 10 to 8 of 10. |
@@ -31,11 +31,11 @@ glide inspect examples/harbour.glide --preview tide 4.5
 | Which tests wait for the same build? | [Test runs](readme/jobs.glide) | — | The browser and the database tests. |
 | What does a lint step add to those tests? | [One more check](readme/jobs-lint.glide) | — | One step and two arrows, from build to lint and from lint to ready. |
 
-These files begin with [`glide 1`](../docs/glide.md). It is the only reader that offers an edit: [`glide set`](../docs/cli.md#which-scenes-change) proposes one new number and lists every scene that reads it. It never saves. To give the things in a graph names and groups, see [two docks and two boats](../docs/graph-groups.md).
+These files begin with [`glide 1`](../docs/glide.md). Of the three readers in this guide only this one offers an edit: [`glide set`](../docs/cli.md#which-scenes-change) proposes one new number and lists every scene that reads it. It never saves. To give the things in a graph names and groups, see [two docks and two boats](../docs/graph-groups.md).
 
 ## Which observation supports this?
 
-Start at `wait` and choose **Next**. The boat stays level, the ring moves one minute to the right and the upper gate opens.
+Start at `wait` and choose **Next**. The boat stays level, the ring moves one minute to the right and the words change from “Both shut” to “Upper open”.
 
 ```sh
 glideview examples/observations/lock.glide --pick now wait
@@ -78,7 +78,7 @@ These files begin with [`glide trial 1`](../docs/composition.md) and are read-on
 | Question | Drawing | Try | Answer |
 |---|---|---|---|
 | Which arrow still points to the same spot? | [Reed Room](composition/weave-room.glide) | `--sample station 2` | The one from the loom to the cloth. Its tip stays at `cloth.edge`. |
-| Where does the rain from the roof go? | [Moonwell Nursery](composition/rain-collector.glide) | — | From the roof into the tank, and from `tank.tap` to `bed.inlet`. |
+| Where does the rain from the roof go? | [Moonwell Nursery](composition/rain-collector.glide) | — | From the roof into the tank, and from its tap to the herb bed. |
 | Which Review comes after Pack? | [Steps](atlas/steps.glide) | — | Step 4, the mark `title4`. The other Review is step 2. |
 | Can a task have no list? | [Classes](atlas/classes.glide) | — | No. Each task belongs to exactly one list, but a list can have no tasks. |
 | Which Held goes back to the caller? | [Messages](atlas/messages.glide) | — | The mark `reply`, from Store to Desk. The other one is a signal to Bay. |
@@ -101,7 +101,7 @@ These files begin with [`glide trial 1`](../docs/composition.md) and are read-on
 | Which kite heights reach the ribbon? | [Sunbird kite](composition/kite.glide) | `--sample ribbon 42` | Those from 42 m to 45 m. At the park the kite flies between 38 m and 45 m. |
 | Which limit is missing for the faded dye? | [Indigo workshop](composition/indigo.glide) | `--pick reading faded` | The lower one. The upper limit is 46 cm. |
 | Which place has no count? | [Seed counts](atlas/observations.glide) | `--pick day today` | Well is not recorded. Pond has a count, and it is 0. |
-| Can ten trays take all 100 tarts? | [June Bakery](readme/bakery.glide) | `--sample depth 49` | Not at 49 cm. The [top row](../docs/design/pictures/readme/bakery-49-light.svg) sticks out by 1 cm and only 90 fit. |
+| Can ten trays take all 100 tarts? | [June Bakery](readme/bakery.glide) | `--sample depth 49` | At 50 cm, yes. At 49 cm the [top row](../docs/design/pictures/readme/bakery-49-light.svg) sticks out by 1 cm and only 90 fit. |
 | Which arrangement seats fourteen? | [Supper](readme/supper.glide) | — | [One row](../docs/design/pictures/readme/supper-light.svg) of six tables. Two rows seat 10. |
 
 June Bakery and Supper have more marks than the desktop viewer can draw in one frame. It shows their words and a warning instead, and a headless picture is refused without leaving a file. Open the linked SVG, or [export it](../docs/readme-examples.md#choose-a-view) with `glide render`.
@@ -115,7 +115,7 @@ June Bakery and Supper have more marks than the desktop viewer can draw in one f
 | What did the observer leave out? | [Tide pool](composition/field-guide.glide) | `--pick star noon` | The diameter and the note. Six arms and kelp are recorded. |
 | Did the gate open later at the same level? | [Lock report](composition/lock-report.glide) | `--pick visit go` | Yes. It was shut at 4 min and open at 5 min, both at 4 m. |
 
-A missing reply and a denial draw the same empty water. [Read the words](../docs/accounts.md) to tell them apart.
+At Sable Bay a missing reply and a denial draw the same empty water. [Read the words](../docs/accounts.md) to tell them apart.
 
 ### How far must the ribbon move to change the answer?
 
