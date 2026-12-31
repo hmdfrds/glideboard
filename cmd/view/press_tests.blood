@@ -1,0 +1,87 @@
+/// Escape ends what the pointer has begun: a drag, or a button that is still held (#222).
+namespace glideview
+
+// The same order as one turn of `display`: the input, the turn's own work, then a frame.
+priv fn turn<A: ui.App<Msg> + Desktop>(mut s: A, mut scene: ui.Scene<Msg>, mut shell: ui.FakeShell, input: ui.Input) {
+    scene.input(mut s, input)
+    Desktop.after_input(mut s, mut scene, .Ordinary)
+    let _ = scene.step(s, mut shell, ui.OutlineText {})
+}
+
+// The middle of a button that a press there would really reach.
+priv fn middle(scene: ui.Scene<Msg>, id: ui.Id) -> Option<(f32, f32)> {
+    let r = scene.rect_of(id) ?? return .None
+    let x = r.x + r.w * 0.5
+    let y = r.y + r.h * 0.5
+    let hit = scene.pick(.Control, x, y) ?? return .None
+    if hit.target.owner.key != id.bits { return .None }
+    .Some((x, y))
+}
+
+test "a step button held while Escape closes the trial does nothing on release" {
+    for scheme in ["light", "dark"] {
+        for (side, amount) in [("more", 2500i64), ("less", 1500)] {
+            let .Some(s) = open_view(glide.read(DIAL), glide.Selection {}, scheme, .None) else { assert false; return }
+            let scene = ui.Scene.new<Msg>(960.0, 960.0)
+            scene.prefer(.Instant)
+            let shell = ui.FakeShell {}
+            show(s, mut scene, mut shell)
+            let id = body_id(960.0).child("values").child("binding").index(0).child("step").child(side)
+            let .Some((x, y)) = middle(scene, id) else { assert false; return }
+            turn(mut s, mut scene, mut shell, .Down { x, y })
+            turn(mut s, mut scene, mut shell, .Up { x, y })
+            assert_east(s, amount, true)
+
+            turn(mut s, mut scene, mut shell, .Down { x, y })
+            assert scene.pressed() == id
+            turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+            assert_east(s, 2000, false)
+            // The release has to land on the same button, or it would prove nothing.
+            assert middle(scene, id) == .Some((x, y))
+            turn(mut s, mut scene, mut shell, .Up { x, y })
+            assert_east(s, 2000, false)
+
+            // The keyboard stays where it was, and the next click counts.
+            assert scene.focused() == id
+            turn(mut s, mut scene, mut shell, .Key { key: if side == "more" { .Right } else { .Left } })
+            assert_east(s, amount, true)
+            turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+            turn(mut s, mut scene, mut shell, .Down { x, y })
+            turn(mut s, mut scene, mut shell, .Up { x, y })
+            assert_east(s, amount, true)
+
+            // A pointer that the system cancels stays without effect.
+            turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+            turn(mut s, mut scene, mut shell, .Down { x, y })
+            turn(mut s, mut scene, mut shell, .Cancel)
+            turn(mut s, mut scene, mut shell, .Up { x, y })
+            assert_east(s, 2000, false)
+        }
+    }
+}
+
+test "Escape during a drag returns to the trial before the press and not to the source" {
+    let .Some(s) = open_view(glide.read(DIAL), glide.Selection {}, "light", .None) else { assert false; return }
+    let scene = ui.Scene.new<Msg>(960.0, 960.0)
+    scene.prefer(.Instant)
+    let shell = ui.FakeShell {}
+    update(mut s, .Step { name: "east", up: true })
+    show(s, mut scene, mut shell)
+    let id = body_id(960.0).child("pages").child("live").child("panel").index(0).child("art")
+    let .Some(rect) = scene.rect_of(id) else { assert false; return }
+    let .Drawing(frame) = s.image.panels[0].output else { assert false; return }
+    let .Some(area) = fit(frame, rect.w, 540.0) else { assert false; return }
+    // East is at 2.5 m, so its ring is at 62 of 112..12 for 0..5 m.
+    let x = rect.x + area.x + 64.0 * area.zoom
+    let y = rect.y + area.y + 62.0 * area.zoom
+    let end = y - 30.0 * area.zoom
+    turn(mut s, mut scene, mut shell, .Down { x, y })
+    turn(mut s, mut scene, mut shell, .Move { x, y: end })
+    assert s.drag is .Some(_)
+    assert_east(s, 4000, true)
+    turn(mut s, mut scene, mut shell, .Key { key: .Escape })
+    assert s.drag is .None
+    assert_east(s, 2500, true)
+    turn(mut s, mut scene, mut shell, .Up { x, y: end })
+    assert_east(s, 2500, true)
+}
