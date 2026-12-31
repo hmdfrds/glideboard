@@ -50,7 +50,9 @@ Opened by itself, the page is a document with two lists for a screen reader. Eac
 
 The [viewer](viewer.md) shows the same two lists, with the same names for a screen reader. While a ring is dragged, the words of the graph stay as they were at the press. On release they show the new value. With Compare, the graph of the source says that it is the pinned one.
 
-A window takes 64 things, 32 links and 4,096 bytes of words, captions included. The ends of a link stand beside each other when the panel has 672 units of room. Its text is measured in the real font, so its rows can break in other places than those of `glide render`.
+A window takes 64 things, 32 links and 4,096 bytes of words, captions included. Each link shows the words and paths of both its ends again. All that the lists draw may take 8,192 bytes. The viewer names the limit that a document passes. `glide render` has no such limit.
+
+The ends of a link stand beside each other when the panel has 672 units of room. The rows break where the real font needs it, so they can differ from those of `glide render`. A word wider than its row breaks between two letters.
 
 ## The rules
 

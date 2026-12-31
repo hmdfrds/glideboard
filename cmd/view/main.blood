@@ -260,7 +260,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         return 1
     }
     let .Some(s) = open_view(doc, launch.selection, launch.theme, hint) else {
-        std.sys.Stdio.eprintln("Check the scene, preview and desktop limits with 'glide inspect'.")
+        std.sys.Stdio.eprintln(refusal(doc, launch.selection))
         return 1
     }
     s.pinned = launch.compare

@@ -46,29 +46,59 @@ priv enum Msg {
 
 priv fn dark(s: State) -> bool { glide.dark_theme(s.theme, s.hint) ?? false }
 
+priv fn drawn_bytes(t: glide.OutlineText) -> u64 { t.words.len + t.path.len }
+
+/// What of this picture a window cannot hold, in words for the person, and "" when it holds all.
 /// Keep the worst case within the native frame budget even in a comparison.
 /// SVG and the text reading remain available outside the desktop limits.
-priv fn within_limits(pic: glide.Picture) -> bool {
-    if !pic.ok() || pic.panels.len() > 16 || pic.bindings.len() > 32 { return false }
+priv fn beyond_limits(pic: glide.Picture) -> str {
+    if !pic.ok() { return "This picture has errors." }
     let count = 0u64
     let words = 0u64
     let edges = 0u64
     let things = 0u64
+    let drawn = 0u64
     for panel in pic.panels {
         match panel.output {
             .Caption { text, .. } => words += text.len
             .Drawing(_) => count += 1
             .Chain(graph) => {
                 edges += graph.edges.len()
-                let all = pic.outline(graph) ?? return false
+                let .Some(all) = pic.outline(graph) else { return "This graph has a part that is missing." }
                 things += all.things.len()
-                for thing in all.things { words += thing.text.words.len }
-                for link in all.links { words += link.text.words.len }
+                for thing in all.things {
+                    words += thing.text.words.len
+                    drawn += drawn_bytes(thing.shown())
+                }
+                for link in all.links {
+                    words += link.text.words.len
+                    drawn += drawn_bytes(link.text) + drawn_bytes(all.things[link.from].text) + drawn_bytes(all.things[link.to].text)
+                }
             }
         }
     }
     // The ends of 32 links can be 64 things. A group and a thing without a link count like them.
-    count <= 6 && words <= 4096 && edges <= 32 && things <= 64
+    // Each link shows the words and paths of both ends again, so 32 links could turn 4,096 bytes into 130,000. The library draws at most 32,768 signs in a
+    // frame and leaves out the rest without a word (blood-v0.0.28 pkg/ui/win/d3d12_win.c:54,3189). Both sides of a comparison with 8,192 in graphs and
+    // 4,096 in captions are 24,576, which leaves a quarter for the controls.
+    // A plain chain never passes it: 64 names of 64 letters, each at one end of a link, are 8,192.
+    let limits = [(pic.panels.len(), 16u64, "panels"), (pic.bindings.len(), 32, "values"), (count, 6, "drawing frames"), (edges, 32, "links"),
+                  (things, 64, "things in graphs"), (words, 4096, "bytes of captions and words"), (drawn, 8192, "bytes to draw in the lists of its graphs")]
+    for (has, most, what) in limits { if has > most { return "This picture has $has $what. A window holds $most." } }
+    ""
+}
+
+priv fn within_limits(pic: glide.Picture) -> bool { beyond_limits(pic) == "" }
+
+/// Why `open_view` gives no window. The trial comes first, for the person asked for that one.
+priv fn refusal(doc: glide.Document, selection: glide.Selection) -> str {
+    for asked in [selection.clone(), glide.Selection { scene: selection.scene.clone() }] {
+        let pic = glide.evaluate(doc, asked)
+        if pic.errors.len() > 0 { return pic.errors[0].message.clone() }
+        let why = beyond_limits(pic)
+        if why != "" { return "$why Use 'glide render' for the whole picture or 'glide inspect' for its text." }
+    }
+    "Check the scene and preview with 'glide inspect'."
 }
 
 priv fn open_view(doc: glide.Document, selection: glide.Selection, theme: str, hint: Option<bool>) -> Option<State> {
