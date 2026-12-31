@@ -32,7 +32,7 @@ priv fn drag_proof_near(rgb: u32, expected: u32) -> bool {
 /// At 320 pt the 160 by 124 frame is centred at x=160 with 236 pt of usable width.
 priv fn drag_proof_still(window: ui.Window, s: State, r: ui.Rect, caption: ui.Rect,
                       file: str, high: bool, night: bool) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
-    if !capture(window, Launch { path: "", w: 320.0, h: 960.0, capture: file.clone() }) { return false }
+    if capture(window, Launch { path: "", w: 320.0, h: 960.0, capture: file.clone() }) != 0 { return false }
     let total = 320u64 * 960 * 4
     let px = Vec.filled<u8>(total, 0)
     if window.read_pixels(mut px) != total { return false }
@@ -83,6 +83,8 @@ priv fn drag_trial(original: bool, theme: str, ten: bool) -> bool needs { ui.Win
     let initial = scene.step_host(s, mut window)
     let _ = window.present(mut scene, initial, false)
     let live = ui.key("root").child("scroll").child("pages").child("live")
+    // No picture for a size that this window does not have (#236). check_drag.py compares the words, for every failure answers 3.
+    if capture(window, Launch { path: "", w: 321.0, h: 960.0, capture: "other-size.png" }) != 3 { return false }
     let art = live.child("panel").index(1).child("art")
     let reading = live.child("panel").index(0).child("reading")
     let start = scene.rect_of(art) ?? return false

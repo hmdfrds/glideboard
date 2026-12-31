@@ -11,16 +11,21 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGES = ("before", "held", "released")
+OTHER_SIZE = "Capture failed. The window did not open at the requested size. Choose another width or height."
+
+
+def call(work, *args, stderr=None):
+    env = dict(os.environ, BLOOD_JOBS="1", BLOOD_THREADS="1", BLOOD_TOOLCHAIN_AUTO="0",
+               BLOOD_OFFLINE="1", GIT_TERMINAL_PROMPT="0")
+    p = subprocess.run(args, cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=stderr, env=env)
+    if p.returncode:
+        sys.stderr.buffer.write(p.stdout + (p.stderr or b""))
+        raise ValueError(f"{Path(args[0]).name} exited with {p.returncode}.")
+    return p
 
 
 def run(work, *args):
-    env = dict(os.environ, BLOOD_JOBS="1", BLOOD_THREADS="1", BLOOD_TOOLCHAIN_AUTO="0",
-               BLOOD_OFFLINE="1", GIT_TERMINAL_PROMPT="0")
-    p = subprocess.run(args, cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env=env)
-    if p.returncode:
-        sys.stderr.buffer.write(p.stdout)
-        raise ValueError(f"{Path(args[0]).name} exited with {p.returncode}.")
-    return p.stdout
+    return call(work, *args).stdout
 
 
 def index(records):
@@ -69,7 +74,10 @@ def capture(source, output, mode):
         exe = work / ("drag.exe" if os.name == "nt" else "drag")
         run(work, "blood", "build", "glideview.main", "-o", str(exe))
         assert (work / "package.lock").read_bytes() == lock
-        records = [json.loads(line) for line in run(output, str(exe), mode).splitlines()]
+        shown = call(output, str(exe), mode, stderr=subprocess.PIPE)
+        # One refusal in each of the four trials, from the real window.
+        assert shown.stderr.decode("utf-8").splitlines() == [OTHER_SIZE] * 4, shown.stderr
+        records = [json.loads(line) for line in shown.stdout.splitlines()]
     fresh = index(records)
     assert set(fresh) == {p.name for p in output.iterdir()}
     for name, row in fresh.items():

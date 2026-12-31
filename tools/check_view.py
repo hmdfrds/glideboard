@@ -106,7 +106,8 @@ def check(program, examples, folder):
     assert b"It has 65 things in graphs. A window holds 64." in capture("too many", 320, "light", code=1, src=page)
 
     (folder / "existing.png").write_bytes(b"keep this data")
-    capture("shoot", 320, "light", filename="existing.png", code=3)
+    refused = capture("shoot", 320, "light", filename="existing.png", code=3)
+    assert refused.decode("utf-8").splitlines() == ["Capture failed. Choose a new PNG path and check the output directory."], refused
     capture("shoot", 319, "dark", code=2)
     capture("shoot", 320, "dark", "--preview", "height", "4.25", code=1)
     capture("shoot", 320, "dark", "--scene", "unknown", code=1)
