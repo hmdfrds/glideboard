@@ -19,7 +19,7 @@ from xml.etree import ElementTree
 sys.dont_write_bytecode = True
 from check_questions import reject
 from check_view import png_size
-from example_answers import ANSWERS, NUMBERS, OPEN, ROW, spelled, words
+from example_answers import ANSWERS, NUMBERS, OPEN, ROW, record, spelled, words
 from static_svg import NS, static_svg
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,7 +66,9 @@ def require(condition, reason, *details):
 def rows(text):
     """Read the tables. Each section names the first line that its files begin with."""
     found = []
-    for section in re.split(r"^## ", text, flags=re.M)[1:]:
+    start, *sections = re.split(r"^## ", text, flags=re.M)
+    require("|" not in start, "a table without a section")
+    for section in sections:
         headers = re.findall(r"^These files begin with \[`([^`]+)`\]", section, flags=re.M)
         lines = [line for line in section.splitlines() if "|" in line and line not in HEADING]
         require(len(headers) == bool(lines), "a section without one reader", section.splitlines()[0])
@@ -87,7 +89,7 @@ def open_values(sentence):
 
 
 def read_values(key):
-    """A blank filled with a fixed value would say it for every report. These are the two ways to fill one in ANSWERS."""
+    """A plain constant in a blank would say the same for every report. A reviewer still reads longer ways to write one."""
     for node in ast.walk(ast.parse(key)):
         if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "given":
             values = node.args[1:]
@@ -295,20 +297,21 @@ def prose(text, programs):
     refused = programs.ask("observations/lock.glide", unknown)
     require(not refused["ok"], "the wrong refusal")
 
-    park = programs.inspect(KITE, QUESTION)["comparison"]
+    reports = programs.inspect(KITE, QUESTION), programs.inspect(KITE, "--pick view yard " + QUESTION)
+    here, there = map(record, reports)
+    park, yard = (report["comparison"] for report in reports)
     table = {r["value"]: r["result"] for r in park["rows"]}
     low, high = park["nearest"]
     require(park["complete"] and (table[low], table[high]) == ("all", "none"), "the wrong nearest settings")
-    yard = programs.inspect(KITE, "--pick view yard " + QUESTION)["comparison"]
     left, = yard["nearest"]
     require(yard["checked"] == park["checked"] and {r["value"]: r["result"] for r in yard["rows"]}[high] != "none", "the wrong nearest settings")
     for sentence, *values in (
         ("The lock has no key `{}`, so `{}` is refused with `{}`.", unknown.split()[-1], unknown, refused["diagnostics"][0]["code"]),
         ("Both check all {} settings.", spelled(park["checked"])),
-        ("At the park the ribbon starts at {} m.", park["current"]),
+        ("At the {} the ribbon starts at {} m.", here, park["current"]),
         ("The [nearest changes](../docs/compare-settings.md) are **{} m**, where every height reaches it, "
          "and **{} m**, where none does. Both are {} steps away.", low, high, spelled(park["distance"])),
-        ("Choose `{}` and ask again: only {} m is left, because that kite can fly at {} m.", "yard", left, high),
+        ("Choose `{}` and ask again: only {} m is left, because that kite can fly at {} m.", there, left, high),
     ):
         open_values(sentence)
         require(text.count(sentence.format(*values)) == 1, "changed prose without a check", sentence, values)
@@ -318,9 +321,9 @@ def prose(text, programs):
     asked = "--question coverage change"
     tries = [programs.still(KITE, f"{asked} --try {value}") for value in park["nearest"]]
     changed(*tries)
-    programs.still(KITE, f"--pick view yard {asked} --try 38")
-    refusal = programs.still(KITE, f"--pick view yard {asked} --try 46", code=1)
-    require("Nearest 38 m" in refusal, "the wrong refusal")
+    programs.still(KITE, f"--pick view yard {asked} --try {left}")
+    refusal = programs.still(KITE, f"--pick view yard {asked} --try {high}", code=1)
+    require(f"Nearest {left} m" in refusal, "the wrong refusal")
 
     for file, setting, fixed in (("composition/weave-room.glide", "--sample station 2", False),
                                  ("composition/rain-collector.glide", OPEN, True)):
@@ -409,6 +412,7 @@ def controls(text, found, programs):
         ("a value that no report fills in", read_values, 'lambda r: ["back"]'),
         ("a broken row", index, text.replace(line, line + "\n " + line.replace("tree.glide", "tree.glide#x"))),
         ("a broken row", index, text.replace(line, line + "\n" + line.strip("| "))),
+        ("a table without a section", index, line + "\n" + text),
         ("a row without a drawing", inventory, found, {k: v for k, v in programs.sources.items() if k != "tree.glide"}),
         ("a broken row", index, edit("[Growth](tree.glide)", "Growth (tree.glide)")),
         ("a broken link", local_links, edit("](tree.glide)", "](trees.glide)")),

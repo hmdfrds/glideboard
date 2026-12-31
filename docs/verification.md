@@ -110,7 +110,7 @@ flowchart LR
  C -->|Yes| V["Export the SVG and open the viewer"]
 ```
 
-*The guide is the only list of questions with their files and settings. The key has a blank for each number, each name in code and each yes or no, and only a report can fill it. The sentences outside the tables that name a result work in the same way.*
+*The guide is the only list of questions with their files and settings. The key has a blank for each number, each name in code and each yes or no, and only a report can fill it. The sentences about the refused key and the nearest settings work in the same way.*
 
 **To add a drawing,** write its row in the guide and its answer with blanks in the key. The check names what is missing and shows what the program filled in. Its last line counts the rows, so change that line in `tools/verify.py` and `tools/test_verify.py` too. A new `.board` file needs no row, because the guide only links to [that reader](board.md).
 
@@ -118,9 +118,9 @@ flowchart LR
 
 | Way | Swapped rows | The same wrong value in the guide and the key | Size |
 |---|---|---|---|
-| A copy of every question, answer and paragraph, by file | Stops, because the guide differs from the copy | Passes. Five of five such edits went through | About 1,900 lines with its pictures |
-| Finished sentences, each with a test of the report | Stops, because the other drawing fails the test | Passes. Five of five went through, because nothing tied the sentence to its test | About 680 lines |
-| Sentences with blanks that the report fills in. Chosen | Stops, because the other drawing fills in something else | Stops. The key refuses these outside a blank: a number, also in words from two to twelve, a name in code, yes, perhaps, and a No with a capital. It also refuses a fixed value in a blank | About 880 lines |
+| A copy of every question, answer and paragraph, by file | Stops, because the guide differs from the copy | Passes. Five of five such edits went through in a draft that was never published | About 1,900 lines with its pictures, in that draft |
+| Finished sentences, each with a test of the report | Stops, because the other drawing fails the test | Passes. Five of five went through [at 570f91f](https://github.com/hmdfrds/glideboard/blob/570f91fbd47ab1bdb479d7ed98addaf92253fed2/tools/example_answers.py), because nothing tied the sentence to its test | About 680 lines |
+| Sentences with blanks that the report fills in. Chosen | Stops, because the other drawing fills in something else | Stops. The key refuses these outside a blank: a number, also in words from two to twelve, a name in code, yes, perhaps, and a No with a capital. It also refuses a blank that holds a plain fixed value | About 880 lines |
 
 [doctest](https://docs.python.org/3/library/doctest.html) and [mdBook test](https://rust-lang.github.io/mdBook/cli/test.html) work in a similar way: the document is the input and the real program is the judge. doctest wants the output in the text, and a JSON report there would hide the answer from a reader.
 

@@ -28,7 +28,7 @@ STORE_RECOVERY = "PASS  Real process interruption before and after writes, close
 STORE_COMMANDS = "PASS  12 store verbs, 8 recovery rules, 11 altered reports, creation effect, undo rule, byte and revision limits, fence replay, competing creators and writers.\n"
 STORE_LANGUAGE = "PASS  204 store calls, 3 programs, exact source, receipts, correction and a refused prior.\n"
 GUIDE = ("PASS  35 questions, 56 links, 4 command pairs, 626 other drawings and 21 unselected readings "
-         "told apart, 3 default settings, 147 CLI and 65 viewer calls, 41 controls.\n")
+         "told apart, 3 default settings, 147 CLI and 65 viewer calls, 42 controls.\n")
 DISCOVERY = "PASS  200 calls, three readers, literal and observed comparisons, repair and missing evidence.\n"
 FRAMES = "PASS  84 candidate calls for frame identity, fitting, readings and refusals.\n"
 PAINT = "PASS  105 calls, 32 outlines, 60 strokes, 50 with a local paint and 16 SVGs.\n"
@@ -242,7 +242,7 @@ class Verification(unittest.TestCase):
             ("author", "check_examples", "PASS  fixture"),
             ("author", "check_examples", GUIDE.replace("35 questions", "34 questions")),
             ("author", "check_examples", GUIDE.replace("626 other", "625 other")),
-            ("author", "check_examples", GUIDE.replace("41 controls", "40 controls")),
+            ("author", "check_examples", GUIDE.replace("42 controls", "41 controls")),
             ("author", "check_examples", GUIDE * 2),
             ("author", "check_discovery", ""),
             ("author", "check_discovery", "PASS  fixture"),

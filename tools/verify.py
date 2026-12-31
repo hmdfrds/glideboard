@@ -89,7 +89,7 @@ EXACT_REPORTS = {
     "check_recovery": "PASS  Real process interruption before and after writes, closed output, output exclusion, delayed writes with and without a fence, final pause. Missing history step refused. 254 real fences, last set and old receipts at revision 258.",
     "check_store_language": "PASS  204 store calls, 3 programs, exact source, receipts, correction and a refused prior.",
     "check_examples": "PASS  35 questions, 56 links, 4 command pairs, 626 other drawings and 21 unselected readings "
-                      "told apart, 3 default settings, 147 CLI and 65 viewer calls, 41 controls.",
+                      "told apart, 3 default settings, 147 CLI and 65 viewer calls, 42 controls.",
     "check_discovery": "PASS  200 calls, three readers, literal and observed comparisons, repair and missing evidence.",
     "check_cli_parity": "PASS  Three CLI exports matched and the changed lock was rejected.",
     "check_single_frame": "PASS  84 candidate calls for frame identity, fitting, readings and refusals.",
