@@ -125,7 +125,10 @@ priv fn picture(mut v: ui.View<Msg>, s: State, pic: glide.Picture, live: bool, w
                     .Caption { text, .. } => lines(mut v, "reading", text, inner, 20.0, true, tone(night, "ink"), at_press)
                     .Chain(graph) => {
                         lines(mut v, "graph", "Graph · panel ${i + 1}", inner, 15.0, true, accent)
-                        chain(mut v, graph, inner, night)
+                        if graph.plain() { chain(mut v, graph, inner, night) }
+                        else if pic.outline(graph) is .Some(all) {
+                            outline(mut v, all, inner, night, if !live { "Pinned source." } else if at_press { "At press." } else { "" })
+                        }
                     }
                 }
             }

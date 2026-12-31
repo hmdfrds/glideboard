@@ -1,0 +1,196 @@
+/// A graph with words, groups or named links in native text: every thing within its groups, then one row for each link (#182). `Picture.outline` gives
+/// the parts, their order and what is spoken, the same as for the page of `glide render`. A plain graph is drawn by chain.blood.
+/// Tests: outline_tests.blood.
+namespace glideview
+
+/// Room between a box and its text, on every side.
+priv const OUTLINE_PAD: f32 = 8.0
+/// From this width the ends of a link stand beside each other, as on the page of `glide render`.
+priv const OUTLINE_BESIDE: f32 = 672.0
+
+@derive(Copy)
+priv struct OutlineLook { night: bool, group: ui.StyleId, thing: ui.StyleId, line: ui.StyleId, tint: ui.Color }
+
+/// The words and below them the path. One spoken image, for the path alone or the words alone would not tell which thing it is.
+priv fn outline_text(mut v: ui.View<Msg>, key: str, text: glide.OutlineText, spoken: str, width: f32, strong: bool, look: OutlineLook, pad: f32 = 0.0) {
+    v.col(key, ui.Box { w: .Fixed(width), h: .Hug, gap: 2.0, pad: ui.Insets.xy(0.0, pad) }) { mut v =>
+        v.describe_image(spoken)
+        outline_words(mut v, text, strong, look)
+        outline_path(mut v, text, width, look)
+    }
+}
+
+/// The library breaks a row at a space and not at a no-break space, so with one in between a number keeps its unit, as on the page of `glide render`.
+priv fn kept_together(text: str) -> str {
+    let out = ""
+    let from = 0u64
+    for i in 0..text.len {
+        if text.byte(i) == ' ' && !glide.breakable_space(text, i) {
+            out.push(text[from..i])
+            out.push("\u{a0}")
+            from = i + 1
+        }
+    }
+    out.push(text[from..text.len])
+    out
+}
+
+/// Seen only, like the path. The image around both is what a screen reader says.
+/// The library breaks the rows, at the width that the text really gets. `lines` would measure every beginning of every row, and the library keeps 1,024
+/// such widths and asks for at most 768 in a frame (blood-v0.0.28 pkg/ui/text/measure_cache.blood:8-18). A full graph needs more than that, so its rows
+/// would break by a guess first and move later. Test: tools/check_view.py, "hold still".
+priv fn outline_words(mut v: ui.View<Msg>, text: glide.OutlineText, strong: bool, look: OutlineLook) {
+    if text.words == "" { return }
+    v.text_box("words", kept_together(text.words), .Fill, .Hug, v.style(ui.Style { font: font_of(15.0, strong), color: .Some(tone(look.night, "ink")) }))
+    v.decorative()
+}
+
+/// A path has no space for the library to break at, so its rows end behind a dot. Each name is measured once, with its dot, and the widths are added. So no
+/// width depends on where the row before it ended, and all are known after the first pass of a frame. The library makes four at most, and a long path that
+/// asked for one row after the other was not done by then (#228). A name wider than a row is broken by the library.
+priv fn outline_path(mut v: ui.View<Msg>, text: glide.OutlineText, width: f32, look: OutlineLook) {
+    let path = text.path
+    if path == "" { return }
+    let font = font_of(13.0, false)
+    // As in `lines`: a row drawn at exactly its measured width could still be broken once more.
+    let room = width - 3.0
+    let rows: Vec<str> = []
+    let start = 0u64
+    let name = 0u64
+    let used = 0.0f32
+    for i in 0..path.len {
+        if path.byte(i) != '.' && i + 1 != path.len { continue }
+        let wide = v.measure_text(path[name..i + 1], font)
+        if name > start && used + wide > room {
+            rows.push(path[start..name].clone())
+            start = name
+            used = 0.0
+        }
+        used += wide
+        name = i + 1
+    }
+    rows.push(path[start..path.len].clone())
+    let style = v.style(ui.Style { font, color: .Some(look.tint) })
+    v.col("path", ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
+        for i in 0..rows.len() { v.text_box("row $i", rows[i], .Fill, .Hug, style) }
+    }
+    v.decorative()
+}
+
+/// One thing and all in it, each group `inset` further in.
+priv fn outline_thing(mut v: ui.View<Msg>, all: glide.GraphOutline, node: u64, inset: f32, width: f32, look: OutlineLook) {
+    let thing = all.things[node]
+    let group = thing.kind != ""
+    let style = if group { look.group } else { look.thing }
+    v.col_at("thing", node, ui.Box { w: .Fixed(width), h: .Hug, gap: OUTLINE_PAD, pad: ui.Insets.xy(0.0, OUTLINE_PAD), style }) { mut v =>
+        v.row("head", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.xy(OUTLINE_PAD, 0.0) }) { mut v =>
+            outline_text(mut v, "said", thing.shown(), thing.spoken(), width - 2.0 * OUTLINE_PAD, group, look)
+        }
+        if thing.inside.len() > 0 {
+            v.col("inside", ui.Box { w: .Fill, h: .Hug, gap: OUTLINE_PAD, pad: ui.Insets.xy(inset, 0.0) }) { mut v =>
+                v.describe_label("In ${thing.text.spoken()}")
+                for inner in thing.inside { outline_thing(mut v, all, inner, inset, width - 2.0 * inset, look) }
+            }
+        }
+    }
+}
+
+/// One end of a link. In a row it is as high as the row, so the arrow always meets it.
+priv fn outline_end(mut v: ui.View<Msg>, key: str, all: glide.GraphOutline, node: u64, width: f32, h: ui.Sizing, look: OutlineLook) {
+    let text = all.things[node].text
+    let pad = ui.Insets.xy(OUTLINE_PAD, OUTLINE_PAD)
+    v.col(key, ui.Box { w: .Fixed(width), h, justify: .Center, pad, style: look.thing }) { mut v =>
+        outline_text(mut v, "said", text, "$key ${text.spoken()}", width - 2.0 * OUTLINE_PAD, false, look)
+    }
+}
+
+/// The end of the line and its tip. The line outside of it stops where this begins, so this part has to reach from there to the tip.
+priv fn outline_head(mut v: ui.View<Msg>, down: bool, tint: ui.Color) {
+    let st = ui.canvas.StrokeStyle { ink: tint, width: 2.0 }
+    v.canvas("head", ui.Size { w: 10.0, h: 10.0 }) { mut c, _ =>
+        c.line(link_point(down, 0.0, 5.0), link_point(down, 9.0, 5.0), st)
+        c.line(link_point(down, 2.0, 1.0), link_point(down, 9.0, 5.0), st)
+        c.line(link_point(down, 2.0, 9.0), link_point(down, 9.0, 5.0), st)
+    }
+}
+
+/// The line fills what the label leaves it, so only the head is drawn on a canvas. An arrow has no name, so a screen reader passes it by.
+priv fn outline_arrow(mut v: ui.View<Msg>, down: bool, look: OutlineLook) {
+    if down {
+        v.col("arrow", ui.Box { w: .Fixed(32.0), h: .Fill, min_h: 34.0, align: .Center }) { mut v =>
+            v.rect("line", ui.Box { w: .Fixed(2.0), h: .Fill, style: look.line })
+            outline_head(mut v, down, look.tint)
+        }
+    } else {
+        v.row("arrow", ui.Box { w: .Fill, h: .Hug, align: .Center }) { mut v =>
+            v.rect("line", ui.Box { w: .Fill, h: .Fixed(2.0), style: look.line })
+            outline_head(mut v, down, look.tint)
+        }
+    }
+    v.decorative()
+}
+
+/// Start, label and end, in this order for the eye and for a screen reader. The words stand above the arrow and the name below it, or both beside an
+/// arrow that goes down.
+priv fn outline_link(mut v: ui.View<Msg>, all: glide.GraphOutline, at: u64, width: f32, look: OutlineLook) {
+    let link = all.links[at]
+    let said = link.spoken()
+    if width >= OUTLINE_BESIDE {
+        let third = width / 3.0
+        let room = third - 2.0 * OUTLINE_PAD
+        v.row_at("link", at, ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
+            outline_end(mut v, "from", all, link.from, third, .Fill, look)
+            v.col("between", ui.Box { w: .Fixed(third), h: .Fill, justify: .Center, pad: ui.Insets.xy(OUTLINE_PAD, 0.0) }) { mut v =>
+                if said != "" { v.describe_image(said) }
+                outline_words(mut v, link.text, false, look)
+                outline_arrow(mut v, false, look)
+                outline_path(mut v, link.text, room, look)
+            }
+            outline_end(mut v, "to", all, link.to, third, .Fill, look)
+        }
+    } else {
+        v.col_at("link", at, ui.Box { w: .Fixed(width), h: .Hug }) { mut v =>
+            outline_end(mut v, "from", all, link.from, width, .Hug, look)
+            v.row("between", ui.Box { w: .Fixed(width), h: .Hug, align: .Center }) { mut v =>
+                outline_arrow(mut v, true, look)
+                if said != "" { outline_text(mut v, "said", link.text, said, width - 32.0, false, look, OUTLINE_PAD) }
+            }
+            outline_end(mut v, "to", all, link.to, width, .Hug, look)
+        }
+    }
+}
+
+/// `about` says once for the whole graph what its texts do not: that it is the pinned one, or that a drag leaves it as it was at the press.
+priv fn outline(mut v: ui.View<Msg>, all: glide.GraphOutline, width: f32, night: bool, about: str) {
+    let tint = tone(night, "teal")
+    let look = OutlineLook {
+        night, tint
+        // As on the page of `glide render`: the frame of a group is fainter than the things in it.
+        group: v.style(ui.Style { border: .Some(tint.with_alpha(0.6)), border_w: 1.5, radius: 12.0 })
+        thing: v.style(ui.Style { border: .Some(tint), border_w: 1.5, radius: 9.0 })
+        line: v.style(ui.Style { bg: .Some(tint) })
+    }
+    // The innermost box keeps 223, as on the page of `glide render`. Twelve groups in each other in a window of 320 then step by less than 2.
+    let inset = if all.depth == 0 { 0.0f32 } else {
+        std.num.clamp((width - 223.0) / (2.0 * all.depth.to_f32()), 0.0, 14.0)
+    }
+    v.col("outline", ui.Box { w: .Fixed(width), h: .Hug, gap: 12.0, pad: ui.Insets.xy(0.0, 6.0) }) { mut v =>
+        if about != "" { v.describe_label(about) }
+        label(mut v, "things count", glide.outline_count(all.things.len(), "thing"), 14.0, true, tint)
+        v.col("things", ui.Box { w: .Fixed(width), h: .Hug, gap: 12.0 }) { mut v =>
+            v.describe_label("Things")
+            for node in all.top { outline_thing(mut v, all, node, inset, width, look) }
+        }
+        if all.links.len() > 0 {
+            label(mut v, "links count", glide.outline_count(all.links.len(), "link"), 14.0, true, tint)
+            v.col("links", ui.Box { w: .Fixed(width), h: .Hug, gap: 12.0 }) { mut v =>
+                v.describe_label("Links")
+                for i in 0..all.links.len() {
+                    // Below each other "a to b" and "b to c" would read as one chain of four.
+                    if i > 0 && width < OUTLINE_BESIDE { divider(mut v, "under $i", night) }
+                    outline_link(mut v, all, i, width, look)
+                }
+            }
+        }
+    }
+}

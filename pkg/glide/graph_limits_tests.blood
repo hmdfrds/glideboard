@@ -1,4 +1,4 @@
-/// Limits, byte positions, the viewer that does not show the new forms yet, and `set` beside words that read a value.
+/// Limits, byte positions, which graphs names and arrows alone can show, and `set` beside words that read a value.
 namespace glide
 
 priv fn many_links(count: u64, words: str) -> str {
@@ -31,23 +31,22 @@ test "every name, arrow and label keeps its bytes with a mark, CRLF and no last 
     assert source[last.to.span.start..last.to.span.end] == "dock.a" && last.to.span.column == 4
 }
 
-test "the viewer refuses a declared thing, a link name or words, and the picture has them" {
-    assert svg(evaluate(read("glide 1\nseed -> tree"), Selection {}), false, 720) is .Some(_)
-    for (source, line) in [("glide 1\na = \"A\"", 2u64), ("glide 1\na -> b\nx = a -> b", 3), ("glide 1\na -> b\na -> b \"x\"", 3)] {
-        let doc = read(source)
-        assert doc.ok()
-        assert svg(evaluate(doc, Selection {}), false, 720) is .Some(page) && page.contains("role=\"list\"")
-        // The viewer asks this before it opens a window.
-        assert undrawn(evaluate(doc, Selection {})) is .Some(e) && e.code == "graph_not_drawn" && e.span.line == line
+test "a declared thing, a link name or words make the graph two lists" {
+    for (source, plain) in [("glide 1\nseed -> tree", true), ("glide 1\na = \"A\"", false), ("glide 1\na -> b\nx = a -> b", false),
+                            ("glide 1\na -> b\na -> b \"x\"", false)] {
+        let pic = evaluate(read(source), Selection {})
+        if pic.panels.len() != 1 { assert false; return }
+        let .Chain(graph) = pic.panels[0].output else { assert false; return }
+        assert graph.plain() == plain
+        assert svg(pic, false, 720) is .Some(page) && page.contains("role=\"list\"") != plain
     }
-    assert undrawn(evaluate(read("glide 1\nseed -> tree"), Selection {})) is .None
 }
 
-test "words or a group alone keep a changed graph from the viewer, and the picture has or refuses them" {
+test "words or a group alone make a changed graph two lists, and a group that is none is refused" {
     let pic = evaluate(read("glide 1\na -> a"), Selection {})
     if pic.panels.len() != 1 { assert false; return }
     let .Chain(plain) = pic.panels[0].output.clone() else { assert false; return }
-    assert svg(pic, false, 720) is .Some(_) && undrawn(pic) is .None
+    assert svg(pic, false, 720) is .Some(_) && plain.plain()
     let words: Vec<Run> = [Run { span: Span {}, text: "A" }]
     for fault in 0..7u64 {
         let g = plain.clone()
@@ -58,8 +57,8 @@ test "words or a group alone keep a changed graph from the viewer, and the pictu
         if fault == 4 { g.edges[0].words = words.clone() }
         if fault == 5 { g.edges[0].group = .Some(0) }
         if fault == 6 { g.nodes[0].brace = .Some(Span {}) }
+        assert !g.plain()
         pic.panels[0].output = .Chain(g)
-        assert undrawn(pic) is .Some(_)
         // Faults 2 and 5 name a group that opens none.
         assert if svg(pic, false, 720) is .Some(page) { page.contains("role=\"list\"") && fault != 2 && fault != 5 } else { fault == 2 || fault == 5 }
     }
