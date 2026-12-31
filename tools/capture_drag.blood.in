@@ -1,4 +1,4 @@
-/// Disposable glideview.main entry. Run once per revision in an empty directory.
+/// Disposable glideview.main entry. Run once in an empty directory.
 namespace glideview
 
 /// Use the desktop host's pointer wire (sixteenths of a point, left button).
@@ -68,7 +68,7 @@ priv fn drag_proof_still(window: ui.Window, s: State, r: ui.Rect, caption: ui.Re
         drag_proof_near(lower, if high { paper } else { coral })
 }
 
-priv fn drag_trial(original: bool, theme: str, ten: bool) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
+priv fn drag_trial(theme: str, ten: bool) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
     let words = if ten { "{a} {a} {a} {a} {a} {a} {a} {a} {a} {a}" } else { "{a}" }
     let src = "glide 1\na = input 0 in 0..1000000 step 1000000\nsay \"$words\"\nframe 160 124 {\ny = scale 0..1000000 to 112..12\nbar = rect (12,y(a)) (80,112) fill teal\npull = handle a along y at x=80\n}"
     let .Some(s) = open_view(glide.read(src), glide.Selection {}, theme, .None) else { return false }
@@ -105,29 +105,20 @@ priv fn drag_trial(original: bool, theme: str, ten: bool) -> bool needs { ui.Win
     if !drag_proof_event(mut window, mut scene, mut s, ui.engine.EV_UP, end, 50000000u64) { return false }
     let released = scene.rect_of(art) ?? return false
     let after = scene.rect_of(reading) ?? return false
-    let lost = original && ten
-    if !drag_proof_still(window, s, released, after, "$name-released.png", !lost, night) { return false }
+    if !drag_proof_still(window, s, released, after, "$name-released.png", true, night) { return false }
     if s.drag is .Some(_) || s.fixed.bindings[0].value != 0 ||
        s.source.revision != 1 || s.source.doc.source != src { return false }
     // Account for any vertical shift by the growth of the preceding caption.
     if (held.y - start.y - (during.h - short.h)).abs() > 0.1 ||
        (released.y - start.y - (after.h - short.h)).abs() > 0.1 { return false }
-    if lost { return held.y > start.y + 20.0 && released == start }
     held == start && (if ten { released.y > start.y + 20.0 } else { released == start })
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
-    let args: Vec<str> = []
-    for raw in std.os.args_bytes() { args.push(std.text.from_utf8_lossy(raw.view_of())) }
-    if args.len() != 1 || (args[0] != "original" && args[0] != "fixed") {
-        std.sys.Stdio.eprintln("Expected original or fixed")
-        return 2
-    }
-    let original = args[0] == "original"
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     provide { ui.WindowHost } {
         for theme in ["light", "dark"] {
             for ten in [false, true] {
-                if !drag_trial(original, theme, ten) {
+                if !drag_trial(theme, ten) {
                     std.sys.Stdio.eprintln("Gauge check failed for $theme, ten references = $ten")
                     return 1
                 }
