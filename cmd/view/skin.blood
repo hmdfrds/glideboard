@@ -76,10 +76,10 @@ priv fn whole_numbers(mut v: ui.View<Msg>, text: str, width: f32, font: ui.Font,
         let before = v.measure_text(text[n.from..n.at], font)
         let number = v.measure_text(text[n.at..n.end], font)
         used = if n.first { before } else { used + before }
-        // What stands before the number can be wider than a row. The library fills such rows letter by letter and leaves less than one em free in each,
-        // so this is the farthest place where the number can begin.
+        // What stands before the number can be wider than a row. The library fills such rows letter by letter and leaves less than one letter free in
+        // each, so this is the farthest place where the number can begin. The widest usual signs are those of Segoe UI Emoji, with 1.37 em.
         let full = (used / width).to_u64().to_f32()
-        let begins = used - full * (width - size)
+        let begins = used - full * (width - 1.5 * size)
         // One unit for rounding: a sum of widths is not the width of the sum to the last bit.
         if begins + number > width - 1.0 {
             shown.push(kept_together(text[from..n.at]))
