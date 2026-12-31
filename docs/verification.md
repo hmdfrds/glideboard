@@ -112,6 +112,8 @@ flowchart LR
 
 *The guide is the only list of files and settings. The key has a blank for each number, each name in code and each yes or no, and only a report can fill it.*
 
+**To add a drawing,** write its row in the guide and its answer with blanks in the key. The check names what is missing and shows what the program filled in. Its last line counts the rows, so change that line in `tools/verify.py` and `tools/test_verify.py` too. A new `.board` file needs no row, because the guide only links to [that reader](board.md).
+
 **The decision (#67).** We compared three ways on the same rows.
 
 | Way | Swapped rows | The same wrong value in the guide and the key | Size |

@@ -40,12 +40,17 @@ DRAWN = {
 PROSE = (
     "The lock has no key `noon`, so `--pick now noon` is refused with `unknown_row`.",
     "Both check all ten settings.",
+    "At the park the ribbon starts at 42 m.",
     "The [nearest changes](../docs/compare-settings.md) are **38 m**, where every height reaches it, "
     "and **46 m**, where none does. Both are four steps away.",
     "Choose `yard` and ask again: only 38 m is left, because that kite can fly at 46 m.",
     "Named inks such as `paper` and `ink` in the Reed Room change with the theme.",
     "such as those of Moonwell Nursery keep the colour that is written in the file.",
 )
+
+
+# Every other line of a table is a row.
+HEADING = ("| Question | Drawing | Try | Answer |", "|---|---|---|---|")
 
 
 class Row(NamedTuple):
@@ -56,9 +61,10 @@ class Row(NamedTuple):
     header: str
 
 
-def require(condition, reason):
+def require(condition, reason, *details):
+    """Stop with a fixed reason, which the controls compare. The details say where, as the cause in the traceback."""
     if not condition:
-        raise AssertionError(reason)
+        raise AssertionError(reason) from ValueError(*details)
 
 
 def rows(text):
@@ -66,11 +72,11 @@ def rows(text):
     found = []
     for section in re.split(r"^## ", text, flags=re.M)[1:]:
         headers = re.findall(r"^These files begin with \[`([^`]+)`\]", section, flags=re.M)
-        lines = [line for line in section.splitlines() if line.startswith("|") and ".glide)" in line]
-        require(len(headers) == bool(lines), "a section without one reader")
+        lines = [line for line in section.splitlines() if line.lstrip().startswith("|") and line not in HEADING]
+        require(len(headers) == bool(lines), "a section without one reader", section.splitlines()[0])
         for line in lines:
             match = re.fullmatch(r"\| ([^|]+) \| \[[^]|]+\]\(([^)|]+\.glide)\) \| (?:`([^`|]+)`|—) \| ([^|]+) \|", line)
-            require(match, "a broken row")
+            require(match, "a broken row", line)
             question, file, setting, answer = match.groups()
             answer = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", answer)
             found.append(Row(question, file, setting or OPEN, answer, headers[0]))
@@ -80,16 +86,18 @@ def rows(text):
 def inventory(found, sources):
     """One row for each drawing, and facts for each sentence of its answer."""
     files = [row.file for row in found]
-    require(len(set(files)) == len(files), "a drawing with two rows")
-    require(set(files) == set(sources), "a drawing without a row")
-    require({row.question for row in found} == set(ANSWERS) and len(found) == len(ANSWERS), "a question without facts")
+    require(len(set(files)) == len(files), "a drawing with two rows", sorted({f for f in files if files.count(f) > 1}))
+    require(set(sources) <= set(files), "a drawing without a row", sorted(set(sources) - set(files)))
+    require(set(files) <= set(sources), "a row without a drawing", sorted(set(files) - set(sources)))
+    questions = [row.question for row in found]
+    require(sorted(questions) == sorted(ANSWERS), "a question without facts", sorted(set(questions) ^ set(ANSWERS)))
     for sentences in ANSWERS.values():
         for sentence, *_ in sentences:
-            require(not re.search(r"\d|`|\b(Yes|No|Perhaps)\b", sentence.replace("`{}`", "")), "a value that no report fills in")
+            require(not re.search(r"\d|`|\b(Yes|No|Perhaps)\b", sentence.replace("`{}`", "")), "a value that no report fills in", sentence)
     for row in found:
         shape = " ".join(sentence for sentence, *_ in ANSWERS[row.question])
-        require(re.fullmatch(".+".join(map(re.escape, shape.split("{}"))), row.answer), "an answer without facts")
-        require(sources[row.file].decode("utf-8-sig").splitlines()[0] == row.header, "the wrong reader")
+        require(re.fullmatch(".+".join(map(re.escape, shape.split("{}"))), row.answer), "an answer without facts", row.question, shape)
+        require(sources[row.file].decode("utf-8-sig").splitlines()[0] == row.header, "the wrong reader", row.file, row.header)
 
 
 def in_place(text):
@@ -98,15 +106,15 @@ def in_place(text):
     for section in re.split(r"^## ", text, flags=re.M)[1:]:
         files = re.findall(r"\]\(([^)#]+\.glide)\)", section)
         for file in re.findall(r"^glide(?:view| inspect) examples/(\S+)", section, flags=re.M):
-            require(file in files, "commands for a drawing of another section")
+            require(file in files, "commands for a drawing of another section", file)
         for line in section.splitlines():
             for name in re.findall(r"\]\(\.\./docs/design/pictures/([^)]+\.svg)\)", line):
-                require(name in DRAWN, "a picture that is not drawn again")
+                require(name in DRAWN, "a picture that is not drawn again", name)
                 file, setting, _ = DRAWN[name]
                 if line.startswith("|"):
-                    require(f"]({file}) | " + (f"`{setting}`" if setting else "—") + " |" in line, "a picture of another drawing")
+                    require(f"]({file}) | " + (f"`{setting}`" if setting else "—") + " |" in line, "a picture of another drawing", name, line)
                 else:
-                    require(file in files, "a picture of another drawing")
+                    require(file in files, "a picture of another drawing", name, file)
                 shown += 1
     require(shown == len(DRAWN), "a picture that the guide does not show")
 
@@ -121,12 +129,12 @@ def local_links(text):
             if part == "..":
                 target = target.parent
             else:
-                require(target.is_dir() and part in {p.name for p in target.iterdir()}, "a broken link")
+                require(target.is_dir() and part in {p.name for p in target.iterdir()}, "a broken link", url)
                 target = target / part
-        require(target.is_file() and ROOT in target.parents, "a broken link")
+        require(target.is_file() and ROOT in target.parents, "a broken link", url)
         if anchor:
             titles = re.findall(r"^#+ (.+)$", target.read_text(encoding="utf-8"), flags=re.M)
-            require(anchor in {re.sub(r"[^\w -]", "", t.lower()).replace(" ", "-") for t in titles}, "a broken section link")
+            require(anchor in {re.sub(r"[^\w -]", "", t.lower()).replace(" ", "-") for t in titles}, "a broken section link", url)
     return urls
 
 
@@ -160,20 +168,20 @@ class Programs:
         key = (file, setting, verb)
         if key not in self.reports:
             run = self.start("cli", self.cli, [verb, "examples/" + file, *shlex.split(setting)])
-            require(run.returncode in (0, 1) and not (run.stderr if run.returncode == 0 else run.stdout), "no single report")
+            require(run.returncode in (0, 1) and not (run.stderr if run.returncode == 0 else run.stdout), "no single report", key, run)
             report = json.loads(run.stderr if run.returncode else run.stdout)
-            require(report["ok"] is (run.returncode == 0), "a report against its exit code")
+            require(report["ok"] is (run.returncode == 0), "a report against its exit code", key, run)
             self.reports[key] = report
         return self.reports[key]
 
     def inspect(self, file, setting):
         report = self.ask(file, setting)
-        require(report["ok"], "a refused setting")
+        require(report["ok"], "a refused setting", file, setting, report)
         return report
 
     def svg(self, file, setting, size, theme="light"):
         run = self.start("cli", self.cli, ["render", "examples/" + file, *shlex.split(setting), "--theme", theme, *size.split()])
-        require(run.returncode == 0 and not run.stderr, "a refused export")
+        require(run.returncode == 0 and not run.stderr, "a refused export", file, setting, run.stderr)
         return run.stdout
 
     def still(self, file, setting, code=0):
@@ -181,13 +189,13 @@ class Programs:
         target = self.folder / "still.png"
         run = self.start("viewer", self.viewer, ["examples/" + file, *shlex.split(setting), "--theme", "light", "--width", "960",
                                                 "--height", "1200", "--headless-render", str(target), "--frames", "2"])
-        require(run.returncode == code, "the wrong exit of the viewer")
+        require(run.returncode == code, "the wrong exit of the viewer", file, setting, run)
         if code:
-            require(run.stderr.strip() and not any(self.folder.iterdir()), "a file after a refusal")
+            require(run.stderr.strip() and not any(self.folder.iterdir()), "a file after a refusal", file, setting, run)
             return run.stderr.decode("utf-8")
         raw = target.read_bytes()
         target.unlink()
-        require(png_size(raw) == (960, 1200), "the wrong picture size")
+        require(png_size(raw) == (960, 1200), "the wrong picture size", file, setting)
         return raw
 
 
@@ -200,13 +208,14 @@ def supported(row, inspect):
             report = unechoed(inspect(row.file, row.setting if setting == ROW else setting))
             try:
                 values = read(report)
-            except (LookupError, ValueError, TypeError, ZeroDivisionError):
-                values = False  # The reading needs a mark or record that this drawing does not have.
-            require(values is not False, "an unsupported answer")
+            except (LookupError, ValueError, TypeError, ZeroDivisionError) as error:
+                # The reading needs a mark or record that this drawing does not have.
+                raise AssertionError("an unsupported answer") from ValueError(row.file, setting, sentence, repr(error))
+            require(values is not False, "an unsupported answer", row.file, setting, sentence)
             filled += [] if values is True else values
-        require(len(filled) == sentence.count("{}"), "an unsupported answer")
+        require(len(filled) == sentence.count("{}"), "an unsupported answer", row.file, sentence, filled)
         said.append(sentence.format(*filled))
-    require(" ".join(said) == row.answer, "an unsupported answer")
+    require(" ".join(said) == row.answer, "an unsupported answer", row.file, " ".join(said), row.answer)
 
 
 def tell_apart(found, inspect):
@@ -246,9 +255,9 @@ def commands(text):
     pairs = []
     for block in blocks:
         match = re.fullmatch(r"glideview examples/(\S+) (.+)\nglide inspect examples/(\S+) (.+)\n", block)
-        require(match, "a broken command pair")
+        require(match, "a broken command pair", block)
         file, viewer, same_file, cli = match.groups()
-        require(file == same_file and viewer.replace("--question", "--compare") == cli, "a pair of two readings")
+        require(file == same_file and viewer.replace("--question", "--compare") == cli, "a pair of two readings", block)
         pairs.append((file, viewer, cli))
     require(len(pairs) == text.count("```") // 2, "a command outside a pair")
     return pairs
@@ -268,7 +277,7 @@ def inks(light, dark, fixed):
 def prose(text, programs):
     """The sentences around the tables: one refusal, the two nearest answers and the two kinds of ink."""
     for sentence in PROSE:
-        require(text.count(sentence) == 1, "changed prose without a check")
+        require(text.count(sentence) == 1, "changed prose without a check", sentence)
     refused = programs.ask("observations/lock.glide", "--pick now noon")
     require(not refused["ok"] and refused["diagnostics"][0]["code"] == "unknown_row", "the wrong refusal")
 
@@ -299,9 +308,9 @@ def exports(found, programs):
         said = root.findtext(NS + "desc")
         names = words(report) or [n["path"][-1] for n in report["panels"][0]["nodes"]]
         for name in [names] if isinstance(names, str) else names:
-            require(name in said, "an export without its words")
+            require(name in said, "an export without its words", row.file, name)
     for name, (file, setting, size) in DRAWN.items():
-        require(programs.svg(file, setting, size) == (PICTURES / name).read_bytes(), "a stale picture")
+        require(programs.svg(file, setting, size) == (PICTURES / name).read_bytes(), "a stale picture", name)
 
 
 def stills(found, programs):
@@ -359,6 +368,8 @@ def controls(text, found, programs):
         ("an unsupported answer", follow, edit("At minute 14, when", "At minute 15, when")),
         ("an unsupported answer", follow, edit("| No. Each task", "| Yes. Each task")),
         ("an unsupported answer", follow, edit("| The sprout. |", "| The root. |")),
+        ("a broken row", index, text.replace(line, line + "\n " + line.replace("tree.glide", "tree.glide#x"))),
+        ("a row without a drawing", inventory, found, {k: v for k, v in programs.sources.items() if k != "tree.glide"}),
         ("a broken row", index, edit("[Growth](tree.glide)", "Growth (tree.glide)")),
         ("a broken link", local_links, edit("](tree.glide)", "](trees.glide)")),
         ("a broken link", local_links, edit("](../docs/board.md)", "](../docs/Board.md)")),
@@ -399,7 +410,7 @@ def check(viewer, cli, folder):
     in_place(text)
     for row in found:
         checked = programs.ask(row.file, OPEN, "check")
-        require(checked["ok"] and checked["bytes"] == len(programs.sources[row.file]), "the wrong source")
+        require(checked["ok"] and checked["bytes"] == len(programs.sources[row.file]), "the wrong source", row.file)
         supported(row, programs.inspect)
     others, unselected, same = tell_apart(found, programs.inspect)
     pairs = commands(text)
@@ -411,7 +422,7 @@ def check(viewer, cli, folder):
     stills(found, programs)
     refused = controls(text, found, programs)
     for name, data in programs.sources.items():
-        require((GUIDE.parent / name).read_bytes() == data, "a changed source")
+        require((GUIDE.parent / name).read_bytes() == data, "a changed source", name)
     print(f"PASS  {len(found)} questions, {len(urls)} links, {len(pairs)} command pairs, "
           f"{others} other drawings and {unselected} unselected readings told apart, {same} default settings, "
           f"{programs.calls['cli']} CLI and {programs.calls['viewer']} viewer calls, {refused} controls.")
