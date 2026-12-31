@@ -160,9 +160,34 @@ test "Tidy keeps two statements apart when the line between them goes" {
     tidied_to("b\na: x\\\nb.left: 5\nb.top: 6\nc: Bud", "b\na: x\\\n\nc: Bud")
     tidied_to("b\na: x\\\nb.left: 5", "b\na: x\\\n")
     tidied_to("b\r\na: x\\\r\nb.left: 5\r\nc: Bud", "b\r\na: x\\\r\n\r\nc: Bud")
+    tidied_to("b\r\na: x\\\r\nb.left: 5", "b\r\na: x\\\r\n")
+    // A `#` between quotation marks begins no remark.
+    tidied_to("b\na.style.fill: \"#fde\"; a.label: x\\\nb.left: 5\nc: Bud", "b\na.style.fill: \"#fde\"; a.label: x\\\n\nc: Bud")
+    // An empty line that is there is enough, and so is the end of the line above at the end of the text.
+    tidied_to("b\na: x\\\nb.left: 5\n\nc: Bud", "b\na: x\\\n\nc: Bud")
+    tidied_to("b\na: x\\\nb.left: 5\n", "b\na: x\\\n")
     // Controls: these stand apart without it.
     tidied_to("b\na: x\\\n\nb.left: 5\nc: Bud", "b\na: x\\\n\nc: Bud")
     tidied_to("b\na: x\\\\\nb.left: 5\nc: Bud", "b\na: x\\\\\nc: Bud")
     tidied_to("b # note\\\nb.left: 5\nc: Bud", "b # note\\\nc: Bud")
     tidied_to("b\na: x\nb.left: 5\nc: Bud", "b\na: x\nc: Bud")
+}
+
+test "an edit and Tidy by turns add no empty lines" {
+    for (text, first) in [
+        // The empty line that is there stays above the new one, and Tidy gives the old text back.
+        ("b\na: Shelf\\\n\nsteps: { late: { } }", "b\na: Shelf\\\n\nsteps: { late: { } }"), ("b\r\na: Shelf\\\r\n\r\nsteps: { late: { } }", "b\r\na: Shelf\\\r\n\r\nsteps: { late: { } }"),
+        // Without one the first round leaves one behind.
+        ("b\na: Shelf\\\nsteps: { late: { } }", "b\na: Shelf\\\n\nsteps: { late: { } }"), ("b\na: Shelf\\\n", "b\na: Shelf\\\n\n"),
+        // Control
+        ("b\na: Shelf\n\nsteps: { late: { } }", "b\na: Shelf\n\nsteps: { late: { } }")
+    ] {
+        let now = text.clone()
+        for round in 0..3 {
+            now = edited(now, [.Set { scene: "", id: "b", key: "left", value: "7" }])
+            assert placed(now)
+            now = edited(now, [.Tidy])
+            std.test.assert_eq_str("${text} ${round}", now, first)
+        }
+    }
 }
