@@ -27,16 +27,16 @@ def png_size(raw):
 def check(program, examples, folder):
     calls = 0
 
-    def capture(name, width, theme, *extra, hint="light", code=0, filename=None):
+    def capture(name, width, theme, *extra, hint="light", code=0, filename=None, height=760, frames=2, src=None):
         nonlocal calls
         calls += 1
         dst = folder / (filename or f"view {calls}.png")
-        src = examples / f"{name}.glide"
+        src = src or examples / f"{name}.glide"
         original = src.read_bytes()
         before = dst.read_bytes() if dst.exists() else None
         args = [
-            program, src, "--theme", theme, "--width", str(width), "--height", "760",
-            "--headless-render", dst, "--frames", "2", *extra,
+            program, src, "--theme", theme, "--width", str(width), "--height", str(height),
+            "--headless-render", dst, "--frames", str(frames), *extra,
         ]
         result = subprocess.run(
             args, capture_output=True, stdin=subprocess.DEVNULL, timeout=40,
@@ -47,10 +47,10 @@ def check(program, examples, folder):
         if code:
             assert result.stderr
             assert (dst.read_bytes() if dst.exists() else None) == before
-            return
+            return result.stderr
         assert before is None
         raw = dst.read_bytes()
-        assert png_size(raw) == (width, 760)
+        assert png_size(raw) == (width, height)
         return raw
 
     help_text = subprocess.run(
@@ -72,6 +72,26 @@ def check(program, examples, folder):
         capture("twin-gauges", width, "dark", "--scene", "later", "--preview", "west", "0")
         capture("gauges", width, "light", "--scene", "later", "--preview", "east", "4", "--compare")
         capture("loom", width, "light")
+
+    # Graphs hold still. The first frame has to be the last word on where the rows break, or they would move under a pointer (#182). The library keeps
+    # 1,024 widths of texts and goes over a frame at most four times. 64 things with a few words each pass the first limit when every beginning of a row
+    # is measured. A path through eight groups passes the second when each row is measured after the one before it.
+    words = "the harbour pump sends one record for every boat at the gate"
+    full = "".join(f'n{i} = "{i} {words}"\n' for i in range(64)) + "".join(f"n{i} -> n{i + 32}\n" for i in range(8))
+    groups = ("signal_mast", "pilot_station", "ice_hold", "tilting_platform", "cold_store", "utility_tunnel", "market_hall", "village")
+    deep = "".join(f'{name} = "G" {{\n' for name in groups) + 'lower_deck = "T"\n' + "}\n" * len(groups)
+    drawn = set()
+    for name, body in (("full", full), ("deep", deep)):
+        page = folder / f"{name} graph.glide"
+        page.write_text("glide 1\n" + body, encoding="utf-8")
+        for width in (320, 960):
+            first, later = (capture(name, width, "light", height=1600, frames=n, src=page) for n in (1, 5))
+            assert first == later, f"the rows of a {name} graph moved after the first frame at {width}"
+            drawn.add(first)
+    assert len(drawn) == 4  # An empty page holds still too.
+    page = folder / "too many things.glide"
+    page.write_text("glide 1\n" + "".join(f'n{i} = "N"\n' for i in range(65)), encoding="utf-8")
+    assert b"It has 65 things in graphs. A window holds 64." in capture("too many", 320, "light", code=1, src=page)
 
     (folder / "existing.png").write_bytes(b"keep this data")
     capture("shoot", 320, "light", filename="existing.png", code=3)
