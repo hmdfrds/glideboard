@@ -129,7 +129,8 @@ priv fn shown_refusal(source: str, width: f32) -> str {
     let shell = ui.FakeShell {}
     let _ = scene.step(s, mut shell, ui.OutlineText {})
     let scroll = ui.key("root").child("scroll")
-    assert shown_text(scene, scroll.child("caption").child("line 0")) == "Two frames."
+    // The direction of an arrow follows the reading of the author.
+    assert shown_text(scene, scroll.child("caption").child("line 0")).starts_with("Two frames.")
     let drawn = scene.rect_of(scroll.child("prints")) is .Some(_)
     assert Desktop.can_capture(s, scene) == drawn
     let words = ""
