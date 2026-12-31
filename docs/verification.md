@@ -116,7 +116,7 @@ flowchart LR
 | Way | Swapped rows | Guide and check wrong together | Size |
 |---|---|---|---|
 | A copy of every question, answer and paragraph, by file | Stops, because the guide differs from the copy | Passes. Five of five edits made in both places went through | About 1,900 lines with its pictures |
-| Facts by question, tested on the report of the linked file. Chosen | Stops, because the other drawing does not support the answer | Stops, unless the fact itself is about the wrong thing | About 670 lines |
+| Facts by question, tested on the report of the linked file. Chosen | Stops, because the other drawing does not support the answer | Stops, unless the fact itself is about the wrong thing | About 680 lines |
 
 [doctest](https://docs.python.org/3/library/doctest.html) and [mdBook test](https://rust-lang.github.io/mdBook/cli/test.html) work the same way: the document is the input and the real program is the judge. doctest wants the output in the text, and a JSON report there would hide the answer from a reader.
 

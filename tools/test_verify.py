@@ -27,6 +27,8 @@ QUESTIONS = "PASS  111 commands, 30 park questions, 26 printed tables and a refu
 STORE_RECOVERY = "PASS  Real process interruption before and after writes, closed output, output exclusion, delayed writes with and without a fence, final pause. Missing history step refused. 254 real fences, last set and old receipts at revision 258.\n"
 STORE_COMMANDS = "PASS  12 store verbs, 8 recovery rules, 11 altered reports, creation effect, undo rule, byte and revision limits, fence replay, competing creators and writers.\n"
 STORE_LANGUAGE = "PASS  204 store calls, 3 programs, exact source, receipts, correction and a refused prior.\n"
+GUIDE = ("PASS  35 questions, 56 links, 4 command pairs, 54 other drawings and 21 unselected readings "
+         "told apart, 3 default settings, 147 CLI and 65 viewer calls, 22 controls.\n")
 DISCOVERY = "PASS  200 calls, three readers, literal and observed comparisons, repair and missing evidence.\n"
 FRAMES = "PASS  84 candidate calls for frame identity, fitting, readings and refusals.\n"
 PAINT = "PASS  105 calls, 32 outlines, 60 strokes, 50 with a local paint and 16 SVGs.\n"
@@ -120,7 +122,7 @@ class Verification(unittest.TestCase):
                      "check_indigo": INDIGO, "check_paint_scope": PAINT, "check_print_browser": LAYOUTS,
                      "check_print_view": PRINTS, "check_arrows": ARROWS,
                      "check_measured": MEASURED, "check_openings": OPENINGS,
-                     "check_discovery": DISCOVERY, "check_single_frame": FRAMES}
+                     "check_discovery": DISCOVERY, "check_examples": GUIDE, "check_single_frame": FRAMES}
             text = self.reports.get(name, known.get(name, default))
         else:
             text = self.banner if args == ["blood", "--version"] else self.report if args == ["blood", "test"] else ""
@@ -236,6 +238,12 @@ class Verification(unittest.TestCase):
             ("store", "check_store_language", STORE_LANGUAGE.replace("204 ", "203 ")),
             ("store", "check_store_language", STORE_LANGUAGE.replace("3 programs", "2 programs")),
             ("store", "check_store_language", STORE_LANGUAGE * 2),
+            ("author", "check_examples", ""),
+            ("author", "check_examples", "PASS  fixture"),
+            ("author", "check_examples", GUIDE.replace("35 questions", "34 questions")),
+            ("author", "check_examples", GUIDE.replace("54 other", "53 other")),
+            ("author", "check_examples", GUIDE.replace("22 controls", "21 controls")),
+            ("author", "check_examples", GUIDE * 2),
             ("author", "check_discovery", ""),
             ("author", "check_discovery", "PASS  fixture"),
             ("author", "check_discovery", DISCOVERY.replace("200 calls", "199 calls")),
