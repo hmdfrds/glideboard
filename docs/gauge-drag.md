@@ -35,7 +35,7 @@ In both appearances the top of the canvas started at 236.55 points. The earlier 
 
 ## Check it with a headless window
 
-Follow the [one-core queue](../HANDOFF.md#working-on-this-pc) on the shared PC. Use the local package cache, software rendering and a new output folder. These commands test the current viewer. To repeat the original comparison, use Blood 0.0.21 and [the pre-upgrade checker](https://github.com/hmdfrds/glideboard/tree/5dccb1ef597ff7fbd77c68d67b9e8667550d9ffd). Add `--before PATH_TO_OLD_CHECKOUT` to that revision's script with a trusted checkout from before the drag fix.
+Follow the [one-core queue](../HANDOFF.md#working-on-this-pc) on the shared PC. Use the local package cache, software rendering and a new output folder. These commands test the viewer of the same checkout.
 
 ```sh
 blood test cmd/view
@@ -44,6 +44,14 @@ python tools/check_drag.py .wt/drag
 
 The [script](../tools/check_drag.py) builds a disposable viewer with an [event driver](../tools/capture_drag.blood.in). It sends press, move and release through the window and presents each result before sending the next event. It checks the bar, the ring, the caption height and the final value. One reference to `a` instead of ten is the control. The short caption fits throughout.
 
-A successful run saves 12 PNGs and one `measurements.json` for each viewer. The report pairs each filename with its SHA-256 digest. The script reads the saved reports back and rejects a duplicate stage and a substituted picture digest. The single- and ten-reference grips can have the same position while their captions still differ. In both themes, substituting the released picture for the held one must also fail for the corrected single-reference example. The ring stays put while the live header disappears. Check the process exit code before relying on any files.
+A successful run saves 12 PNGs and one `measurements.json`. The report pairs each filename with its SHA-256 digest. The script reads the saved reports back and rejects a duplicate stage and a substituted picture digest. The single- and ten-reference grips can have the same position while their captions still differ. In both themes, substituting the released picture for the held one must also fail for the single-reference example. The ring stays put while the live header disappears. Check the process exit code before relying on any files.
 
 The [scene tests](../cmd/view/wrap_tests.blood) also cover shrinking text, a second canvas, two grips in one frame, a resize, a scene change and cancellation. The headless window cannot establish how a physical pointer, keyboard or screen reader behaves. See [#25](https://github.com/hmdfrds/glideboard/issues/25) for device checks.
+
+## Repeat the old comparison
+
+The script of this checkout tests only its own viewer. The event driver calls functions of the viewer, so one driver cannot serve two versions for long ([#239](https://github.com/hmdfrds/glideboard/issues/239)). To see the lost value again, use Blood 0.0.21 with [a checker from that time](https://github.com/hmdfrds/glideboard/tree/5dccb1ef597ff7fbd77c68d67b9e8667550d9ffd) and [the viewer from before the drag fix](https://github.com/hmdfrds/glideboard/tree/40f6c39c841c853fea4effdd22ad0d80f870fe5d). Check out each revision in a folder of its own and run this in the first one.
+
+```sh
+python tools/check_drag.py .wt/drag --before PATH_TO_40F6C39
+```
