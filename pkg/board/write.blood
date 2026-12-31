@@ -36,13 +36,17 @@ priv fn set(text: str, scene: str, id: str, key: str, value: str) -> Option<str>
     if same(b, want) { return .Some(text.clone()) }
     let ways = spellings(key, value)
     let own = addressed(id, notes.marked) ?? return .None
-    let spots = places(text, all, scene, id, key, notes)
+    let spots = [at.apart(text) for at in places(text, all, scene, id, key, notes)]
     // First every place with the forms that D2 reads alike. `Shelf\` in `a.label: Oak; b: Bud` needs bars, and only a line below has room for them (#190).
     // The other forms come last: behind a name such as `6" pot` no place takes bars, and there the words are kept for this reader as before.
     for exact in [true, false] { for at in spots {
+        let rest = "${at.behind}${text[at.to..text.len]}"
+        let spaced = rest.starts_with(" ") || rest.starts_with("\t")
         for (words, block, alike) in ways {
             if alike != exact || block && !at.free { continue }
-            let next = "${text[0..at.from]}${at.before}${own}.${key}: ${words}${at.behind}${text[at.to..text.len]}"
+            // The statement behind these words stays one of its own. This reader takes the space off again. Test: "words that end with a `\` …" (#219).
+            let gap = if takes_next(words) && !spaced { " " } else { "" }
+            let next = "${text[0..at.from]}${at.before}${own}.${key}: ${words}${gap}${rest}"
             let told: Vec<Told> = []
             let now = parts(next, mut told)
             let seen = Notes {}
@@ -244,6 +248,35 @@ priv fn places(text: str, was: Vec<Part>, scene: str, id: str, key: str, notes: 
     all
 }
 
+/// Whether the last sign is a `\` that is not itself behind one. For D2 it takes the next sign along, also a `;` or the end of the line, and with that the
+/// statement behind it (v0.12.0, d2parser/parse.go:1482-1515). With white space or an empty line between them the two stay apart: the formatter of D2 keeps a
+/// space there for the same reason (1305-1313).
+priv fn takes_next(words: str) -> bool {
+    let b: [u8] = words
+    let at = words.len
+    while at > 0 && b[at - 1] == '\\' { at -= 1 }
+    (words.len - at) % 2 == 1
+}
+
+/// Whether D2 looks for the rest of this line in the next one. A remark ends with its line. With a `\r` D2 does not, but an editor or Git may take that away.
+priv fn goes_on(line: str) -> bool {
+    let l = if line.ends_with("\r") { line[0..line.len - 1].clone() } else { line.clone() }
+    takes_next(l) && sure_remark(l, 0) is .None
+}
+
+/// The same place, and D2 does not count the new statement to the words before it. An empty line does that without a change to the line above, and between
+/// brackets the space that stood there. A statement that is written over keeps its neighbours. Test: "a new statement stays apart from …" (#219).
+priv fn Place.apart(at: Place, text: str) -> Place {
+    if at.nth is .Some(_) { return at.clone() }
+    let front = text[0..at.from].clone()
+    let below = front.ends_with("\n")
+    let lines = [l.clone() for l in (if below { front[0..front.len - 1].clone() } else { front.clone() }).split("\n")]
+    let line = lines[lines.len() - 1].clone()
+    if !goes_on(line) { return at.clone() }
+    let gap = if line.ends_with("\r") || at.before.starts_with("\r\n") { "\r\n" } else if below || at.before.starts_with("\n") { "\n" } else { " " }
+    Place { before: "${gap}${at.before}", ..at.clone() }
+}
+
 /// On a line of its own above this one, and above the empty lines before it.
 priv fn above(lines: Vec<str>, begins: Vec<u64>, row: u64, ending: str) -> Place {
     let at = row
@@ -312,8 +345,10 @@ priv fn tidy(text: str) -> Option<str> {
         for ix in 0..lines.len() {
             let .Some(at) = gone.find_index(|k| all[k].line == ix) else { left.push(lines[ix].clone()); continue }
             if named && made.contains(ix) { left.push(only_named(lines[ix], all[gone[at]])); continue }
-            // The end of the line before goes with the last line.
             let last = left.len()
+            // The statement below would belong to the words above, and at the end of the text D2 refuses the `\` (#219). Test: "Tidy keeps two statements apart …".
+            if last > 0 && goes_on(left[last - 1]) { left.push(if lines[ix].ends_with("\r") { "\r" } else { "" }); continue }
+            // The end of the line before goes with the last line.
             if ix + 1 == lines.len() && last > 0 && left[last - 1].ends_with("\r") { left[last - 1] = left[last - 1][0..left[last - 1].len - 1].clone() }
         }
         let next = std.text.join(left, "\n")

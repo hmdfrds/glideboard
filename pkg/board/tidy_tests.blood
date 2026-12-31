@@ -153,3 +153,16 @@ test "Tidy keeps the byte order mark before a text, and does what it does withou
     tidied_to("\u{feff}\u{feff}b: Two\n\u{feff}b.left: 5", "\u{feff}\u{feff}b: Two")
     tidied_to("b: Two\n\u{feff}a.left: 1", "b: Two\n\u{feff}a")
 }
+
+test "Tidy keeps two statements apart when the line between them goes" {
+    // Without the empty line D2 has `c: Bud` in the words of `a`, and at the end of the text it refuses the `\` (#219).
+    tidied_to("b\na: x\\\nb.left: 5\nc: Bud", "b\na: x\\\n\nc: Bud")
+    tidied_to("b\na: x\\\nb.left: 5\nb.top: 6\nc: Bud", "b\na: x\\\n\nc: Bud")
+    tidied_to("b\na: x\\\nb.left: 5", "b\na: x\\\n")
+    tidied_to("b\r\na: x\\\r\nb.left: 5\r\nc: Bud", "b\r\na: x\\\r\n\r\nc: Bud")
+    // Controls: these stand apart without it.
+    tidied_to("b\na: x\\\n\nb.left: 5\nc: Bud", "b\na: x\\\n\nc: Bud")
+    tidied_to("b\na: x\\\\\nb.left: 5\nc: Bud", "b\na: x\\\\\nc: Bud")
+    tidied_to("b # note\\\nb.left: 5\nc: Bud", "b # note\\\nc: Bud")
+    tidied_to("b\na: x\nb.left: 5\nc: Bud", "b\na: x\nc: Bud")
+}
