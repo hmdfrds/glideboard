@@ -18,7 +18,7 @@ priv fn label(mut v: ui.View<Msg>, key: str, text: str, size: f32, strong: bool,
     v.text(key, text, v.style(ui.Style { font: font_of(size, strong), color: .Some(ink) }))
 }
 
-/// The library breaks a row at a space and not at a no-break space, so with one in between a number keeps its unit, as on the page of `glide render`.
+/// The library breaks a row at a space and not at a no-break space, so with one in between a number keeps its unit.
 priv fn kept_together(text: str) -> str {
     let out = ""
     let from = 0u64
@@ -33,17 +33,71 @@ priv fn kept_together(text: str) -> str {
     out
 }
 
+/// A number with a unit that stands inside a word, as in "height=3.4 m". `from` is the start of the word, or of the number before it in the same word.
+priv struct GluedNumber { from: u64, at: u64, end: u64, first: bool }
+
+/// The numbers inside words of more than `short` bytes. The library breaks a word wider than its row between any two letters, so also inside a number.
+priv fn glued_numbers(text: str, short: u64) -> Vec<GluedNumber> {
+    let out: Vec<GluedNumber> = []
+    let word = 0u64
+    let before = 0u64
+    let from = 0u64
+    for i in 0..text.len + 1 {
+        if i == text.len || glide.breakable_space(text, i) {
+            if i - word <= short { out.truncate(before) }
+            before = out.len()
+            word = i + 1
+            from = word
+        } else if i > word && glide.starts_measurement(text, i) {
+            // `starts_measurement` has seen digits, one space and a unit of small letters.
+            let end = i
+            while text.byte(end) != ' ' { end += 1 }
+            end += 1
+            while end < text.len && text.byte(end) >= 'a' && text.byte(end) <= 'z' { end += 1 }
+            out.push(GluedNumber { from, at: i, end, first: from == word })
+            from = i
+        }
+    }
+    out
+}
+
+/// The text as it is drawn: a number stays whole and keeps its unit. Where a number inside a word would pass the end of the row, a row ends before it, as
+/// on the page of `glide render` (`glide.starts_measurement`).
+/// Every width is asked for whatever the others are, so the second pass of a frame has them all and the rows stand from the first frame on. This holds
+/// for up to 256 new widths in a pass, two for each such number (blood-v0.0.28 pkg/ui/text/measure_cache.blood:14).
+priv fn whole_numbers(mut v: ui.View<Msg>, text: str, width: f32, font: ui.Font, size: f32) -> str {
+    let shown = ""
+    let from = 0u64
+    let used: f32 = 0.0
+    // A byte takes at most one em, so a word of so few bytes fits and needs no measurement. This is every word of an ordinary caption.
+    for n in glued_numbers(text, (width / size).to_u64()) {
+        let before = v.measure_text(text[n.from..n.at], font)
+        let number = v.measure_text(text[n.at..n.end], font)
+        used = if n.first { before } else { used + before }
+        // One unit for rounding: a sum of widths is not the width of the sum to the last bit.
+        if used + number > width - 1.0 {
+            shown.push(kept_together(text[from..n.at]))
+            shown.push("\n")
+            from = n.at
+            used = 0.0
+        }
+    }
+    shown.push(kept_together(text[from..text.len]))
+    shown
+}
+
 /// Text in as many rows as it needs, on a narrow page as well. The library breaks them: at a space, and between two letters of a word wider than its row.
 /// It uses the widths that the text really gets, so the rows stand from the first frame on. To measure here, letter by letter, cannot do that: a width
-/// that is not known yet counts as 7.8 units for each letter at 13 points, the first such guess ended the row, and each of the at most four passes of a
-/// frame learned one letter more (blood-v0.0.28 pkg/ui/text/measure_cache.blood:8-23, #231).
+/// that is not known yet counts as 7.8 units for each letter at 13 points, the first guess that was too wide ended the row, and each of the at most four
+/// passes of a frame learned one letter more (blood-v0.0.28 pkg/ui/text/measure_cache.blood:8-23, #231).
 /// Tests: caption_tests.blood and tools/check_view.py, "hold still".
 priv fn lines(mut v: ui.View<Msg>, key: str, text: str, width: f32, size: f32, strong: bool, ink: ui.Color, at_press: bool = false) {
     if text == "" { return }
-    let kept = kept_together(text)
-    v.text_box(key, kept, .Fixed(width), .Hug, v.style(ui.Style { font: font_of(size, strong), color: .Some(ink) }))
-    // A screen reader gets the words of the source, not the no-break spaces.
-    if kept != text { v.describe_label(text) }
+    let font = font_of(size, strong)
+    let shown = whole_numbers(mut v, text, width, font, size)
+    v.text_box(key, shown, .Fixed(width), .Hug, v.style(ui.Style { font, color: .Some(ink) }))
+    // A screen reader gets the words of the source, not the no-break spaces and row ends.
+    if shown != text { v.describe_label(text) }
     if at_press { v.describe(ui.READ_ONLY, "At press.") }
 }
 

@@ -36,6 +36,40 @@ test "a caption takes as many rows as its words need, and one long word as many 
         assert r.w > 200.0 && r.x >= 0.0 && r.x + r.w <= 320.0
         heights.push(r.h)
     }
-    // 60 letters do not fit in two rows of 20 points at this width, and 200 need more rows than 60.
-    assert heights[0] > 15.0 && heights[1] > 2.5 * heights[0] && heights[2] > 1.5 * heights[1]
+    // A letter of 20 points is 10.77 wide in the text of these tests, so a row of 264 holds 24. The words need three rows and 200 letters nine: a row
+    // that ended while the next word still fits would make it four, or ten.
+    assert heights[0] > 15.0 && (heights[1] - 3.0 * heights[0]).abs() < 0.1 && (heights[2] - 9.0 * heights[0]).abs() < 0.1
+}
+
+test "a number inside a word wider than its row stays whole, and the row ends before it" {
+    let head = "glide 1\nx = input 3.4 m in 0..5 m step 0.1 m\n"
+    let n = "3.4\u{a0}m"
+    // Without a font each letter of a caption is measured as 12 units, and a caption is 264 wide.
+    let cases = [
+        ("harbour_gate_level={x}", "harbour_gate_level=\n$n", "harbour_gate_level=3.4 m"),
+        ("level={x} at noon", "level=$n at noon", "level=3.4 m at noon"),
+        ("{x},{x},{x},{x},{x},{x}", "$n,$n,$n,\n$n,$n,$n", "3.4 m,3.4 m,3.4 m,3.4 m,3.4 m,3.4 m"),
+        ("The rope is {x} long, and so is the other rope.", "The rope is $n long, and so is the other rope.", "The rope is 3.4 m long, and so is the other rope."),
+    ]
+    for (text, narrow, heard) in cases {
+        for w in [320.0f32, 960.0] {
+            let .Some(s) = open_view(glide.read("${head}say \"$text\""), glide.Selection {}, "light", .None) else { assert false; return }
+            let scene = ui.Scene.new<Msg>(w, 960.0)
+            scene.prefer(.Instant)
+            let shell = ui.FakeShell {}
+            show(s, mut scene, mut shell)
+            let caption = body_id(w).child("pages").child("live").child("panel").index(0).child("reading")
+            std.test.assert_eq_str("$text at $w", shown_text(scene, caption), if w == 320.0 { narrow } else { narrow.replace("\n", "") })
+            assert scene.a11y.speak(caption).contains(heard)
+        }
+    }
+}
+
+test "only a number inside a long word is measured, from the number before it" {
+    let found = glued_numbers("a=1 m bb=22 cm,-3 cm,4 is 5 m", 5)
+    assert found.len() == 2
+    // "a=1 m" has five bytes. The word after it starts at 6, and "4" has no unit.
+    assert found[0].from == 6 && found[0].at == 9 && found[0].end == 14 && found[0].first
+    assert found[1].from == 9 && found[1].at == 15 && found[1].end == 20 && !found[1].first
+    assert glued_numbers("5 m", 0).is_empty() && glued_numbers("", 0).is_empty()
 }

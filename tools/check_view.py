@@ -74,9 +74,9 @@ def check(program, examples, folder):
         capture("loom", width, "light")
 
     # Rows hold still. The first frame has to be the last word on where they break, or they would move under a pointer (#182, #231). The library keeps
-    # 1,024 widths of texts and goes over a frame at most four times. Each page here passed one of these limits when the viewer measured every beginning
-    # of a row, or each row after the one before it: 64 things with a few words, a path through eight groups, three long captions, that path beside a
-    # caption, and 32 links between long names.
+    # 1,024 widths of texts and goes over a frame at most four times. Each page here passed one of these limits, at one width at least, when the viewer
+    # measured every beginning of a row, or each row after the one before it: 64 things with a few words, a path through eight groups, three long
+    # captions, that path beside a caption, and 31 links between 32 long names. The numbers inside long words are measured by the viewer itself.
     words = "the harbour pump sends one record for every boat at the gate"
     full = "".join(f'n{i} = "{i} {words}"\n' for i in range(64)) + "".join(f"n{i} -> n{i + 32}\n" for i in range(8))
     groups = ("signal_mast", "pilot_station", "ice_hold", "tilting_platform", "cold_store", "utility_tunnel", "market_hall", "village")
@@ -84,7 +84,8 @@ def check(program, examples, folder):
     row = "the harbour pump sends one record for every boat"
     long = ['say "' + " ".join(f"{k}{i} {row}" for i in range(22)) + '"\n' for k in "abc"]
     links = "".join(f"n{i}_{'harbour_' * 6}pump -> n{i + 1}_{'harbour_' * 6}pump\n" for i in range(31))
-    pages = {"full graph": full, "deep graph": deep, "captions": "".join(long), "deep graph and caption": long[0] + deep, "links": links}
+    numbers = "x = 12.5 m\n" + "".join(f'say "{text}"\n' for text in ("harbour_gate_water_line={x}", ",".join(["{x}"] * 30), "the gate={x} and the harbour_gate_water_line={x} at noon"))
+    pages = {"full graph": full, "deep graph": deep, "captions": "".join(long), "deep graph and caption": long[0] + deep, "links": links, "numbers": numbers}
     drawn = set()
     for name, body in pages.items():
         page = folder / f"{name}.glide"

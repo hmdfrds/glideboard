@@ -170,6 +170,7 @@ test "a shorter trial reflows after release and a second grip remains described 
         show(s, mut scene, mut shell)
         assert s.drag is .Some(_) && s.image.bindings[0].value == 0
         assert scene.rect_of(art) == .Some(r) && shown_text(scene, caption).starts_with("1.875\u{a0}m")
+        assert scene.a11y.speak(caption).contains("1.875 m") && scene.a11y.speak(caption).contains("At press.")
         assert scene.a11y.speak(other).contains("other") && scene.a11y.speak(other).contains("At press.")
         if cancel { send(mut s, mut scene, mut shell, .Cancel) }
         send(mut s, mut scene, mut shell, .Up { x, y: end })
@@ -209,7 +210,7 @@ test "a live drawing can restore an earlier grip while its caption is held at pr
     assert !s.image.bindings[0].temporary && s.image.bindings[1].temporary
     let words = scene.a11y.speak(art)
     assert words.contains("west 2 m.") && words.contains("east 5 m.") && words.contains("Outside this panel")
-    assert shown_text(scene, caption) == first && scene.a11y.speak(caption).contains("At press.")
+    assert shown_text(scene, caption) == first && scene.a11y.speak(caption).contains("At press.") && scene.a11y.speak(caption).contains("East 4 m.")
     send(mut s, mut scene, mut shell, .Key { key: .Escape })
     send(mut s, mut scene, mut shell, .Up { x, y: end })
     assert s.drag is .None && s.image.bindings[0].temporary && s.image.bindings[0].value == 4000

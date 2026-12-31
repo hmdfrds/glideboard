@@ -219,7 +219,7 @@ test "twelve groups in each other keep their innermost words whole in the narrow
 
 test "a number keeps its unit in a row, and every other space stays a place to break" {
     // Blood breaks at a space and not at U+00A0. Units are those of `glide.breakable_space`.
-    for (text, want) in [("rope 2.5 m long", "rope 2.5\u{a0}m long"), ("12 boats  at 3 cm", "12 boats  at 3\u{a0}cm"), ("3 km", "3 km"), ("5 m", "5\u{a0}m"), (" x ", " x "), ("", "")] {
+    for (text, want) in [("rope 2.5 m long", "rope 2.5\u{a0}m long"), ("12 boats  at 3 cm", "12 boats  at 3\u{a0}cm"), ("3 km", "3 km"), ("5 m", "5\u{a0}m"), ("2 m of 5 m", "2\u{a0}m of 5\u{a0}m"), (" x ", " x "), ("", "")] {
         std.test.assert_eq_str(text, kept_together(text), want)
     }
 }
