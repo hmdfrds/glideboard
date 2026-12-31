@@ -42,18 +42,16 @@ priv fn report_still(size: ui.PixelSize, read: |mut [u8]| -> u64, launch: Launch
 }
 
 priv fn save_still(size: ui.PixelSize, read: |mut [u8]| -> u64, launch: Launch) needs { std.sys.Fs } fails { CaptureFault } {
-    // A surface that lost its frame has no size (`Window.pixel_size`), so this is no wrong size.
+    // A surface without a size has no picture. Another width or height would not help.
     if size.is_empty() { fail .Pixels }
     if size.w.to_f32() != launch.w || size.h.to_f32() != launch.h { fail .Size }
-    let px: Vec<u8> = []
-    // Only the bytes that `read` reports stay in `px`.
-    let _ = px.write_zeroed_u8(size.byte_len(), { mut dst: [u8] => read(mut dst) })
-    if px.len() != size.byte_len() { fail .Pixels }
+    let px = Vec.filled<u8>(size.byte_len(), 0)
+    if read(mut px) != size.byte_len() { fail .Pixels }
     write_png(size, move px, launch.capture)?
 }
 
-priv fn write_png(size: ui.PixelSize, move read: Vec<u8>, path: str) needs { std.sys.Fs } fails { CaptureFault } {
-    let px = move read
+priv fn write_png(size: ui.PixelSize, move pixels: Vec<u8>, path: str) needs { std.sys.Fs } fails { CaptureFault } {
+    let px = move pixels
     // UI readback is BGRA. The window has an opaque background.
     let i = 0u64
     while i + 3 < px.len() {
