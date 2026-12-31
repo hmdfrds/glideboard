@@ -186,8 +186,9 @@ priv fn update(mut s: State, move msg: Msg) {
     restore(mut s)
     match move msg {
         .Cancel => {
-            s.escaped = true
+            // A drag has no held button. Its cancel can also be the first part of a new press, which has to count.
             if !dragging {
+                s.escaped = true
                 let initial = glide.Selection { scene: s.selection.scene.clone() }
                 let _ = choose(mut s, initial)
             }
