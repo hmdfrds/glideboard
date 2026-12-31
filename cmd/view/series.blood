@@ -29,8 +29,8 @@ priv fn print_plan(mut v: ui.View<Msg>, c: glide.Composition, night: bool, width
 }
 
 /// The words in place of the prints. No change of the window helps a frame
-/// with too many marks, so name the export. It uses the same layout, and
-/// where that fails the export refuses the drawing too.
+/// with too many marks, so name the export. It uses the same layout. Where
+/// that fails, an export of this width and theme refuses the drawing too.
 priv fn print_refusal(c: glide.Composition, night: bool, width: f32) -> str {
     if glide.art_layout(c, night, width.to_u64()) is .Some(_) {
         for i in 0..c.frames.len() {

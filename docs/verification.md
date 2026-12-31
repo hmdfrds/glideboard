@@ -110,7 +110,7 @@ flowchart LR
  C -->|Yes| V["Export the SVG and open the viewer"]
 ```
 
-*The guide is the only list of questions with their files and settings. The key has a blank for each number, each name in code and each yes or no, and only a report can fill it.*
+*The guide is the only list of questions with their files and settings. The key has a blank for each number, each name in code and each yes or no, and only a report can fill it. The sentences outside the tables that name a result work in the same way.*
 
 **To add a drawing,** write its row in the guide and its answer with blanks in the key. The check names what is missing and shows what the program filled in. Its last line counts the rows, so change that line in `tools/verify.py` and `tools/test_verify.py` too. A new `.board` file needs no row, because the guide only links to [that reader](board.md).
 
@@ -120,16 +120,16 @@ flowchart LR
 |---|---|---|---|
 | A copy of every question, answer and paragraph, by file | Stops, because the guide differs from the copy | Passes. Five of five such edits went through | About 1,900 lines with its pictures |
 | Finished sentences, each with a test of the report | Stops, because the other drawing fails the test | Passes. Five of five went through, because nothing tied the sentence to its test | About 680 lines |
-| Sentences with blanks that the report fills in. Chosen | Stops, because the other drawing fills in something else | Stops. The key refuses a number, also in words from two to twelve, a name in code, and a yes, no or perhaps outside a blank | About 840 lines |
+| Sentences with blanks that the report fills in. Chosen | Stops, because the other drawing fills in something else | Stops. The key refuses these outside a blank: a number, also in words from two to twelve, a name in code, yes, perhaps, and a No with a capital. It also refuses a fixed value in a blank | About 880 lines |
 
 [doctest](https://docs.python.org/3/library/doctest.html) and [mdBook test](https://rust-lang.github.io/mdBook/cli/test.html) work in a similar way: the document is the input and the real program is the judge. doctest wants the output in the text, and a JSON report there would hide the answer from a reader.
 
 - **An answer must belong to one drawing.** The answer of each row has to fail on every other drawing for the same reader, and on its own file without the setting. A few rows spell out what the file selects by itself. The check counts them.
-- **A repeated request is no evidence.** The key, the input and the previewed value that a report repeats are taken out before the blanks are filled. An answer about a model measures the marks and not the calculation. One planted fault repeats the requested input and draws the first setting.
-- **Pictures and commands stay with their drawing.** A picture in the text and a pair of commands have to belong to a drawing of the same section, and a picture linked in an answer to its row.
+- **A repeated request is no evidence.** The key, the input and the previewed value that a report repeats are taken out before the blanks are filled. The answers about the crank, the lantern and the two test suites measure the marks and not the calculation. One planted fault repeats the requested input and draws the first setting.
+- **Pictures and commands stay with their drawing.** An SVG picture in the text and a pair of commands have to belong to a drawing of the same section, and a picture linked in an answer to its row.
 - **The two large drawings.** June Bakery and Supper have to be refused as a picture without a window, with a reason and no file.
 
-**What it cannot show.** A reviewer still reads the rest: the words between the blanks, the names of the links, the text that describes a picture and the paragraphs around the tables, except for the sentences listed in the check. About a third of the answers rest on the caption or the recorded values and not on a mark, and for the viewer the check shows only that each setting opens and changes the picture. Whether a drawing is right stays with its own checks. The picture of Gull Point comes from a desktop and is not drawn again. Nobody has yet tried the guide with new readers ([#17](https://github.com/hmdfrds/glideboard/issues/17)).
+**What it cannot show.** A reviewer still reads the rest: the words between the blanks, the names of the links, the text that describes a picture and the paragraphs around the tables, except for the sentences that the check fills in or compares. About a third of the answers rest on the caption or the recorded values and not on a mark, and for the viewer the check shows only that each setting opens and changes the picture. Whether a drawing is right stays with its own checks. The picture of Gull Point comes from a desktop and is not drawn again. Nobody has yet tried the guide with new readers ([#17](https://github.com/hmdfrds/glideboard/issues/17)).
 
 **What would change it.** Many rows that need long code of their own, or a stale drawing under a correct label in the viewer that no other check notices.
 

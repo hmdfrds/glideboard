@@ -4,6 +4,7 @@ Issue #67. The guide is the only list of questions with their files and settings
 runs what the guide says and lets the reports fill in the answers of example_answers.py.
 docs/verification.md records why it works this way and what it cannot show.
 """
+import ast
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -18,11 +19,12 @@ from xml.etree import ElementTree
 sys.dont_write_bytecode = True
 from check_questions import reject
 from check_view import png_size
-from example_answers import ANSWERS, NUMBERS, OPEN, ROW, words
+from example_answers import ANSWERS, NUMBERS, OPEN, ROW, spelled, words
 from static_svg import NS, static_svg
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "examples" / "README.md"
+KEY = ROOT / "tools" / "example_answers.py"
 PICTURES = ROOT / "docs" / "design" / "pictures"
 KITE = "composition/kite.glide"
 QUESTION = "--compare coverage change"
@@ -36,14 +38,8 @@ DRAWN = {
     "readme/bakery-49-light.svg": ("readme/bakery.glide", "--sample depth 49", "--width 1000"),
     "readme/supper-light.svg": ("readme/supper.glide", OPEN, "--width 1000"),
 }
-# Sentences outside the tables that say what a program answers.
-PROSE = (
-    "The lock has no key `noon`, so `--pick now noon` is refused with `unknown_row`.",
-    "Both check all ten settings.",
-    "At the park the ribbon starts at 42 m.",
-    "The [nearest changes](../docs/compare-settings.md) are **38 m**, where every height reaches it, "
-    "and **46 m**, where none does. Both are four steps away.",
-    "Choose `yard` and ask again: only 38 m is left, because that kite can fly at 46 m.",
+# Sentences outside the tables about the two kinds of ink. `inks` checks them on the exports.
+INKS = (
     "Named inks such as `paper` and `ink` in the Reed Room change with the theme.",
     "such as those of Moonwell Nursery keep the colour that is written in the file.",
 )
@@ -72,7 +68,7 @@ def rows(text):
     found = []
     for section in re.split(r"^## ", text, flags=re.M)[1:]:
         headers = re.findall(r"^These files begin with \[`([^`]+)`\]", section, flags=re.M)
-        lines = [line for line in section.splitlines() if line.lstrip().startswith("|") and line not in HEADING]
+        lines = [line for line in section.splitlines() if "|" in line and line not in HEADING]
         require(len(headers) == bool(lines), "a section without one reader", section.splitlines()[0])
         for line in lines:
             match = re.fullmatch(r"\| ([^|]+) \| \[[^]|]+\]\(([^)|]+\.glide)\) \| (?:`([^`|]+)`|—) \| ([^|]+) \|", line)
@@ -86,8 +82,20 @@ def rows(text):
 def open_values(sentence):
     """A value in the key itself could be wrong in the guide as well. "One" and "no" are also ordinary words, so a reviewer reads those."""
     numbers = "|".join(NUMBERS[1:])
-    fixed = rf"\d|`|\b(Yes|No|Perhaps|(?i:{numbers}))\b"
+    fixed = rf"\d|`|\b(No|(?i:yes|perhaps|{numbers}))\b"
     require(not re.search(fixed, sentence.replace("`{}`", "")), "a value that no report fills in", sentence)
+
+
+def read_values(key):
+    """A blank filled with a fixed value would say it for every report. These are the two ways to fill one in ANSWERS."""
+    for node in ast.walk(ast.parse(key)):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "given":
+            values = node.args[1:]
+        elif isinstance(node, ast.Lambda) and isinstance(node.body, (ast.List, ast.Tuple)):
+            values = node.body.elts
+        else:
+            continue
+        require(not any(isinstance(value, ast.Constant) for value in values), "a value that no report fills in", node.lineno)
 
 
 def inventory(found, sources):
@@ -109,7 +117,7 @@ def inventory(found, sources):
 
 def in_place(text):
     """Each picture and each pair of commands belongs to a drawing of its own section, a linked picture to its row."""
-    shown = 0
+    shown = []
     for section in re.split(r"^## ", text, flags=re.M)[1:]:
         files = re.findall(r"\]\(([^)#]+\.glide)\)", section)
         for file in re.findall(r"^glide(?:view| inspect) examples/(\S+)", section, flags=re.M):
@@ -122,8 +130,8 @@ def in_place(text):
                     require(f"]({file}) | " + (f"`{setting}`" if setting else "—") + " |" in line, "a picture of another drawing", name, line)
                 else:
                     require(file in files, "a picture of another drawing", name, file)
-                shown += 1
-    require(shown == len(DRAWN), "a picture that the guide does not show")
+                shown.append(name)
+    require(sorted(shown) == sorted(DRAWN), "a picture that the guide does not show")
 
 
 def local_links(text):
@@ -283,17 +291,29 @@ def inks(light, dark, fixed):
 
 def prose(text, programs):
     """The sentences around the tables: one refusal, the two nearest answers and the two kinds of ink."""
-    for sentence in PROSE:
-        require(text.count(sentence) == 1, "changed prose without a check", sentence)
-    refused = programs.ask("observations/lock.glide", "--pick now noon")
-    require(not refused["ok"] and refused["diagnostics"][0]["code"] == "unknown_row", "the wrong refusal")
+    unknown = "--pick now noon"
+    refused = programs.ask("observations/lock.glide", unknown)
+    require(not refused["ok"], "the wrong refusal")
 
     park = programs.inspect(KITE, QUESTION)["comparison"]
     table = {r["value"]: r["result"] for r in park["rows"]}
-    require((park["complete"], park["checked"], park["current"], park["distance"]) == (True, 10, "42", 4), "the wrong search")
-    require(park["nearest"] == ["38", "46"] and (table["38"], table["46"]) == ("all", "none"), "the wrong nearest settings")
+    low, high = park["nearest"]
+    require(park["complete"] and (table[low], table[high]) == ("all", "none"), "the wrong nearest settings")
     yard = programs.inspect(KITE, "--pick view yard " + QUESTION)["comparison"]
-    require(yard["nearest"] == ["38"] and yard["checked"] == 10, "the wrong nearest settings")
+    left, = yard["nearest"]
+    require(yard["checked"] == park["checked"] and {r["value"]: r["result"] for r in yard["rows"]}[high] != "none", "the wrong nearest settings")
+    for sentence, *values in (
+        ("The lock has no key `{}`, so `{}` is refused with `{}`.", unknown.split()[-1], unknown, refused["diagnostics"][0]["code"]),
+        ("Both check all {} settings.", spelled(park["checked"])),
+        ("At the park the ribbon starts at {} m.", park["current"]),
+        ("The [nearest changes](../docs/compare-settings.md) are **{} m**, where every height reaches it, "
+         "and **{} m**, where none does. Both are {} steps away.", low, high, spelled(park["distance"])),
+        ("Choose `{}` and ask again: only {} m is left, because that kite can fly at {} m.", "yard", left, high),
+    ):
+        open_values(sentence)
+        require(text.count(sentence.format(*values)) == 1, "changed prose without a check", sentence, values)
+    for sentence in INKS:
+        require(text.count(sentence) == 1, "changed prose without a check", sentence)
     # The viewer offers the same answers. It refuses any other --try (docs/preview-question.md).
     asked = "--question coverage change"
     tries = [programs.still(KITE, f"{asked} --try {value}") for value in park["nearest"]]
@@ -356,6 +376,8 @@ def controls(text, found, programs):
             supported(row, programs.inspect)
 
     line = next(line for line in text.splitlines() if "](tree.glide)" in line)
+    lock, loom = (next(line for line in text.splitlines(True) if line.startswith("![") and name in line)
+                  for name in ("lock-wait.svg", "loom-station-2.svg"))
     lock_report, crank = (next(row for row in found if row.file == f"composition/{name}.glide") for name in ("lock-report", "crank"))
 
     def wrong_record(file, setting):
@@ -382,8 +404,11 @@ def controls(text, found, programs):
         ("an unsupported answer", follow, edit("| The sprout. |", "| The root. |")),
         ("an unsupported answer", follow, edit("of six tables", "of seven tables")),
         *(("a value that no report fills in", open_values, sentence)
-          for sentence in ("At minute 5.", "The mark `title4`.", "No.", "Six arms are recorded.")),
+          for sentence in ("At minute 5.", "The way `back`.", "No.", "At {} cm, yes.", "Six arms are recorded.")),
+        ("a value that no report fills in", read_values, 'lambda r: given(cells(r, "back")["omar"] is None, "back")'),
+        ("a value that no report fills in", read_values, 'lambda r: ["back"]'),
         ("a broken row", index, text.replace(line, line + "\n " + line.replace("tree.glide", "tree.glide#x"))),
+        ("a broken row", index, text.replace(line, line + "\n" + line.strip("| "))),
         ("a row without a drawing", inventory, found, {k: v for k, v in programs.sources.items() if k != "tree.glide"}),
         ("a broken row", index, edit("[Growth](tree.glide)", "Growth (tree.glide)")),
         ("a broken link", local_links, edit("](tree.glide)", "](trees.glide)")),
@@ -402,6 +427,8 @@ def controls(text, found, programs):
         ("a picture of another drawing", in_place, swap("../docs/design/pictures/lock-wait.svg", "../docs/design/pictures/loom-station-2.svg")),
         ("a picture of another drawing", in_place, swap("../docs/design/pictures/readme/bakery-49-light.svg",
                                                         "../docs/design/pictures/readme/supper-light.svg")),
+        ("a picture that the guide does not show", in_place, "".join(
+            {lock: 2 * lock, loom: ""}.get(line, line) for line in text.splitlines(True))),
         ("commands for a drawing of another section", in_place, text.replace("examples/observations/lock.glide", "examples/tree.glide")),
         ("a pair of two readings", commands, edit("--question coverage change", "--question coverage all")),
         ("changed prose without a check", prose, edit("**46 m**", "**47 m**"), programs),
@@ -422,6 +449,7 @@ def check(viewer, cli, folder):
     programs = Programs(viewer, cli, folder)
     found = rows(text)
     inventory(found, programs.sources)
+    read_values(KEY.read_text(encoding="utf-8"))
     urls = local_links(text)
     in_place(text)
     for row in found:

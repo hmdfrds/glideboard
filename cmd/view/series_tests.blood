@@ -159,12 +159,16 @@ test "a frame above the desktop limit keeps its caption and names the export" {
         for i in 0..most { full.push(" dot$i = circle (70,60) radius 16 fill teal\n") }
         let over = full.concat(" last = circle (70,60) radius 16 fill teal\n")
         let lost = " lost = text \"Hidden\" at (200,30) size 17 fill paper\n"
+        let small = " small = text \"Here\" at (200,30) size 12 fill ink\n"
         for width in [320.0f32, 1600.0] {
             assert shown_refusal(full.concat(links).concat(end), width) == ""
             assert shown_refusal(over.concat(links).concat(end), width) ==
                 "Frame 2 has too many marks for the desktop viewer. Export this setting with 'glide render' to see all of it."
             // The export refuses a label without contrast, so do not send anyone there.
             assert shown_refusal(over.concat(links).concat(lost).concat(end), width).starts_with("Cannot show the complete drawing here.")
+            // Below 11 pixels a label is unreadable, so here the width decides which reason is true.
+            let reason = if width == 320.0 { "Cannot show the complete drawing here." } else { "Frame 2 has too many marks" }
+            assert shown_refusal(over.concat(links).concat(small).concat(end), width).starts_with(reason)
         }
     }
 }

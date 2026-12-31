@@ -81,6 +81,12 @@ def cells(report, key):
     return {c["column"]: c["value"] for c in row["cells"]}
 
 
+def record(report):
+    """The key of the record that the caption takes its values from."""
+    key, = {w["cell"]["key"] for w in report["words"] if w.get("cell")}
+    return key
+
+
 def links(report):
     """The arrows of a graph, each as the names of its two ends."""
     graph, = report["panels"]
@@ -235,7 +241,7 @@ ANSWERS = {
         ("{}.", (ROW, lambda r: [yes([c["left"]["cell"]["key"] for d in r["decisions"] if d["name"] == "northeast"
                                       for c in d["comparisons"]] == ["NE"] and "NE weft." in words(r))])),
         ("At {} the {} lies on top and the words say {}.",
-         (ROW, lambda r: given(cells(r, "NE")["upper"] == "weft", "NE", marks(r)["NE.through"]["ink"]["name"],
+         (ROW, lambda r: given(cells(r, record(r))["upper"] == "weft", record(r), marks(r)[record(r) + ".through"]["ink"]["name"],
                                *told(r, r"Selected upper thread — (\w+)\.")))),
     ],
     "Which arrow still points to the same spot?": [
@@ -317,7 +323,7 @@ ANSWERS = {
          (ROW, lambda r: given("River span 46 m." in words(r), *told(r, r" from (\S+) m to (\S+) m\.")))),
         ("The rope `{}` ends at {} m and cannot.",
          ("--pick view bank --sample span 46",
-          lambda r: given(r["classification"]["result"] == "none", "bank", *told(r, r" from \S+ m to (\S+) m\.")))),
+          lambda r: given(r["classification"]["result"] == "none", record(r), *told(r, r" from \S+ m to (\S+) m\.")))),
     ],
     "Can the sage reach 15 cm?": [
         ("{}.", (ROW, lambda r: [CAN[r["classification"]["result"]]])),
@@ -370,13 +376,13 @@ ANSWERS = {
           and not seen_part(r, "crossing") and not seen_part(r, "footpath"))),
         ("For the way `{}` he is not recorded at all.",
          ("--pick leg back --sample speaker 1",
-          lambda r: given(words(r).endswith("Omar — not recorded") and cells(r, "back")["omar"] is None, "back"))),
+          lambda r: given(words(r).endswith("Omar — not recorded") and cells(r, record(r))["omar"] is None, record(r)))),
     ],
     "Who reports a blue arc at dusk?": [
         ("{}.", (ROW, lambda r: given(seen_part(r, "arch"), *told(r, r"^A blue arc at dusk\? (\w+) — Yes — a blue arc!$")))),
         ("In the record `{}` {} denies it and the sky stays empty.",
          ("--pick plate duskMira",
-          lambda r: given(not seen_part(r, "arch") and not seen_part(r, "band"), "duskMira",
+          lambda r: given(not seen_part(r, "arch") and not seen_part(r, "band"), record(r),
                           *told(r, r"^A blue arc at dusk\? (\w+) — No, I didn't see an arc\.$")))),
     ],
     "What did the observer leave out?": [
