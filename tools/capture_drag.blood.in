@@ -83,6 +83,8 @@ priv fn drag_trial(original: bool, theme: str, ten: bool) -> bool needs { ui.Win
     let initial = scene.step_host(s, mut window)
     let _ = window.present(mut scene, initial, false)
     let live = ui.key("root").child("scroll").child("pages").child("live")
+    // No picture for a size that this window does not have (#236). check_drag.py compares the words, for every failure answers 3.
+    if capture(window, Launch { path: "", w: 321.0, h: 960.0, capture: "other-size.png" }) != 3 { return false }
     let art = live.child("panel").index(1).child("art")
     let reading = live.child("panel").index(0).child("reading")
     let start = scene.rect_of(art) ?? return false

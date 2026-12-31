@@ -30,8 +30,8 @@ test "a finished picture is saved with its red and blue in the order of a PNG" {
 test "a window of another size does not blame the path" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         let told = "3 Capture failed. The window did not open at the requested size. Choose another width or height.\n"
-        // Too narrow, too wide, too low and too high.
-        for (w, h) in [(1u32, 2u32), (3, 2), (2, 1), (2, 3)] {
+        // Too narrow, too wide, too low, too high, and as many pixels in another shape.
+        for (w, h) in [(1u32, 2u32), (3, 2), (2, 1), (2, 3), (4, 1)] {
             assert still_answer(w, h, [], asked(2.0, 2.0, "/new.png"))? == told
         }
         assert !std.sys.Fs.exists("/new.png")?
