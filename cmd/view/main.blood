@@ -138,7 +138,7 @@ priv fn display<A: ui.App<Msg> + Desktop>(mut s: A, launch: Launch) -> u8 needs 
             0u8
         } catch {
             fault => {
-                std.sys.Stdio.eprintln("Capture failed. ${fault.words()}")
+                std.sys.Stdio.eprintln("Capture failed. ${capture_advice(fault)}")
                 3u8
             }
         }

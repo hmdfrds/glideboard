@@ -12,7 +12,7 @@ priv fn still_answer(w: u32, got: u64, move px: Vec<u8>, path: str) -> str needs
         save_still(ui.PixelSize { w, h: 1 }, got, move px, two_wide(path))?
         "saved"
     } catch {
-        fault => fault.words()
+        fault => capture_advice(fault)
     }
 }
 

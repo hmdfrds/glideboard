@@ -34,7 +34,7 @@ priv fn drag_proof_still(window: ui.Window, s: State, r: ui.Rect, caption: ui.Re
                       file: str, high: bool, night: bool) -> bool needs { ui.WindowHost, std.sys.Fs, std.sys.Stdio } {
     try { capture(window, Launch { path: "", w: 320.0, h: 960.0, capture: file.clone() })? } catch {
         fault => {
-            std.sys.Stdio.eprintln(fault.words())
+            std.sys.Stdio.eprintln(capture_advice(fault))
             return false
         }
     }

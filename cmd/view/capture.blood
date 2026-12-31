@@ -5,8 +5,8 @@ namespace glideview
 priv enum CaptureFault { Size, Pixels, Encoding, File }
 
 /// What the reader can do about it. Only a file that was not written sends them to the path.
-priv fn CaptureFault.words(f: CaptureFault) -> str {
-    match f {
+priv fn capture_advice(fault: CaptureFault) -> str {
+    match fault {
         .Size => "The window did not open at the requested size. Choose another width or height."
         .Pixels => "The picture was not finished. Run the same command again."
         .Encoding => "The picture could not be written as PNG. Please report the command."
