@@ -50,9 +50,9 @@ Opened by itself, the page is a document with two lists for a screen reader. Eac
 
 The [viewer](viewer.md) shows the same two lists, with the same names for a screen reader. While a ring is dragged, the words of the graph stay as they were at the press. On release they show the new value. With Compare, the graph of the source says that it is the pinned one.
 
-A window takes 64 things, 32 links and 4,096 bytes of words, captions included. Each link shows the words and paths of both its ends again. All that the lists draw may take 8,192 bytes. The viewer names the limit that a document, a scene or a step passes. `glide render` is limited by [the height of its page](#the-picture) instead. `glide inspect` always gives the text.
+A window takes 64 things, 32 links and 4,096 bytes of words, captions included. Each link shows the words and paths of both its ends again. All that the lists draw may take 8,192 bytes. The viewer names the limit that a document, a scene or a step passes. `glide render` is limited by [the height of its page](#the-picture) instead. `glide inspect` still gives the text of a graph that only the window refuses.
 
-The ends of a link stand beside each other when the panel has 672 units of room. The rows break where the real font needs it, so they can differ from those of `glide render`. Beside a long caption the path of a thing can still get another row after the first frame. A word wider than its row breaks between two letters.
+The ends of a link stand beside each other when the panel has 672 units of room. The rows break where the real font needs it, so they can differ from those of `glide render`. Beside a long caption a path can still break too early, or move after the first frame ([#231](https://github.com/hmdfrds/glideboard/issues/231)). A word wider than its row breaks between two letters.
 
 ## The rules
 
