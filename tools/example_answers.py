@@ -1,9 +1,10 @@
 """How a report of the built CLI answers each question in examples/README.md.
 
 The guide (issue #67) holds the questions, files, settings and answers. Here
-each sentence of an answer has a blank for every number, name in code and yes
-or no. A reading fills the blanks from the report, so the program and not this
-file says what the guide has to say. check_examples.py compares the two.
+each sentence of an answer has a blank for every number, also in words from two
+to twelve, every name in code and yes or no. A reading fills the blanks from
+the report, so the program and not this file says what the guide has to say.
+check_examples.py compares the two.
 
 A reading is a setting and a function. ROW is the setting of the row, OPEN is
 the file as written, and any other text is a further setting of the same file.
@@ -40,6 +41,14 @@ def given(condition, *values):
 
 def yes(condition):
     return "Yes" if condition else "No"
+
+
+NUMBERS = "one two three four five six seven eight nine ten eleven twelve".split()
+
+
+def spelled(count):
+    """A small count in words. A count beyond the list supports no sentence."""
+    return dict(enumerate(NUMBERS, 1))[count]
 
 
 def num(value):
@@ -184,10 +193,10 @@ ANSWERS = {
         ("The {} and the {} tests.", (ROW, lambda r: sorted(follows(r, "build")))),
     ],
     "What does a lint step add to those tests?": [
-        ("One step and two arrows, from {} to {} and from {} to {}.",
+        ("One step and {} arrows, from {} to {} and from {} to {}.",
          (ROW, lambda r: given([e for e in links(r) if "lint" not in e] == [
              ("push", "build"), ("build", "browser"), ("browser", "ready"), ("build", "database"), ("database", "ready")],
-             *(name for e in links(r) if "lint" in e for name in e)))),
+             spelled(sum("lint" in e for e in links(r))), *(name for e in links(r) if "lint" in e for name in e)))),
     ],
     "At which reading is the upper gate first open?": [
         ("At minute {}.",
@@ -347,11 +356,12 @@ ANSWERS = {
              r, r" and (\S+) cm deep\. The top row sticks out by (\S+) cm\. Ten trays carry only (\d+) tarts\.$")))),
     ],
     "Which arrangement seats fourteen?": [
-        ("One row of six tables.",
-         (ROW, lambda r: table_rows(r, "b") == [6] and seats(r, "b") == 14 and marks(r)["rightCount"]["text"] == "14 seats")),
-        ("Two rows seat {}.",
+        ("One row of {} tables.",
+         (ROW, lambda r: given(len(table_rows(r, "b")) == 1 and seats(r, "b") == 14 and marks(r)["rightCount"]["text"] == "14 seats",
+                               spelled(sum(table_rows(r, "b")))))),
+        ("{} rows seat {}.",
          (ROW, lambda r: given(table_rows(r, "a") == [3, 3] and marks(r)["leftCount"]["text"] == f"{seats(r, 'a')} seats",
-                               seats(r, "a")))),
+                               spelled(len(table_rows(r, "a"))).capitalize(), seats(r, "a")))),
     ],
     "Does Omar say how they travelled out?": [
         ("He only denies the ferry.",
@@ -373,9 +383,9 @@ ANSWERS = {
         ("The {} and the {}.",
          (ROW, lambda r: given(words(r).count("not recorded") == 2,
                                *(column for column, value in cells(r, "noon").items() if value is None)))),
-        ("Six arms and kelp are recorded.",
-         (ROW, lambda r: words(r).startswith("Sea star with 6 arms.") and "Ground — Kelp." in words(r)
-          and sum(p.endswith(".point") for p in marks(r)) == 6)),
+        ("{} arms and kelp are recorded.",
+         (ROW, lambda r: [spelled(count).capitalize() for count in [sum(p.endswith(".point") for p in marks(r))]
+                          if words(r).startswith(f"Sea star with {count} arms.") and "Ground — Kelp." in words(r)])),
     ],
     "Did the gate open later at the same level?": [
         ("{}.", (ROW, lambda r: [yes(words(r).endswith("Yes. The level matches and the gate changes from shut to open."))])),

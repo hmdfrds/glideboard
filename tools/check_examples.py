@@ -1,7 +1,7 @@
 """Follow examples/README.md from each question to its answer, with the built programs.
 
-Issue #67. The guide is the only list of files and settings. This check runs what
-the guide says and lets the reports fill in the answers of example_answers.py.
+Issue #67. The guide is the only list of questions with their files and settings. This check
+runs what the guide says and lets the reports fill in the answers of example_answers.py.
 docs/verification.md records why it works this way and what it cannot show.
 """
 from copy import deepcopy
@@ -18,7 +18,7 @@ from xml.etree import ElementTree
 sys.dont_write_bytecode = True
 from check_questions import reject
 from check_view import png_size
-from example_answers import ANSWERS, OPEN, ROW, words
+from example_answers import ANSWERS, NUMBERS, OPEN, ROW, words
 from static_svg import NS, static_svg
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,6 +83,13 @@ def rows(text):
     return found
 
 
+def open_values(sentence):
+    """A value in the key itself could be wrong in the guide as well. "One" and "no" are also ordinary words, so a reviewer reads those."""
+    numbers = "|".join(NUMBERS[1:])
+    fixed = rf"\d|`|\b(Yes|No|Perhaps|(?i:{numbers}))\b"
+    require(not re.search(fixed, sentence.replace("`{}`", "")), "a value that no report fills in", sentence)
+
+
 def inventory(found, sources):
     """One row for each drawing, and facts for each sentence of its answer."""
     files = [row.file for row in found]
@@ -93,7 +100,7 @@ def inventory(found, sources):
     require(sorted(questions) == sorted(ANSWERS), "a question without facts", sorted(set(questions) ^ set(ANSWERS)))
     for sentences in ANSWERS.values():
         for sentence, *_ in sentences:
-            require(not re.search(r"\d|`|\b(Yes|No|Perhaps)\b", sentence.replace("`{}`", "")), "a value that no report fills in", sentence)
+            open_values(sentence)
     for row in found:
         shape = " ".join(sentence for sentence, *_ in ANSWERS[row.question])
         require(re.fullmatch(".+".join(map(re.escape, shape.split("{}"))), row.answer), "an answer without facts", row.question, shape)
@@ -368,6 +375,9 @@ def controls(text, found, programs):
         ("an unsupported answer", follow, edit("At minute 14, when", "At minute 15, when")),
         ("an unsupported answer", follow, edit("| No. Each task", "| Yes. Each task")),
         ("an unsupported answer", follow, edit("| The sprout. |", "| The root. |")),
+        ("an unsupported answer", follow, edit("of six tables", "of seven tables")),
+        *(("a value that no report fills in", open_values, sentence)
+          for sentence in ("At minute 5.", "The mark `title4`.", "No.", "Six arms are recorded.")),
         ("a broken row", index, text.replace(line, line + "\n " + line.replace("tree.glide", "tree.glide#x"))),
         ("a row without a drawing", inventory, found, {k: v for k, v in programs.sources.items() if k != "tree.glide"}),
         ("a broken row", index, edit("[Growth](tree.glide)", "Growth (tree.glide)")),
