@@ -7,7 +7,7 @@ Start with the [handoff](HANDOFF.md) for the current board and the [delivery pla
 1. First [account for each outcome](#account-for-each-outcome). For implementation, find the open issue or create one. Name the parent, scope, dependencies and what stays unchanged. Give each accepted task or result its own checkbox. Include a case that would expose a wrong answer.
 2. Before creating a branch, run `git ls-remote --heads origin`. Count every task branch across all sessions, including those without a PR. At three, finish one before starting another. Check `git status --short --branch`, `git branch --all`, `git worktree list --porcelain` and `gh pr list`. Confirm ownership. If work already exists for that issue, coordinate with the owner.
 3. Fetch `origin main` and verify the starting commit matches the newest remote `main`. Use one issue, one owner, one branch named `123-short-name` with the actual issue number first, and one pull request. Keep other contributors’ changes intact.
-4. Compare [design alternatives](docs/review.md#choose-a-design) on the same example. For a simple fix give the failure case. Record the decision, its reason and what would change it in `docs/` in the same pull request as the code.
+4. Look for [earlier studies](#finish-a-study) about the same subject. Then compare [design alternatives](docs/review.md#choose-a-design) on the same example. For a simple fix give the failure case. Record the decision, its reason and what would change it in `docs/` in the same pull request as the code.
 
 Only `main` stays in this repository. An existing maintained release line may continue where a project already uses one. Never create a long-lived branch for documents, pictures, notes or backups. Follow [GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow) with [short-lived issue branches](https://trunkbaseddevelopment.com/short-lived-feature-branches/). Merge as soon as the checks pass and review is complete, within a day or two. Split a larger task into independently useful issues before starting it. Never stack finished work on an open branch. The three-task cap is this team's application of [DORA's guidance](https://dora.dev/capabilities/trunk-based-development/). See the [GitHub rules](docs/review.md#github-rules-for-this-repository) before changing repository settings.
 
@@ -28,6 +28,22 @@ Read the request and any changes to it. Compare these with the work files and pr
 - **Pending delivery.** If a result is absent, different or unverified, keep it open with its owner, next action and any blocker. When delivery needs a check after merge, use `Refs #…` and close the issue after verification. Report only the outcomes you verified.
 
 For a README replacement, a local preview and an open PR both leave delivery pending. After merge, check the README, sources and figures. A later unrelated merge can leave all of them intact. A missing or replaced figure keeps the handoff open even if the link still resolves.
+
+## Finish a study
+
+A study, council, trial or comparison is finished when each of its results has one of three places:
+
+- **Used.** Name the requirement, decision or test that rests on it.
+- **An issue.** Link it from its parent, so that it appears in a checklist.
+- **A written no.** Give the reason and what would reopen it.
+
+A result that stands only in a file or a comment is still open. Put the papers in the evidence repository and link them from the issue.
+
+Before designing, search `docs/`, closed issues and the evidence repository for your subject. Say in the pull request which results you follow. If you choose another way, give the reason. An earlier study can be wrong or out of date, and then the newer evidence is the reason. If you find nothing, say where you looked.
+
+**Example.** The study in [#105](https://github.com/hmdfrds/glideboard/issues/105) advised letting layouts choose ordinary places. [#201](https://github.com/hmdfrds/glideboard/pull/201) then joined drawn parts whose places the author writes. Its text does not mention the advice. This came out only after the merge ([#282](https://github.com/hmdfrds/glideboard/issues/282)).
+
+After each Blood update, read what is new and look at what our own code can now do more simply. Record the result in the issue of the update, also when it is nothing.
 
 ## Show what changed
 
