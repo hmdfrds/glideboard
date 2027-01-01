@@ -4,7 +4,7 @@
 
 ## Earlier studies
 
-<!-- Name the studies, councils and closed issues about this subject, each with a link. Say what you follow. For a difference give the reason. If you found none, say where you looked. See "Finish a study" in CONTRIBUTING.md. -->
+<!-- Link the studies, councils and issues about this subject, open and closed. Name the advice that touches this change. Say follow, differ or leave out, with the reason for the last two. If you found none, give the words and places that you searched. For a fix without a design choice, say so. See "Finish a study" in CONTRIBUTING.md. -->
 
 ## Picture or diagram
 

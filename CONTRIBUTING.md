@@ -34,16 +34,16 @@ For a README replacement, a local preview and an open PR both leave delivery pen
 A study, council, trial or comparison is finished when each of its results has one of three places:
 
 - **Used.** Name the requirement, decision or test that rests on it.
-- **An issue.** Link it from its parent, so that it appears in a checklist.
-- **A written no.** Give the reason and what would reopen it.
+- **An issue.** Put it [under its parent](#organize-the-github-work), so that it appears in a checklist.
+- **A written no.** Write it in the decision in `docs/` or on the issue of the study, with the reason and what would reopen it.
 
-A result that stands only in a file or a comment is still open. Put the papers in the evidence repository and link them from the issue.
+A result without one of these places is still open, also when a paper or a comment describes it. A maintainer puts the papers in the private evidence repository and links them from the issue. For planning that is not yet authorized for publication, [return the open results privately](#account-for-each-outcome).
 
-Before designing, search `docs/`, closed issues and the evidence repository for your subject. Say in the pull request which results you follow. If you choose another way, give the reason. An earlier study can be wrong or out of date, and then the newer evidence is the reason. If you find nothing, say where you looked.
+Before designing, search `docs/`, open and closed issues with their comments, and the evidence repository if you can read it. In the pull request, name the advice that touches your change, and not only the study. Say whether you follow it, differ from it or leave it out. For the last two give the reason. An earlier study can be wrong or out of date, and then the newer evidence is the reason. If you find nothing, give the words and places that you searched and what you could not open. A fix that changes no behaviour or decision beyond the fault can say “No design choice”.
 
-**Example.** The study in [#105](https://github.com/hmdfrds/glideboard/issues/105) advised letting layouts choose ordinary places. [#201](https://github.com/hmdfrds/glideboard/pull/201) then joined drawn parts whose places the author writes. Its text does not mention the advice. This came out only after the merge ([#282](https://github.com/hmdfrds/glideboard/issues/282)).
+**Example.** The council paper for [#105](https://github.com/hmdfrds/glideboard/issues/105), in the private evidence repository, advised: “Let layouts determine ordinary coordinates.” [#201](https://github.com/hmdfrds/glideboard/pull/201) then joined drawn parts and kept their places with the author. Its text says so and does not mention the advice. This came out only after the merge ([#282](https://github.com/hmdfrds/glideboard/issues/282)).
 
-After each Blood update, read what is new and look at what our own code can now do more simply. Record the result in the issue of the update, also when it is nothing.
+**After a Blood update** there is a study too: read what is new and look at what our own code can now do more simply. Record the result in the issue of the update, also when it is nothing.
 
 ## Show what changed
 
