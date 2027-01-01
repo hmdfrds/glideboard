@@ -4,7 +4,7 @@
 
 ## Earlier studies
 
-<!-- Link the studies, councils and issues about this subject, open and closed. Name the advice that touches this change. Say follow, differ or leave out, with the reason for the last two. If you found none, give the words and places that you searched. For a fix without a design choice, say so. See "Finish a study" in CONTRIBUTING.md. -->
+<!-- Link the studies, councils and issues about this subject, open and closed. Name the advice that touches this change. Say follow, differ or leave out, with the reason for the last two. If you found none, give the words and places that you searched and what you could not open. For a fix that changes nothing beyond the fault, write “No design choice”. See "Finish a study" in CONTRIBUTING.md. -->
 
 ## Picture or diagram
 

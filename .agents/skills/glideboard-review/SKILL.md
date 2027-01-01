@@ -19,7 +19,7 @@ If assigned one part, work only on that part. Return the findings and stop. For 
 
 Give three reviewers the same full base and head IDs. Each reviews a different risk without seeing the others' conclusions. Keep the first two read-only. Give the third an exclusive verification slot in a clean checkout. Reviewers cannot approve their own edits.
 
-- **Behaviour** — Trace the smallest failing input and one working neighbour. For drawings, compare the words, marks and source before and after in both themes.
+- **Behaviour** — Trace the smallest failing input and one working neighbour. For drawings, compare the words, marks and source before and after in both themes. Search for [earlier studies](../../../CONTRIBUTING.md#finish-a-study) without using the author's list, and report advice that the pull request leaves out.
 - **Boundaries** — Check caller contracts, permissions, limits, source identity and recovery. Try a stale input or an inconsistent result.
 - **Evidence** — Check that the tests distinguish the failure. Repeat the decisive test and a negative control independently. Return the actual result, including any interruption.
 
