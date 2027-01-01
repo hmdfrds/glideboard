@@ -16,7 +16,7 @@ body:
     id: scope
     attributes:
       label: Scope and links
-      description: Link the parent issue or explain why this is a root task. Name the affected reader, view or host, what stays unchanged and any dependencies. Add the owner, branch and pull request when known.
+      description: Link the parent issue or explain why this is a root task. Name the affected reader, view or host, what stays unchanged and any dependencies. Link earlier studies about the same subject, or give the words and places that you searched. Add the owner, branch and pull request when known.
     validations:
       required: true
   - type: textarea

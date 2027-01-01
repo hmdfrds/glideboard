@@ -2,6 +2,10 @@
 
 <!-- Open as draft from a branch named 123-short-name for one issue. Link decisions in docs/ changed with the code. Use Refs #… for a step or Closes #… when every issue criterion is met. Link the parent. Say what changes and what stays unchanged. Link the design choice or give the failure case. -->
 
+## Earlier studies
+
+<!-- Link the studies, councils and issues about this subject, open and closed. Name the advice that touches this change. Say follow, differ or leave out, with the reason for the last two. If you found none, give the words and places that you searched and what you could not open. For a fix that changes nothing beyond the fault, write “No design choice”. See "Finish a study" in CONTRIBUTING.md. -->
+
 ## Picture or diagram
 
 <!-- Show the change with a fictional example and a caption. Label sketches. Omit private data, paths and secrets. -->
