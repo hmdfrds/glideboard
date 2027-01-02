@@ -85,13 +85,13 @@ gh api repos/hmdfrds/glideboard --jq .delete_branch_on_merge
 gh pr checks --required
 ```
 
-GitHub's [native rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) and [automatic deletion](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-the-automatic-deletion-of-branches) enforce the settings. A green security check cannot confirm a Blood test, a design decision or a branch's starting point. The owner checks issue scope, the current number of remote branches and their lifetime. No custom hook, script, lock or separate tracking system enforces branch policy.
+GitHub's [native rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) and [automatic deletion](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-the-automatic-deletion-of-branches) enforce the settings. A green security check cannot confirm a Blood test, a design decision or a branch's starting point. The owner checks issue scope, which issues the remote branches have taken and how long they live. No custom hook, script, lock or separate tracking system enforces branch policy.
 
 Before setting up a persistent branch, repository layout, merge method or release practice outside the agreed workflow, read and name its official guidance. Ask the owner first if it is unusual.
 
 ## Share one branch and one queue
 
-- Run `git ls-remote --heads origin` before creating a branch. Count all sessions together. With three open task branches, finish one first. Record one owner and a `123-short-name` branch on the issue. Start at the newest `main` and integrate through one PR within a day or two.
+- Run `git ls-remote --heads origin` before creating a branch. Check all sessions for the same issue or the same files. [Any number may be open](../CONTRIBUTING.md#pick-one-change). Record one owner and a `123-short-name` branch on the issue. Start at the newest `main` and integrate through one PR within a day or two.
 - A second Codex session checks the issue, open pull requests and worktrees first. Agree on files and handoff before writing. Review independently from a clean checkout of the proposed head. Leave the owner's checkout alone.
 - On the shared PC one coordinator schedules compiler commands and independent repeats in the [one-core queue](../HANDOFF.md#working-on-this-pc). Never start a competing run or restart WSL. The [hosted Windows job](verification.md#windows-on-pull-requests) uses a separate machine. Reviewers choose their own controls and report what they observed.
 

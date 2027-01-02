@@ -9,7 +9,7 @@ Work from the repository root. Read `HANDOFF.md`, `CONTRIBUTING.md`, the issue, 
 
 ## Start or resume
 
-Before branch creation, follow [the issue workflow](../../../CONTRIBUTING.md#pick-one-change). Read `git ls-remote --heads origin` across all sessions. At three open task branches finish one first. Check one issue, one `123-short-name` from the latest `main`, and one PR. For an existing PR verify the [live rules](../../../docs/review.md#github-rules-for-this-repository) alongside the evidence.
+Before branch creation, follow [the issue workflow](../../../CONTRIBUTING.md#pick-one-change). Read `git ls-remote --heads origin` across all sessions and look for work on the same issue or files. Check one issue, one `123-short-name` from the latest `main`, and one PR. For an existing PR verify the [live rules](../../../docs/review.md#github-rules-for-this-repository) alongside the evidence.
 
 Identify the owner, issue branch, base and head, changed files and the user-visible failure. Check the live PR, worktrees, outstanding requests and current queue owner. If an earlier run stopped, establish the last completed step before resuming. Preserve dirty files and unique evidence.
 
