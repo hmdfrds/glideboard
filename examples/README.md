@@ -1,6 +1,6 @@
 # What would you like to explain?
 
-**Draw** when several things are related, when one follows another, when one lies inside another, or when you compare. **Use a sentence** when the answer is one value. Then take the simplest form that answers the question: a still for one reading, a control when the reader needs to try a second one. This is advice from published guides. We have not tested it with readers.
+**Draw** when several things are related, when one follows another, when one lies inside another, or when you compare. **Use words** when the reader needs one fact, a list to go through or exact values to look up. [Three examples](../docs/words-or-drawing.md) show the same facts both ways. For a drawing, take the simplest form that answers the question: a still for one reading, a control when the reader needs to try a second one. This is advice from published guides. We have not tested it with readers.
 
 Find a question below. Each row names a drawing, a setting to try and the answer you should see. All places, people and readings are invented.
 
