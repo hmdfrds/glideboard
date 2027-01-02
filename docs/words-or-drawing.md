@@ -4,12 +4,14 @@ The same facts can need a drawing for one reader and a sentence, a list or a tab
 
 | The reader has to | Give |
 |---|---|
-| know one result | a sentence |
-| go through things one by one | a list |
+| know one result | a sentence, or the number alone |
+| go through things one by one | a list, numbered if the order is fixed |
 | look up exact values | a table |
-| find, check or understand something by position, size or links | a drawing |
+| find, check or understand something by its position, its size or its links | a drawing |
 
-**If the result is enough, say it in a sentence**, also when a drawing could show it. Draw when the reader has to find it, check it or see why.
+**If the result is enough, say it in a sentence**, also when a drawing could show it. A drawing is for a reader who still has to look for something, and who finds it by position, size or links.
+
+Steps in one fixed order, such as a recipe, are a numbered list. Draw them when they split, meet or overlap.
 
 Two more rules are our own and have no source below. If the answer hangs on a fact that is missing, ask for it first. If the reader names a form, use that form, unless it would say something false.
 
@@ -23,11 +25,11 @@ Here are three examples from the [guide](../examples/README.md). Each has one se
 
 The drawing below says this too, in the sentence above its bars. For this question the bars add nothing.
 
-**“I made the browser tests 6 minutes shorter and won only 1 minute. Show me what is in the way.”**
+**“The browser tests are 6 minutes shorter, and the whole run only 1 minute? Something is wrong there.”**
 
 ![Two timelines. Before, the browser tests end at minute 15 and the database tests at 14. After, the browser tests end at 9 and the database tests still at 14.](design/pictures/readme/pipeline-light.svg)
 
-*[Parallel tests](../examples/readme/pipeline.glide). This reader wants to see why, and to check it. The lower half shows the database bar running on after the browser bar has ended, and the finish standing at its end.*
+*[Parallel tests](../examples/readme/pipeline.glide). This reader does not believe the result and wants to check it. The lower half shows the database bar running on after the browser bar has ended, and the finish standing at its end.*
 
 ## Things to go through: a list
 
@@ -38,13 +40,13 @@ The drawing below says this too, in the sentence above its bars. For this questi
 - [ ] database
 - [ ] lint
 
-In the drawing below, the reader would have to remember which boxes are done. The arrows suggest an order that this task does not have.
+In the drawing below, the reader would have to remember which boxes are done. Two of the boxes, push and ready, are not jobs. The arrows suggest an order that this task does not have.
 
-**“I want to add a job. Show me what each one waits for.”**
+**“I want to add a job, and I am still trying out where.”**
 
 ![Push leads to build. Build leads to browser, database and lint. All three lead to ready.](design/pictures/readme/jobs-lint-light.svg)
 
-*[One more check](../examples/readme/jobs-lint.glide). This reader follows the arrows. The checklist leaves them out, and in words there would be seven links to put together.*
+*[One more check](../examples/readme/jobs-lint.glide). For each place this reader asks again what comes before it and what has to wait. The drawing keeps all seven links in view. For one of these questions a sentence would do.*
 
 ## Values to look up: a table
 
@@ -58,39 +60,39 @@ In the drawing below, the reader would have to remember which boxes are done. Th
 | bend | 10 | 13 cm |
 | last | 14 | 16 cm |
 
-The plot below, on the right, names only 0 and 20 cm on its scale. Nobody can read exactly 9.5 cm from a dot there. That is why the report writes the readings under it as well.
+The plot below, on the right, names only 0 and 20 cm on its scale. Nobody can read exactly 9.5 cm from a dot there. That is why the readings stand under it as well.
 
-**“Show me how the height changed over the two weeks.”**
+**“How did the height change over the two weeks?”**
 
 ![On the left a young plant beside a ruler. On the right five dots for the five visits, each higher than the one before. Below them the five readings in words.](design/pictures/basil-week.svg)
 
-*[Basil visits](../examples/observations/basil.glide). This reader wants the course and not the values. One look at the dots shows that the plant was taller at each visit than at the one before. The dots say nothing about the days between the visits.*
+*[Basil visits](../examples/observations/basil.glide). The visits are not equally far apart. The dots stand at their real distance in days, so this reader can compare how steep each step is. With the table that takes a division for each step. The dots say nothing about the days between the visits.*
 
 ## What supports this
 
 | Case | Source | What it does not show |
 |---|---|---|
-| Sentence | “If a single number tells the story, use a callout value.” ([NSW Design System, Charts and graphs](https://designsystem.nsw.gov.au/methods/charts-and-graphs.html), read on 2 January 2027) | Our example was not tested |
-| List | “Use lists to make blocks of text easier to read, and to break information into manageable chunks.” ([GOV.UK Design System, Lists](https://design-system.service.gov.uk/styles/lists/), read on 2 January 2027) | It is about running text. We found no source that compares a list with a drawing, so this case is our own judgement |
+| One result | “If a single number tells the story, use a callout value.” ([NSW Design System, Charts and graphs](https://designsystem.nsw.gov.au/methods/charts-and-graphs.html), read on 2 January 2027) | A callout value is a number that stands alone. The sentence is our own step from there. Our example was not tested |
+| List | “Use lists to make blocks of text easier to read, and to break information into manageable chunks.” “Use numbered lists instead of bulleted lists when the order of the items is relevant.” ([GOV.UK Design System, Lists](https://design-system.service.gov.uk/styles/lists/), read on 2 January 2027) | It is about running text. We found no source that compares a list with a drawing, so this case is our own judgement |
 | Table | “If users need precise figures, use a table.” (NSW, the same page) | Our example was not tested |
-| Drawing of a course | “Charts should be used when you want to show patterns, trends and relationships.” ([UK Government Analysis Function, Data visualisation: tables](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-tables/), 19 May 2022) | Our example was not tested |
-| Drawing of links | 36 students solved a pulley problem from a diagram, a table or sentences. With diagrams it was “up to six times easier” than with sentences. ([Cheng 2004](https://adrenaline.ucsd.edu/kirsh/fileupload/Diagrams/whay_diagrams_are_worth.pdf)) | One kind of problem. The table was not better overall than the sentences |
+| Drawing of a change | “Charts should be used when you want to show patterns, trends and relationships.” ([UK Government Analysis Function, Data visualisation: tables](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-tables/), 19 May 2022) | The same page advises tables when “you want users to compare values”. We read this as exact values. Our example was not tested |
+| Drawing of links | 36 students solved a pulley problem from a diagram, a table or sentences. With diagrams it was “up to six times easier” than with sentences. ([Cheng 2004](https://adrenaline.ucsd.edu/kirsh/fileupload/Diagrams/whay_diagrams_are_worth.pdf)) | One kind of problem. It shows that a drawing can be easier, not that one is needed. The table was not better overall than the sentences |
 
-**No reader has tested our three examples.** [#115](https://github.com/hmdfrds/glideboard/issues/115) plans a test of a one-page summary against a plain list.
+**No reader has tested our three examples.** [#115](https://github.com/hmdfrds/glideboard/issues/115) plans a test of a one-page summary against a plain list. Our [list of drawing families](atlas-families.md#questions-to-revisit) gives the same first step: “Try a sentence or a prepared drawing first.”
 
 ## What we decided against
 
-**A rule that only counts.** Earlier advice was “three items without links are a list” and “draw when there are at least four related things” ([#67](https://github.com/hmdfrds/glideboard/issues/67), [#275](https://github.com/hmdfrds/glideboard/issues/275)). Size can matter: the NSW page advises against a chart when “the dataset is too small”. But in each example above the facts stay the same and the better form changes. So a count alone cannot decide it.
+**A number as the limit.** [Earlier advice in #67](https://github.com/hmdfrds/glideboard/issues/67#issuecomment-8117376036) was: “Draw when there are at least four related things, an order in time, one thing inside another, or a comparison. Use words when the answer is one sentence or one value.” We keep this, without the “at least four” and with the numbered list for steps in one fixed order. Size can matter: the NSW page advises against a chart when “the dataset is too small”. But in each example above the facts stay the same and the better form changes. So no number of things decides it alone.
 
 **A check in the program** that says “this would be better as a table”. The file holds the facts. It does not say what the reader wants to do with them.
 
-**A sentence about this in the short guide that we are writing for AIs who draw with Glide.** We told a small model (`claude-haiku-5-5`) about a drawing tool and asked what it would give first. It got 24 requests, each once without the rule and once with it. Twelve of them wanted a drawing and twelve wanted something else.
+**A sentence of this advice in the short guide that we are writing for AIs who draw with Glide.** We told a small model (`claude-haiku-5-5`) about a drawing tool and asked what it would give first. It got 24 requests, each once without the sentence and once with it. Twelve of them wanted a drawing and twelve wanted something else.
 
-| The model chose | Without the rule | With the rule |
+| The model chose | Without the sentence | With the sentence |
 |---|---:|---:|
 | a drawing, though something else was wanted | 1 of 12 | 1 of 12 |
 | something else, though a drawing was wanted | 1 of 12 | 1 of 12 |
 
-Before the run we had set the limit: with at most one unwanted drawing among the twelve without the rule, the rule stays out. [The result in #275](https://github.com/hmdfrds/glideboard/issues/275#issuecomment-8300805731) lists the limits of this trial. Two of them matter here. The model only said what it would do, and nothing was drawn. And the question itself hints that it need not draw.
+Before the run we had set the limit: with at most one unwanted drawing among the twelve without the sentence, it stays out. [The result in #275](https://github.com/hmdfrds/glideboard/issues/275#issuecomment-8300805731) lists the limits of this trial. Two of them matter here. The model only said what it would do, and nothing was drawn. And the question itself hints that it need not draw.
 
 A trial with the real description of the tool and no such hint could reopen this decision. So could a reader test in which one of these examples goes the other way.

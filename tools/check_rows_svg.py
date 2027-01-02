@@ -301,9 +301,12 @@ def verify(program, folder):
         rendered = run("render", original, "--pick", name, key, "--theme", theme, "--width", str(width))
         assert rendered == (PICTURES / (image + ".svg")).read_bytes(), image
     # docs/words-or-drawing.md copies these readings into a table of its own (#275).
-    copied = re.findall(r"^\| (\w+) \| (\S+) \| (\S+ cm) \|$", (ROOT / "docs" / "words-or-drawing.md").read_text("utf-8"), flags=re.M)
-    visits = json.loads(run("inspect", plant))["table"]["rows"]
-    assert copied == [(r["key"], r["cells"][0]["value"], r["cells"][1]["value"] + " cm") for r in visits], copied
+    # The whole block is compared, so a wrong heading or an extra row fails too.
+    copied = "\n| Visit | Day | Height |\n|---|---:|---:|\n"
+    for visit in json.loads(run("inspect", plant))["table"]["rows"]:
+        day, height = visit["cells"][:2]
+        copied += f"| {visit['key']} | {day['value']} | {height['value']} {height['unit']} |\n"
+    assert copied + "\n" in (ROOT / "docs" / "words-or-drawing.md").read_text("utf-8"), copied
     observed = json.loads(run("inspect", source))
     row, = [r for r in observed["table"]["rows"] if r["key"] == "wait"]
 
