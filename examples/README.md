@@ -1,6 +1,6 @@
 # What would you like to explain?
 
-**Draw** when several things are related, when one follows another, when one lies inside another, or when you compare. **Use words** when the reader needs one fact, a list to go through or exact values to look up. [Three examples](../docs/words-or-drawing.md) show the same facts both ways. For a drawing, take the simplest form that answers the question: a still for one reading, a control when the reader needs to try a second one. This is advice from published guides. We have not tested it with readers.
+**Draw** when several things are related, when one follows another, when one lies inside another, or when sizes or positions are compared at a glance. **Use words** when the reader needs one result, a list to go through or exact values to look up. [Three examples](../docs/words-or-drawing.md) show the same facts both ways. For a drawing, take the simplest form that answers the question: a still for one reading, a control when the reader needs to try a second one. Most of this is advice from published guides, and the list is our own judgement. We have not tested it with readers.
 
 Find a question below. Each row names a drawing, a setting to try and the answer you should see. All places, people and readings are invented.
 
