@@ -85,7 +85,7 @@ gh api repos/hmdfrds/glideboard --jq .delete_branch_on_merge
 gh pr checks --required
 ```
 
-GitHub's [native rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) and [automatic deletion](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-the-automatic-deletion-of-branches) enforce the settings. A green security check cannot confirm a Blood test, a design decision or a branch's starting point. The owner checks issue scope, the current number of remote branches and their lifetime. No custom hook, script, lock or separate tracking system enforces branch policy.
+GitHub's [native rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) and [automatic deletion](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-the-automatic-deletion-of-branches) enforce the settings. A green security check cannot confirm a Blood test, a design decision or a branch's starting point. The owner checks issue scope, which issues the remote branches have taken and how long they live. No custom hook, script, lock or separate tracking system enforces branch policy.
 
 Before setting up a persistent branch, repository layout, merge method or release practice outside the agreed workflow, read and name its official guidance. Ask the owner first if it is unusual.
 
