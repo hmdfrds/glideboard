@@ -42,6 +42,8 @@ The drawing below says this too, in the sentence above its bars. For this questi
 
 In the drawing below, the reader would have to remember which boxes are done. Two of the boxes, push and ready, are not jobs. (Lint is a check for style and common mistakes in code.) The arrows suggest an order that this task does not have.
 
+We claim only that the list is enough here. Nothing in the question asks for a link, a place or a length. A drawing may cost this reader little time: in the nearest study below, names in a sorted list were found only slightly faster than names in no order.
+
 **“I want to add a job, and I am still trying out where.”**
 
 ![Push leads to build. Build leads to browser, database and lint. All three lead to ready.](design/pictures/readme/jobs-lint-light.svg)
@@ -73,7 +75,9 @@ The plot below, on the right, names only 0 and 20 cm on its scale. Nobody can re
 | Case | Source | What it does not show |
 |---|---|---|
 | One result | “If a single number tells the story, use a callout value.” ([NSW Design System, Charts and graphs](https://designsystem.nsw.gov.au/methods/charts-and-graphs.html), read on 2 January 2027) | A callout value is a number that stands alone. The sentence is our own step from there. Our example was not tested |
-| List | “Use lists to make blocks of text easier to read, and to break information into manageable chunks.” “Use numbered lists instead of bulleted lists when the order of the items is relevant.” ([GOV.UK Design System, Lists](https://design-system.service.gov.uk/styles/lists/), read on 2 January 2027) | It is about running text. We found no source that compares a list with a drawing, so this case is our own judgement |
+| List | “Use lists to make blocks of text easier to read, and to break information into manageable chunks.” “Use numbered lists instead of bulleted lists when the order of the items is relevant.” ([GOV.UK Design System, Lists](https://design-system.service.gov.uk/styles/lists/), read on 2 January 2027) | It is about running text |
+| Finding a name | 62 people looked for one country among 10. The average time was 2.9 with a list sorted by letter, 3.4 with an unsorted cloud of words and 2.9 with a sorted cloud. ([Halvey and Keane 2007](https://archives.iw3c2.org/www2007/htmlposters/poster988/index.html), table 1, read on 2 January 2027) | A cloud of words has no boxes and no links. So no source tests our case with the jobs. The table names no unit, and the paper reports no test of significance. The order helped at least as much as the list |
+| List or drawing of links | Eight blind people read networks of 20 people by touch. Finding a path took 116 seconds on average with a list, and 18 or 26 with two kinds of drawing. Counting the friends of three people took 36 seconds with the list, and 42 with either drawing, which is no significant difference. ([Yang and others 2020](https://arxiv.org/abs/2003.14274), tables 8 and 12, read on 2 January 2027) | They read with their fingers and not with their eyes. The drawings had no names on them. The authors write that studies with sighted readers “have not included a textual representation”. Nobody had to tick anything off |
 | Table | “If users need precise figures, use a table.” (NSW, the same page) | Our example was not tested |
 | Drawing of a change | “Charts should be used when you want to show patterns, trends and relationships.” ([UK Government Analysis Function, Data visualisation: tables](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-tables/), 19 May 2022) | The same page advises tables when “you want users to compare values”. We read this as exact values. Our example was not tested |
 | Drawing of links | 36 students solved a pulley problem from a diagram, a table or sentences. With diagrams it was “up to six times easier” than with sentences. ([Cheng 2004](https://adrenaline.ucsd.edu/kirsh/fileupload/Diagrams/whay_diagrams_are_worth.pdf)) | One kind of problem. It shows that a drawing can be easier, not that one is needed. The table was not better overall than the sentences |
@@ -85,6 +89,8 @@ The plot below, on the right, names only 0 and 20 cm on its scale. Nobody can re
 **A number as the limit.** [Earlier advice in #67](https://github.com/hmdfrds/glideboard/issues/67#issuecomment-8117376036) was: “Draw when there are at least four related things, an order in time, one thing inside another, or a comparison. Use words when the answer is one sentence or one value.” We keep this, without the “at least four” and with the numbered list for steps in one fixed order. Size can matter: the NSW page advises against a chart when “the dataset is too small”. But in each example above the facts stay the same and the better form changes. So no number of things decides it alone.
 
 **A check in the program** that says “this would be better as a table”. The file holds the facts. It does not say what the reader wants to do with them.
+
+**A reader test of our own, for now.** It would give the same facts as a list and as a drawing, and ask one question that suits each. We estimate that it needs about 14 people to show a difference of half as much time again. We worked that out from the spread of the times in Yang and others. Nothing in Glide depends on the result, because Glide never chooses between a list and a drawing. A part of the program that has to choose would bring the test back.
 
 **A sentence of this advice in the short guide that we are writing for AIs who draw with Glide.** We told a small model (`claude-haiku-5-5`) about a drawing tool and asked what it would give first. It got 24 requests, each once without the sentence and once with it. Twelve of them wanted a drawing and twelve wanted something else.
 
