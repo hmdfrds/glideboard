@@ -7,5 +7,6 @@
 glide.session/
 /.wt/
 *.log
+__pycache__/
 .env
 .env.*

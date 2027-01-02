@@ -9,11 +9,11 @@ The same facts can need a drawing for one reader and a sentence, a list or a tab
 | look up exact values | a table |
 | find, check or understand something by its position, its size or its links | a drawing |
 
-**If the result is enough, say it in a sentence**, also when a drawing could show it. A drawing is for a reader who still has to look for something, and who finds it by position, size or links.
+**If the result is enough, say it in a sentence**, also when a drawing could show it. A drawing is for a reader who still has to find, check or understand something, and does it by position, size or links.
 
-Steps in one fixed order, such as a recipe, are a numbered list. Draw them when they split, meet or overlap.
+Steps in one fixed order, such as a recipe, are a numbered list.
 
-Two more rules are our own and have no source below. If the answer hangs on a fact that is missing, ask for it first. If the reader names a form, use that form, unless it would say something false.
+Three more rules are our own and have no source below. Draw steps when they split, meet or overlap in several places. If the answer hangs on a fact that is missing, ask for it first. If the reader names a form, use that form, unless it would say something false.
 
 Here are three examples from the [guide](../examples/README.md). Each has one set of facts and two readers. Everything in them is invented.
 
@@ -40,7 +40,7 @@ The drawing below says this too, in the sentence above its bars. For this questi
 - [ ] database
 - [ ] lint
 
-In the drawing below, the reader would have to remember which boxes are done. Two of the boxes, push and ready, are not jobs. The arrows suggest an order that this task does not have.
+In the drawing below, the reader would have to remember which boxes are done. Two of the boxes, push and ready, are not jobs. (Lint is a check for style and common mistakes in code.) The arrows suggest an order that this task does not have.
 
 **“I want to add a job, and I am still trying out where.”**
 
@@ -62,7 +62,7 @@ In the drawing below, the reader would have to remember which boxes are done. Tw
 
 The plot below, on the right, names only 0 and 20 cm on its scale. Nobody can read exactly 9.5 cm from a dot there. That is why the readings stand under it as well.
 
-**“How did the height change over the two weeks?”**
+**“Did the height rise evenly over the two weeks? I want to compare the steps.”**
 
 ![On the left a young plant beside a ruler. On the right five dots for the five visits, each higher than the one before. Below them the five readings in words.](design/pictures/basil-week.svg)
 
@@ -78,7 +78,7 @@ The plot below, on the right, names only 0 and 20 cm on its scale. Nobody can re
 | Drawing of a change | “Charts should be used when you want to show patterns, trends and relationships.” ([UK Government Analysis Function, Data visualisation: tables](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-tables/), 19 May 2022) | The same page advises tables when “you want users to compare values”. We read this as exact values. Our example was not tested |
 | Drawing of links | 36 students solved a pulley problem from a diagram, a table or sentences. With diagrams it was “up to six times easier” than with sentences. ([Cheng 2004](https://adrenaline.ucsd.edu/kirsh/fileupload/Diagrams/whay_diagrams_are_worth.pdf)) | One kind of problem. It shows that a drawing can be easier, not that one is needed. The table was not better overall than the sentences |
 
-**No reader has tested our three examples.** [#115](https://github.com/hmdfrds/glideboard/issues/115) plans a test of a one-page summary against a plain list. Our [list of drawing families](atlas-families.md#questions-to-revisit) gives the same first step: “Try a sentence or a prepared drawing first.”
+**No reader has tested our three examples.** [#115](https://github.com/hmdfrds/glideboard/issues/115) plans a test of a one-page summary against a plain list. Our [atlas of 228 forms](https://github.com/hmdfrds/glideboard/issues/105) names a simpler alternative for each form. For a flowchart it is: “Use a numbered list when everyone follows the same steps.”
 
 ## What we decided against
 
