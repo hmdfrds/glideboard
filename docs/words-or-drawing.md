@@ -84,13 +84,13 @@ The plot below, on the right, names only 0 and 20 cm on its scale. Nobody can re
 
 **A check in the program** that says “this would be better as a table”. The file holds the facts. It does not say what the reader wants to do with them.
 
-**A sentence about this in the short guide that we are writing for AIs who draw with Glide.** We gave 24 requests to a small model (`claude-haiku-5-5`), each once without the rule and once with it. Twelve of them wanted a drawing and twelve wanted something else.
+**A sentence about this in the short guide that we are writing for AIs who draw with Glide.** We told a small model (`claude-haiku-5-5`) about a drawing tool and asked what it would give first. It got 24 requests, each once without the rule and once with it. Twelve of them wanted a drawing and twelve wanted something else.
 
-| | Without the rule | With the rule |
+| The model chose | Without the rule | With the rule |
 |---|---:|---:|
-| Drew, though something else was wanted | 1 of 12 | 1 of 12 |
-| Did not draw, though a drawing was wanted | 1 of 12 | 1 of 12 |
+| a drawing, though something else was wanted | 1 of 12 | 1 of 12 |
+| something else, though a drawing was wanted | 1 of 12 | 1 of 12 |
 
-Before the run we had set the limit: with at most one unwanted drawing among the twelve without the rule, the rule stays out. [The result in #275](https://github.com/hmdfrds/glideboard/issues/275#issuecomment-8300805731) lists the limits of this trial. One of them matters here: the prompt asked what the model would give first, which hints that it need not draw.
+Before the run we had set the limit: with at most one unwanted drawing among the twelve without the rule, the rule stays out. [The result in #275](https://github.com/hmdfrds/glideboard/issues/275#issuecomment-8300805731) lists the limits of this trial. Two of them matter here. The model only said what it would do, and nothing was drawn. And the question itself hints that it need not draw.
 
 A trial with the real description of the tool and no such hint could reopen this decision. So could a reader test in which one of these examples goes the other way.
