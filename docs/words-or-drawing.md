@@ -93,6 +93,6 @@ The plot below, on the right, names only 0 and 20 cm on its scale. Nobody can re
 | a drawing, though something else was wanted | 1 of 12 | 1 of 12 |
 | something else, though a drawing was wanted | 1 of 12 | 1 of 12 |
 
-Before the run we had set the limit: with at most one unwanted drawing among the twelve without the sentence, it stays out. [The result in #275](https://github.com/hmdfrds/glideboard/issues/275#issuecomment-8300805731) lists the limits of this trial. Two of them matter here. The model only said what it would do, and nothing was drawn. And the question itself hints that it need not draw.
+Before the run we had set the limit: with at most one unwanted drawing among the twelve without the sentence, it stays out. [The result in #275](https://github.com/hmdfrds/glideboard/issues/275#issuecomment-8300805731) lists the limits of this trial. Three of them matter here. The model only said what it would do, and nothing was drawn. The question itself hints that it need not draw. And single requests decide the result: for one that asks what lies inside what, an indented list could serve as well. Counted that way, two would be wrong without the sentence, and by our limit nothing would be decided.
 
 A trial with the real description of the tool and no such hint could reopen this decision. So could a reader test in which one of these examples goes the other way.
