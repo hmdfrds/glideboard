@@ -1,6 +1,6 @@
 # What would you like to explain?
 
-**Draw** when the reader has to follow links between things, when steps split, meet or overlap, when one thing lies inside another, or when sizes or positions are compared at a glance. **Use words** when the reader needs one result, a list to go through, steps in one fixed order or exact values to look up. [Three examples](../docs/words-or-drawing.md) show the same facts both ways. For a drawing, take the simplest form that answers the question: a still for one reading, a control when the reader needs to try a second one. Most of this is advice from published guides, and the list is our own judgement. We have not tested it with readers.
+**Draw** when the reader has to follow links between things, when steps split, meet or overlap, when one thing lies inside another, or when sizes or positions are compared at a glance. **Use words** when the reader needs one result, a list to go through, steps in one fixed order or exact values to look up. [Three examples](../docs/words-or-drawing.md) show the same facts both ways. For a drawing, take the simplest form that answers the question: a still for one reading, a control when the reader needs to try a second one. Most of this is advice from published guides. For the list we found no study of such a case, so it is our own judgement. We have not tested it with readers.
 
 Find a question below. Each row names a drawing, a setting to try and the answer you should see. All places, people and readings are invented.
 
